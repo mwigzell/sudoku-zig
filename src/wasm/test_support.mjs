@@ -86,7 +86,7 @@ function loadNow(game, action, answer) {
     if (!input) break;
     step = game.flowNext(input);
   }
-  if (step.step !== "done") throw new Error(`${action.action} ended with ${JSON.stringify(step)}`);
+  if (step.step !== "done" && step.step !== "show_status") throw new Error(`${action.action} ended with ${JSON.stringify(step)}`);
   return shown;
 }
 

@@ -68,8 +68,10 @@ pub const CommandFlow = struct {
     persist: ConfigFlow = undefined,
     autosave: AutosaveFlow = undefined,
     write: Write = undefined,
+    /// The new game's first write, run when Auto Save is on; reports where it landed.
+    new_game: SaveFlow = undefined,
 
-    const Phase = enum { start, gathering, writing, showing, persisting, autosaving, clearing, finished };
+    const Phase = enum { start, gathering, writing, showing, resolving_new, writing_new, persisting, autosaving, clearing, finished };
     const Write = union(enum) { save: SaveFlow, @"export": ExportFlow };
 
     /// Run `cmd` on `engine` under `cfg`; `session` is the file the follow-up autosave writes.
@@ -88,9 +90,26 @@ pub const CommandFlow = struct {
             .writing => return self.continueWrite(input),
             .showing => {
                 if (input != .ack) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
+                // A generated game is written when it exists, not when the player first moves;
+                // with Auto Save off the app writes nothing and the load stays detached.
+                if (self.cmd == .new and self.cfg.auto_save) {
+                    self.phase = .resolving_new;
+                    return self.startNewGameWrite();
+                }
                 self.persist = ConfigFlow.afterCommand(self.cfg.*, self.cmd);
                 self.phase = .persisting;
                 return self.continuePersist(.start);
+            },
+            .resolving_new => {
+                const name = switch (input) {
+                    .default_target => |n| n,
+                    else => return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG)),
+                };
+                return self.beginNewGameWrite(name);
+            },
+            .writing_new => {
+                const step = self.new_game.next(input);
+                return if (step_mod.isTerminal(step)) self.finish(step) else step;
             },
             .persisting => return self.continuePersist(input),
             .autosaving => return self.continueAutosave(input),
@@ -213,6 +232,19 @@ pub const CommandFlow = struct {
             .save => |*f| f.next(input),
             .@"export" => |*f| f.next(input),
         };
+        return if (step_mod.isTerminal(step)) self.finish(step) else step;
+    }
+
+    /// The new game's first write: its current file, else the platform's default target.
+    fn startNewGameWrite(self: *CommandFlow) Step {
+        if (self.session.currentFile()) |current| return self.beginNewGameWrite(current);
+        return .resolve_default_target;
+    }
+
+    fn beginNewGameWrite(self: *CommandFlow, name: []const u8) Step {
+        self.new_game = SaveFlow.newGame(self.session, name);
+        self.phase = .writing_new;
+        const step = self.new_game.next(.start);
         return if (step_mod.isTerminal(step)) self.finish(step) else step;
     }
 
@@ -520,6 +552,59 @@ test "new generates at the chosen difficulty, which the game then keeps" {
     const shown = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } }).show_game;
     try testing.expect(shown.loaded);
     try testing.expectEqual(puzzle_gen.Difficulty.easy, shown.config.difficulty);
+}
+
+test "new with autosave on writes the new game immediately and reports where" {
+    var cfg = config.Config.default();
+    cfg.auto_save = true;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    session.setCurrentFile("game.sud");
+    session.apply(.open_success);
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
+    _ = flow.next(.start);
+    _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
+    // The new game is written when it exists, not when the player first moves.
+    try testing.expectEqualStrings("game.sud", flow.next(.ack).autosave.name);
+    const wrote = flow.next(.{ .wrote = .{ .ok = "game.sud" } });
+    try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"game.sud"}), wrote.show_status);
+    try testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, session.write_context);
+}
+
+test "new with autosave on and no current file asks for the default target, then writes and reports" {
+    var cfg = config.Config.default();
+    cfg.auto_save = true;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
+    _ = flow.next(.start);
+    _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
+    // No current file: the flow asks the platform for its default target, then writes there.
+    try testing.expect(flow.next(.ack) == .resolve_default_target);
+    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.name);
+    const wrote = flow.next(.{ .wrote = .{ .ok = "sudoku.sud" } });
+    try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"}), wrote.show_status);
+    try testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, session.write_context);
+}
+
+test "new with autosave off writes nothing and stays detached" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    session.setCurrentFile("game.sud");
+    session.apply(.open_success);
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
+    _ = flow.next(.start);
+    _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
+    // Auto Save off: the new game is shown but not written; the load stays detached.
+    try testing.expect(flow.next(.ack) == .done);
     try testing.expectEqual(@import("../file_policy.zig").WriteContext.detached, session.write_context);
 }
 

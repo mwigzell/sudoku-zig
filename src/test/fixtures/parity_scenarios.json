@@ -804,7 +804,7 @@
     },
     {
       "name": "new_after_open_asks_before_replacing",
-      "summary": "New after Open replaces the board and detaches the opened file: the next autosave asks before overwriting it.",
+      "summary": "New after Open writes the new game immediately, asking once before replacing the opened file; the next move autosaves without asking.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
       "answers": [true],
       "steps": [
@@ -820,7 +820,7 @@
       ],
       "expect": {
         "questions": 1,
-        "written": ["game.sud", "game.sud"],
+        "written": ["game.sud", "game.sud", "game.sud"],
         "legend": {"undo": true},
         "probes": [
           {"row": 0, "col": 2, "value": 3, "given": true},

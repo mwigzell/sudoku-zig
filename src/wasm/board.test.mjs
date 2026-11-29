@@ -513,13 +513,8 @@ function selectedAt(board, row, col) {
   const outcome = boardMod.handlePlayKey(game, board, selectedAt(board, 0, 2), "4", makeRenderElement(), "", { steps: webSteps.webSteps(game, session, { statusEl: statusStub(), promptDialog: prompts }) });
   await outcome.done;
   globalThis.fetch = prevFetch;
-  assert.equal(prompts.shown.length, 1, "detached autosave onto an existing file asks once, and declining is not an error");
-  const [question] = prompts.shown;
-  assert.equal(question.type, "warning");
-  assert.equal(question.title, coreText.REPLACE_CONFIRM_TITLE);
-  assert.equal(question.text, fillText(coreText.REPLACE_CONFIRM_FMT, "sudoku.sud"));
-  assert.deepEqual(question.buttons, [coreText.REPLACE_CONFIRM_CANCEL_LABEL, coreText.REPLACE_CONFIRM_OK_LABEL]);
-  assert.equal(postedCurrentFile(host.calls), undefined, "declined question writes nothing");
+  assert.equal(prompts.shown.length, 0, "the first move after New does not ask to replace: the new game was already written and bound");
+  assert.equal(postedCurrentFile(host.calls)?.init?.method, "POST", "the first move autosaves onto the already-bound file");
 }
 
 {

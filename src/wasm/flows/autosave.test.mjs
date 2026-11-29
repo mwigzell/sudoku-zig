@@ -38,7 +38,7 @@ function makePageHideWin() {
 {
   const win = makePageHideWin();
   const host = hostFetch();
-  const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }) }, { autoSave: true, newGame: true });
+  const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }) }, { autoSave: false, newGame: true });
   autosave.wireFlushOnClose(game, webSteps.webSteps(game, { config: { auto_save: true } }, { fetchFn: host.fetchFn }), { win });
   win.listeners.get("pagehide")?.();
   await settleFlow();
