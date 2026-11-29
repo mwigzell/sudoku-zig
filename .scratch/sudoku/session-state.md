@@ -1,36 +1,43 @@
-# Session state — Issue #156 Step 1 (TDD)
+# Session state — issue #160 (persist selected cell + pencil mode)
 
-## Cycle 1 (red → green) — DONE
+## Cycle 1 (RED → GREEN) — DONE
 
-**Goal:** toggling `warn_solvability` ON over an already-dead board immediately appends the no-solution sentence.
+**Seam:** `State` ↔ `save_format` codec (ADR-0018 sectioned SUD0), plus
+`GameEngine.fromSaveFormat`/`applyOneLinePuzzle` lifecycle.
 
-**Red test** (`src/core/flow/command.zig`):
-- `test "toggling warn_solvability on over a dead board appends the no-solution sentence"`
-- Builds a dead board via `board.fromFlat`, seeds the scratch buffer with `"existing message"` via `engine.appendEventMsg`, runs `set_config warn_solvability on`, asserts status == `"existing message There is no solution from here. Try Undo."`.
+### RED (failing tests written first)
+- `save_format.zig`: "save round-trip keeps the selected cell and pencil mode"
+- `save_format.zig`: "a save without a selection section opens with nothing selected and pencil off"
 
-**Green implementation:**
-- `src/core/flow/command.zig` `setConfig`: after `useConfig`, when field is `warn_solvability` and value is on, `return self.show(self.engine.solvabilityWarningOn())`.
-- `src/core/engine/game_engine.zig`: new public method `solvabilityWarningOn()` — idempotent (returns `unchanged()` if `no_solution_msg` already in scratch), probes `.move`, appends `no_solution_msg` to scratch via `hint_command.appendNoSolutionMsg`, folds via `finishOkEvent`.
+### GREEN (implementation)
+- `state.zig`: added `selected: ?event.CellCoord = null` and `is_pencil: bool = false` to `State`.
+- `save_format.zig`: new `SectionTag.selection = 7`; `SELECTION_SIZE = 2`, `NO_SELECTION = 0xFF`;
+  serialize in `toSaveFormat`, deserialize in `fromSaveFormat` (old files default to none/off).
+- `game_engine.zig`:
+  - `toSaveFormat` now `*@This()` (was `*const`), syncs `state.selected`/`state.is_pencil` from live fields.
+  - `fromSaveFormat` copies `loaded.selected`/`loaded.is_pencil` into `state`, then sets live fields.
+  - `applyOneLinePuzzle` clears both `selected` and `is_pencil` (and their state copies).
 
-**Gate:** `zig build verify` PASSED.
+### Tests updated to new contract
+- `game_engine.zig`: "loading a game restores it" (was "drops it").
+- `pencil.zig`: "the mode is cleared by a new game" (was "survives a new game").
+- `glue.test.mjs`: "open restores the selection" (was "open drops the selection").
 
-## KEY MECHANISM (learned the hard way — do not repeat)
+### Parity
+- `parity_scenarios.json`: `open_drops_selection` → `open_restores_selection`, expect `selected: {row:0,col:1}`.
+- `docs/parity-matrix.md`: renamed row.
+- ADR-0019 amended (selection/pencil travel with the game; cleared on New/Import/Paste).
 
-The status buffer is `event_msg` (scratch) on `GameEngine`, NOT `state.status`.
+### Gate
+`zig build verify -Dparity=off -Dparity-off-issue=160` → exit 0 (PASSED).
 
-- Commands append to scratch via `appendEventMsg` / `appendNoSolutionMsg`.
-- `finishOkEvent` is the ONLY thing that writes to `state.status` (reset + copy from scratch).
-- Never write to `state.status` directly. Always append to `event_msg` and fold.
-
-`set_config` does NOT go through `exec()` (which calls `beginEventMsg`), so the scratch buffer is NOT cleared for it — it already holds the prior command's message. So "append, don't clobber" = just append to scratch and fold; no seeding from `state.status` needed.
-
-## Remaining ACs (not yet done — next cycles)
-
-- AC 2 (move-context sentence) — covered by using `no_solution_msg`.
-- AC 3 (preserve existing message, append) — covered by the red test.
-- AC 4 (idempotent — no duplicate on re-toggle) — NOT yet tested; needs a second test.
+## Remaining steps (issue #160)
+- [x] Step 2: confirm New/Import/Paste clearing + no-leak test — DONE.
+- [x] Step 4: verify restore on native/web/Android — DONE (added `is_pencil` to parity `Final`/`Recorder`/`Expect` + web `final`/`checkExpect`; new scenario `restore_keeps_pencil_and_selection`).
 
 ## Notes
-
-- `probeSolvability(.move)` returns `null` both when warnings disabled AND on conflict (catches `error.Conflict`). Since the toggle only runs when warnings are on, a `null` here means conflict — the `.none` case is what we append for. (No `conflict_bits` check needed in the final version; the probe's `.none` covers unsolvable, and conflict → probe returns null → no append, matching the cell-edit path's `else if`.)
-- Temp test root `src/_one_test.zig` created and deleted (used to run the single test since `command.zig` tests are only discovered via a running test).
+- Parity window OFF for step 1 only; steps 2+ run plain `zig build verify`.
+- `is_pencil` now captured in the parity recorder; `✓ parity: 90 scenario(s)`.
+## Notes
+- Parity window OFF for step 1 only; steps 2+ run plain `zig build verify`.
+- `is_pencil` is NOT yet captured in the parity recorder (`Final`/`Recorder`); step 4 will need it.
