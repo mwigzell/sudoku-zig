@@ -178,12 +178,14 @@ pub const GameEngine = struct {
         return self.show_marks or self.is_pencil or self.marks_changed;
     }
 
-    /// Serialize full game state to a heap-allocated byte buffer. Syncs the live selection and
-    /// Pencil switch into `state` first so they travel with the save.
-    pub fn toSaveFormat(self: *@This(), gpa: std.mem.Allocator) ![]u8 {
-        self.state.selected = self.selected;
-        self.state.is_pencil = self.is_pencil;
-        return save_format.toSaveFormat(&self.state, gpa);
+    /// Serialize full game state to a heap-allocated byte buffer. The live selection and
+    /// Pencil switch are folded into a copy of `state` so they travel with the save,
+    /// without mutating the engine's own state.
+    pub fn toSaveFormat(self: *const @This(), gpa: std.mem.Allocator) ![]u8 {
+        var snapshot = self.state;
+        snapshot.selected = self.selected;
+        snapshot.is_pencil = self.is_pencil;
+        return save_format.toSaveFormat(&snapshot, gpa);
     }
 
     /// Current durable status (restored from save and updated by command policy).

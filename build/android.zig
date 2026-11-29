@@ -6,7 +6,6 @@ pub const android_api_level: u32 = 30;
 
 pub const LibName = "sudoku_zig";
 pub const ApkName = "sudoku.apk";
-pub const BundleName = "sudoku.aab";
 const OutDir = "zig-out/android";
 const BundleOutDir = "zig-out/android-bundle";
 const SoSubPathDebug = "libsudoku_zig.so";
