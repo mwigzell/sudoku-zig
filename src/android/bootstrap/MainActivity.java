@@ -738,7 +738,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Write `bytes` to `uri`; null when written, else the failure result. A missing backing file is reported distinctly so the caller can unbind and fall back. */
+    /** Write `bytes` to `uri`; null when written, else the failure result. A missing backing file is reported as gone so the caller can unbind and fall back. */
     private String writeBytes(Uri uri, byte[] bytes) {
         try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
             if (out == null) return jsonFailed(FAILED_SAVE);
@@ -746,9 +746,7 @@ public final class MainActivity extends Activity {
             out.flush();
             return null;
         } catch (FileNotFoundException err) {
-            Log.i(LOG_IDENTITY, "write of " + uri + " failed: backing file missing (" + err + ")");
-            forgetCurrentFileBinding(uri);
-            deleteDanglingEntry(uri);
+            Log.i(LOG_IDENTITY, "expected: bound file backing is gone; falling back to a fresh default file (" + err + ")");
             return FAILED_GONE;
         } catch (IOException err) {
             return jsonFailed(FAILED_SAVE, err);
@@ -764,7 +762,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Write the saved game to `uri` and bind it; a file this install has no permission for is reported as taken, and a gone file falls back to the default visible file. */
+    /** Write the saved game to `uri` and bind it; a file this install has no permission for is reported as taken, and a gone file is unbound, deleted, and falls back to the default visible file. */
     private String saveBytesTo(Uri uri, byte[] bytes, String fallbackName) {
         final String failed;
         try {
@@ -777,7 +775,11 @@ public final class MainActivity extends Activity {
             rememberCurrentFile(uri, fallbackName);
             return jsonSaveOk(currentNameOr(fallbackName));
         }
-        if (FAILED_GONE.equals(failed)) return saveToDefaultVisible(bytes, fallbackName);
+        if (FAILED_GONE.equals(failed)) {
+            forgetCurrentFileBinding(uri);
+            deleteDanglingEntry(uri);
+            return saveToDefaultVisible(bytes, fallbackName);
+        }
         return failed;
     }
 
@@ -807,6 +809,7 @@ public final class MainActivity extends Activity {
         final String name = displayNameOf(uri, suggestedName);
         if (!bindsFile) {
             final String failed = writeBytes(uri, bytes);
+            if (FAILED_GONE.equals(failed)) return saveToDefaultVisible(bytes, name);
             return failed != null ? failed : jsonSaveOk(name);
         }
         rememberPersistedPermission(result);
