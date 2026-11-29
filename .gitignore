@@ -8,5 +8,8 @@ kcov-out/
 third_party/bundletool/
 src/wasm/artifacts/artifact.wasm
 
+# Agent scratch state (session notes), kept out of the repo
+.scratch/sudoku/session-state.md
+
 # Node dependencies of the sandcastle harness and its tests
 node_modules/
