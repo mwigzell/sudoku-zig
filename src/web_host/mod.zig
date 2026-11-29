@@ -811,9 +811,9 @@ test "web_host: page.html links branding icons and web manifest routes" {
     try std.testing.expect(std.mem.indexOf(u8, embed.page_html, "id=\"about-artwork\"") != null);
 }
 
-test "web_host: board digit font-size keeps a minimum floor" {
-    // Guard the layout invariant: board digits do not shrink below 0.75rem.
-    try std.testing.expect(std.mem.indexOf(u8, embed.page_html, "font-size: clamp(0.75rem, 45cqmin, 2rem);") != null);
+test "web_host: board digit font-size scales with the board" {
+    // Guard the layout invariant: digits stay a fixed proportion of their cell (no fixed ceiling).
+    try std.testing.expect(std.mem.indexOf(u8, embed.page_html, "font-size: 6cqmin;") != null);
 }
 
 test "web_host: compact layout contract uses group-fit trigger and zero outer shell spacing" {

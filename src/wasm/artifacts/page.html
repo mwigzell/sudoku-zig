@@ -24,10 +24,8 @@
       --frame-border: #5a6270;
       --cell-bg: #16181d;
       --cell-fg: #e6e6e6;
-      --given-bg: rgb(16 19 23);
-      --given-fg: #a8b0c0;
-      --player-fg: #f2f4f8;
-      --conflict-fg: #ff8a8a;
+      --given-fg: #f2f4f8;
+      --player-fg: #93c5fd;
       --conflict-bg: #3a1f24;
       --overlay-bg: rgb(27 32 40);
       --overlay-border: rgb(86 97 113);
@@ -88,10 +86,8 @@
       --frame-border: rgb(102, 112, 133);
       --cell-bg: #f8f9fb;
       --cell-fg: #1a1d24;
-      --given-bg: rgb(233 237 243);
-      --given-fg: #4a5568;
-      --player-fg: #111827;
-      --conflict-fg: #b42318;
+      --given-fg: black;
+      --player-fg: #1d4ed8;
       --conflict-bg: #fef2f2;
       --overlay-bg: rgb(244 247 252);
       --overlay-border: rgb(141 155 176);
@@ -756,7 +752,7 @@
       justify-content: center;
       min-width: 0;
       min-height: 0;
-      font-size: clamp(0.75rem, 45cqmin, 2rem);
+      font-size: 6cqmin;
       font-weight: 500;
       background: var(--cell-bg);
       color: var(--cell-fg);
@@ -789,9 +785,7 @@
     }
 
     .cell.given {
-      background: var(--given-bg);
       color: var(--given-fg);
-      font-weight: 600;
     }
 
     .cell.player {
@@ -799,7 +793,6 @@
     }
 
     .cell.conflict {
-      color: var(--conflict-fg);
       background: var(--conflict-bg);
     }
 
