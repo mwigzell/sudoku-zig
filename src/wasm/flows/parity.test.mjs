@@ -699,6 +699,7 @@ function checkExpect(expect, events, world, run, final) {
   if (expect.selected) assert.deepEqual(selected, expect.selected, "selected cell");
   if (expect.nothing_selected) assert.equal(selected, null, "nothing selected");
   if (expect.is_pencil !== undefined) assert.equal(run.session.state.is_pencil, expect.is_pencil, "pencil mode");
+  if (expect.region) assert.deepEqual(run.session.state.region, expect.region, "shaded region");
 }
 
 const isSolved = (state) => state.cells.every((c) => c.value !== 0 && !c.conflict);

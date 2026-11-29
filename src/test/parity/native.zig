@@ -146,6 +146,9 @@ const Expect = struct {
     nothing_selected: ?bool = null,
     /// The Pencil switch drawn after the steps.
     is_pencil: ?bool = null,
+    /// The shaded region (cell indices, board order) drawn after the steps; a golden literal so
+    /// the scenario pins that Show Region re-shades the right cells, not only that it shades some.
+    region: ?[]const usize = null,
 };
 
 /// An entry that cannot run the scenario yet; the drift check requires the gap and an open issue.
@@ -680,6 +683,7 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
     if (expect.selected) |want| try std.testing.expectEqual(@as(?CellAt, want), recorder.last_selected);
     if (expect.nothing_selected != null) try std.testing.expectEqual(@as(?CellAt, null), recorder.last_selected);
     if (expect.is_pencil) |want| try std.testing.expectEqual(want, recorder.last_is_pencil);
+    if (expect.region) |want| try std.testing.expectEqualSlices(usize, want, recorder.last_region orelse return error.RegionNotShaded);
 }
 
 /// Every command reaches core in some scenario, or is named as one no flow runs for.

@@ -626,12 +626,13 @@
     },
     {
       "name": "restore_keeps_pencil_and_selection",
-      "summary": "A relaunch restores the Pencil switch and the selected cell, so the saved view comes back whole.",
+      "summary": "A relaunch restores the Pencil switch, the selected cell and its shaded region, so the saved view comes back whole.",
       "config": {"auto_restore": true, "auto_new": false, "auto_save": true},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
       "steps": [
         {"toggle_region": true},
+        {"toggle_auto_pencil": true},
         {"toggle_pencil_mode": true},
         {"fill": {"row": 0, "col": 0, "digit": 4}},
         {"relaunch": true}
@@ -639,7 +640,14 @@
       "expect": {
         "questions": 0,
         "selected": {"row": 0, "col": 0},
-        "is_pencil": true
+        "is_pencil": true,
+        "region": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 18, 19, 20, 27, 36, 45, 54, 63, 72],
+        "final_marks": [
+          {"row": 0, "col": 1, "marks": 208},
+          {"row": 0, "col": 3, "marks": 256},
+          {"row": 1, "col": 1, "marks": 226},
+          {"row": 2, "col": 0, "marks": 18}
+        ]
       }
     },
     {
