@@ -288,8 +288,8 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.equal(loaded.text, coreText.OPENED_FMT.replace("{s}", "round_trip.sud"), "a solvable open warns about nothing");
   const opened = fresh.getState();
   assert.deepEqual(opened.cells, before.cells, "open did not restore the board");
-  assert.equal(opened.selected, null, "open drops the selection");
-  assert.equal(opened.region, null, "nothing selected shades nothing");
+  assert.deepEqual(opened.selected, before.selected, "open restores the selection");
+  assert.equal(opened.region, null, "fresh has Show Region off, so nothing shades");
 }
 
 // ── open warns on dead puzzle (same as native open) ──

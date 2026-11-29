@@ -12,10 +12,10 @@ The terminal's `Facade.render(view, status, selection, marks_visible)` took one 
 
 ## Decision
 
-- **Core holds the selected cell** (`GameEngine.selected`, or none). It is session state: never saved, dropped on every load.
+- **Core holds the selected cell** (`GameEngine.selected`, or none). It is saved with the game and restored on Restore and Open; New, Import and Paste clear it.
 - **What sets it:** a select from the front end (web and Android: a tap or an arrow key); a fill, clear or pencil mark on a cell; Undo or Redo of a single-cell change, which selects the cell it changed.
 - **What leaves it alone:** Hint, a refused move, Solve and its Undo or Redo, and settings and file commands other than loading.
-- **What clears it:** a deselect from the front end (web and Android: tapping the selected cell again, Esc, Edit → Deselect Cell) and loading a game (New, Open, Import, Paste, restore).
+- **What clears it:** a deselect from the front end (web and Android: tapping the selected cell again, Esc, Edit → Deselect Cell) and starting a fresh board (New, Import, Paste).
 - **`select` and `deselect` are commands.** They keep the status line and write nothing: no autosave, no settings.
 - **Hint carries its own target;** core never takes it from the selection. The terminal's bare `hint` and Menu → Hint are board-wide, `hint E5` is about E5. Web and Android send the selected cell, read from core's frame.
 - **The frame** (`src/core/frame.zig`) is one draw's state, from one builder, `frame.build(engine, status)`: the board, the status line, the selected cell, its region (`conflict.unitsMask` while Show Region is on), `marks_visible` and `is_pencil`.
@@ -28,4 +28,4 @@ The terminal's `Facade.render(view, status, selection, marks_visible)` took one 
 - The parity transcripts compare `selected` and `region` in every scenario's final state, so a front end that diverges fails.
 - Renderers stay stateless painters (ADR-0011 rule 2); the memory between draws is core's, not the driver's or the page's.
 - A new piece of drawing state is a frame field, not a new `render` argument.
-- The selection is not in the game file; ADR-0018 is unchanged.
+- The selection and Pencil mode travel with the game file: a new SUD0 section (ADR-0018's "new data is a new tag"), restored on Restore and Open, cleared on New, Import and Paste.

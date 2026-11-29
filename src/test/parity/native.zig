@@ -144,6 +144,8 @@ const Expect = struct {
     selected: ?CellAt = null,
     /// Nothing is drawn as selected after the steps.
     nothing_selected: ?bool = null,
+    /// The Pencil switch drawn after the steps.
+    is_pencil: ?bool = null,
 };
 
 /// An entry that cannot run the scenario yet; the drift check requires the gap and an open issue.
@@ -234,6 +236,8 @@ const Final = struct {
     selected: ?CellAt,
     /// The shaded cells' indices (row * 9 + col) the board was last drawn with.
     region: ?[]const usize,
+    /// The Pencil switch the board was last drawn with.
+    is_pencil: bool,
     config: FinalConfig,
 };
 
@@ -250,6 +254,7 @@ const Recorder = struct {
     last_status: ?[]const u8 = null,
     last_selected: ?CellAt = null,
     last_region: ?[]const usize = null,
+    last_is_pencil: bool = false,
     recording: bool = true,
 
     fn asFacade(self: *Recorder) facade_mod.Facade {
@@ -265,6 +270,7 @@ const Recorder = struct {
         self.last_status = if (frame.status) |m| (if (m.len == 0) null else self.text(m) catch return error.System) else null;
         self.last_selected = if (frame.selected) |s| .{ .row = s.row, .col = s.col } else null;
         self.last_region = if (frame.region) |mask| self.regionCells(mask) catch return error.System else null;
+        self.last_is_pencil = frame.is_pencil;
     }
 
     /// The indices of the cells `mask` shades, in board order.
@@ -532,6 +538,7 @@ fn finalState(arena: std.mem.Allocator, app: *shell.Sudoku, recorder: *Recorder)
         .status = recorder.last_status,
         .selected = recorder.last_selected,
         .region = recorder.last_region,
+        .is_pencil = recorder.last_is_pencil,
         .config = .{
             .difficulty = @tagName(cfg.difficulty),
             .log_level = @tagName(cfg.log_level),
@@ -672,6 +679,7 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
     }
     if (expect.selected) |want| try std.testing.expectEqual(@as(?CellAt, want), recorder.last_selected);
     if (expect.nothing_selected != null) try std.testing.expectEqual(@as(?CellAt, null), recorder.last_selected);
+    if (expect.is_pencil) |want| try std.testing.expectEqual(want, recorder.last_is_pencil);
 }
 
 /// Every command reaches core in some scenario, or is named as one no flow runs for.

@@ -12,6 +12,7 @@ const state_mod = @import("state.zig");
 const board = @import("../board/board.zig");
 const cell = @import("../board/cell.zig");
 const _puzzle_gen = @import("../puzzle_gen/mod.zig");
+const event = @import("../event.zig");
 
 /// First four bytes of every save file.
 pub const SaveFileMagic = [_]u8{ 'S', 'U', 'D', '0' };
@@ -35,6 +36,7 @@ pub const SectionTag = enum(u8) {
     status = 4,
     marks = 5,
     bookmark = 6,
+    selection = 7,
     _,
 };
 
@@ -52,6 +54,10 @@ pub const Error = error{ InvalidSaveFile, IncompatibleVersion, OutOfMemory };
 const GIVENS_SIZE: usize = @sizeOf(u128);
 const BOARD_SIZE: usize = board.CELL_COUNT;
 const POINTER_SIZE: usize = @sizeOf(u16);
+/// Selection section: the selected cell (row<<4|col, or NO_SELECTION when none) then the pencil flag.
+const SELECTION_SIZE: usize = 2;
+/// Stored cell byte for "no selection"; row/col are 0..8 so 0xFF never collides.
+const NO_SELECTION: u8 = 0xFF;
 /// Cell entry: row<<4|col, old<<4|new.
 const CELL_ENTRY_SIZE: usize = 2;
 /// Appended to a cell entry: the cell's marks before (u16), then the cells that lost a mark.
@@ -68,10 +74,10 @@ comptime {
 const NIBBLE_BITS: u3 = 4;
 const NIBBLE_MASK: u8 = 0x0F;
 const MAX_CELL_VALUE: u8 = 9;
-/// Most sections one file can hold: board, givens, history, status and marks always, plus the
-/// bookmark when the player has pinned one. A file without a bookmark holds one fewer (see
-/// `sectionCount`), so this is the cap, not every file's count.
-const MAX_SECTION_COUNT: u16 = 6;
+/// Most sections one file can hold: board, givens, history, status, marks and selection always,
+/// plus the bookmark when the player has pinned one. A file without a bookmark holds one fewer
+/// (see `sectionCount`), so this is the cap, not every file's count.
+const MAX_SECTION_COUNT: u16 = 7;
 
 /// Sections this state's file holds: a game with no bookmark omits that section.
 fn sectionCount(self: *const state_mod.State) u16 {
@@ -139,6 +145,7 @@ pub fn toSaveFormat(self: *const state_mod.State, gpa: std.mem.Allocator) ![]u8 
         SECTION_PREFIX_SIZE + history_len +
         SECTION_PREFIX_SIZE + status.len +
         SECTION_PREFIX_SIZE + MARKS_SIZE +
+        SECTION_PREFIX_SIZE + SELECTION_SIZE +
         if (self.bookmark == null) 0 else SECTION_PREFIX_SIZE + POINTER_SIZE;
     const buf = try gpa.alloc(u8, total);
     var w = ByteWriter{ .buf = buf };
@@ -162,6 +169,10 @@ pub fn toSaveFormat(self: *const state_mod.State, gpa: std.mem.Allocator) ![]u8 
 
     w.sectionPrefix(.marks, MARKS_SIZE);
     writeMarks(&w, self.board.mark_bits);
+
+    w.sectionPrefix(.selection, SELECTION_SIZE);
+    w.int(u8, if (self.selected) |s| packNibbles(s.row, s.col) else NO_SELECTION);
+    w.int(u8, @intFromBool(self.is_pencil));
 
     // The bookmark is a file-space history position; the reader renumbers it as it skips entries.
     if (self.bookmark) |bookmark| {
@@ -239,6 +250,9 @@ const ReadSections = struct {
     marks: [board.DIMENSION_SIZE]board.CellMask = @splat(0),
     /// The bookmark's position in the file's entry list; renumbered once the entries are read.
     bookmark: ?u16 = null,
+    /// The selected cell and pencil flag; defaults when the section is absent (old files).
+    selected: ?event.CellCoord = null,
+    is_pencil: bool = false,
 };
 
 /// Deserialize a SUD0 buffer into a fresh State; the caller owns its history.
@@ -268,6 +282,8 @@ pub fn fromSaveFormat(gpa: std.mem.Allocator, buf: []const u8) Error!state_mod.S
     }
     state.status.reset();
     if (found.status.len > 0) state.status.append(found.status[0..@min(found.status.len, MAX_STATUS_BYTES)]);
+    state.selected = found.selected;
+    state.is_pencil = found.is_pencil;
     return state;
 }
 
@@ -293,6 +309,17 @@ fn readSection(r: *ByteReader, found: *ReadSections) Error!void {
         .bookmark => {
             if (payload.len != POINTER_SIZE) return error.InvalidSaveFile;
             found.bookmark = std.mem.readInt(u16, payload[0..POINTER_SIZE], .little);
+        },
+        .selection => {
+            if (payload.len != SELECTION_SIZE) return error.InvalidSaveFile;
+            const cell_byte = payload[0];
+            if (cell_byte != NO_SELECTION) {
+                const row = highNibble(cell_byte);
+                const col = lowNibble(cell_byte);
+                if (row >= board.DIMENSION_SIZE or col >= board.DIMENSION_SIZE) return error.InvalidSaveFile;
+                found.selected = .{ .row = row, .col = col };
+            }
+            found.is_pencil = payload[1] != 0;
         },
         // Written by a newer app: skip it so the rest of the game still opens.
         _ => {},
@@ -750,6 +777,38 @@ test "a save with no bookmark writes no bookmark section" {
     var loaded = try fromSaveFormat(std.testing.allocator, buf);
     defer loaded.history.deinit();
     try std.testing.expectEqual(@as(?u16, null), loaded.bookmark);
+}
+
+test "save round-trip keeps the selected cell and pencil mode" {
+    var hist = mutation_history.MutationHistory.init(std.testing.allocator);
+    defer hist.deinit();
+    var st = try sampleState(&hist);
+    st.selected = .{ .row = 4, .col = 7 };
+    st.is_pencil = true;
+    const buf = try toSaveFormat(&st, std.testing.allocator);
+    defer std.testing.allocator.free(buf);
+
+    var loaded = try fromSaveFormat(std.testing.allocator, buf);
+    defer loaded.history.deinit();
+    try std.testing.expectEqual(@as(?event.CellCoord, .{ .row = 4, .col = 7 }), loaded.selected);
+    try std.testing.expect(loaded.is_pencil);
+}
+
+test "a save without a selection section opens with nothing selected and pencil off" {
+    const b = try board.fromPuzzle(_puzzle_gen.PuzzleGen.default());
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(std.testing.allocator);
+    try file.appendSlice(std.testing.allocator, &SaveFileMagic);
+    try file.appendSlice(std.testing.allocator, &.{ 1, 0, 2, 0 });
+    try appendSection(&file, @backingInt(SectionTag.board), &board.toFlat(b));
+    var givens: [GIVENS_SIZE]u8 = undefined;
+    std.mem.writeInt(u128, &givens, b.given_bits, .little);
+    try appendSection(&file, @backingInt(SectionTag.givens), &givens);
+
+    var loaded = try fromSaveFormat(std.testing.allocator, file.items);
+    defer loaded.history.deinit();
+    try std.testing.expectEqual(@as(?event.CellCoord, null), loaded.selected);
+    try std.testing.expect(!loaded.is_pencil);
 }
 
 test "a bookmark is renumbered by the known history entries before it" {

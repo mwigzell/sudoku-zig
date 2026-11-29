@@ -198,7 +198,7 @@ test "Undo and Redo of a mark on an empty cell remove and restore it" {
     try std.testing.expectEqual(markBit(.three), engine.state.board.marksAt(EMPTY_ROW, EMPTY_COL));
 }
 
-test "in Pencil a fill toggles a mark instead; the mode survives a new game" {
+test "in Pencil a fill toggles a mark instead; the mode is cleared by a new game" {
     var engine = try testEngine();
     defer engine.deinit();
     try std.testing.expect(!engine.is_pencil);
@@ -211,7 +211,7 @@ test "in Pencil a fill toggles a mark instead; the mode survives a new game" {
     try std.testing.expectEqual(markBit(.four), ev.ok.board_view.marks(EMPTY_ROW, EMPTY_COL));
 
     _ = engine.newFromOneLinePuzzle(puzzle_gen.PuzzleGen.default());
-    try std.testing.expect(engine.is_pencil);
+    try std.testing.expect(!engine.is_pencil);
     try std.testing.expectEqual(@as(board.MarkSet, 0), engine.state.board.marksAt(EMPTY_ROW, EMPTY_COL));
 }
 

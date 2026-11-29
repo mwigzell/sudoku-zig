@@ -12,6 +12,12 @@ pub const State = struct {
     /// A bookmark is never ahead of `history.pointer`: it is set at the pointer, an undo
     /// that drops the pointer below it discards it, and Redo leaves it alone.
     bookmark: ?u16 = null,
+    /// The selected cell, saved with the game and restored on Restore/Open; New, Import and
+    /// Paste clear it. Null when nothing is selected.
+    selected: ?event.CellCoord = null,
+    /// The Pencil switch, saved with the game and restored on Restore/Open; New, Import and
+    /// Paste clear it.
+    is_pencil: bool = false,
 };
 
 // Io-free codec round-trip over State (seam: save_format takes/returns State)

@@ -611,8 +611,8 @@
       }
     },
     {
-      "name": "open_drops_selection",
-      "summary": "Opening a saved game loads it with nothing selected.",
+      "name": "open_restores_selection",
+      "summary": "Opening a saved game restores the selection the save was left with.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"toggle_region": true},
@@ -621,7 +621,25 @@
       ],
       "expect": {
         "errors": 0,
-        "nothing_selected": true
+        "selected": {"row": 0, "col": 1}
+      }
+    },
+    {
+      "name": "restore_keeps_pencil_and_selection",
+      "summary": "A relaunch restores the Pencil switch and the selected cell, so the saved view comes back whole.",
+      "config": {"auto_restore": true, "auto_new": false, "auto_save": true},
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": [],
+      "steps": [
+        {"toggle_region": true},
+        {"toggle_pencil_mode": true},
+        {"fill": {"row": 0, "col": 0, "digit": 4}},
+        {"relaunch": true}
+      ],
+      "expect": {
+        "questions": 0,
+        "selected": {"row": 0, "col": 0},
+        "is_pencil": true
       }
     },
     {

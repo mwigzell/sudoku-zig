@@ -90,7 +90,8 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `solve_and_its_undo_leave_selection` | Solve and the Undo of a Solve leave the selected cell selected. | native, web, android | — |
 | `refused_move_leaves_selection` | A move refused on a given shows core's error and leaves the selection where it was. | native, web, android | — |
 | `paste_drops_selection` | Pasting a puzzle loads a new game with nothing selected. | native, web, android | — |
-| `open_drops_selection` | Opening a saved game loads it with nothing selected. | native, web, android | — |
+| `open_restores_selection` | Opening a saved game restores the selection the save was left with. | native, web, android | — |
+| `restore_keeps_pencil_and_selection` | A relaunch restores the Pencil switch and the selected cell, so the saved view comes back whole. | native, web, android | — |
 | `relaunch_restores_marks_and_their_undo` | Marks autosaved with Auto Save on come back on the next launch, and undoing a fill made before it puts back the marks the fill cleared. | native, web, android | — |
 | `clear_removes_marks` | Clear on an empty cell with marks removes them all and autosaves. | native, web, android | — |
 | `hint_reports_and_autosaves` | A hint shows its text in the status line, leaves the hinted cell empty, and autosaves like any other command. | native, web, android | — |

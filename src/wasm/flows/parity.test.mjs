@@ -654,6 +654,7 @@ function finalState(run, ui) {
     // The page draws the selection and its region from the session's snapshot.
     selected: session.state.selected,
     region: session.state.region,
+    is_pencil: session.state.is_pencil,
     config: {
       difficulty: config.difficulty,
       log_level: config.log_level,
@@ -697,6 +698,7 @@ function checkExpect(expect, events, world, run, final) {
   const selected = run.session.state.selected ?? null;
   if (expect.selected) assert.deepEqual(selected, expect.selected, "selected cell");
   if (expect.nothing_selected) assert.equal(selected, null, "nothing selected");
+  if (expect.is_pencil !== undefined) assert.equal(run.session.state.is_pencil, expect.is_pencil, "pencil mode");
 }
 
 const isSolved = (state) => state.cells.every((c) => c.value !== 0 && !c.conflict);
