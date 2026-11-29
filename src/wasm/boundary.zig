@@ -1111,7 +1111,7 @@ test "step JSON carries the tag and its payload" {
     try std.testing.expectEqualStrings("{\"step\":\"restore\",\"path\":\"/current-file\"}", out.finishJson());
     var shown_engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer shown_engine.deinit();
-    shown_engine.selected = .{ .row = 1, .col = 2 };
+    shown_engine.setSelected(.{ .row = 1, .col = 2 });
     var shown = flow.step.showGame(&shown_engine, config.Config.default(), null, "g.sud");
     try writeStepJson(out, shown);
     const shown_json = out.finishJson();

@@ -32,9 +32,9 @@ pub fn execute(engine: *game_engine.GameEngine, data: command.PencilData) game_e
     return applyForward(engine, toggle);
 }
 
-/// Flip Pencil. It is session state: not saved, and kept across New, Open and restore.
+/// Flip Pencil. It is saved with the game and restored on Restore/Open; New, Import and Paste clear it.
 pub fn toggleMode(engine: *game_engine.GameEngine) game_engine.Event {
-    engine.is_pencil = !engine.is_pencil;
+    engine.setPencil(!engine.isPencil());
     return engine.finishOkEvent(engine.state.board.asView(), false, null);
 }
 
@@ -201,17 +201,17 @@ test "Undo and Redo of a mark on an empty cell remove and restore it" {
 test "in Pencil a fill toggles a mark instead; the mode is cleared by a new game" {
     var engine = try testEngine();
     defer engine.deinit();
-    try std.testing.expect(!engine.is_pencil);
+    try std.testing.expect(!engine.isPencil());
 
     _ = engine.exec(.{ .toggle_pencil_mode = {} });
-    try std.testing.expect(engine.is_pencil);
+    try std.testing.expect(engine.isPencil());
     const ev = engine.exec(.{ .fill = .{ .row = EMPTY_ROW, .col = EMPTY_COL, .digit = .four } });
     try std.testing.expect(ev == .ok);
     try std.testing.expectEqual(cell.CellValue.zero, ev.ok.board_view.get(EMPTY_ROW, EMPTY_COL));
     try std.testing.expectEqual(markBit(.four), ev.ok.board_view.marks(EMPTY_ROW, EMPTY_COL));
 
     _ = engine.newFromOneLinePuzzle(puzzle_gen.PuzzleGen.default());
-    try std.testing.expect(!engine.is_pencil);
+    try std.testing.expect(!engine.isPencil());
     try std.testing.expectEqual(@as(board.MarkSet, 0), engine.state.board.marksAt(EMPTY_ROW, EMPTY_COL));
 }
 

@@ -91,8 +91,7 @@ pub const GameEngine = struct {
     warn_solvability: bool = false,
     /// The Pencil switch: draws the pencil marks, and in the manual game makes a digit toggle one
     /// instead of filling. Saved with the game and restored on Restore/Open; New, Import and Paste
-    /// clear it. Not the Auto Pencil setting.
-    is_pencil: bool = false,
+    /// clear it. Not the Auto Pencil setting. Lives in `state` (see `state_mod.State`).
     /// The Auto Pencil setting, given by whoever holds Config (`useConfig`). On, the marks are the
     /// board's candidates and Pencil only shows them, so a digit always fills; off, the manual game
     /// where Pencil makes a digit toggle the player's own mark.
@@ -105,8 +104,7 @@ pub const GameEngine = struct {
     /// The selected cell: set by a select, or by the last cell a move changed (fill, clear, mark,
     /// or their Undo or Redo). Deselect and starting a fresh board (New, Import, Paste) drop it;
     /// Hint, Solve and refused moves leave it. Saved with the game, restored on Restore/Open.
-    selected: ?event.CellCoord = null,
-
+    /// Lives in `state` (see `state_mod.State`).
     /// Take the Config fields the engine plays by: solvability warnings, Show Pencil Marks and
     /// Auto Pencil. The engine keeps no Config; whoever holds it calls this again after a change.
     pub fn useConfig(self: *@This(), cfg: config.Config) void {
@@ -175,17 +173,35 @@ pub const GameEngine = struct {
     /// Whether front ends draw pencil marks: the setting is on, Pencil is on,
     /// or the last command changed a mark, so a player always sees the mark they made.
     pub fn marksVisible(self: *const @This()) bool {
-        return self.show_marks or self.is_pencil or self.marks_changed;
+        return self.show_marks or self.isPencil() or self.marks_changed;
     }
 
-    /// Serialize full game state to a heap-allocated byte buffer. The live selection and
-    /// Pencil switch are folded into a copy of `state` so they travel with the save,
-    /// without mutating the engine's own state.
+    /// The selected cell, or null when nothing is selected. The single copy lives in `state`;
+    /// callers read and write it through this accessor, never `engine.state.selected`.
+    pub fn selected(self: *const @This()) ?event.CellCoord {
+        return self.state.selected;
+    }
+
+    /// Set the selected cell (null to deselect). The single copy lives in `state`.
+    pub fn setSelected(self: *@This(), coord: ?event.CellCoord) void {
+        self.state.selected = coord;
+    }
+
+    /// Whether Pencil mode is on. The single copy lives in `state`; callers read and write it
+    /// through this accessor, never `engine.state.is_pencil`.
+    pub fn isPencil(self: *const @This()) bool {
+        return self.state.is_pencil;
+    }
+
+    /// Turn Pencil mode on or off. The single copy lives in `state`.
+    pub fn setPencil(self: *@This(), on: bool) void {
+        self.state.is_pencil = on;
+    }
+
+    /// Serialize full game state to a heap-allocated byte buffer. The selection and Pencil switch
+    /// live in `state`, so they travel with the save without any engine-side copy.
     pub fn toSaveFormat(self: *const @This(), gpa: std.mem.Allocator) ![]u8 {
-        var snapshot = self.state;
-        snapshot.selected = self.selected;
-        snapshot.is_pencil = self.is_pencil;
-        return save_format.toSaveFormat(&snapshot, gpa);
+        return save_format.toSaveFormat(&self.state, gpa);
     }
 
     /// Current durable status (restored from save and updated by command policy).
@@ -201,8 +217,8 @@ pub const GameEngine = struct {
         self.state.board = loaded.board;
         self.state.history = loaded.history;
         self.state.status = loaded.status;
-        self.state.selected = loaded.selected;
-        self.state.is_pencil = loaded.is_pencil;
+        self.setSelected(loaded.selected);
+        self.setPencil(loaded.is_pencil);
         // A bookmark from the file replaces the live one; one that lands past the loaded
         // history cannot be rewound to, so it is dropped rather than refusing the game.
         self.state.bookmark = loaded.bookmark;
@@ -210,8 +226,6 @@ pub const GameEngine = struct {
             if (bookmark > self.state.history.pointer) self.state.bookmark = null;
         }
         self.state.board.validate();
-        self.selected = self.state.selected;
-        self.is_pencil = self.state.is_pencil;
     }
 
     /// Open from SUD0 bytes — the core open command calls this on every platform.
@@ -241,10 +255,8 @@ pub const GameEngine = struct {
         // A new history has nothing for a bookmark to point into.
         self.state.bookmark = null;
         self.state.board = imported;
-        self.selected = null;
-        self.is_pencil = false;
-        self.state.selected = null;
-        self.state.is_pencil = false;
+        self.setSelected(null);
+        self.setPencil(false);
     }
 
     /// The game as a puzzle: the board's cell values as 81 characters, `0` for an empty cell.
@@ -352,7 +364,7 @@ pub const GameEngine = struct {
         is_quit: bool,
         edited_cell: ?event.CellCoord,
     ) Event {
-        if (edited_cell) |c| self.selected = c;
+        if (edited_cell) |c| self.setSelected(c);
         if (self.pending_status.optional()) |msg| {
             self.state.status.reset();
             self.state.status.append(msg);
@@ -431,7 +443,7 @@ pub const GameEngine = struct {
         switch (cmd) {
             .fill => |f| {
                 // Pencil toggles a mark in the manual game only; Auto Pencil keeps a digit a fill.
-                if (self.is_pencil and !self.auto_pencil and f.digit != .zero) {
+                if (self.isPencil() and !self.auto_pencil and f.digit != .zero) {
                     return pencil_command.execute(self, .{ .row = f.row, .col = f.col, .digit = f.digit });
                 }
                 return fill_command.execute(self, f);
@@ -443,11 +455,11 @@ pub const GameEngine = struct {
                 return pencil_command.toggleMode(self);
             },
             .select => |s| {
-                self.selected = .{ .row = s.row, .col = s.col };
+                self.setSelected(.{ .row = s.row, .col = s.col });
                 return self.finishOkEvent(self.state.board.asView(), false, null);
             },
             .deselect => {
-                self.selected = null;
+                self.setSelected(null);
                 return self.finishOkEvent(self.state.board.asView(), false, null);
             },
             .clear => |c| {
@@ -913,13 +925,13 @@ test "exec fill non-given cell → .ok" {
 }
 
 fn expectSelected(engine: *const GameEngine, row: u4, col: u4) !void {
-    try std.testing.expectEqual(@as(?event.CellCoord, .{ .row = row, .col = col }), engine.selected);
+    try std.testing.expectEqual(@as(?event.CellCoord, .{ .row = row, .col = col }), engine.selected());
 }
 
 test "a fill, clear or mark selects its cell; Undo and Redo select the cell they change" {
     var engine = try GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer engine.deinit();
-    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected);
+    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
 
     _ = try expectOk(execTest(&engine, .{ .fill = .{ .row = 0, .col = 0, .digit = .four } }));
     try expectSelected(&engine, 0, 0);
@@ -951,7 +963,7 @@ test "select sets the selection and deselect drops it; neither changes the statu
     try std.testing.expectEqualStrings(status, given.ok.msg.?);
 
     const deselected = execTest(&engine, .{ .deselect = {} });
-    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected);
+    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
     try std.testing.expectEqualStrings(status, deselected.ok.msg.?);
 }
 
@@ -974,7 +986,7 @@ test "Hint, Solve and a refused move leave the selection; loading a game restore
 
     _ = try expectOk(execTest(&engine, .{ .clear = .{ .row = 0, .col = 0 } }));
     try engine.applyOneLinePuzzle(puzzle_gen.PuzzleGen.easy());
-    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected);
+    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
 }
 
 test "exec fill given cell → .error_msg" {
@@ -1761,7 +1773,7 @@ test "Auto Pencil on: a digit fills even in Pencil, and toggles no mark" {
     var engine = try GameEngine.init(puzzle_gen.PuzzleGen.default(), cfg);
     defer engine.deinit();
     _ = engine.exec(.{ .toggle_pencil_mode = {} });
-    try std.testing.expect(engine.is_pencil);
+    try std.testing.expect(engine.isPencil());
 
     const ev = engine.exec(.{ .fill = .{ .row = 0, .col = 2, .digit = .four } });
     try std.testing.expect(ev == .ok);
@@ -1923,7 +1935,7 @@ test "a new game reaches the status line through the seam and keeps no selection
     var engine = try GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer engine.deinit();
     _ = try expectOk(execTest(&engine, .{ .fill = .{ .row = 0, .col = 0, .digit = .four } }));
-    try std.testing.expect(engine.selected != null);
+    try std.testing.expect(engine.selected() != null);
 
     // Leave text in the scratch buffer, as a command that ran before would; a new game goes through
     // the seam, so its own text replaces that, not just the durable status.
@@ -1934,7 +1946,7 @@ test "a new game reaches the status line through the seam and keeps no selection
     try std.testing.expectEqualStrings(NEW_GAME_STARTED_MSG, engine.durableStatus().?);
     try std.testing.expectEqualStrings(NEW_GAME_STARTED_MSG, engine.pending_status.optional().?);
     // The selection is the new board's own; a new game neither sets nor carries one over.
-    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected);
+    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
 }
 
 test "a saved selection and Pencil do not leak onto a New, Import or Paste board" {
@@ -1946,29 +1958,29 @@ test "a saved selection and Pencil do not leak onto a New, Import or Paste board
     _ = try expectOk(execTest(&engine, .{ .fill = .{ .row = 0, .col = 0, .digit = .four } }));
     _ = try expectOk(execTest(&engine, .{ .toggle_pencil_mode = {} }));
     try expectSelected(&engine, 0, 0);
-    try std.testing.expect(engine.is_pencil);
+    try std.testing.expect(engine.isPencil());
     const saved = try engine.toSaveFormat(std.testing.allocator);
     defer std.testing.allocator.free(saved);
     try engine.fromSaveFormat(saved);
     try expectSelected(&engine, 0, 0);
-    try std.testing.expect(engine.is_pencil);
+    try std.testing.expect(engine.isPencil());
 
     // New, Import and Paste all route through applyOneLinePuzzle, which clears both.
     _ = try expectOk(engine.newFromOneLinePuzzle(puzzle_gen.PuzzleGen.hard()));
-    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected);
-    try std.testing.expect(!engine.is_pencil);
+    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
+    try std.testing.expect(!engine.isPencil());
 
     _ = try expectOk(execTest(&engine, .{ .select = .{ .row = 1, .col = 1 } }));
     _ = try expectOk(execTest(&engine, .{ .toggle_pencil_mode = {} }));
     _ = try expectOk(engine.fromPuzzle(puzzle_gen.PuzzleGen.easy()));
-    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected);
-    try std.testing.expect(!engine.is_pencil);
+    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
+    try std.testing.expect(!engine.isPencil());
 
     _ = try expectOk(execTest(&engine, .{ .select = .{ .row = 2, .col = 2 } }));
     _ = try expectOk(execTest(&engine, .{ .toggle_pencil_mode = {} }));
     _ = try expectOk(engine.pasteFromLine(puzzle_gen.PuzzleGen.easy()));
-    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected);
-    try std.testing.expect(!engine.is_pencil);
+    try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
+    try std.testing.expect(!engine.isPencil());
 }
 
 test "each board-changing command says what it did, and a new game speaks too" {

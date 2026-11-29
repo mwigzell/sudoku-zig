@@ -12,7 +12,7 @@ The terminal's `Facade.render(view, status, selection, marks_visible)` took one 
 
 ## Decision
 
-- **Core holds the selected cell** (`GameEngine.selected`, or none). It is saved with the game and restored on Restore and Open; New, Import and Paste clear it.
+- **Core holds the selected cell** (`GameEngine.state.selected`, or none). It is saved with the game and restored on Restore and Open; New, Import and Paste clear it.
 - **What sets it:** a select from the front end (web and Android: a tap or an arrow key); a fill, clear or pencil mark on a cell; Undo or Redo of a single-cell change, which selects the cell it changed.
 - **What leaves it alone:** Hint, a refused move, Solve and its Undo or Redo, and settings and file commands other than loading.
 - **What clears it:** a deselect from the front end (web and Android: tapping the selected cell again, Esc, Edit → Deselect Cell) and starting a fresh board (New, Import, Paste).

@@ -33,7 +33,7 @@ Placement decisions cite a sibling entry before they invent a new home. Ownershi
 |---|---|---|
 | Game state (board, history, `cfg`, SUD0 codec) | `GameEngine` / `src/board` | renderers, drivers, entries |
 | One-shot facts (conflict, win, last cell, msg) | engine → `Event`/`BoardView`, delivered per render | stored in renderer or driver across renders |
-| Selected cell and its region (superseded row, ADR-0019) | **core**: `GameEngine.selected`, drawn from core's `Frame` | renderer, driver (native shell), JS app, save file |
+| Selected cell and its region (superseded row, ADR-0019) | **core**: `GameEngine.state.selected`, drawn from core's `Frame` | renderer, driver (native shell), JS app, save file |
 | File I/O bytes | `FileTransport` arms (native `std.Io`; wasm JS imports, ADR-0010) | engine, board, facade |
 | Session lifecycle (`new`/`open`/`save`/`save_as`) | driver (native) / JS app (web) | renderers |
 | `io: std.Io` | host + transport arms, capability-injected (ADR-0010) | engine, facade, board, `event` |

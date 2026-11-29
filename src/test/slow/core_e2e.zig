@@ -86,7 +86,7 @@ test "core_e2e: given_auto_pencil_on_when_pencil_toggled_then_candidates_draw_an
 
     // First P: the Pencil switch comes on, so every empty cell draws its candidates.
     try std.testing.expect(!try sudoku.turn()); // P
-    try std.testing.expect(sudoku.engine.is_pencil);
+    try std.testing.expect(sudoku.engine.isPencil());
     {
         const frame = frame_mod.build(&sudoku.engine, sudoku.cfg, null);
         const drawn = frame.drawnMarks();
@@ -99,7 +99,7 @@ test "core_e2e: given_auto_pencil_on_when_pencil_toggled_then_candidates_draw_an
 
     // Second P: the switch goes off, so no cell draws marks.
     try std.testing.expect(!try sudoku.turn()); // P
-    try std.testing.expect(!sudoku.engine.is_pencil);
+    try std.testing.expect(!sudoku.engine.isPencil());
     {
         const frame = frame_mod.build(&sudoku.engine, sudoku.cfg, null);
         for (frame.drawnMarks()) |m| try std.testing.expectEqual(@as(board.MarkSet, 0), m);
@@ -583,7 +583,7 @@ test "core_e2e: given_show_region_off_when_filled_then_no_shading" {
     const first_board_end = std.mem.indexOf(u8, contents, board_marker) orelse return error.TestFailed;
     const after_fill = contents[0 .. first_board_end + board_marker.len];
     try std.testing.expect(std.mem.indexOf(u8, after_fill, region_on) == null);
-    try std.testing.expect(sudoku.engine.selected != null);
+    try std.testing.expect(sudoku.engine.selected() != null);
     try std.testing.expect(sudoku.cfg.show_region);
     try std.testing.expect(std.mem.indexOf(u8, contents, region_on) != null);
 }
