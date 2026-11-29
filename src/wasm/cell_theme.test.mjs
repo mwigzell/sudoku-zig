@@ -70,3 +70,18 @@ function cellRule(className) {
   assert.equal(given, "black", "light givens are black");
   assert.notEqual(given, player, "light given and player foregrounds differ");
 }
+
+// Pencil marks get their own foreground variable, defaulting to the given color, so a
+// mark never reads as a committed fill digit.
+{
+  const marksRule = html.match(/\n\s*\.marks \{([\s\S]*?)\n\s*\}/)?.[1];
+  assert.ok(marksRule, "page.html has the .marks rule");
+  assert.match(marksRule, /color:\s*var\(--mark-fg\)/, ".marks uses its own --mark-fg variable");
+  assert.doesNotMatch(marksRule, /color:\s*var\(--player-fg\)/, ".marks does not reuse the player fill color");
+  for (const selector of [":root", '\\[data-theme="light"\\]']) {
+    const block = themeBlock(selector);
+    const mark = varValue(block, "mark-fg");
+    const given = varValue(block, "given-fg");
+    assert.equal(mark, given, `${selector} --mark-fg matches --given-fg`);
+  }
+}
