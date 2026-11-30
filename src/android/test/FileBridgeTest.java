@@ -482,11 +482,13 @@ public final class FileBridgeTest {
         final String chosenName = chosenPath.substring(chosenPath.lastIndexOf('/') + 1);
         assertEquals(chosenName, awaitBoundName());
         final String savedHash = fileHash(chosenPath);
+        // New wrote the default file before save-as re-bound; drop it so the assertion below
+        // still means "the restart + move wrote the chosen file, not a fresh default".
+        sh("rm -f " + DEFAULT_PATH + "\n");
 
         sh("am force-stop " + APP + "\n");
         launchApp();
         startEasyGame();
-        fillAnEmptyCell();
         replaceWhenAsked(chosenName);
         awaitFileHashOtherThan(chosenPath, savedHash);
         assertEquals(chosenName, awaitFileLabel(chosenName));
@@ -505,6 +507,9 @@ public final class FileBridgeTest {
         final String chosenName = chosenPath.substring(chosenPath.lastIndexOf('/') + 1);
         assertEquals(chosenName, awaitBoundName());
         final String savedHash = fileHash(chosenPath);
+        // New wrote the default file before save-as re-bound; drop it so the assertion below
+        // still means "the restore + move wrote the chosen file, not a fresh default".
+        sh("rm -f " + DEFAULT_PATH + "\n");
 
         sh("am force-stop " + APP + "\n");
         launchApp();
