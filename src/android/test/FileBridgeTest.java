@@ -313,7 +313,6 @@ public final class FileBridgeTest {
         final String firstGameHash = fileHash(DEFAULT_PATH);
 
         startEasyGame();
-        fillAnEmptyCell();
         need(By.res(ASK_TEXT), UI_WAIT_MS);
         device.pressBack();
         assertTrue("Back closed the prompt", device.wait(Until.gone(By.res(ASK_TEXT)), UI_WAIT_MS));
@@ -353,7 +352,6 @@ public final class FileBridgeTest {
         final String firstGameHash = fileHash(DEFAULT_PATH);
 
         startEasyGame();
-        fillAnEmptyCell();
         replaceWhenAsked(DEFAULT_NAME);
         awaitFileHashOtherThan(DEFAULT_PATH, firstGameHash);
         final List<MediaEntry> after = defaultOrRenamedEntries();
@@ -391,7 +389,6 @@ public final class FileBridgeTest {
         tappedCells.clear();
         launchApp();
         startEasyGame();
-        fillAnEmptyCell();
 
         final String question = need(By.res(ASK_TEXT), UI_WAIT_MS).getText();
         assertTrue("the question names the file: " + question, question.contains(DEFAULT_NAME));
