@@ -33,7 +33,7 @@ const passingVerdict = (step: number, parity = "on") => ({
   test_added: `a test for step ${step}`,
   standards: "clean",
   on_track: true,
-  concerns: [],
+  concerns: [] as string[],
   red_on_revert: "the test fails when the production change is reverted",
   ac_at_risk: [] as string[],
   drift: false,
@@ -374,11 +374,16 @@ test("a verdict left in the worktree is cleared, so a silent reviewer cannot pas
   }
 });
 
-test("a step that is not on track stops the run: nothing is ticked and no later step starts", async () => {
+test("a step the reviewer stops on is re-run in the same run, handed the reviewer's words, until it passes", async () => {
   const dirs = fixture();
   try {
     const tracker = fakeTracker(TWO_STEPS);
-    const sandbox = fakeSandbox(dirs.worktree, [{ ...passingVerdict(1), on_track: false }, passingVerdict(2)]);
+    // The first attempt's reviewer stops the step (not on track, with a concern); the retry passes.
+    const sandbox = fakeSandbox(dirs.worktree, [
+      { ...passingVerdict(1), on_track: false, concerns: ["the page's disable never reaches the running app"] },
+      passingVerdict(1),
+      passingVerdict(2),
+    ]);
     const code = await runSteps({
       plan: planFor(TWO_STEPS),
       sandbox: sandbox as unknown as StepSandbox,
@@ -388,9 +393,46 @@ test("a step that is not on track stops the run: nothing is ticked and no later 
       project: PROJECT,
     });
 
-    assert.equal(code, 1, "a stopped run exits red");
-    assert.equal(tracker.writes.length, 0, "the failed step stays unticked");
-    assert.equal(sandbox.runs.length, 2, "the second step never starts");
+    assert.equal(code, 0, "the retried step passes and the run finishes green");
+    assert.match(tracker.body, /- \[x\] \*\*Step one:\*\*/, "the step is ticked once it passes");
+    // The retry's implementer is a second fork, handed the reviewer's own words as the brief.
+    const implementers = sandbox.runs.filter((run) => run.prompt.includes(IMPLEMENTER_MARKER));
+    assert.equal(implementers.length, 3, "step one runs its implementer twice, step two once");
+    assert.match(String(implementers[1]?.prompt), /attempted before and the reviewer stopped it/u, "the retry says it is a retry");
+    assert.match(String(implementers[1]?.prompt), /the page's disable never reaches the running app/u, "the reviewer's concern is the retry's brief");
+    assert.doesNotMatch(String(implementers[0]?.prompt), /attempted before/u, "the first attempt reads as the step alone");
+  } finally {
+    rmSync(dirs.root, { recursive: true, force: true });
+  }
+});
+
+test("a step that exhausts its retries fails the run out with the last reviewer verdict, ticking nothing later", async () => {
+  const dirs = fixture();
+  try {
+    const tracker = fakeTracker(TWO_STEPS);
+    // Four stops: the first attempt plus three retries, so the cap is exhausted on the fourth.
+    const stopped = (concern: string) => ({ ...passingVerdict(1), on_track: false, concerns: [concern] });
+    const sandbox = fakeSandbox(dirs.worktree, [
+      stopped("first stop"),
+      stopped("second stop"),
+      stopped("third stop"),
+      stopped("fourth stop"),
+    ]);
+    const code = await runSteps({
+      plan: planFor(TWO_STEPS),
+      sandbox: sandbox as unknown as StepSandbox,
+      tracker,
+      agent: {} as never,
+      runsDir: dirs.runsDir,
+      project: PROJECT,
+    });
+
+    assert.equal(code, 1, "a run that exhausts the cap exits red");
+    assert.equal(tracker.writes.length, 0, "nothing is ticked when the cap is exhausted");
+    assert.equal(sandbox.runs.length, 8, "four attempts, one implementer and one reviewer each");
+    const stopEvent = readEvents(dirs.runsDir).find((entry) => entry.kind === "stop");
+    assert.match(String(stopEvent?.message), /exhausted 3 retries/u, "the stop names the exhausted cap");
+    assert.match(String(stopEvent?.message), /the step is not on track/u, "and carries the last reviewer verdict");
   } finally {
     rmSync(dirs.root, { recursive: true, force: true });
   }

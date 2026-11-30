@@ -76,6 +76,15 @@ async function forkRole(seed: SeedSession, sandbox: StepSandbox, role: RoleFork)
 /** One implementer and one reviewer run per step. */
 export const STAGES_PER_STEP = 2;
 
+/**
+ * How many times a step the reviewer stops on is re-run before the run fails out.
+ *
+ * The first attempt is not a retry: a step is attempted once, then re-run up to this many
+ * more times with the reviewer's own words as the brief. The stop after the last retry is
+ * the run's failure, carrying the last reviewer verdict.
+ */
+export const MAX_RETRIES = 3;
+
 /** What the loop is told before it starts: the run's issue, branch and sandbox. */
 export interface StepLoopOptions {
   /** The run as read from the issue before the sandbox existed. */
@@ -234,70 +243,92 @@ export async function runSteps(options: StepLoopOptions): Promise<number> {
     // Sandcastle reserves SOURCE_BRANCH (the run branch, which the prompt reads directly) and
     // TARGET_BRANCH (the host's current branch, which the harness must not depend on). The run's
     // own base travels under its own name, so the review diff range is the branch it was cut from.
-    const promptArgs = {
-      ISSUE: plan.issue,
-      STEP: step.position,
-      STEPS_TOTAL: steps.length,
-      STEP_TITLE: step.title,
-      RETRY_NOTE: retryNote(runsDir, step.position),
-      BASE_BRANCH: plan.targetBranch,
-      VERIFY: gate.command,
-      PARITY: gate.parity,
-      ...childArgs(step.child, project),
-    };
-
     event("step", `${stage}: ${step.title}`, { at: step.position, of: steps.length });
-    event("agent-start", `${stage} implementer`);
-    const implement = await waiting(`${stage} implementer`, forkRole(seed, sandbox, {
-      name: `implementer-${stage.replace(" ", "-").replace("/", "of")}`,
-      promptFile: project.paths.prompts.implement,
-      promptArgs,
-    }));
-    event("agent-end", `${stage} implementer`);
-    logCost(`${stage} implementer`, implement);
-    if (implement.commits.length === 0) return stop(`the implementer committed nothing for ${stage}`);
-    if (implement.commits.length > 1) {
-      return stop(`the implementer made ${implement.commits.length} commits for ${stage}; a step is one commit`);
+
+    // One implementer and one reviewer per attempt. A step the reviewer stops on is re-run with
+    // the reviewer's own words as the brief, up to MAX_RETRIES more times; the stop after the last
+    // retry fails the run out with the last reviewer verdict, and nothing later is ticked.
+    // `decision` is declared here so the tick below reads the step the passing attempt named.
+    let decision: ReturnType<typeof decide> | null = null;
+    for (let attempt = 1; attempt <= MAX_RETRIES + 1; attempt++) {
+      // The retry note is read fresh each attempt: a first attempt has none, and a retry reads the
+      // reviewer's own words from the verdict the previous attempt kept.
+      const promptArgs = {
+        ISSUE: plan.issue,
+        STEP: step.position,
+        STEPS_TOTAL: steps.length,
+        STEP_TITLE: step.title,
+        RETRY_NOTE: retryNote(runsDir, step.position),
+        BASE_BRANCH: plan.targetBranch,
+        VERIFY: gate.command,
+        PARITY: gate.parity,
+        ...childArgs(step.child, project),
+      };
+
+      event("agent-start", `${stage} implementer`);
+      const implement = await waiting(`${stage} implementer`, forkRole(seed, sandbox, {
+        name: `implementer-${stage.replace(" ", "-").replace("/", "of")}`,
+        promptFile: project.paths.prompts.implement,
+        promptArgs,
+      }));
+      event("agent-end", `${stage} implementer`);
+      logCost(`${stage} implementer`, implement);
+      if (implement.commits.length === 0) return stop(`the implementer committed nothing for ${stage}`);
+      if (implement.commits.length > 1) {
+        return stop(`the implementer made ${implement.commits.length} commits for ${stage}; a step is one commit`);
+      }
+
+      const verdictPath = join(sandbox.worktreePath, project.paths.verdicts.step);
+      // A resumed run reuses the worktree, and a child step writes the matrix at the same path the
+      // whole-branch review uses: clear both so only this agent's write can answer for this step.
+      clearVerdict(verdictPath);
+      clearVerdict(join(sandbox.worktreePath, project.paths.verdicts.criteria));
+
+      event("agent-start", `${stage} reviewer`);
+      const review = await waiting(`${stage} reviewer`, forkRole(seed, sandbox, {
+        name: `reviewer-${stage.replace(" ", "-").replace("/", "of")}`,
+        promptFile: project.paths.prompts.review,
+        promptArgs,
+      }));
+      event("agent-end", `${stage} reviewer`);
+      logCost(`${stage} reviewer`, review);
+      if (review.commits.length > 0) return stop(`the reviewer committed to ${plan.branch}; a review may not write`);
+
+      if (!existsSync(verdictPath)) return stop(`the reviewer wrote no ${project.paths.verdicts.step} for ${stage}`);
+      const keptVerdict = join(runsDir, `step-${step.position}-verdict.json`);
+      copyFileSync(verdictPath, keptVerdict);
+
+      const read = readVerdict(readFileSync(keptVerdict, "utf8"));
+      if ("problem" in read) return stop(read.problem);
+
+      decision = decide(read.verdict, step.position);
+      if (decision.kind === "stop") {
+        event("verdict", `${stage}: STOP — ${decision.reason}`);
+        if (attempt <= MAX_RETRIES) {
+          event("retry", `${stage}: attempt ${attempt} stopped; re-running with the reviewer's words`);
+          continue;
+        }
+        return stop(`step ${step.position} exhausted ${MAX_RETRIES} retries; last reviewer verdict: ${decision.reason}`);
+      }
+
+      // The run gave this step a gate; a verdict that declares another one did not run it, so its
+      // green is about a different check. This is a host check, not the reviewer's verdict on the
+      // step's quality, so it stops the run outright rather than retrying the implementer.
+      const wrongGate = parityMismatch(read.verdict, gate.parity);
+      if (wrongGate !== null) {
+        event("verdict", `${stage}: STOP — ${wrongGate}`);
+        return stop(wrongGate);
+      }
+
+      event("verdict", `${stage}: PASS`);
+      break;
     }
 
-    const verdictPath = join(sandbox.worktreePath, project.paths.verdicts.step);
-    // A resumed run reuses the worktree, and a child step writes the matrix at the same path the
-    // whole-branch review uses: clear both so only this agent's write can answer for this step.
-    clearVerdict(verdictPath);
-    clearVerdict(join(sandbox.worktreePath, project.paths.verdicts.criteria));
-
-    event("agent-start", `${stage} reviewer`);
-    const review = await waiting(`${stage} reviewer`, forkRole(seed, sandbox, {
-      name: `reviewer-${stage.replace(" ", "-").replace("/", "of")}`,
-      promptFile: project.paths.prompts.review,
-      promptArgs,
-    }));
-    event("agent-end", `${stage} reviewer`);
-    logCost(`${stage} reviewer`, review);
-    if (review.commits.length > 0) return stop(`the reviewer committed to ${plan.branch}; a review may not write`);
-
-    if (!existsSync(verdictPath)) return stop(`the reviewer wrote no ${project.paths.verdicts.step} for ${stage}`);
-    const keptVerdict = join(runsDir, `step-${step.position}-verdict.json`);
-    copyFileSync(verdictPath, keptVerdict);
-
-    const read = readVerdict(readFileSync(keptVerdict, "utf8"));
-    if ("problem" in read) return stop(read.problem);
-
-    const decision = decide(read.verdict, step.position);
-    if (decision.kind === "stop") {
-      event("verdict", `${stage}: STOP — ${decision.reason}`);
-      return stop(decision.reason);
+    // The loop only falls through on a tick; anything else returned a stop above. A null here
+    // would mean the loop ended without a verdict, which is a bug the run must not paper over.
+    if (decision === null || decision.kind !== "tick") {
+      return stop(`step ${step.position} ended without a passing verdict`);
     }
-
-    // The run gave this step a gate; a verdict that declares another one did not run it, so its
-    // green is about a different check. Never keep the hole open, and never accept it a step early.
-    const wrongGate = parityMismatch(read.verdict, gate.parity);
-    if (wrongGate !== null) {
-      event("verdict", `${stage}: STOP — ${wrongGate}`);
-      return stop(wrongGate);
-    }
-
-    event("verdict", `${stage}: PASS`);
 
     // A sub-issue step is a whole issue: its own reviewer judged that child's criteria, and the host
     // ticks them on the child. A child with any criterion still failing is not a finished step.

@@ -47,10 +47,12 @@ A run aimed at another issue, or one that left no `run.json` record of its aim, 
    exists to falsify the implementer's work, so it must not inherit the implementer's transcript, and
    a fork gives both a warm prefix and a clean role. An agent that cannot fork stops the run, naming
    that, rather than spawning cold for every step.
-5. **Per step, two roles.** An implementer performs that step only (red test, green, one `verify`
+5. **Per step, two roles, looped.** An implementer performs that step only (red test, green, one `verify`
    run, red-on-revert proof, docs) and commits once; a reviewer tries to falsify it — re-reading the
    implementer's gate output rather than repeating the run — and writes `.sandcastle/verdict.json`.
-   A step with no commit, two commits, or a reviewer that commits at all stops the run.
+   A reviewer that stops the step re-runs the implementer with the reviewer's own words, up to
+   `MAX_RETRIES` (3) more times; the stop after the last retry fails the run out. A step with no
+   commit, two commits, or a reviewer that commits at all stops the run outright.
 6. **The host reads the verdict** and decides (see below). On a pass it ticks that step on the issue and
    records the tick. Nothing else is ever written to the issue, and acceptance criteria are never touched.
 7. **After the last tick, the whole-branch review** runs: one more fork reads the entire diff and judges
@@ -295,7 +297,10 @@ the run's own base as `BASE_BRANCH` so a review range never depends on the host'
 - **No issue picking.** `--issue N` is required; the harness never chooses from labels. It does read
   one: an issue without `ready-for-agent` is refused, because the label is triage's word that the work
   is specified.
-- **No retry.** A step that stops the run is a human's to re-scope; the run does not re-attempt it.
+- **A step retries up to `MAX_RETRIES` (3) times.** A step the reviewer stops on is re-run in the
+  same run, handed the reviewer's own words, until it passes or the cap is exhausted; the stop after
+  the last retry fails the run out with the last reviewer verdict. Retries reset on resume: a resumed
+  run starts the failed step fresh at attempt 1.
 - **Ticks outlive a drop before the ledger existed.** A pre-ledger run's ticks cannot be reverted, and the
   drop says so.
 - **The gate covers the harness**, via the `sandcastle-test` build step in `zig build verify`; a timing

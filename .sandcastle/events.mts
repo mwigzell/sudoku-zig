@@ -16,6 +16,7 @@ export type EventKind =
   | "agent-cost"
   | "heartbeat"
   | "verdict"
+  | "retry"
   | "tick"
   | "criterion"
   | "end"
