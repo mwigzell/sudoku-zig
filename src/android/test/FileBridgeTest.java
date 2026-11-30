@@ -721,7 +721,6 @@ public final class FileBridgeTest {
 
         launchApp();
         startEasyGame();
-        fillAnEmptyCell();
         need(By.res(ASK_OK), UI_WAIT_MS);
         return earlierHash;
     }
