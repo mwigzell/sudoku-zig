@@ -928,7 +928,6 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public String currentSudokuFileName() {
-            if (currentUri() == null) return "";
             return currentNameOr("");
         }
 
