@@ -52,7 +52,6 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -92,8 +91,6 @@ public final class MainActivity extends Activity {
     private static final String JSON_FAILED_FALLBACK = "{\"" + KEY_OK + "\":false}";
     /** Failure kinds the bridge reports to JS; core words what the user sees, the kind and detail are logged. */
     private static final String FAILED_SAVE = "save_failed";
-    /** Internal sentinel: the bound file's backing is gone, so the caller unbinds and falls back to a fresh file. */
-    private static final String FAILED_GONE = "gone";
     private static final String FAILED_OPEN = "open_failed";
     private static final String FAILED_INTERRUPTED = "interrupted";
     private static final String FAILED_PAYLOAD = "invalid_payload";
@@ -738,31 +735,19 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Write `bytes` to `uri`; null when written, else the failure result. A missing backing file is reported as gone so the caller can unbind and fall back. */
+    /** Write `bytes` to `uri`; null when written, else the failure result. Gone-ness is decided by `currentUri`, not here. */
     private String writeBytes(Uri uri, byte[] bytes) {
         try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
             if (out == null) return jsonFailed(FAILED_SAVE);
             out.write(bytes);
             out.flush();
             return null;
-        } catch (FileNotFoundException err) {
-            Log.i(LOG_IDENTITY, "expected: bound file backing is gone; falling back to a fresh default file (" + err + ")");
-            return FAILED_GONE;
         } catch (IOException err) {
             return jsonFailed(FAILED_SAVE, err);
         }
     }
 
-    /** Remove a MediaStore entry whose backing file is gone, so a fresh default file can take its name. */
-    private void deleteDanglingEntry(Uri uri) {
-        try {
-            getContentResolver().delete(uri, null, null);
-        } catch (RuntimeException err) {
-            Log.w(LOG_IDENTITY, "could not delete dangling entry " + uri + ": " + err);
-        }
-    }
-
-    /** Write the saved game to `uri` and bind it; a file this install has no permission for is reported as taken, and a gone file is unbound, deleted, and falls back to the default visible file. */
+    /** Write the saved game to `uri` and bind it; a file this install has no permission for is reported as taken. */
     private String saveBytesTo(Uri uri, byte[] bytes, String fallbackName) {
         final String failed;
         try {
@@ -774,11 +759,6 @@ public final class MainActivity extends Activity {
         if (failed == null) {
             rememberCurrentFile(uri, fallbackName);
             return jsonSaveOk(currentNameOr(fallbackName));
-        }
-        if (FAILED_GONE.equals(failed)) {
-            forgetCurrentFileBinding(uri);
-            deleteDanglingEntry(uri);
-            return saveToDefaultVisible(bytes, fallbackName);
         }
         return failed;
     }
@@ -809,7 +789,6 @@ public final class MainActivity extends Activity {
         final String name = displayNameOf(uri, suggestedName);
         if (!bindsFile) {
             final String failed = writeBytes(uri, bytes);
-            if (FAILED_GONE.equals(failed)) return saveToDefaultVisible(bytes, name);
             return failed != null ? failed : jsonSaveOk(name);
         }
         rememberPersistedPermission(result);
