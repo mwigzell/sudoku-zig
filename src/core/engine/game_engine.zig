@@ -547,7 +547,12 @@ pub const GameEngine = struct {
             error.Conflict => return self.errorEvent(SOLVE_CONFLICT_MSG),
         };
         switch (solved) {
-            .none => return self.finishOkEvent(self.state.board.asView(), false, null),
+            // An unsolvable board is a dead end, not a silent no-op: the player needs to know
+            // their earlier move made the puzzle unsatisfiable so they can Undo it.
+            .none => {
+                self.appendPendingStatus(hint_command.no_solution_msg);
+                return self.finishOkEvent(self.state.board.asView(), false, null);
+            },
             .solution => |grid| {
                 if (self.placeSolution(grid)) |failed| return failed;
                 self.state.history.truncateFuture();
@@ -643,8 +648,8 @@ test "exec solve_for_me returns ok and leaves an unsolvable board unchanged" {
 
     const ev = execTest(&engine, .{ .solve_for_me = {} });
     _ = try expectOk(ev);
-    try std.testing.expect(ev.ok.msg == null);
-    try std.testing.expect(engine.durableStatus() == null);
+    try std.testing.expectEqualStrings(hint_command.no_solution_msg, ev.ok.msg.?);
+    try std.testing.expectEqualStrings(hint_command.no_solution_msg, engine.durableStatus().?);
     try std.testing.expectEqual(before, board.toFlat(engine.state.board));
     try std.testing.expectEqual(@as(usize, 0), engine.state.history.count());
 }
