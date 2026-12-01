@@ -16,6 +16,7 @@ const save_mod = @import("save.zig");
 const export_mod = @import("export.zig");
 const forget_mod = @import("forget.zig");
 const startup_config = @import("../startup/config.zig");
+const startup_policy = @import("../startup/policy.zig");
 const logger = @import("../logger.zig");
 
 const log = logger.Logger(.flow);
@@ -36,6 +37,31 @@ pub const IMPORT_FAILED_MSG = "The puzzle could not be imported.";
 pub const PASTE_FAILED_MSG = "There is no puzzle on the clipboard to paste.";
 /// Status a load that shows no game ends with: the last status no longer describes the board.
 pub const LOAD_ENDED_STATUS = "";
+
+/// The You-win dialog's title: the reward moment, distinct from the durable status line.
+pub const WIN_TITLE = "You win!";
+/// The You-win dialog's text: what the player just did.
+pub const WIN_TEXT = "You solved the puzzle.";
+
+/// The You-win dialog: the reward and the next-game decision in one place. `auto_new` only
+/// changes the buttons — a single OK (acknowledge and stay) or "Keep"/"New game" (advance).
+pub fn makeWinPrompt(auto_new: bool) step_mod.PromptMessage {
+    if (auto_new) {
+        return .{
+            .type = .information,
+            .title = WIN_TITLE,
+            .text = WIN_TEXT,
+            .buttons = &.{ startup_policy.RESTORE_SOLVED_CANCEL_LABEL, startup_policy.RESTORE_SOLVED_OK_LABEL },
+            .cancel = step_mod.QUESTION_CANCEL,
+        };
+    }
+    return .{
+        .type = .information,
+        .title = WIN_TITLE,
+        .text = WIN_TEXT,
+        .buttons = &.{step_mod.OK_LABEL},
+    };
+}
 
 /// The lead-in of a load whose pointer write the settings store refused: the game is on screen,
 /// so what the player learns first is that the next launch will not reopen it.
@@ -70,8 +96,12 @@ pub const CommandFlow = struct {
     write: Write = undefined,
     /// The new game's first write, run when Auto Save is on; reports where it landed.
     new_game: SaveFlow = undefined,
+    /// The status line the solved board shows once the win dialog is answered; set on the win.
+    won_msg: ?[]const u8 = null,
+    /// The win dialog's New game was chosen: the next game writes like a New command, not a move autosave.
+    after_win_new: bool = false,
 
-    const Phase = enum { start, gathering, writing, showing, resolving_new, writing_new, persisting, autosaving, clearing, finished };
+    const Phase = enum { start, gathering, writing, showing, won_showing, won, generating_after_win, resolving_new, writing_new, persisting, autosaving, clearing, finished };
     const Write = union(enum) { save: SaveFlow, @"export": ExportFlow };
 
     /// Run `cmd` on `engine` under `cfg`; `session` is the file the follow-up autosave writes.
@@ -92,13 +122,44 @@ pub const CommandFlow = struct {
                 if (input != .ack) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
                 // A generated game is written when it exists, not when the player first moves;
                 // with Auto Save off the app writes nothing and the load stays detached.
-                if (self.cmd == .new and self.cfg.auto_save) {
+                if ((self.cmd == .new or self.after_win_new) and self.cfg.auto_save) {
                     self.phase = .resolving_new;
                     return self.startNewGameWrite();
                 }
                 self.persist = ConfigFlow.afterCommand(self.cfg.*, self.cmd);
                 self.phase = .persisting;
                 return self.continuePersist(.start);
+            },
+            .won_showing => {
+                // The board was just drawn solved; now show the win dialog over it.
+                if (input != .ack) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
+                self.phase = .won;
+                return .{ .prompt_message = makeWinPrompt(self.cfg.auto_new) };
+            },
+            .won => {
+                const pressed = switch (input) {
+                    .pressed => |i| i,
+                    else => return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG)),
+                };
+                // "New game" (rightmost, the default) advances; "Keep" or the single OK stays.
+                if (self.cfg.auto_new and pressed == step_mod.QUESTION_OK) {
+                    self.after_win_new = true;
+                    self.phase = .generating_after_win;
+                    return .{ .generate_game = self.cfg.difficulty };
+                }
+                return self.showWonBoard();
+            },
+            .generating_after_win => {
+                const generated = switch (input) {
+                    .generated => |g| g,
+                    else => return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG)),
+                };
+                switch (generated) {
+                    .line => |line| return self.load(.new_game, line),
+                    // Backing out of the next game keeps the solved board on screen.
+                    .cancelled => return self.showWonBoard(),
+                    .failed => |reason| return self.failed(step_mod.GENERATE_FAILED_MSG, reason),
+                }
             },
             .resolving_new => {
                 const name = switch (input) {
@@ -215,10 +276,28 @@ pub const CommandFlow = struct {
         switch (ev) {
             .error_msg => |msg| return self.finish(step_mod.promptError(msg)),
             .ok => |ok| {
+                // The board just became solved: the win dialog is the reward and the next-game
+                // decision; the status line stays as the durable record. `just_won` is the single
+                // transition signal, so the dialog shows once, not on every edit of a solved board.
+                if (ok.just_won) {
+                    self.won_msg = ok.msg;
+                    // Draw the solved board first, then show the win dialog over it: the
+                    // `.won_showing` phase turns the board's ack into the dialog step.
+                    self.phase = .won_showing;
+                    return step_mod.showGame(self.engine, self.cfg.*, ok.msg, self.session.currentFile());
+                }
                 self.phase = .showing;
                 return step_mod.showGame(self.engine, self.cfg.*, ok.msg, self.session.currentFile());
             },
         }
+    }
+
+    /// Show the solved board after the win dialog is answered (Keep, or the single OK). The
+    /// board is already on the engine; this re-enters the normal showing→persist→autosave path
+    /// with the win status line, so the reward and the durable record stay together.
+    fn showWonBoard(self: *CommandFlow) Step {
+        self.phase = .showing;
+        return step_mod.showGame(self.engine, self.cfg.*, self.won_msg, self.session.currentFile());
     }
 
     fn startWrite(self: *CommandFlow, write: Write) Step {
@@ -606,6 +685,32 @@ test "new with autosave off writes nothing and stays detached" {
     // Auto Save off: the new game is shown but not written; the load stays detached.
     try testing.expect(flow.next(.ack) == .done);
     try testing.expectEqual(@import("../file_policy.zig").WriteContext.detached, session.write_context);
+}
+
+test "the win dialog's New game writes the next game like a New command, not a move autosave" {
+    var cfg = config.Config.default();
+    cfg.auto_new = true;
+    cfg.auto_save = true;
+    // One gap at row 4, col 4 (digit 6); the fill completes the board and fires the win dialog.
+    const nearly_solved = "483921657967345821251876493548132976729504138136798245372689514814253769695417382";
+    var engine = try game_engine.GameEngine.init(nearly_solved, cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    session.setCurrentFile("game.sud");
+    session.apply(.open_success);
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .fill = .{ .row = 4, .col = 4, .digit = .six } });
+    // The fill completes the board: the win dialog offers New game / Keep.
+    _ = flow.next(.start).show_game;
+    try testing.expect(flow.next(.ack) == .prompt_message);
+    // New game (the default) generates the next game.
+    try testing.expect(flow.next(.{ .pressed = step_mod.QUESTION_OK }) == .generate_game);
+    _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } }).show_game;
+    // The next game must be written like a New command: to the current file, reporting where it landed.
+    try testing.expectEqualStrings("game.sud", flow.next(.ack).autosave.name);
+    const wrote = flow.next(.{ .wrote = .{ .ok = "game.sud" } });
+    try testing.expect(wrote == .show_status);
+    try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"game.sud"}), wrote.show_status);
 }
 
 test "save with no current file asks for the default target, writes it and reports where" {

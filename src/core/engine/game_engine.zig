@@ -440,59 +440,54 @@ pub const GameEngine = struct {
         self.beginPendingStatus();
         self.marks_changed = false;
         self.last_exec_changed = true;
-        switch (cmd) {
-            .fill => |f| {
+        // The board just became solved on this command: the flow shows the You-win dialog once,
+        // not on every edit of an already-solved board. Captured before dispatch so the transition
+        // is the single signal, independent of which command completed the board.
+        const was_solved = self.state.board.isSolved();
+        var result: Event = switch (cmd) {
+            .fill => |f| blk: {
                 // Pencil toggles a mark in the manual game only; Auto Pencil keeps a digit a fill.
                 if (self.isPencil() and !self.auto_pencil and f.digit != .zero) {
-                    return pencil_command.execute(self, .{ .row = f.row, .col = f.col, .digit = f.digit });
+                    break :blk pencil_command.execute(self, .{ .row = f.row, .col = f.col, .digit = f.digit });
                 }
-                return fill_command.execute(self, f);
+                break :blk fill_command.execute(self, f);
             },
-            .pencil => |p| {
-                return pencil_command.execute(self, p);
-            },
-            .toggle_pencil_mode => {
-                return pencil_command.toggleMode(self);
-            },
-            .select => |s| {
+            .pencil => |p| pencil_command.execute(self, p),
+            .toggle_pencil_mode => pencil_command.toggleMode(self),
+            .select => |s| blk: {
                 self.setSelected(.{ .row = s.row, .col = s.col });
-                return self.finishOkEvent(self.state.board.asView(), false, null);
+                break :blk self.finishOkEvent(self.state.board.asView(), false, null);
             },
-            .deselect => {
+            .deselect => blk: {
                 self.setSelected(null);
-                return self.finishOkEvent(self.state.board.asView(), false, null);
+                break :blk self.finishOkEvent(self.state.board.asView(), false, null);
             },
-            .clear => |c| {
-                return clear_command.execute(self, c);
-            },
-            .quit => {
-                return quit_command.execute(self);
-            },
-            .undo => {
-                return undo_command.execute(self);
-            },
-            .redo => {
-                return redo_command.execute(self);
-            },
-            .bookmark => {
-                return bookmark_command.set(self);
-            },
-            .rewind => {
-                return bookmark_command.rewind(self);
-            },
-            .solve_for_me => {
-                return self.solveForMe();
-            },
-            .hint => |h| {
-                return hint_command.execute(self, h);
-            },
+            .clear => |c| clear_command.execute(self, c),
+            .quit => quit_command.execute(self),
+            .undo => undo_command.execute(self),
+            .redo => redo_command.execute(self),
+            .bookmark => bookmark_command.set(self),
+            .rewind => bookmark_command.rewind(self),
+            .solve_for_me => self.solveForMe(),
+            .hint => |h| hint_command.execute(self, h),
             .settings => @panic("settings routed in Sudoku"),
             // The renderer opens the Menu; it reaches core only when the player picked nothing,
             // and then the game is shown again as it is.
-            .menu => return self.unchanged(),
+            .menu => self.unchanged(),
             .set_config => @panic("config commands run in the core command flow"),
             .save, .open, .import, .@"export", .copy, .paste, .new, .save_as => @panic("load and write commands run in the core command flow"),
+        };
+        // Stamp the win transition on the result so the flow can reward it without re-deriving
+        // board state; every command that completes the board (fill, undo, redo, paste) lands here.
+        // Solve is excluded: it is a "show me the answer" action, so the player studies the solved
+        // board without the win dialog or status interrupting (both are suppressed on this path).
+        if (!was_solved and self.state.board.isSolved() and cmd != .solve_for_me) {
+            switch (result) {
+                .ok => |*ok| ok.just_won = true,
+                .error_msg => {},
+            }
         }
+        return result;
     }
 
     /// Attempt to fill a cell with a digit. Records mutation in history.
@@ -561,8 +556,8 @@ pub const GameEngine = struct {
                     return self.errorEvent(MOVE_NOT_RECORDED_MSG);
                 };
                 self.state.board.validate();
-                self.beginPendingStatus();
-                self.appendPendingStatus(WIN_STATUS_MSG);
+                // Solve is a "show me the answer" action: no win status or dialog, so the player
+                // studies the solved board uninterrupted. The durable status stays as it was.
                 return self.finishOkEvent(self.state.board.asView(), false, null);
             },
         }
@@ -631,10 +626,10 @@ test "exec solve_for_me fills a known partial as one solve batch" {
         .solve_batch => {},
         .cell, .mark => return error.TestFailed,
     }
-    try std.testing.expect(ev.ok.msg != null);
-    try std.testing.expect(std.mem.indexOf(u8, ev.ok.msg.?, "You win!") != null);
-    try std.testing.expect(engine.durableStatus() != null);
-    try std.testing.expect(std.mem.indexOf(u8, engine.durableStatus().?, "You win!") != null);
+    // Solve is a "show me the answer" action: no win status or dialog, so the durable status
+    // stays as it was and the board is simply shown solved.
+    try std.testing.expect(ev.ok.msg == null);
+    try std.testing.expect(engine.durableStatus() == null);
     try std.testing.expect(!engine.getLegend(false).solve);
 }
 

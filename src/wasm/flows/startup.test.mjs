@@ -204,7 +204,7 @@ for (const deleteIt of [true, false]) {
   // Restored game already solved: core asks; New game generates at the saved difficulty.
   const bytes = await savedGameBytes(SOLVED_LINE);
   const run = await runStartupScenario({
-    config: { auto_restore: true, difficulty: "hard" },
+    config: { auto_restore: true, auto_new: true, difficulty: "hard" },
     currentFile: { name: "game.sud", bytes },
     answers: [true],
     generated: [{ ok: true, line: OPEN_LINE }],
@@ -222,11 +222,24 @@ for (const deleteIt of [true, false]) {
   // Restored game already solved, Keep: the solved board stays.
   const bytes = await savedGameBytes(SOLVED_LINE);
   const run = await runStartupScenario({
-    config: { auto_restore: true },
+    config: { auto_restore: true, auto_new: true },
     currentFile: { name: "game.sud", bytes },
     answers: [false],
   });
   assert.equal(run.outcome.kind, "done");
+  assert.equal(run.generateCalls.length, 0);
+  assert.equal(run.session.state.cells[0].value, 4);
+}
+
+{
+  // Restored game already solved with auto_new off: no question, the solved board just shows.
+  const bytes = await savedGameBytes(SOLVED_LINE);
+  const run = await runStartupScenario({
+    config: { auto_restore: true },
+    currentFile: { name: "game.sud", bytes },
+  });
+  assert.equal(run.outcome.kind, "done");
+  assert.equal(run.asked.length, 0);
   assert.equal(run.generateCalls.length, 0);
   assert.equal(run.session.state.cells[0].value, 4);
 }

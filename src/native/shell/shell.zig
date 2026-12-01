@@ -451,8 +451,10 @@ test "autosave does not clobber undo win status with saved-to message" {
 
     const responses = [_][]const u8{
         "fill E5 6",
+        "",
         "clear E5",
         "undo",
+        "",
         "quit",
     };
     var host = host_mod.Host.createForTest(cfg, &responses);
@@ -628,6 +630,7 @@ test "win state stays manual: no automatic transition after You win" {
 
     const responses = [_][]const u8{
         "fill E5 6",
+        "1",
         "quit",
     };
     var host = host_mod.Host.createForTest(cfg, &responses);
@@ -646,7 +649,9 @@ test "win state stays manual: no automatic transition after You win" {
 
     const output = std.Io.Writer.buffered(&host.session.writer.mock.writer);
     try std.testing.expect(std.mem.indexOf(u8, output, "You win!") != null);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, output, "You win!"));
+    // The win shows three times: the solved board's status line (drawn before the dialog), the
+    // win dialog's title, and the solved board drawn again after the dialog is answered.
+    try std.testing.expectEqual(@as(usize, 3), std.mem.count(u8, output, "You win!"));
 
     const solved = app.engine.toPuzzle();
     const expected =
@@ -1134,6 +1139,9 @@ test "replace confirm: redo autosave in detached context requires prompt before 
 
     var cfg = config.Config.default();
     cfg.auto_save = true;
+    // The win dialog on the redo re-solve is a single OK here, so it is acknowledged without
+    // consuming a scripted answer; the replace prompt below is the one the test drives.
+    cfg.auto_new = false;
     var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = MemoryTransport.DIR });
     defer app.deinit();
     const almost = "483921657967345821251876493548132976729504138136798245372689514814253769695417382";

@@ -72,6 +72,10 @@ public final class FileBridgeTest {
     private static final String AUTO_SAVE_CONFIG_FMT =
         "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"system\",\"show_region\":false,"
             + "\"warn_solvability\":false,\"auto_restore\":%b,\"auto_new\":false,\"auto_save\":true}}";
+    /** Auto New and Auto Save on, Auto Restore on: the solved board offers New game at the win and at launch. */
+    private static final String AUTO_NEW_CONFIG =
+        "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"system\",\"show_region\":false,"
+            + "\"warn_solvability\":false,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true}}";
     /** Light theme, nothing to restore. */
     private static final String LIGHT_THEME_CONFIG =
         "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"light\",\"show_region\":false,"
@@ -655,39 +659,48 @@ public final class FileBridgeTest {
     }
 
     /**
-     * The solved game is on disk, so the next launch offers New game; accepting it must write the generated
-     * game before the player moves, or the launch after that offers the solved game again.
+     * The win dialog's Keep branch: solving with auto_new on offers Keep / New game; Keep stays on the
+     * solved board, autosaves it, and the next launch then offers New game from the restored solved board.
      */
     @Test
-    public void newGameFromTheSolvedPromptIsWrittenBeforeTheNextLaunch() throws IOException {
-        sh("rm -f " + DEFAULT_PATH + "\n");
-        writeAutoSaveConfig(true);
+    public void winningAndKeepingStaysSolvedThenTheRelaunchOffersNewGame() throws IOException {
+        writeConfig(AUTO_NEW_CONFIG);
         launchApp();
-        startEasyGame();
+        // auto_new on with no file auto-generates at boot; acknowledge it to reach a fresh game.
+        continueGeneration();
         sh("logcat -c\n");
         need(By.text("Edit"), UI_WAIT_MS).click();
         need(By.res("edit-solve"), UI_WAIT_MS).click();
+        // The win dialog offers Keep / New game; Keep stays on the solved board and autosaves it.
+        need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
         awaitLog(RESTORE_COPY_WRITE);
 
         sh("am force-stop " + APP + "\n");
         launchApp();
+        // The restored board is solved, so auto_new on asks whether to start a new game.
         need(By.res(ASK_TEXT), UI_WAIT_MS);
-        sh("logcat -c\n");
-        need(By.res(ASK_OK), UI_WAIT_MS).click();
-        need(By.res("board"), UI_WAIT_MS);
-        continueGeneration();
-        awaitLog(RESTORE_COPY_WRITE);
+    }
 
-        sh("am force-stop " + APP + "\n");
+    /**
+     * The win dialog's New game branch: solving with auto_new on offers Keep / New game; New game
+     * generates the next game, leaving the solved board behind.
+     */
+    @Test
+    public void winningAndChoosingNewGameGeneratesTheNextGame() throws IOException {
+        writeConfig(AUTO_NEW_CONFIG);
         launchApp();
-        // The restored board must be the generated game, not the solved one: it has empty cells,
-        // and the solved prompt must not come back after the page has had time to show it.
+        // auto_new on with no file auto-generates at boot; acknowledge it to reach a fresh game.
+        continueGeneration();
+        sh("logcat -c\n");
+        need(By.text("Edit"), UI_WAIT_MS).click();
+        need(By.res("edit-solve"), UI_WAIT_MS).click();
+        // New game (rightmost) generates the next game.
+        need(By.res(ASK_OK), UI_WAIT_MS).click();
+        continueGeneration();
+        // The new game's first autosave finds the boot game's file; replace it.
+        replaceWhenAsked(DEFAULT_NAME);
+        // The new board has empty cells: it is not the solved board.
         firstEmptyCellCenter();
-        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
-        while (SystemClock.uptimeMillis() < deadline) {
-            assertFalse("the solved game was offered again", device.hasObject(By.res(ASK_TEXT)));
-            SystemClock.sleep(POLL_MS);
-        }
     }
 
     /** A new game's first autosave over an existing file asks first; answer Replace. */
