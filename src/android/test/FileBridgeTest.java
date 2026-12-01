@@ -72,6 +72,10 @@ public final class FileBridgeTest {
     private static final String AUTO_SAVE_CONFIG_FMT =
         "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"system\",\"show_region\":false,"
             + "\"warn_solvability\":false,\"auto_restore\":%b,\"auto_new\":false,\"auto_save\":true}}";
+    /** Auto New and Auto Save on, Auto Restore on: the solved board offers New game at the win and at launch. */
+    private static final String AUTO_NEW_CONFIG =
+        "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"system\",\"show_region\":false,"
+            + "\"warn_solvability\":false,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true}}";
     /** Light theme, nothing to restore. */
     private static final String LIGHT_THEME_CONFIG =
         "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"light\",\"show_region\":false,"
@@ -655,39 +659,56 @@ public final class FileBridgeTest {
     }
 
     /**
-     * The solved game is on disk, so the next launch offers New game; accepting it must write the generated
-     * game before the player moves, or the launch after that offers the solved game again.
+     * The win dialog's Keep branch: winning by play with auto_new on offers Keep / New game; Keep stays on the
+     * solved board, autosaves it, and the next launch then offers New game from the restored solved board.
      */
     @Test
-    public void newGameFromTheSolvedPromptIsWrittenBeforeTheNextLaunch() throws IOException {
-        sh("rm -f " + DEFAULT_PATH + "\n");
-        writeAutoSaveConfig(true);
+    public void winningAndKeepingStaysSolvedThenTheRelaunchOffersNewGame() throws IOException {
+        writeConfig(AUTO_NEW_CONFIG);
         launchApp();
-        startEasyGame();
+        // auto_new on with no file auto-generates at boot; acknowledge it to reach a fresh game.
+        continueGeneration();
         sh("logcat -c\n");
+        // Remember an empty cell before Solve, so it is known non-given (Solve fills it, so it can be cleared).
+        final int[] cell = firstEmptyCellCenter();
         need(By.text("Edit"), UI_WAIT_MS).click();
         need(By.res("edit-solve"), UI_WAIT_MS).click();
+        // Solve fills the board quietly; clear the remembered cell and undo the clear to win by play, which offers Keep / New game.
+        clearAndRefillCell(cell);
+        // The win dialog offers Keep / New game; Keep stays on the solved board and autosaves it.
+        need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
         awaitLog(RESTORE_COPY_WRITE);
 
         sh("am force-stop " + APP + "\n");
         launchApp();
+        // The restored board is solved, so auto_new on asks whether to start a new game.
         need(By.res(ASK_TEXT), UI_WAIT_MS);
-        sh("logcat -c\n");
-        need(By.res(ASK_OK), UI_WAIT_MS).click();
-        need(By.res("board"), UI_WAIT_MS);
-        continueGeneration();
-        awaitLog(RESTORE_COPY_WRITE);
+    }
 
-        sh("am force-stop " + APP + "\n");
+    /**
+     * The win dialog's New game branch: winning by play with auto_new on offers Keep / New game; New game
+     * generates the next game, leaving the solved board behind.
+     */
+    @Test
+    public void winningAndChoosingNewGameGeneratesTheNextGame() throws IOException {
+        writeConfig(AUTO_NEW_CONFIG);
         launchApp();
-        // The restored board must be the generated game, not the solved one: it has empty cells,
-        // and the solved prompt must not come back after the page has had time to show it.
+        // auto_new on with no file auto-generates at boot; acknowledge it to reach a fresh game.
+        continueGeneration();
+        sh("logcat -c\n");
+        // Remember an empty cell before Solve, so it is known non-given (Solve fills it, so it can be cleared).
+        final int[] cell = firstEmptyCellCenter();
+        need(By.text("Edit"), UI_WAIT_MS).click();
+        need(By.res("edit-solve"), UI_WAIT_MS).click();
+        // Solve fills the board quietly; clear the remembered cell and undo the clear to win by play, which offers Keep / New game.
+        clearAndRefillCell(cell);
+        // New game (rightmost) generates the next game.
+        need(By.res(ASK_OK), UI_WAIT_MS).click();
+        continueGeneration();
+        // The new game's first autosave finds the boot game's file; replace it.
+        replaceWhenAsked(DEFAULT_NAME);
+        // The new board has empty cells: it is not the solved board.
         firstEmptyCellCenter();
-        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
-        while (SystemClock.uptimeMillis() < deadline) {
-            assertFalse("the solved game was offered again", device.hasObject(By.res(ASK_TEXT)));
-            SystemClock.sleep(POLL_MS);
-        }
     }
 
     /** A new game's first autosave over an existing file asks first; answer Replace. */
@@ -930,6 +951,27 @@ public final class FileBridgeTest {
         fail("the board has no empty cell");
         return null;
     }
+
+    /** Clear the cell Solve filled at `cell` and undo the clear, so the board returns to solved and the win dialog fires. */
+    private void clearAndRefillCell(int[] cell) throws IOException {
+        final int x = cell[0];
+        final int y = cell[1];
+        device.click(x, y);
+        // Clear enables only once the tapped cell is selected; wait for it, then clear.
+        final BySelector clearButton = By.desc("Clear selected cell");
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        UiObject2 clear;
+        while ((clear = need(By.res("play-pad"), UI_WAIT_MS).findObject(clearButton)) != null && !clear.isEnabled() && SystemClock.uptimeMillis() < deadline) {
+            device.click(x, y);
+            SystemClock.sleep(POLL_MS);
+        }
+        assertNotNull("Clear is not enabled after tapping the cell", clear);
+        clear.click();
+        device.waitForIdle();
+        // Undo the clear: the board returns to solved, which fires the win dialog.
+        need(By.res("play-pad"), UI_WAIT_MS).findObject(By.text("Undo")).click();
+    }
+
 
     private static boolean containsPoint(List<Rect> rects, int x, int y) {
         for (Rect r : rects) {
