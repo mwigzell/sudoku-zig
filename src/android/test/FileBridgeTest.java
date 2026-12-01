@@ -659,7 +659,7 @@ public final class FileBridgeTest {
     }
 
     /**
-     * The win dialog's Keep branch: solving with auto_new on offers Keep / New game; Keep stays on the
+     * The win dialog's Keep branch: winning by play with auto_new on offers Keep / New game; Keep stays on the
      * solved board, autosaves it, and the next launch then offers New game from the restored solved board.
      */
     @Test
@@ -669,8 +669,12 @@ public final class FileBridgeTest {
         // auto_new on with no file auto-generates at boot; acknowledge it to reach a fresh game.
         continueGeneration();
         sh("logcat -c\n");
+        // Remember an empty cell before Solve, so it is known non-given (Solve fills it, so it can be cleared).
+        final int[] cell = firstEmptyCellCenter();
         need(By.text("Edit"), UI_WAIT_MS).click();
         need(By.res("edit-solve"), UI_WAIT_MS).click();
+        // Solve fills the board quietly; clear the remembered cell and undo the clear to win by play, which offers Keep / New game.
+        clearAndRefillCell(cell);
         // The win dialog offers Keep / New game; Keep stays on the solved board and autosaves it.
         need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
         awaitLog(RESTORE_COPY_WRITE);
@@ -682,7 +686,7 @@ public final class FileBridgeTest {
     }
 
     /**
-     * The win dialog's New game branch: solving with auto_new on offers Keep / New game; New game
+     * The win dialog's New game branch: winning by play with auto_new on offers Keep / New game; New game
      * generates the next game, leaving the solved board behind.
      */
     @Test
@@ -692,8 +696,12 @@ public final class FileBridgeTest {
         // auto_new on with no file auto-generates at boot; acknowledge it to reach a fresh game.
         continueGeneration();
         sh("logcat -c\n");
+        // Remember an empty cell before Solve, so it is known non-given (Solve fills it, so it can be cleared).
+        final int[] cell = firstEmptyCellCenter();
         need(By.text("Edit"), UI_WAIT_MS).click();
         need(By.res("edit-solve"), UI_WAIT_MS).click();
+        // Solve fills the board quietly; clear the remembered cell and undo the clear to win by play, which offers Keep / New game.
+        clearAndRefillCell(cell);
         // New game (rightmost) generates the next game.
         need(By.res(ASK_OK), UI_WAIT_MS).click();
         continueGeneration();
@@ -943,6 +951,27 @@ public final class FileBridgeTest {
         fail("the board has no empty cell");
         return null;
     }
+
+    /** Clear the cell Solve filled at `cell` and undo the clear, so the board returns to solved and the win dialog fires. */
+    private void clearAndRefillCell(int[] cell) throws IOException {
+        final int x = cell[0];
+        final int y = cell[1];
+        device.click(x, y);
+        // Clear enables only once the tapped cell is selected; wait for it, then clear.
+        final BySelector clearButton = By.desc("Clear selected cell");
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        UiObject2 clear;
+        while ((clear = need(By.res("play-pad"), UI_WAIT_MS).findObject(clearButton)) != null && !clear.isEnabled() && SystemClock.uptimeMillis() < deadline) {
+            device.click(x, y);
+            SystemClock.sleep(POLL_MS);
+        }
+        assertNotNull("Clear is not enabled after tapping the cell", clear);
+        clear.click();
+        device.waitForIdle();
+        // Undo the clear: the board returns to solved, which fires the win dialog.
+        need(By.res("play-pad"), UI_WAIT_MS).findObject(By.text("Undo")).click();
+    }
+
 
     private static boolean containsPoint(List<Rect> rects, int x, int y) {
         for (Rect r : rects) {
