@@ -139,7 +139,9 @@ pub const StartupFlow = struct {
             },
             .showing_restored => {
                 if (input != .ack) return self.fail(UNEXPECTED_INPUT_MSG);
-                if (!self.engine.state.board.isSolved()) return self.finish(.done);
+                // The restore-solved question is how auto_new manifests when the win happened in a
+                // prior session: with auto_new off the win is already over, so just show the board.
+                if (!self.cfg.auto_new or !self.engine.state.board.isSolved()) return self.finish(.done);
                 self.phase = .asking_solved;
                 return step_mod.makeQuestion(
                     .information,
@@ -390,7 +392,7 @@ test "startup restore of a solved game asks, and New game writes the new game" {
     defer h.deinit();
     const bytes = try Harness.saveBytes(solved_line);
     defer std.testing.allocator.free(bytes);
-    var f = h.flow(restore_opts, test_file);
+    var f = h.flow(.{ .auto_restore = true, .auto_new = true, .difficulty = .easy }, test_file);
     _ = f.next(.start);
     _ = f.next(.{ .read = .{ .file = .{ .bytes = bytes } } });
     const asked = f.next(.ack);
@@ -461,11 +463,24 @@ test "startup restore of a solved game keeps it when the player says Keep" {
     defer h.deinit();
     const bytes = try Harness.saveBytes(solved_line);
     defer std.testing.allocator.free(bytes);
-    var f = h.flow(restore_opts, test_file);
+    var f = h.flow(.{ .auto_restore = true, .auto_new = true, .difficulty = .easy }, test_file);
     _ = f.next(.start);
     _ = f.next(.{ .read = .{ .file = .{ .bytes = bytes } } });
     _ = f.next(.ack);
     try std.testing.expectEqual(Step.done, f.next(.{ .pressed = step_mod.QUESTION_CANCEL }));
+    try std.testing.expect(h.engine.state.board.isSolved());
+}
+
+test "startup restore of a solved game with auto_new off shows the board with no question" {
+    var h = try Harness.init();
+    defer h.deinit();
+    const bytes = try Harness.saveBytes(solved_line);
+    defer std.testing.allocator.free(bytes);
+    var f = h.flow(restore_opts, test_file);
+    _ = f.next(.start);
+    _ = f.next(.{ .read = .{ .file = .{ .bytes = bytes } } });
+    // The win already happened in a prior session; auto_new off means no question, just the board.
+    try std.testing.expectEqual(Step.done, f.next(.ack));
     try std.testing.expect(h.engine.state.board.isSolved());
 }
 

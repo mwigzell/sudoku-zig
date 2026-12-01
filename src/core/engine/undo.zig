@@ -149,10 +149,10 @@ test "command.undo.execute of a solve batch says what it undid" {
     defer engine.deinit();
 
     _ = engine.exec(command.Command{ .solve_for_me = {} });
-    try std.testing.expect(std.mem.indexOf(u8, engine.durableStatus().?, "You win!") != null);
+    // Solve is a "show me the answer" action: it leaves no win status on the line.
+    try std.testing.expect(engine.durableStatus() == null);
 
-    // A solve is one history step, so its undo names the solve rather than a cell. The win the solve
-    // left on the line belongs to that earlier command, so this one starts its own line.
+    // A solve is one history step, so its undo names the solve rather than a cell.
     const event = execute(&engine);
     try std.testing.expect(event == .ok);
     const want = game_engine.UNDID_SOLVE_MSG;

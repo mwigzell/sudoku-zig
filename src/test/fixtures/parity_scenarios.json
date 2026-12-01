@@ -710,7 +710,7 @@
     },
     {
       "name": "solve_then_rejected_fill",
-      "summary": "Solve fills the board, reports the win and autosaves; a move on a given cell is then rejected with an error and changes and writes nothing.",
+      "summary": "Solve fills the board and autosaves without a win dialog; a move on a given cell is then rejected with an error and changes and writes nothing.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],

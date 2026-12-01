@@ -65,6 +65,8 @@ pub const Event = union(enum) {
         board_view: board.Board.BoardView,
         msg: ?[]const u8,
         is_quit: bool,
+        /// The board just became solved on this command: the flow shows the You-win dialog.
+        just_won: bool = false,
     },
     error_msg: []const u8,
 };
