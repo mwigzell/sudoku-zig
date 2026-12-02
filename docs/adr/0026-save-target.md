@@ -79,6 +79,6 @@ names a file today.
 - Core can say where the file it works with lives, so later rules about the place are decided
   once in core instead of in each adapter.
 - The web host's `restoreCopy` flag and `isRestoreCopyPath` become a reported kind, said once.
-- The tuple travels through many files (`rg -l` for the names it replaces finds 33 under `src`);
-  one value carried end to end is the vehicle for that.
+- The tuple travels through many files across core, flow, startup, native, web host, wasm and the
+  tests; one value carried end to end is the vehicle for that.
 - No saved-data change beyond optional `config.json` members (ADR-0018).
