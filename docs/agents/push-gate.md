@@ -60,4 +60,7 @@ summary path from `PUSH_GATE_COVERAGE_JSON`, and the warm-timing state from
 (`.sandcastle/push_gate.test.mts`, part of `zig build verify`) uses them to prove the order, the
 stop and the record without a device; they exist for that, not for choosing a cheaper push.
 
+The device lane targets its own emulator by serial — `PUSH_GATE_ANDROID_SERIAL`, defaulting to
+`emulator-5556` — so a developer's own emulator attached at the same time is never touched.
+
 `zig build push-gate -- --lanes` prints the lane table and runs nothing.

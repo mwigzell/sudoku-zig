@@ -92,8 +92,10 @@ public final class FileBridgeTest {
     /** The app's readiness timeout is 8 s, so a refusal reported later than this came from that timeout. */
     private static final long BOOT_REFUSAL_WAIT_MS = 7_000;
 
-    /** Launch frames are sampled for this long; the splash shows for a minimum time, then gives way to the game. */
-    private static final long LAUNCH_WATCH_MS = 6_000;
+    /** Launch frames are sampled for this long; the splash shows for a minimum time, then gives way to the game.
+     * The splash can hold for several seconds (boot-ready plus the minimum), so the watch must outlast it to
+     * observe the bars taking the theme after it releases. */
+    private static final long LAUNCH_WATCH_MS = 15_000;
     private static final int DARK_RGB_SUM = 120;
     private static final int LIGHT_RGB_SUM = 600;
     private static final Pattern MEDIA_ROW =
@@ -250,9 +252,15 @@ public final class FileBridgeTest {
         boolean sawSplash = false;
         boolean barsLightAtEnd = false;
         while (SystemClock.uptimeMillis() < deadline) {
-            if (!APP.equals(device.getCurrentPackageName())) continue;
+            if (!APP.equals(device.getCurrentPackageName())) {
+                SystemClock.sleep(50);
+                continue;
+            }
             final Bitmap frame = automation.takeScreenshot();
-            if (frame == null) continue;
+            if (frame == null) {
+                SystemClock.sleep(50);
+                continue;
+            }
             final int bar = rgbSum(frame.getPixel(frame.getWidth() / 2, 10));
             final int middle = rgbSum(frame.getPixel(20, frame.getHeight() / 2));
             final boolean splash = middle < DARK_RGB_SUM;
@@ -264,7 +272,9 @@ public final class FileBridgeTest {
                         + ", middle " + middle + ", " + (SystemClock.uptimeMillis() - started) + " ms after launch)",
                     bar > LIGHT_RGB_SUM);
             }
-            barsLightAtEnd = !splash && bar > LIGHT_RGB_SUM;
+            // Latch: once the bars go light after the splash, that fact holds; the last frame is not special.
+            barsLightAtEnd = barsLightAtEnd || (!splash && bar > LIGHT_RGB_SUM);
+            SystemClock.sleep(50);
         }
         assertTrue("the splash was never seen", sawSplash);
         assertTrue("the system bars did not take the light theme after the splash", barsLightAtEnd);

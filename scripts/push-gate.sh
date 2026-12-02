@@ -21,6 +21,10 @@ LANE_CMDS=(
 RECORD_DIR="${PUSH_GATE_RECORD_DIR:-$ROOT/.push-gate}"
 # The device lane's own emulator start, overridable so the gate's suite can prove the order without a device.
 EMULATOR_CMD="${PUSH_GATE_EMULATOR_CMD:-$ROOT/scripts/android-emulator-start.sh}"
+# The gate's own emulator serial, so `zig build android-test` targets this device even when the
+# developer's own emulator is attached at the same time. The emulator-start script launches on
+# port 5556 by default, which adb names `emulator-5556`; override only to move the gate's device.
+ANDROID_SERIAL="${PUSH_GATE_ANDROID_SERIAL:-emulator-5556}"
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "push gate: jq required" >&2
@@ -68,6 +72,9 @@ for i in "${!LANE_NAMES[@]}"; do
           '{name: $name, command: $command, status: $status, duration_s: $duration}' >> "$lanes_json"
         continue
       fi
+      # Target the gate's own emulator, not the developer's: several devices may be attached, and
+      # `zig build android-test` refuses a crowded list unless ANDROID_SERIAL names the one to prove.
+      export ANDROID_SERIAL
     fi
     echo "── push gate: $name ($cmd) ──"
     SECONDS=0

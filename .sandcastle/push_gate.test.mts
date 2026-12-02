@@ -167,6 +167,22 @@ test("the first failing lane stops the gate and the record says which lanes neve
   }
 });
 
+test("the device lane exports ANDROID_SERIAL to the gate's own emulator, leaving the developer's untouched", () => {
+  const { root, recordDir, log } = fixture();
+  try {
+    const env = fakeLanes(log);
+    env.PUSH_GATE_DEVICE_CMD = `printf 'serial=%s\\n' "$ANDROID_SERIAL" >> '${log}'; exit 0`;
+    const run = runGate(recordDir, env);
+
+    assert.equal(run.status, 0, `a passing push gate exits zero; it printed:\n${run.stdout}${run.stderr}`);
+    const serialLine = lanesRun(log).find((line) => line.startsWith("serial="));
+    assert.equal(serialLine, "serial=emulator-5556", "the device lane names the gate's own emulator, not the developer's");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
 test("the manual makes the gate the only way to push, and names what it runs", () => {
   const text = readFileSync(join(ROOT, DOC), "utf8");
   const claims: ReadonlyArray<readonly [RegExp, string]> = [
