@@ -1,0 +1,84 @@
+# ADR-0026 — A save target is where the app's own file lives
+
+Status: accepted
+Date: 2026-12-02
+
+## Context
+
+Core names the file a game is saved to with one bare string (`GameWrite { name, replace }`,
+`FileSession`'s current file). Each platform gives that string its own meaning, and core cannot
+say *where* the file is. Any rule that depends on the place — which file is the app's own, which
+the player chose — is decided in an adapter or not at all.
+
+What the code does today, per front end:
+
+- **Native.** One file: the saved game, visible to the player, in the default folder
+  (`Documents/Sudoku`) or wherever the player opened or saved it. No second copy; the data dir
+  holds `config.json` and the current-file pointer only.
+- **Web and Android.** Core runs as wasm in a page, and the game it restores at startup is
+  *served* to it by the web host (`GET /current-file`, from the host's `current_file`; Android
+  starts the same `web_host` from `jni_host.zig`). That file is the **real file**: the one the app
+  owns, keeps up to date and restores from. On Android every write puts it in the host's data
+  dir; on web it goes there whenever a picker file is bound, and into the visible default folder
+  when none is (desktop web).
+- The browser cannot let the host read a picked file, and Android's document is written through
+  the bridge. So the page or bridge writes a second file for the player, the **bound file**, with
+  the same bytes in the same step: one autosave, two writes, the bound file first (`writeGame`,
+  `src/wasm/flows/steps.js`). The bound file is a mirror the platform keeps for the player.
+  Nothing restores from it. On web it is not remembered across a restart (`fileHandle` starts
+  null); Android keeps its binding in `SharedPreferences`.
+- Today "this write is the data-dir copy" is a per-request flag (`restoreCopy`,
+  `X-Sudoku-Restore-Copy`) and a host-private check (`isRestoreCopyPath`). Core has nothing for
+  it, and the host's `current_file` points at the data-dir copy once such a write lands, so
+  "current file" can mean either file.
+
+`CONTEXT.md` used to call the bound file "the player's real file" and describe the restore copy
+as read only "when the player's file is elsewhere", the reverse of the code. Its glossary now
+defines **Real file**, **Bound file**, **Data dir**, **Restore copy** and **Save target** to match
+this ADR.
+
+## Decision
+
+Core models the file it saves to and restores from — the real file — as a **save target**: the
+kind of place it lives in, and where in it, as one value (`SaveTarget`), carried wherever core
+names a file today.
+
+- **Three kinds of place:** the **default folder** (the visible folder the app made for itself),
+  the **data dir** (the app's private folder beside `config.json`, not browsed by the player), and
+  **other** (anywhere the player chose, or a place the platform cannot classify). `other` is the
+  safe value: a later rule never acts silently on it.
+- The location inside the place stays an opaque string that core never rewrites (a full path on
+  native and the web host, a bare name on Android). Core derives the displayed file name from it
+  in one helper.
+- The platform keeps the real location and *reports* the kind: with the default-target answer,
+  every successful write, an opened file, and the restored game at startup. Platforms classify;
+  core owns the type and what each kind means.
+- **Core holds the bound file's kind, not its location.** The bound file is the platform's mirror
+  and nothing restores from it, but it is the file the player sees, and Android's "Replace file?"
+  check asks about it. So the tuple carries an optional kind for it (`bound_folder`: the default
+  folder or other; none when nothing is bound). The platform reports it: the Android bridge from
+  its bound entry, web as other for a picker file, native none.
+- This changes no behaviour. Rules that act on the place (such as replacing silently) are
+  separate decisions.
+- **Core trusts the stored kind at startup.** The platform reports the kind when it writes;
+  `config.json` keeps `current_file` and gains members beside it for the real file's kind and the
+  bound file's kind, read back as-is.
+  Core cannot re-derive the kind: on web and Android the host hands the page the fixed string
+  `/current-file` and a bare file name at startup, so there is no folder in what core receives. A file
+  moved outside the app keeps its stored kind until the next write reports it again.
+- `.sud` files do not change. An older app ignores the new members, and a newer app reading an
+  older file reads `other` (real file) and none (bound file).
+
+## Open (not decided here)
+
+- The two-write autosave is not atomic: if the host write fails after the bound file succeeded,
+  the two disagree. This ADR does not change that.
+
+## Consequences
+
+- Core can say where the file it works with lives, so later rules about the place are decided
+  once in core instead of in each adapter.
+- The web host's `restoreCopy` flag and `isRestoreCopyPath` become a reported kind, said once.
+- The tuple travels through many files (`rg -l` for the names it replaces finds 33 under `src`);
+  one value carried end to end is the vehicle for that.
+- No saved-data change beyond optional `config.json` members (ADR-0018).
