@@ -4,6 +4,7 @@ const config = @import("config.zig");
 const config_table = @import("config_table.zig");
 const logger = @import("logger.zig");
 const path = @import("path.zig");
+const save_target = @import("save_target.zig");
 
 const log = logger.Logger(.sudoku);
 
@@ -13,6 +14,8 @@ pub const file_name = "config.json";
 /// Keys of the file's top-level object: `{"config": {…}, "current_file": …}`.
 const CONFIG_KEY = "config";
 const CURRENT_FILE_KEY = "current_file";
+const CURRENT_FILE_FOLDER_KEY = "current_file_folder";
+const BOUND_FILE_FOLDER_KEY = "bound_file_folder";
 
 /// Errors from load/save/path resolution. A file the store will not use answers `System` and a write
 /// the system refused answers `WriteFailed`, each with its own log line naming the reason, so a
@@ -116,8 +119,9 @@ pub fn applyConfigJson(gpa: std.mem.Allocator, cfg: *config.Config, bytes: []con
     cfg.* = patched;
 }
 
-/// The whole file: `{"config": {…}, "current_file": …}`, newline-terminated.
-fn writeFileJson(gpa: std.mem.Allocator, cfg: config.Config, current_file: ?[]const u8) Error![]u8 {
+/// The whole file: `{"config": {…}, "current_file": …}` plus the real file's kind and, when
+/// there is one, the bound file's kind, newline-terminated.
+fn writeFileJson(gpa: std.mem.Allocator, cfg: config.Config, target: ?save_target.SaveTarget) Error![]u8 {
     var aw = std.Io.Writer.Allocating.init(gpa);
     defer aw.deinit();
     var s: std.json.Stringify = .{ .writer = &aw.writer };
@@ -125,7 +129,15 @@ fn writeFileJson(gpa: std.mem.Allocator, cfg: config.Config, current_file: ?[]co
     try s.objectField(CONFIG_KEY);
     try writeConfigObject(&s, cfg);
     try s.objectField(CURRENT_FILE_KEY);
-    try s.write(current_file);
+    try s.write(if (target) |t| t.locator else null);
+    if (target) |t| {
+        try s.objectField(CURRENT_FILE_FOLDER_KEY);
+        try s.write(@tagName(t.folder));
+        if (t.bound_folder) |bound| {
+            try s.objectField(BOUND_FILE_FOLDER_KEY);
+            try s.write(@tagName(bound));
+        }
+    }
     try s.endObject();
     try aw.writer.writeAll("\n");
     return aw.toOwnedSlice() catch return Error.OutOfMemory;
@@ -167,11 +179,20 @@ fn loadBytes(gpa: std.mem.Allocator, bytes: []const u8) Error!config.Config {
     return cfg;
 }
 
-/// The file's `current_file` pointer, or null when the file or the member is unusable.
+/// The kind of place a JSON string member names; null when the member is absent or not a known
+/// folder name. The real file's kind reads `.other` for an absent or unknown member; the bound
+/// file's kind reads null.
+fn readFolder(object: std.json.ObjectMap, key: []const u8) ?save_target.Folder {
+    const json = object.get(key) orelse return null;
+    if (json != .string) return null;
+    return std.meta.stringToEnum(save_target.Folder, json.string);
+}
+
+/// The file's save target, or null when the file or the `current_file` member is unusable.
 /// Lenient by design: the caller holds the Config already and repairs such a file on its next write,
 /// so a file this cannot parse is null here rather than a refusal. `unusable` words the one line
 /// for this lane: a save repairs the file, a pointer-only read leaves it.
-fn loadCurrentFileBytes(gpa: std.mem.Allocator, bytes: []const u8, unusable: Unusable) Error!?[]u8 {
+fn loadSaveTargetBytes(gpa: std.mem.Allocator, bytes: []const u8, unusable: Unusable) Error!?save_target.SaveTarget {
     // `System` is the only way `parseFile` fails, and here it means "no pointer", not "refuse".
     const parsed = parseFile(gpa, bytes, unusable) catch |err| switch (err) {
         error.System => return null,
@@ -179,7 +200,12 @@ fn loadCurrentFileBytes(gpa: std.mem.Allocator, bytes: []const u8, unusable: Unu
     defer parsed.deinit();
     const stored = parsed.value.object.get(CURRENT_FILE_KEY) orelse return null;
     if (stored != .string) return null;
-    return gpa.dupe(u8, stored.string) catch return Error.OutOfMemory;
+    const locator = gpa.dupe(u8, stored.string) catch return Error.OutOfMemory;
+    return .{
+        .folder = readFolder(parsed.value.object, CURRENT_FILE_FOLDER_KEY) orelse .other,
+        .locator = locator,
+        .bound_folder = readFolder(parsed.value.object, BOUND_FILE_FOLDER_KEY),
+    };
 }
 
 /// Read the config file's bytes for a caller that must have a Config.
@@ -218,8 +244,8 @@ pub fn loadOrDefault(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) E
     return loadBytes(gpa, bytes);
 }
 
-/// Loads the optional current-file pointer used by startup restore; null when unset/missing/unreadable.
-pub fn loadCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) Error!?[]u8 {
+/// Loads the optional save target used by startup restore; null when unset/missing/unreadable.
+pub fn loadSaveTarget(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) Error!?save_target.SaveTarget {
     const file_path = try configPath(gpa, data_dir);
     defer gpa.free(file_path);
 
@@ -228,12 +254,29 @@ pub fn loadCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8)
         return null;
     };
     defer gpa.free(bytes);
-    return loadCurrentFileBytes(gpa, bytes, .ignore);
+    return loadSaveTargetBytes(gpa, bytes, .ignore);
+}
+
+/// Loads the optional current-file pointer used by startup restore; null when unset/missing/unreadable.
+pub fn loadCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) Error!?[]u8 {
+    const target = (try loadSaveTarget(gpa, io, data_dir)) orelse return null;
+    defer gpa.free(target.locator);
+    return gpa.dupe(u8, target.locator) catch return Error.OutOfMemory;
 }
 
 /// Updates only the current-file pointer, keeping the stored Config; a stored Config the read refuses
-/// is refused too, not replaced by defaults.
+/// is refused too, not replaced by defaults. The pointer is written with the safe `other` kind.
 pub fn setCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, current_file: ?[]const u8) Error!void {
+    const target: ?save_target.SaveTarget = if (current_file) |loc|
+        .{ .folder = .other, .locator = loc, .bound_folder = null }
+    else
+        null;
+    return setSaveTarget(gpa, io, data_dir, target);
+}
+
+/// Persists the save target (the pointer and both kinds), keeping the stored Config; a stored
+/// Config the read refuses is refused too, not replaced by defaults.
+pub fn setSaveTarget(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, target: ?save_target.SaveTarget) Error!void {
     const cfg = try loadOrDefault(gpa, io, data_dir);
 
     const file_path = try configPath(gpa, data_dir);
@@ -243,7 +286,7 @@ pub fn setCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, 
     defer gpa.free(parent);
     ensureConfigDir(io, parent);
 
-    const text = try writeFileJson(gpa, cfg, current_file);
+    const text = try writeFileJson(gpa, cfg, target);
     defer gpa.free(text);
 
     std.Io.Dir.writeFile(std.Io.Dir.cwd(), io, .{
@@ -262,10 +305,10 @@ pub fn saveInDir(gpa: std.mem.Allocator, io: std.Io, dir: std.Io.Dir, cfg: confi
         break :blk null;
     };
     defer if (bytes) |b| gpa.free(b);
-    const current_file = if (bytes) |b| try loadCurrentFileBytes(gpa, b, .repair) else null;
-    defer if (current_file) |p| gpa.free(p);
+    const target = if (bytes) |b| try loadSaveTargetBytes(gpa, b, .repair) else null;
+    defer if (target) |t| gpa.free(t.locator);
 
-    const text = try writeFileJson(gpa, cfg, current_file);
+    const text = try writeFileJson(gpa, cfg, target);
     defer gpa.free(text);
     dir.writeFile(io, .{ .sub_path = file_name, .data = text, .flags = .{ .truncate = true } }) catch |err| return writeFailed(file_name, err);
 }
@@ -285,10 +328,10 @@ pub fn save(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, cfg: confi
         break :blk null;
     };
     defer if (existing) |b| gpa.free(b);
-    const current_file = if (existing) |b| try loadCurrentFileBytes(gpa, b, .repair) else null;
-    defer if (current_file) |p| gpa.free(p);
+    const target = if (existing) |b| try loadSaveTargetBytes(gpa, b, .repair) else null;
+    defer if (target) |t| gpa.free(t.locator);
 
-    const text = try writeFileJson(gpa, cfg, current_file);
+    const text = try writeFileJson(gpa, cfg, target);
     defer gpa.free(text);
 
     std.Io.Dir.writeFile(std.Io.Dir.cwd(), io, .{
@@ -401,9 +444,9 @@ test "a field this app does not know is ignored; the known fields and the curren
     ;
     try expectSavedFieldsEqual(nonDefaultConfig(), try loadBytes(std.testing.allocator, newer));
 
-    const current = (try loadCurrentFileBytes(std.testing.allocator, newer, .ignore)) orelse return error.TestFailed;
-    defer std.testing.allocator.free(current);
-    try std.testing.expectEqualStrings("/games/a.sud", current);
+    const target = (try loadSaveTargetBytes(std.testing.allocator, newer, .ignore)) orelse return error.TestFailed;
+    defer std.testing.allocator.free(target.locator);
+    try std.testing.expectEqualStrings("/games/a.sud", target.locator);
 }
 
 test "a missing field keeps its default" {
@@ -719,4 +762,65 @@ test "save keeps the stored current_file pointer" {
     const current = try loadCurrentFile(std.testing.allocator, io, data_path);
     defer if (current) |p| std.testing.allocator.free(p);
     try std.testing.expectEqualStrings("/tmp/sudoku_restore_preserve.sud", current.?);
+}
+
+test "setSaveTarget round-trips the real file's kind and the bound file's kind" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+
+    try save(std.testing.allocator, io, data_path, nonDefaultConfig());
+    try setSaveTarget(std.testing.allocator, io, data_path, .{
+        .folder = .other,
+        .locator = "/games/a.sud",
+        .bound_folder = .default,
+    });
+
+    const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    defer std.testing.allocator.free(target.locator);
+    try std.testing.expectEqual(save_target.Folder.other, target.folder);
+    try std.testing.expectEqualStrings("/games/a.sud", target.locator);
+    try std.testing.expectEqual(save_target.Folder.default, target.bound_folder.?);
+}
+
+test "an older file with no kind member reads the real file as other and the bound file as none" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+
+    // An older app wrote only current_file, no kind members.
+    try tmp.dir.writeFile(io, .{ .sub_path = file_name, .data = "{\"config\":{\"theme\":\"light\"},\"current_file\":\"/games/a.sud\"}" });
+
+    const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    defer std.testing.allocator.free(target.locator);
+    try std.testing.expectEqual(save_target.Folder.other, target.folder);
+    try std.testing.expectEqualStrings("/games/a.sud", target.locator);
+    try std.testing.expectEqual(@as(?save_target.Folder, null), target.bound_folder);
+}
+
+test "save keeps the stored kinds beside the current_file pointer" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+
+    try setSaveTarget(std.testing.allocator, io, data_path, .{
+        .folder = .data_dir,
+        .locator = "/games/a.sud",
+        .bound_folder = null,
+    });
+    var cfg = config.Config.default();
+    cfg.theme = .light;
+    try save(std.testing.allocator, io, data_path, cfg);
+
+    const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    defer std.testing.allocator.free(target.locator);
+    try std.testing.expectEqual(save_target.Folder.data_dir, target.folder);
+    try std.testing.expectEqualStrings("/games/a.sud", target.locator);
+    try std.testing.expectEqual(@as(?save_target.Folder, null), target.bound_folder);
 }
