@@ -47,13 +47,13 @@ names a file today.
   the **data dir** (the app's private folder beside `config.json`, not browsed by the player), and
   **other** (anywhere the player chose, or a place the platform cannot classify). `other` is the
   safe value: a later rule never acts silently on it.
-- The location inside the place stays an opaque string that core never rewrites (a full path on
+- The locator inside the place stays an opaque string that core never rewrites (a full path on
   native and the web host, a bare name on Android). Core derives the displayed file name from it
   in one helper.
-- The platform keeps the real location and *reports* the kind: with the default-target answer,
+- The platform keeps the real locator and *reports* the kind: with the default-target answer,
   every successful write, an opened file, and the restored game at startup. Platforms classify;
   core owns the type and what each kind means.
-- **Core holds the bound file's kind, not its location.** The bound file is the platform's mirror
+- **Core holds the bound file's kind, not its locator.** The bound file is the platform's mirror
   and nothing restores from it, but it is the file the player sees, and Android's "Replace file?"
   check asks about it. So the tuple carries an optional kind for it (`bound_folder`: the default
   folder or other; none when nothing is bound). The platform reports it: the Android bridge from

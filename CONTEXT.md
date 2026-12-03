@@ -224,7 +224,7 @@ The file the current game belongs to (`FileSession`), set by Open, Save and Save
 The file the app saves to and restores from. Native: the visible file. Web and Android: the host's copy in the **data dir** whenever a bound file is in play (always on Android). Core names it by a **Save target**.
 
 **Bound file**:
-On web and Android, the player's own file (a browser file handle or an Android document), written with the same bytes as the real file by the page or bridge. A mirror for the player: nothing restores from it, and core holds only its kind, never its location.
+On web and Android, the player's own file (a browser file handle or an Android document), written with the same bytes as the real file by the page or bridge. A mirror for the player: nothing restores from it, and core holds only its kind, never its locator.
 
 **Default file / default folder**:
 `sudoku.sud` in the default folder (`Documents/Sudoku` on desktop, `Download/Sudoku` on Android). Autosave writes it when there is no current file. Core owns the file name and the **default folder name** `Sudoku` (`save_defaults.zig`); each platform chooses only the parent folder (Android reads the name through `JniHost.defaultFolderName`).
@@ -236,7 +236,7 @@ The app's private folder beside `config.json`, not browsed by the player.
 The real file when it sits in the data dir: the host's private copy of the game, which Auto Restore reads at startup.
 
 **Save target**:
-Where the real file lives: a kind of place (the default folder, the data dir, or other) and an opaque location in it. The platform reports the kind and core never rewrites the location. Other is the safe value for a place a platform cannot classify. The bound file's kind rides along with it; its location does not.
+Where the real file lives: a kind of place (the default folder, the data dir, or other) and an opaque locator in it. The platform reports the kind and core never rewrites the locator. Other is the safe value for a place a platform cannot classify. The bound file's kind rides along with it; its locator does not.
 
 **Picker**:
 The platform's own file chooser (browser or Android). It asks its own replace question. On Android every picker starts in the bound file's folder, else in the default folder; the player can still browse away.
