@@ -64,7 +64,7 @@ pub const AutosaveFlow = struct {
     fn startAfterCommand(self: *AutosaveFlow, tag: command.CommandTag) Step {
         if (!self.changed) return self.finish(.done);
         if (!file_policy.commandTriggersAutoSave(tag)) return self.finish(.done);
-        if (self.session.currentFile()) |current| return self.saveTo(current);
+        if (self.session.currentFile()) |current| return self.saveTo(current.locator);
         self.phase = .resolving;
         return .resolve_default_target;
     }
@@ -72,7 +72,7 @@ pub const AutosaveFlow = struct {
     fn startFlush(self: *AutosaveFlow) Step {
         if (self.session.write_context != .continuation) return self.finish(.done);
         const current = self.session.currentFile() orelse return self.finish(.done);
-        self.save = SaveFlow.flush(self.session, current);
+        self.save = SaveFlow.flush(self.session, current.locator);
         self.phase = .saving;
         return self.next(.start);
     }
@@ -107,9 +107,9 @@ test "with no current file autosave asks the platform for its default target" {
     var session = FileSession{};
     var flow = AutosaveFlow.afterCommand(&session, true, .fill, true);
     try testing.expect(flow.next(.start) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.name);
+    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.target.locator);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = "sudoku.sud" } }) == .done);
-    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?);
+    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
@@ -117,9 +117,9 @@ test "autosave follows the current file" {
     var session = FileSession{ .write_context = .continuation };
     session.setCurrentFile("/docs/game.sud");
     var flow = AutosaveFlow.afterCommand(&session, true, .undo, true);
-    try testing.expectEqualStrings("/docs/game.sud", flow.next(.start).autosave.name);
+    try testing.expectEqualStrings("/docs/game.sud", flow.next(.start).autosave.target.locator);
     const write = flow.next(.{ .wrote = .exists }).autosave;
-    try testing.expectEqualStrings("/docs/game.sud", write.name);
+    try testing.expectEqualStrings("/docs/game.sud", write.target.locator);
     try testing.expect(write.replace);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = "/docs/game.sud" } }) == .done);
 }

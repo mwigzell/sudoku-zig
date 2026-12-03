@@ -10,6 +10,7 @@ const file_session_mod = @import("file_session.zig");
 const save_mod = @import("save.zig");
 const forget_mod = @import("forget.zig");
 const startup_config = @import("../startup/config.zig");
+const save_target = @import("../save_target.zig");
 const logger = @import("../logger.zig");
 
 const log = logger.Logger(.startup);
@@ -239,7 +240,7 @@ pub const StartupFlow = struct {
 
     /// The new game's first write: its current file, else the platform's default target.
     fn startNewGameWrite(self: *StartupFlow) Step {
-        if (self.session.currentFile()) |current| return self.beginNewGameWrite(current);
+        if (self.session.currentFile()) |current| return self.beginNewGameWrite(current.locator);
         return .resolve_default_target;
     }
 
@@ -256,7 +257,7 @@ pub const StartupFlow = struct {
             self.text.set(s);
             break :blk self.text.get();
         } else null;
-        return step_mod.showGame(self.engine, self.cfg.*, shown, if (self.restored) self.name.get() else null);
+        return step_mod.showGame(self.engine, self.cfg.*, shown, if (self.restored) save_target.SaveTarget{ .folder = .other, .locator = self.name.get(), .bound_folder = null } else null);
     }
 
     /// Idle board with the welcome line; `phase` says what follows once it is drawn.
@@ -353,9 +354,9 @@ test "startup restore reads the file, shows the game and continues it" {
     var f = h.flow(restore_opts, test_file);
     try std.testing.expectEqualStrings("/data/game.sud", f.next(.start).restore);
     const shown = f.next(.{ .read = .{ .file = .{ .bytes = bytes } } });
-    try std.testing.expectEqualStrings("game.sud", shown.show_game.file.?);
+    try std.testing.expectEqualStrings("game.sud", shown.show_game.file.?.locator);
     try std.testing.expectEqual(Step.done, f.next(.ack));
-    try std.testing.expectEqualStrings("/data/game.sud", h.session.currentFile().?);
+    try std.testing.expectEqualStrings("/data/game.sud", h.session.currentFile().?.locator);
     try std.testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, h.session.write_context);
 }
 
@@ -402,7 +403,7 @@ test "startup restore of a solved game asks, and New game writes the new game" {
     try std.testing.expect(shown.show_game.frame.status != null);
     // The generated game is written when its board is acknowledged, before any move.
     const first = f.next(.ack).autosave;
-    try std.testing.expectEqualStrings("/data/game.sud", first.name);
+    try std.testing.expectEqualStrings("/data/game.sud", first.target.locator);
     try std.testing.expect(!first.replace);
     const replace = f.next(.{ .wrote = .exists }).autosave;
     try std.testing.expect(replace.replace);
@@ -419,7 +420,7 @@ test "startup new with auto save off writes nothing and leaves the load detached
     _ = f.next(.start);
     _ = f.next(.{ .generated = .{ .line = open_line } });
     try std.testing.expectEqual(Step.done, f.next(.ack));
-    try std.testing.expectEqualStrings("/data/game.sud", h.session.currentFile().?);
+    try std.testing.expectEqualStrings("/data/game.sud", h.session.currentFile().?.locator);
     try std.testing.expectEqual(@import("../file_policy.zig").WriteContext.detached, h.session.write_context);
 }
 
@@ -449,12 +450,12 @@ test "a generated game onto a remembered file asks before replacing, and Keep st
     _ = f.next(.start);
     _ = f.next(.{ .generated = .{ .line = open_line } });
     const write = f.next(.ack).autosave;
-    try std.testing.expectEqualStrings("/data/game.sud", write.name);
+    try std.testing.expectEqualStrings("/data/game.sud", write.target.locator);
     try std.testing.expect(!write.replace);
     try std.testing.expect(f.next(.{ .wrote = .exists }) == .prompt_message);
     const ended = f.next(.{ .pressed = step_mod.QUESTION_CANCEL });
     try std.testing.expectEqualStrings(policy.WRITE_CANCELLED_MSG, ended.show_status);
-    try std.testing.expectEqualStrings("/data/game.sud", h.session.currentFile().?);
+    try std.testing.expectEqualStrings("/data/game.sud", h.session.currentFile().?.locator);
     try std.testing.expectEqual(policy.WriteContext.detached, h.session.write_context);
 }
 
@@ -571,7 +572,7 @@ test "startup new generates at the saved difficulty, shows the game and writes i
     try std.testing.expect(shown.show_game.file == null);
     try std.testing.expect(f.next(.ack) == .resolve_default_target);
     const write = f.next(.{ .default_target = "sudoku.sud" }).autosave;
-    try std.testing.expectEqualStrings("sudoku.sud", write.name);
+    try std.testing.expectEqualStrings("sudoku.sud", write.target.locator);
     try std.testing.expect(!write.replace);
     const wrote = f.next(.{ .wrote = .{ .ok = "sudoku.sud" } });
     try std.testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"}), wrote.show_status);

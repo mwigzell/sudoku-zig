@@ -7,6 +7,7 @@ const legend_mod = @import("../renderer/legend.zig");
 const game_engine = @import("../engine/game_engine.zig");
 const frame_mod = @import("../frame.zig");
 const forget_mod = @import("forget.zig");
+const save_target = @import("../save_target.zig");
 
 /// What a prompt is about; front ends mark it with its icon.
 pub const MessageType = enum { information, warning, @"error" };
@@ -111,7 +112,7 @@ pub const Step = union(enum) {
 /// A saved-game write. Without `replace`, a write to a fixed file that is already there
 /// answers `exists` and writes nothing; core then decides whether to replace it.
 pub const GameWrite = struct {
-    name: []const u8,
+    target: save_target.SaveTarget,
     replace: bool,
 };
 
@@ -128,7 +129,7 @@ pub const ShowGame = struct {
     /// The board, status line, selection and mark display to draw.
     frame: frame_mod.Frame,
     /// The current file to label the game with; null for an unsaved game.
-    file: ?[]const u8,
+    file: ?save_target.SaveTarget,
     legend: legend_mod.Legend,
     config: config.Config,
     /// The game was replaced (new, open, import, paste): rebind to `file`.
@@ -136,7 +137,7 @@ pub const ShowGame = struct {
 };
 
 /// The `show_game` step for the engine's current game under the player's Config.
-pub fn showGame(engine: *game_engine.GameEngine, cfg: config.Config, status: ?[]const u8, file: ?[]const u8) Step {
+pub fn showGame(engine: *game_engine.GameEngine, cfg: config.Config, status: ?[]const u8, file: ?save_target.SaveTarget) Step {
     return .{ .show_game = .{
         .frame = frame_mod.build(engine, cfg, status),
         .file = file,

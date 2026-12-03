@@ -343,7 +343,7 @@ const Recorder = struct {
                 event.dismiss = p.dismissAnswer();
             },
             .save, .autosave => |w| {
-                event.name = try self.baseName(w.name);
+                event.name = try self.baseName(w.target.locator);
                 event.replace = w.replace;
             },
             // The terminal types Save As's file; a picker suggests one. Only what was written is compared.
@@ -351,7 +351,7 @@ const Recorder = struct {
             .flush, .export_puzzle => |name| event.name = try self.baseName(name),
             .show_game => |g| {
                 event.status = if (g.frame.status) |s| (if (s.len == 0) null else try self.text(s)) else null;
-                event.file = if (g.file) |f| try self.baseName(f) else null;
+                event.file = if (g.file) |f| try self.baseName(f.locator) else null;
                 event.loaded = if (g.loaded) true else null;
             },
             .generate_game => |d| event.difficulty = @tagName(d),
@@ -537,7 +537,7 @@ fn finalState(arena: std.mem.Allocator, app: *shell.Sudoku, recorder: *Recorder)
         .undo = legend.undo,
         .redo = legend.redo,
         .rewind = legend.rewind,
-        .file = if (app.file_session.currentFile()) |f| try arena.dupe(u8, std.fs.path.basename(f)) else null,
+        .file = if (app.file_session.currentFile()) |f| try arena.dupe(u8, std.fs.path.basename(f.locator)) else null,
         .status = recorder.last_status,
         .selected = recorder.last_selected,
         .region = recorder.last_region,

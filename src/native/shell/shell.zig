@@ -155,13 +155,13 @@ pub const Sudoku = struct {
         const not_remembered: ?[]const u8 = blk: {
             if (!game.loaded) break :blk null;
             const file = game.file orelse break :blk null;
-            break :blk switch (self.storage.persistCurrentFile(file)) {
+            break :blk switch (self.storage.persistCurrentFile(file.locator)) {
                 .ok => null,
                 .refused => |reason| flow_mod.command.loadedNotRememberedMsg(reason),
                 // Not a settings repair: the game still shows, and the store's error name is recorded
                 // here because no sentence would be true of it.
                 .failed => |reason| logged: {
-                    log.err("could not remember {s}: {s}", .{ file, reason });
+                    log.err("could not remember {s}: {s}", .{ file.locator, reason });
                     break :logged null;
                 },
             };

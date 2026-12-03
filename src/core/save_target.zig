@@ -21,6 +21,12 @@ pub const SaveTarget = struct {
     locator: []const u8,
     /// Kind of the bound file beside it; null when there is none.
     bound_folder: ?Folder,
+
+    /// The file name the player sees: the locator's basename. Core's one place that
+    /// derives a display name from a target.
+    pub fn displayName(self: SaveTarget) []const u8 {
+        return std.fs.path.basename(self.locator);
+    }
 };
 
 test "SaveTarget carries a folder, locator and bound kind" {
@@ -42,4 +48,9 @@ test "SaveTarget reports a bound file's kind when one is bound" {
     };
     try std.testing.expectEqual(Folder.data_dir, target.folder);
     try std.testing.expectEqual(Folder.other, target.bound_folder.?);
+}
+
+test "displayName is the locator's basename" {
+    const target = SaveTarget{ .folder = .other, .locator = "/home/user/Documents/Sudoku/game.sud", .bound_folder = null };
+    try std.testing.expectEqualStrings("game.sud", target.displayName());
 }

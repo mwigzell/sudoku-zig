@@ -2,6 +2,7 @@
 // Flows read it to decide overwrite questions and update it after writes.
 const std = @import("std");
 const file_policy = @import("../file_policy.zig");
+const save_target = @import("../save_target.zig");
 
 /// Longest current file name or path the session keeps.
 pub const MAX_NAME_LEN = 4096;
@@ -10,14 +11,23 @@ pub const FileSession = struct {
     write_context: file_policy.WriteContext = .detached,
     current_buf: [MAX_NAME_LEN]u8 = undefined,
     current_len: ?usize = null,
+    /// Kind of the current file's place; `.other` until a platform reports one.
+    current_folder: save_target.Folder = .other,
+    /// Kind of the bound file beside it; null until a platform reports one.
+    current_bound: ?save_target.Folder = null,
 
     /// The file autosave follows; null until something is opened, restored or written.
-    pub fn currentFile(self: *const FileSession) ?[]const u8 {
+    pub fn currentFile(self: *const FileSession) ?save_target.SaveTarget {
         const len = self.current_len orelse return null;
-        return self.current_buf[0..len];
+        return .{
+            .folder = self.current_folder,
+            .locator = self.current_buf[0..len],
+            .bound_folder = self.current_bound,
+        };
     }
 
-    /// Replace the current file; a name too long to keep clears it.
+    /// Replace the current file; a name too long to keep clears it. Until a platform reports
+    /// a kind, the file is `.other` with no bound kind.
     pub fn setCurrentFile(self: *FileSession, name: ?[]const u8) void {
         const value = name orelse {
             self.current_len = null;
@@ -29,6 +39,8 @@ pub const FileSession = struct {
         }
         std.mem.copyForwards(u8, self.current_buf[0..value.len], value);
         self.current_len = value.len;
+        self.current_folder = .other;
+        self.current_bound = null;
     }
 
     /// Apply a lifecycle event to the write context.
@@ -68,7 +80,7 @@ test "file session starts detached with no current file" {
 test "file session keeps and clears the current file" {
     var session = FileSession{};
     session.setCurrentFile("game.sud");
-    try std.testing.expectEqualStrings("game.sud", session.currentFile().?);
+    try std.testing.expectEqualStrings("game.sud", session.currentFile().?.locator);
     session.setCurrentFile(null);
     try std.testing.expect(session.currentFile() == null);
 }
@@ -76,7 +88,7 @@ test "file session keeps and clears the current file" {
 test "opening a file makes it the current file and continues it" {
     var session = FileSession{};
     session.noteLoad(.{ .open = "game.sud" });
-    try std.testing.expectEqualStrings("game.sud", session.currentFile().?);
+    try std.testing.expectEqualStrings("game.sud", session.currentFile().?.locator);
     try std.testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
@@ -84,7 +96,7 @@ test "an unnamed open keeps the current file and still continues it" {
     var session = FileSession{};
     session.setCurrentFile("old.sud");
     session.noteLoad(.{ .open = null });
-    try std.testing.expectEqualStrings("old.sud", session.currentFile().?);
+    try std.testing.expectEqualStrings("old.sud", session.currentFile().?.locator);
     try std.testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
@@ -93,7 +105,7 @@ test "new, import and paste keep the current file but detach from it" {
         var session = FileSession{};
         session.noteLoad(.{ .open = "game.sud" });
         session.noteLoad(load);
-        try std.testing.expectEqualStrings("game.sud", session.currentFile().?);
+        try std.testing.expectEqualStrings("game.sud", session.currentFile().?.locator);
         try std.testing.expectEqual(file_policy.WriteContext.detached, session.write_context);
     }
 }

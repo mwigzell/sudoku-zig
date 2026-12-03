@@ -316,7 +316,7 @@ pub const CommandFlow = struct {
 
     /// The new game's first write: its current file, else the platform's default target.
     fn startNewGameWrite(self: *CommandFlow) Step {
-        if (self.session.currentFile()) |current| return self.beginNewGameWrite(current);
+        if (self.session.currentFile()) |current| return self.beginNewGameWrite(current.locator);
         return .resolve_default_target;
     }
 
@@ -390,7 +390,7 @@ test "a move shows the board and the edited cell, then autosaves to the default 
     try testing.expectEqual(@as(u4, 0), shown.frame.selected.?.row);
     try testing.expect(shown.legend.undo);
     try testing.expect(flow.next(.ack) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.name);
+    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.target.locator);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = "sudoku.sud" } }) == .done);
 }
 
@@ -435,7 +435,7 @@ test "a rewind that acts autosaves the rewound game" {
 
     _ = flow.next(.start).show_game;
     try testing.expect(flow.next(.ack) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.name);
+    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.target.locator);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = "sudoku.sud" } }) == .done);
 }
 
@@ -557,9 +557,9 @@ test "open asks for a game file, loads the pick and makes it the current file" {
     try testing.expect(flow.next(.start).open == null);
     const shown = flow.next(.{ .read = .{ .file = .{ .bytes = saved, .name = "game.sud" } } }).show_game;
     try testing.expect(shown.loaded);
-    try testing.expectEqualStrings("game.sud", shown.file.?);
+    try testing.expectEqualStrings("game.sud", shown.file.?.locator);
     try testing.expect(!shown.legend.undo);
-    try testing.expectEqualStrings("game.sud", session.currentFile().?);
+    try testing.expectEqualStrings("game.sud", session.currentFile().?.locator);
     try testing.expect(flow.next(.ack) == .done);
 }
 
@@ -646,7 +646,7 @@ test "new with autosave on writes the new game immediately and reports where" {
     _ = flow.next(.start);
     _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
     // The new game is written when it exists, not when the player first moves.
-    try testing.expectEqualStrings("game.sud", flow.next(.ack).autosave.name);
+    try testing.expectEqualStrings("game.sud", flow.next(.ack).autosave.target.locator);
     const wrote = flow.next(.{ .wrote = .{ .ok = "game.sud" } });
     try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"game.sud"}), wrote.show_status);
     try testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, session.write_context);
@@ -664,7 +664,7 @@ test "new with autosave on and no current file asks for the default target, then
     _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
     // No current file: the flow asks the platform for its default target, then writes there.
     try testing.expect(flow.next(.ack) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.name);
+    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.target.locator);
     const wrote = flow.next(.{ .wrote = .{ .ok = "sudoku.sud" } });
     try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"}), wrote.show_status);
     try testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, session.write_context);
@@ -707,7 +707,7 @@ test "the win dialog's New game writes the next game like a New command, not a m
     try testing.expect(flow.next(.{ .pressed = step_mod.QUESTION_OK }) == .generate_game);
     _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } }).show_game;
     // The next game must be written like a New command: to the current file, reporting where it landed.
-    try testing.expectEqualStrings("game.sud", flow.next(.ack).autosave.name);
+    try testing.expectEqualStrings("game.sud", flow.next(.ack).autosave.target.locator);
     const wrote = flow.next(.{ .wrote = .{ .ok = "game.sud" } });
     try testing.expect(wrote == .show_status);
     try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"game.sud"}), wrote.show_status);
@@ -721,10 +721,10 @@ test "save with no current file asks for the default target, writes it and repor
     var session = FileSession{};
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .save = .{ .path = null } });
     try testing.expect(flow.next(.start) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).save.name);
+    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).save.target.locator);
     try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"}), flow.next(.{ .wrote = .{ .ok = "sudoku.sud" } }).show_status);
     try testing.expect(flow.next(.ack) == .done);
-    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?);
+    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
 }
 
 test "save as suggests the current file; export and copy hand over the puzzle" {
@@ -734,7 +734,7 @@ test "save as suggests the current file; export and copy hand over the puzzle" {
     var session = FileSession{};
     session.setCurrentFile("game.sud");
     var save_as = CommandFlow.init(&engine, &session, &cfg, .{ .save_as = .{ .path = null } });
-    try testing.expectEqualStrings("game.sud", save_as.next(.start).save_as.name);
+    try testing.expectEqualStrings("game.sud", save_as.next(.start).save_as.target.locator);
 
     var exported = CommandFlow.init(&engine, &session, &cfg, .{ .@"export" = .{ .path = null } });
     try testing.expectEqualStrings(export_mod.DEFAULT_EXPORT_FILE, exported.next(.start).export_puzzle);
@@ -743,7 +743,7 @@ test "save as suggests the current file; export and copy hand over the puzzle" {
     var copied = CommandFlow.init(&engine, &session, &cfg, .{ .copy = {} });
     try testing.expect(copied.next(.start) == .copy_puzzle);
     try testing.expectEqualStrings(export_mod.COPIED_MSG, copied.next(.{ .copied = .ok }).show_status);
-    try testing.expectEqualStrings("game.sud", session.currentFile().?);
+    try testing.expectEqualStrings("game.sud", session.currentFile().?.locator);
 }
 
 test "stopping generation ends New by clearing the status; a wrong answer is an error" {

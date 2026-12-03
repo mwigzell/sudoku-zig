@@ -374,7 +374,7 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
         .resolve_default_target, .done, .reclaim_file, .copy_puzzle, .paste_puzzle => {},
         .save, .save_as, .autosave => |target| {
             try std.Io.Writer.writeAll(w, ",\"name\":");
-            try writeJsonString(w, target.name);
+            try writeJsonString(w, target.target.locator);
             try std.Io.Writer.print(w, ",\"replace\":{any}", .{target.replace});
         },
         .flush, .export_puzzle => |name| {
@@ -413,7 +413,7 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try std.Io.Writer.writeAll(w, ",\"text\":");
             try writeOptionalJsonString(w, g.frame.status);
             try std.Io.Writer.writeAll(w, ",\"file\":");
-            try writeOptionalJsonString(w, g.file);
+            try writeOptionalJsonString(w, if (g.file) |f| f.locator else null);
             try std.Io.Writer.writeAll(w, ",\"state\":");
             try wire.writeGameSnapshotJson(w, wire.GameSnapshot.fromFrame(g.frame));
             try std.Io.Writer.writeAll(w, ",\"legend\":");
@@ -1098,9 +1098,9 @@ test "step JSON carries the tag and its payload" {
     try std.testing.expectEqualStrings("{\"step\":\"prompt_message\",\"type\":\"warning\",\"title\":\"T\",\"text\":\"Q?\",\"buttons\":[\"A\",\"B\",\"C\"],\"default\":2,\"dismiss\":0}", out.finishJson());
     try writeStepJson(out, .{ .prompt_message = .{ .type = .information, .title = "T", .text = "Q?", .buttons = &.{ "A", "B" } } });
     try std.testing.expectEqualStrings("{\"step\":\"prompt_message\",\"type\":\"information\",\"title\":\"T\",\"text\":\"Q?\",\"buttons\":[\"A\",\"B\"],\"default\":1,\"dismiss\":null}", out.finishJson());
-    try writeStepJson(out, .{ .save_as = .{ .name = "a.sud", .replace = false } });
+    try writeStepJson(out, .{ .save_as = .{ .target = .{ .folder = .other, .locator = "a.sud", .bound_folder = null }, .replace = false } });
     try std.testing.expectEqualStrings("{\"step\":\"save_as\",\"name\":\"a.sud\",\"replace\":false}", out.finishJson());
-    try writeStepJson(out, .{ .autosave = .{ .name = "a.sud", .replace = true } });
+    try writeStepJson(out, .{ .autosave = .{ .target = .{ .folder = .other, .locator = "a.sud", .bound_folder = null }, .replace = true } });
     try std.testing.expectEqualStrings("{\"step\":\"autosave\",\"name\":\"a.sud\",\"replace\":true}", out.finishJson());
     try writeStepJson(out, .{ .flush = "sudoku.sud" });
     try std.testing.expectEqualStrings("{\"step\":\"flush\",\"name\":\"sudoku.sud\"}", out.finishJson());
@@ -1117,7 +1117,7 @@ test "step JSON carries the tag and its payload" {
     var shown_engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer shown_engine.deinit();
     shown_engine.setSelected(.{ .row = 1, .col = 2 });
-    var shown = flow.step.showGame(&shown_engine, config.Config.default(), null, "g.sud");
+    var shown = flow.step.showGame(&shown_engine, config.Config.default(), null, .{ .folder = .other, .locator = "g.sud", .bound_folder = null });
     try writeStepJson(out, shown);
     const shown_json = out.finishJson();
     try std.testing.expect(std.mem.startsWith(u8, shown_json, "{\"step\":\"show_game\",\"text\":null,\"file\":\"g.sud\",\"state\":{"));
