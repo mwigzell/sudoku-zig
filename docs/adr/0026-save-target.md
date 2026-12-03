@@ -10,6 +10,10 @@ Core names the file a game is saved to with one bare string (`GameWrite { name, 
 say *where* the file is. Any rule that depends on the place — which file is the app's own, which
 the player chose — is decided in an adapter or not at all.
 
+Core does no I/O. It asks a platform to read or write a file and is told what happened, so it
+cannot look at a path and learn which folder it is in. The platform classifies the place and
+reports the kind; core holds it and applies the rules to it.
+
 What the code does today, per front end:
 
 - **Native.** One file: the saved game, visible to the player, in the default folder
