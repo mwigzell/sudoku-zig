@@ -61,9 +61,12 @@ function decisionFile(number: string): string {
 test("AGENTS.md carries the standing rule: a parity-observed contract change declares a step-scoped window", () => {
   states(PROJECT.standards.file, [
     [/Parity window/u, "an issue declares a `## Parity window`"],
-    [/parity-observed contract/u, "which issues need one: those changing a contract parity observes"],
     [/ready-for-agent/u, "the window is what lets such an issue be readied for an agent"],
     [/zig build verify/u, "the plain gate is what a step outside the window runs"],
+  ]);
+  // The definition of which issues need a window lives in the glossary, not in AGENTS.md.
+  states("CONTEXT.md", [
+    [/parity-observed contract/u, "which issues need one: those changing a contract parity observes"],
   ]);
 });
 
