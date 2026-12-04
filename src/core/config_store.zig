@@ -130,7 +130,8 @@ fn writeFileJson(gpa: std.mem.Allocator, cfg: config.Config, target: ?SaveTarget
     try s.objectField(CONFIG_KEY);
     try writeConfigObject(&s, cfg);
     try s.objectField(CURRENT_FILE_KEY);
-    try s.write(if (target) |t| t.locator else null);
+    const locator = if (target) |t| t.locator else null;
+    try s.write(locator);
     if (target) |t| {
         try s.objectField(CURRENT_FILE_FOLDER_KEY);
         try s.write(@tagName(t.folder));

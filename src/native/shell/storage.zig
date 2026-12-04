@@ -109,16 +109,18 @@ pub const Storage = struct {
     /// or the bare default name without config persistence (kind `other`). Only the default folder
     /// is created on demand; a missing current-file folder must still fail the write.
     pub fn resolveDefaultTarget(self: *const @This(), scratch: []u8) SaveTarget {
-        const sp = self.config_persist orelse return self.classify(copyInto(scratch, save_defaults.DEFAULT_SAVE_FILE));
+        const bare_default = copyInto(scratch, save_defaults.DEFAULT_SAVE_FILE);
+        const sp = self.config_persist orelse return self.classify(bare_default);
         std.Io.Dir.cwd().createDirPath(sp.io, sp.visible_save_dir) catch |err| {
             log.warn("could not create save folder {s}: {s}", .{ sp.visible_save_dir, @errorName(err) });
         };
         const path = path_mod.resolveSavePath(std.heap.page_allocator, sp.visible_save_dir, save_defaults.DEFAULT_SAVE_FILE) catch |err| {
             log.err("default save path failed, using the bare name: {s}", .{@errorName(err)});
-            return self.classify(copyInto(scratch, save_defaults.DEFAULT_SAVE_FILE));
+            return self.classify(bare_default);
         };
         defer std.heap.page_allocator.free(path);
-        return self.classify(copyInto(scratch, path));
+        const resolved = copyInto(scratch, path);
+        return self.classify(resolved);
     }
 
     /// Remember `target` (pointer and both kinds) as the file the next launch restores. A refusal says which

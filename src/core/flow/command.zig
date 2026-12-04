@@ -253,7 +253,10 @@ pub const CommandFlow = struct {
     fn load(self: *CommandFlow, loaded: file_session_mod.Load, data: []const u8) Step {
         const ev = switch (loaded) {
             .new_game => self.engine.newFromOneLinePuzzle(data),
-            .open => |target| self.engine.openFromSave(data, if (target) |t| t.locator else null),
+            .open => |target| opened: {
+                const locator = if (target) |t| t.locator else null;
+                break :opened self.engine.openFromSave(data, locator);
+            },
             .import => self.engine.fromPuzzle(data),
             .paste => self.engine.pasteFromLine(data),
         };

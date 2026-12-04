@@ -291,7 +291,12 @@ pub fn parseFlowStart(arena: std.mem.Allocator, json_text: []const u8) !FlowStar
     const kind = std.meta.stringToEnum(std.meta.Tag(FlowStart), v.flow) orelse return error.UnknownFlow;
     return switch (kind) {
         .autosave_flush => .autosave_flush,
-        .startup => .{ .startup = if (v.path) |path| .{ .path = path, .target = (v.target orelse return error.MissingField).toTarget() } else null },
+        .startup => {
+            const path = v.path orelse return .{ .startup = null };
+            const wire_target = v.target orelse return error.MissingField;
+            const file: StartupFile = .{ .path = path, .target = wire_target.toTarget() };
+            return .{ .startup = file };
+        },
     };
 }
 
@@ -445,7 +450,8 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try std.Io.Writer.writeAll(w, ",\"text\":");
             try writeOptionalJsonString(w, g.frame.status);
             try std.Io.Writer.writeAll(w, ",\"file\":");
-            try writeOptionalJsonString(w, if (g.file) |f| f.locator else null);
+            const file_locator = if (g.file) |f| f.locator else null;
+            try writeOptionalJsonString(w, file_locator);
             try std.Io.Writer.writeAll(w, ",\"state\":");
             try wire.writeGameSnapshotJson(w, wire.GameSnapshot.fromFrame(g.frame));
             try std.Io.Writer.writeAll(w, ",\"legend\":");

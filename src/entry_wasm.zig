@@ -358,7 +358,11 @@ export fn flowRead(in_ptr: u32, in_len: u32, target_ptr: u32, target_len: u32) c
     const bytes = if (in_len == 0) "" else @as([*]const u8, @ptrFromInt(in_ptr))[0..in_len];
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
-    const target_json: ?[]const u8 = if (target_len > 0) @as([*]const u8, @ptrFromInt(target_ptr))[0..target_len] else null;
+    var target_json: ?[]const u8 = null;
+    if (target_len > 0) {
+        const target_bytes: [*]const u8 = @ptrFromInt(target_ptr);
+        target_json = target_bytes[0..target_len];
+    }
     const target = parseReadTarget(arena.allocator(), target_json) catch |err| {
         log.err("unreadable read target ({s}): {s}", .{ @errorName(err), target_json.? });
         return returnUnexpected(out);
