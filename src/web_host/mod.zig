@@ -328,7 +328,8 @@ fn applyCurrentFilePost(io: std.Io, session: *Session, body: []const u8, save_na
     session.has_current_file = true;
     session.current_folder = target.folder;
     session.bound_folder = bound;
-    log.info("current-file write: bytes={d} target={s} folder={s}", .{ body.len, target.path, @tagName(target.folder) });
+    const bound_name = if (bound) |b| @tagName(b) else "none";
+    log.info("current-file write: bytes={d} target={s} folder={s} bound={s}", .{ body.len, target.path, @tagName(target.folder), bound_name });
     return .{ .wrote = target.folder };
 }
 

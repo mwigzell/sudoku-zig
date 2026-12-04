@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import * as androidSteps from "./android_steps.js";
 import * as autosave from "./autosave.js";
+import * as saveTarget from "../save_target.js";
 import * as stepRunner from "./step_runner.js";
 import { coreText, promptDialogStub, fillText, moveWithAutosave, settleFlow, withCoreFlow } from "../test_support.mjs";
 
@@ -144,13 +145,15 @@ for (const bound of ["", "sudoku.sud"]) {
 {
   // Open reads through the bridge's saved-game picker; closing it is a cancel.
   const bytes = new Uint8Array([2, 4, 6, 8]);
-  const answers = [{ ok: true, name: "bridge.sud", base64: Buffer.from(bytes).toString("base64") }, { ok: false, cancelled: true }];
+  const opened = { ok: true, name: "bridge.sud", base64: Buffer.from(bytes).toString("base64"), bound: "other" };
+  const answers = [opened, { ok: false, cancelled: true }];
   const bridge = { open: async () => answers.shift() };
   const steps = androidSteps.androidSteps({}, {}, bridge);
   const picked = await steps.open(null);
   assert.equal(picked.ok, true);
   assert.equal(picked.name, "bridge.sud");
   assert.deepEqual([...picked.bytes], [...bytes]);
+  assert.deepEqual(picked.target, saveTarget.init("data_dir", "bridge.sud", "other"), "the bridge's bound kind rides on the read");
   assert.deepEqual(await steps.open(null), { ok: false, cancelled: true });
 }
 
@@ -171,6 +174,7 @@ for (const bound of ["", "sudoku.sud"]) {
   const picked = await steps.importPuzzle(null);
   assert.equal(new TextDecoder().decode(picked.bytes), puzzle);
   assert.equal(picked.name, "picked.txt");
+  assert.deepEqual(picked.target, saveTarget.init("data_dir", "picked.txt"));
   assert.deepEqual(await steps.exportPuzzle("sudoku.txt"), { ok: true, name: "written.txt" });
   assert.deepEqual(exported, [[puzzle, "sudoku.txt"]]);
 }

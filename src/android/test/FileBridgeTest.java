@@ -645,6 +645,28 @@ public final class FileBridgeTest {
     }
 
     @Test
+    public void openingTheDefaultFileStoresItsBoundKindInPlaceOfThePickedFilesKind() throws IOException {
+        launchApp();
+        startEasyGame();
+        fillAnEmptyCell();
+        awaitDefaultEntry();
+        need(By.text("File"), UI_WAIT_MS).click();
+        need(By.res("file-save-as"), UI_WAIT_MS).click();
+        saveInCreatePicker(CHOSEN_NAME);
+        awaitChosenNamePath();
+        awaitStoredBoundKind("other");
+
+        need(By.text("File"), UI_WAIT_MS).click();
+        need(By.res("file-open"), UI_WAIT_MS).click();
+        needPickerItem(DEFAULT_NAME).click();
+        awaitFileLabel(DEFAULT_NAME);
+        // Solve fills the board with correct digits and autosaves it: a real move, not a guessed digit.
+        need(By.text("Edit"), UI_WAIT_MS).click();
+        need(By.res("edit-solve"), UI_WAIT_MS).click();
+        awaitStoredBoundKind("default");
+    }
+
+    @Test
     public void aPickerResultForADestroyedPageLeavesNoEmptyFileAndTheAppKeepsWorking() throws IOException {
         try {
             launchApp();

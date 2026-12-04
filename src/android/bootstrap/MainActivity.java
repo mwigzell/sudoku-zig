@@ -533,12 +533,27 @@ public final class MainActivity extends Activity {
         return jsonResult(KEY_OK, true, KEY_NAME, name, KEY_BASE64, base64, KEY_BOUND, boundKind());
     }
 
+    /**
+     * Whether `bound` is the app's own entry `owned` in the default folder. A picker returns that same file as a
+     * document Uri (`primary:Download/Sudoku/<name>`), never equal to MediaStore's Uri for it, so the id decides.
+     */
+    private boolean isOwnedDefaultEntry(Uri bound, String name, Uri owned) {
+        if (owned == null) return false;
+        if (bound.equals(owned)) return true;
+        if (!DocumentsContract.isDocumentUri(this, bound)) return false;
+        final String defaultDocumentId = PRIMARY_VOLUME_DOC_PREFIX + DEFAULT_VISIBLE_SAVE_DIR + "/" + name;
+        return defaultDocumentId.equals(DocumentsContract.getDocumentId(bound));
+    }
+
     /** `default` for the app's own entry in the default folder, else `other`; null when nothing is bound. */
     private String boundKind() {
         final Uri bound = currentUri();
         if (bound == null) return null;
-        final Uri owned = findOwnedDefaultVisible(displayNameOf(bound, DEFAULT_SAVE_FILENAME));
-        return bound.equals(owned) ? BOUND_DEFAULT : BOUND_OTHER;
+        final String name = displayNameOf(bound, DEFAULT_SAVE_FILENAME);
+        final Uri owned = findOwnedDefaultVisible(name);
+        final String kind = isOwnedDefaultEntry(bound, name, owned) ? BOUND_DEFAULT : BOUND_OTHER;
+        Log.i(LOG_IDENTITY, "bound kind " + kind + ": name=" + name + " bound=" + bound + " owned default entry=" + owned);
+        return kind;
     }
 
     /** Decode the page's Base64 payload and hand the bytes to `save`; a bad payload fails the call. */
