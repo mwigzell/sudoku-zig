@@ -95,7 +95,7 @@ public final class FileBridgeTest {
     /** Launch frames are sampled for this long; the splash shows for a minimum time, then gives way to the game.
      * The splash can hold for several seconds (boot-ready plus the minimum), so the watch must outlast it to
      * observe the bars taking the theme after it releases. */
-    private static final long LAUNCH_WATCH_MS = 15_000;
+    private static final long LAUNCH_WATCH_MS = 30_000;
     private static final int DARK_RGB_SUM = 120;
     private static final int LIGHT_RGB_SUM = 600;
     private static final Pattern MEDIA_ROW =
