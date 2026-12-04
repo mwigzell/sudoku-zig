@@ -142,6 +142,8 @@ public final class FileBridgeTest {
     private static final String EMPTY_FILE_HASH = "d41d8cd98f00b204e9800998ecf8427e";
     private static final long GENERATE_WAIT_MS = 180_000;
     private static final long POLL_MS = 250;
+    /** Time for the host to finish the pointer write whose log line has appeared. */
+    private static final long HOST_WRITE_SETTLE_MS = 2_000;
     private static final long NODE_CACHE_WAIT_MS = 2_000;
 
     private UiDevice device;
@@ -673,6 +675,21 @@ public final class FileBridgeTest {
         awaitLog(CORE_FLOW_LOG);
         awaitLog(JS_READY_LOG);
         assertFalse("the WebView does not copy the client log's lines too", CONSOLE_COPY_LOG.matcher(sh("logcat -d\n")).find());
+    }
+
+    @Test
+    public void closingTheAppKeepsThePickedFilesBoundKind() throws IOException {
+        reachTakenAskAfterReinstall();
+        need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
+        saveInCreatePicker(CHOSEN_NAME);
+        awaitChosenNamePath();
+        awaitStoredBoundKind("other");
+
+        sh("logcat -c\n");
+        device.pressHome();
+        awaitLog(RESTORE_COPY_WRITE);
+        SystemClock.sleep(HOST_WRITE_SETTLE_MS);
+        awaitStoredBoundKind("other");
     }
 
     @Test
