@@ -1086,7 +1086,8 @@ test "flow start parses each web flow" {
     try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"autosave\"}"));
     try std.testing.expect((try parseFlowStart(a, "{\"flow\":\"autosave_flush\"}")) == .autosave_flush);
     try std.testing.expect((try parseFlowStart(a, "{\"flow\":\"startup\"}")).startup == null);
-    const startup = (try parseFlowStart(a, "{\"flow\":\"startup\",\"path\":\"/current-file\",\"target\":{\"folder\":\"data_dir\",\"locator\":\"g.sud\",\"bound_folder\":\"other\"}}")).startup.?;
+    const startup_json = "{\"flow\":\"startup\",\"path\":\"/current-file\",\"target\":{\"folder\":\"data_dir\",\"locator\":\"g.sud\",\"bound_folder\":\"other\"}}";
+    const startup = (try parseFlowStart(a, startup_json)).startup.?;
     try std.testing.expectEqualStrings("/current-file", startup.path);
     try std.testing.expectEqualStrings("g.sud", startup.target.locator);
     try std.testing.expectEqual(save_target.Folder.data_dir, startup.target.folder);
@@ -1111,7 +1112,8 @@ test "flow input parses every step result" {
     const hosted_target = (try parseFlowInput(a, hosted)).wrote.ok;
     try std.testing.expectEqual(save_target.Folder.data_dir, hosted_target.folder);
     try std.testing.expectEqual(@as(?save_target.Folder, null), hosted_target.bound_folder);
-    try std.testing.expectError(error.InvalidEnumTag, parseFlowInput(a, "{\"input\":\"default_target\",\"target\":{\"folder\":\"nope\",\"locator\":\"x\"}}"));
+    const bad_folder = "{\"input\":\"default_target\",\"target\":{\"folder\":\"nope\",\"locator\":\"x\"}}";
+    try std.testing.expectError(error.InvalidEnumTag, parseFlowInput(a, bad_folder));
     const written = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":true,\"name\":\"w.sud\"}")).wrote;
     try std.testing.expectEqualStrings("w.sud", written.ok.locator);
     const not_current = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":false,\"written_not_current\":true,\"reason\":\"settings_unwritable\"}")).wrote.written_not_current;

@@ -395,7 +395,9 @@ test "a move shows the board and the edited cell, then autosaves to the default 
     try testing.expectEqual(@as(u4, 0), shown.frame.selected.?.row);
     try testing.expect(shown.legend.undo);
     try testing.expect(flow.next(.ack) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).autosave.target.locator);
+    const default_answer: step_mod.Input = .{ .default_target = SaveTarget.other("sudoku.sud") };
+    const written = flow.next(default_answer).autosave;
+    try testing.expectEqualStrings("sudoku.sud", written.target.locator);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } }) == .done);
 }
 
@@ -440,7 +442,9 @@ test "a rewind that acts autosaves the rewound game" {
 
     _ = flow.next(.start).show_game;
     try testing.expect(flow.next(.ack) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).autosave.target.locator);
+    const default_answer: step_mod.Input = .{ .default_target = SaveTarget.other("sudoku.sud") };
+    const written = flow.next(default_answer).autosave;
+    try testing.expectEqualStrings("sudoku.sud", written.target.locator);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } }) == .done);
 }
 
@@ -711,7 +715,9 @@ test "new with autosave on and no current file asks for the default target, then
     _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
     // No current file: the flow asks the platform for its default target, then writes there.
     try testing.expect(flow.next(.ack) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).autosave.target.locator);
+    const default_answer: step_mod.Input = .{ .default_target = SaveTarget.other("sudoku.sud") };
+    const written = flow.next(default_answer).autosave;
+    try testing.expectEqualStrings("sudoku.sud", written.target.locator);
     const wrote = flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } });
     try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"}), wrote.show_status);
     try testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, session.write_context);
@@ -768,7 +774,9 @@ test "save with no current file asks for the default target, writes it and repor
     var session = FileSession{};
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .save = .{ .path = null } });
     try testing.expect(flow.next(.start) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).save.target.locator);
+    const default_answer: step_mod.Input = .{ .default_target = SaveTarget.other("sudoku.sud") };
+    const written = flow.next(default_answer).save;
+    try testing.expectEqualStrings("sudoku.sud", written.target.locator);
     const expected = std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"});
     const wrote: step_mod.Wrote = .{ .ok = SaveTarget.other("sudoku.sud") };
     try testing.expectEqualStrings(expected, flow.next(.{ .wrote = wrote }).show_status);

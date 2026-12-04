@@ -426,7 +426,8 @@ test "closing the picker asks again, since there is nowhere else to autosave" {
     try takenAsk(&flow);
     _ = flow.next(.{ .pressed = step_mod.QUESTION_OK });
     try testing.expectEqualStrings(taken_ask_text, flow.next(.{ .wrote = .cancelled }).prompt_message.text);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .pressed = step_mod.QUESTION_CANCEL }).save_as.target.locator);
+    const cancelled = flow.next(.{ .pressed = step_mod.QUESTION_CANCEL }).save_as;
+    try testing.expectEqualStrings("sudoku.sud", cancelled.target.locator);
     try testing.expectEqualStrings(SAVE_FAILED_MSG, flow.next(.{ .wrote = .{ .failed = "disk full" } }).prompt_message.text);
     try testing.expect(session.currentFile() == null);
 }

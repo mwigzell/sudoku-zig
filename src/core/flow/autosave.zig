@@ -108,7 +108,9 @@ test "with no current file autosave asks the platform for its default target" {
     var session = FileSession{};
     var flow = AutosaveFlow.afterCommand(&session, true, .fill, true);
     try testing.expect(flow.next(.start) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).autosave.target.locator);
+    const default_answer: step_mod.Input = .{ .default_target = SaveTarget.other("sudoku.sud") };
+    const written = flow.next(default_answer).autosave;
+    try testing.expectEqualStrings("sudoku.sud", written.target.locator);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } }) == .done);
     try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
