@@ -228,7 +228,7 @@ pub const Taken = struct {
 /// Adapter report for the step it just carried out.
 pub const Input = union(enum) {
     start,
-    default_target: []const u8,
+    default_target: SaveTarget,
     /// Index of the button the player pressed on a `prompt_message`.
     pressed: usize,
     wrote: Wrote,

@@ -318,7 +318,10 @@ pub fn parseFlowInput(arena: std.mem.Allocator, json_text: []const u8) !flow.Inp
     const kind = std.meta.stringToEnum(std.meta.Tag(flow.Input), v.input) orelse return error.UnknownInput;
     return switch (kind) {
         .start => .start,
-        .default_target => .{ .default_target = v.name orelse return error.MissingField },
+        .default_target => blk: {
+            const name = v.name orelse return error.MissingField;
+            break :blk .{ .default_target = SaveTarget.other(name) };
+        },
         .pressed => .{ .pressed = v.index orelse return error.MissingField },
         .wrote => .{ .wrote = if (v.ok == true)
             .{ .ok = SaveTarget.other(v.name orelse return error.MissingField) }
@@ -1062,7 +1065,7 @@ test "flow input parses every step result" {
     defer arena.deinit();
     const a = arena.allocator();
     try std.testing.expectEqual(@as(usize, 2), (try parseFlowInput(a, "{\"input\":\"pressed\",\"index\":2}")).pressed);
-    try std.testing.expectEqualStrings("d.sud", (try parseFlowInput(a, "{\"input\":\"default_target\",\"name\":\"d.sud\"}")).default_target);
+    try std.testing.expectEqualStrings("d.sud", (try parseFlowInput(a, "{\"input\":\"default_target\",\"name\":\"d.sud\"}")).default_target.locator);
     const written = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":true,\"name\":\"w.sud\"}")).wrote;
     try std.testing.expectEqualStrings("w.sud", written.ok.locator);
     const not_current = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":false,\"written_not_current\":true,\"reason\":\"settings_unwritable\"}")).wrote.written_not_current;

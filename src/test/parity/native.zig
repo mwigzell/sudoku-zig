@@ -378,7 +378,7 @@ const Recorder = struct {
     fn describeAnswer(self: *Recorder, input: flow_mod.Input) !?Answer {
         return switch (input) {
             .start, .ack => null,
-            .default_target => |name| .{ .name = try self.baseName(name) },
+            .default_target => |target| .{ .name = try self.baseName(target.locator) },
             .pressed => |i| .{ .pressed = i },
             .wrote => |wrote| try self.describeWrote(wrote),
             .read => |r| .{ .read = @tagName(r) },

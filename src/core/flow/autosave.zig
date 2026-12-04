@@ -48,11 +48,11 @@ pub const AutosaveFlow = struct {
                 };
             },
             .resolving => {
-                const name = switch (input) {
-                    .default_target => |n| n,
+                const resolved = switch (input) {
+                    .default_target => |t| t,
                     else => return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG)),
                 };
-                return self.saveTo(name);
+                return self.saveTo(resolved);
             },
             .saving => {
                 const step = self.save.next(input);
@@ -65,7 +65,7 @@ pub const AutosaveFlow = struct {
     fn startAfterCommand(self: *AutosaveFlow, tag: command.CommandTag) Step {
         if (!self.changed) return self.finish(.done);
         if (!file_policy.commandTriggersAutoSave(tag)) return self.finish(.done);
-        if (self.session.currentFile()) |current| return self.saveTo(current.locator);
+        if (self.session.currentFile()) |current| return self.saveTo(current);
         self.phase = .resolving;
         return .resolve_default_target;
     }
@@ -73,13 +73,13 @@ pub const AutosaveFlow = struct {
     fn startFlush(self: *AutosaveFlow) Step {
         if (self.session.write_context != .continuation) return self.finish(.done);
         const current = self.session.currentFile() orelse return self.finish(.done);
-        self.save = SaveFlow.flush(self.session, current.locator);
+        self.save = SaveFlow.flush(self.session, current);
         self.phase = .saving;
         return self.next(.start);
     }
 
-    fn saveTo(self: *AutosaveFlow, name: []const u8) Step {
-        self.save = SaveFlow.init(self.session, .auto_save, name);
+    fn saveTo(self: *AutosaveFlow, target: SaveTarget) Step {
+        self.save = SaveFlow.init(self.session, .auto_save, target);
         self.phase = .saving;
         return self.next(.start);
     }
@@ -108,7 +108,7 @@ test "with no current file autosave asks the platform for its default target" {
     var session = FileSession{};
     var flow = AutosaveFlow.afterCommand(&session, true, .fill, true);
     try testing.expect(flow.next(.start) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.target.locator);
+    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).autosave.target.locator);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } }) == .done);
     try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);

@@ -29,12 +29,11 @@ pub const RESTORE_FAILED_CANCEL_LABEL = "Keep";
 /// Logged when the platform reports the restore read as cancelled; nobody picks the restored file.
 const RESTORE_CANCELLED_REASON = "the restore read was cancelled";
 
-/// The file startup may restore: where to read it, what to call it, and the target the
-/// FileSession should follow afterwards (a path natively, a host name on the web). `current`
-/// is only borrowed for `init`, which hands it to the session to copy.
+/// The file startup may restore: where to read it and the target the FileSession follows
+/// afterwards (a path natively, a host name on the web); its display name is derived from the
+/// target. `current` is only borrowed for `init`, which hands it to the session to copy.
 pub const CurrentFile = struct {
     path: []const u8,
-    name: []const u8,
     current: SaveTarget,
 };
 
@@ -61,7 +60,6 @@ pub const StartupFlow = struct {
     cfg: *const config.Config,
     has_current: bool = false,
     path: Text = .{},
-    name: Text = .{},
     /// Status of the game just shown, or the question / error text still to come.
     text: Text = .{},
     restored: bool = false,
@@ -92,7 +90,6 @@ pub const StartupFlow = struct {
         if (current) |file| {
             flow.has_current = true;
             flow.path.set(file.path);
-            flow.name.set(file.name);
             // The remembered file is the lane autosave follows, even when Auto Restore skips the read.
             flow.session.setCurrentFile(file.current);
         }
@@ -186,11 +183,11 @@ pub const StartupFlow = struct {
                 return self.startNewGameWrite();
             },
             .resolving_new => {
-                const name = switch (input) {
-                    .default_target => |n| n,
+                const resolved = switch (input) {
+                    .default_target => |t| t,
                     else => return self.fail(UNEXPECTED_INPUT_MSG),
                 };
-                return self.beginNewGameWrite(name);
+                return self.beginNewGameWrite(resolved);
             },
             .saving_new => {
                 const step = self.write.next(input);
@@ -239,12 +236,12 @@ pub const StartupFlow = struct {
 
     /// The new game's first write: its current file, else the platform's default target.
     fn startNewGameWrite(self: *StartupFlow) Step {
-        if (self.session.currentFile()) |current| return self.beginNewGameWrite(current.locator);
+        if (self.session.currentFile()) |current| return self.beginNewGameWrite(current);
         return .resolve_default_target;
     }
 
-    fn beginNewGameWrite(self: *StartupFlow, name: []const u8) Step {
-        self.write = save_mod.SaveFlow.newGame(self.session, name);
+    fn beginNewGameWrite(self: *StartupFlow, target: SaveTarget) Step {
+        self.write = save_mod.SaveFlow.newGame(self.session, target);
         self.phase = .saving_new;
         const step = self.write.next(.start);
         return if (step_mod.isTerminal(step)) self.finish(step) else step;
@@ -256,15 +253,8 @@ pub const StartupFlow = struct {
             self.text.set(s);
             break :blk self.text.get();
         } else null;
-        return step_mod.showGame(self.engine, self.cfg.*, shown, self.restoredLabel());
-    }
-
-    /// The restored game's label: its display name, with the kinds of the file the session follows.
-    /// Null when nothing was restored.
-    fn restoredLabel(self: *StartupFlow) ?SaveTarget {
-        if (!self.restored) return null;
-        const followed = self.session.currentFile() orelse return null;
-        return SaveTarget.init(followed.folder, self.name.get(), followed.bound_folder);
+        const label: ?SaveTarget = if (self.restored) self.session.currentFile() else null;
+        return step_mod.showGame(self.engine, self.cfg.*, shown, label);
     }
 
     /// Idle board with the welcome line; `phase` says what follows once it is drawn.
@@ -276,8 +266,11 @@ pub const StartupFlow = struct {
     }
 
     fn restoreFailed(self: *StartupFlow, reason: []const u8) Step {
-        log.err("restore of {s} failed: {s}", .{ self.name.get(), reason });
-        const text = std.fmt.bufPrint(&self.text.buf, RESTORE_FAILED_FMT, .{self.name.get()}) catch RESTORE_FAILED_TITLE;
+        // Read the name before `showIdle` clears the session's file.
+        const followed = self.session.currentFile() orelse SaveTarget.other("");
+        const name = followed.displayName();
+        log.err("restore of {s} failed: {s}", .{ name, reason });
+        const text = std.fmt.bufPrint(&self.text.buf, RESTORE_FAILED_FMT, .{name}) catch RESTORE_FAILED_TITLE;
         if (text.ptr == &self.text.buf) self.text.len = text.len else self.text.set(text);
         return self.showIdle(.showing_idle_then_ask_delete);
     }
@@ -343,7 +336,6 @@ const Harness = struct {
 const restore_opts = Options{ .auto_restore = true, .auto_new = false, .difficulty = .easy };
 const test_file = CurrentFile{
     .path = "/data/game.sud",
-    .name = "game.sud",
     .current = SaveTarget.other("/data/game.sud"),
 };
 
@@ -365,7 +357,7 @@ test "startup restore reads the file, shows the game and continues it" {
     var f = h.flow(restore_opts, test_file);
     try std.testing.expectEqualStrings("/data/game.sud", f.next(.start).restore);
     const shown = f.next(.{ .read = .{ .file = .{ .bytes = bytes } } });
-    try std.testing.expectEqualStrings("game.sud", shown.show_game.file.?.locator);
+    try std.testing.expectEqualStrings("/data/game.sud", shown.show_game.file.?.locator);
     try std.testing.expectEqual(Step.done, f.next(.ack));
     try std.testing.expectEqualStrings("/data/game.sud", h.session.currentFile().?.locator);
     try std.testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, h.session.write_context);
@@ -378,7 +370,6 @@ test "startup restore keeps the kinds the platform remembered for the file" {
     defer std.testing.allocator.free(bytes);
     const remembered = CurrentFile{
         .path = "/current-file",
-        .name = "game.sud",
         .current = SaveTarget.init(.data_dir, "game.sud", .other),
     };
     var f = h.flow(restore_opts, remembered);
@@ -605,7 +596,7 @@ test "startup new generates at the saved difficulty, shows the game and writes i
     const shown = f.next(.{ .generated = .{ .line = open_line } });
     try std.testing.expect(shown.show_game.file == null);
     try std.testing.expect(f.next(.ack) == .resolve_default_target);
-    const write = f.next(.{ .default_target = "sudoku.sud" }).autosave;
+    const write = f.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).autosave;
     try std.testing.expectEqualStrings("sudoku.sud", write.target.locator);
     try std.testing.expect(!write.replace);
     const wrote = f.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } });

@@ -303,7 +303,6 @@ export fn flowStart(in_ptr: u32, in_len: u32) callconv(.c) u32 {
         .startup => |file| blk: {
             const current: ?flow.startup.CurrentFile = if (file) |f| .{
                 .path = f.path,
-                .name = f.name,
                 .current = SaveTarget.other(f.name),
             } else null;
             break :blk .{ .startup = flow.StartupFlow.init(eng, &file_session, &cfg, current) };

@@ -90,7 +90,10 @@ pub const Sudoku = struct {
                 transport.free(transport.context, o.bytes);
             };
             const input: flow_mod.Input = switch (step) {
-                .resolve_default_target => .{ .default_target = self.storage.resolveDefaultTarget(&scratch) },
+                .resolve_default_target => blk: {
+                    const path = self.storage.resolveDefaultTarget(&scratch);
+                    break :blk .{ .default_target = SaveTarget.other(path) };
+                },
                 .prompt_message => |prompt| .{ .pressed = try self.renderer.promptMessage(prompt) },
                 .save, .save_as, .autosave => |target| .{ .wrote = self.storage.saveGame(&self.engine, target, &scratch) },
                 .export_puzzle => |name| .{ .wrote = self.storage.exportPuzzle(&self.engine, name, &scratch) },
@@ -233,7 +236,6 @@ pub const Sudoku = struct {
     pub fn runStartupFlow(self: *@This(), current_file: ?[]const u8) Error!void {
         const current: ?flow_mod.startup.CurrentFile = if (current_file) |path| .{
             .path = path,
-            .name = std.fs.path.basename(path),
             .current = SaveTarget.other(path),
         } else null;
         self.flow = .{ .startup = flow_mod.StartupFlow.init(&self.engine, &self.file_session, &self.cfg, current) };

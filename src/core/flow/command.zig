@@ -162,11 +162,11 @@ pub const CommandFlow = struct {
                 }
             },
             .resolving_new => {
-                const name = switch (input) {
-                    .default_target => |n| n,
+                const resolved = switch (input) {
+                    .default_target => |t| t,
                     else => return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG)),
                 };
-                return self.beginNewGameWrite(name);
+                return self.beginNewGameWrite(resolved);
             },
             .writing_new => {
                 const step = self.new_game.next(input);
@@ -316,12 +316,12 @@ pub const CommandFlow = struct {
 
     /// The new game's first write: its current file, else the platform's default target.
     fn startNewGameWrite(self: *CommandFlow) Step {
-        if (self.session.currentFile()) |current| return self.beginNewGameWrite(current.locator);
+        if (self.session.currentFile()) |current| return self.beginNewGameWrite(current);
         return .resolve_default_target;
     }
 
-    fn beginNewGameWrite(self: *CommandFlow, name: []const u8) Step {
-        self.new_game = SaveFlow.newGame(self.session, name);
+    fn beginNewGameWrite(self: *CommandFlow, target: SaveTarget) Step {
+        self.new_game = SaveFlow.newGame(self.session, target);
         self.phase = .writing_new;
         const step = self.new_game.next(.start);
         return if (step_mod.isTerminal(step)) self.finish(step) else step;
@@ -392,7 +392,7 @@ test "a move shows the board and the edited cell, then autosaves to the default 
     try testing.expectEqual(@as(u4, 0), shown.frame.selected.?.row);
     try testing.expect(shown.legend.undo);
     try testing.expect(flow.next(.ack) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.target.locator);
+    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).autosave.target.locator);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } }) == .done);
 }
 
@@ -437,7 +437,7 @@ test "a rewind that acts autosaves the rewound game" {
 
     _ = flow.next(.start).show_game;
     try testing.expect(flow.next(.ack) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.target.locator);
+    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).autosave.target.locator);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } }) == .done);
 }
 
@@ -708,7 +708,7 @@ test "new with autosave on and no current file asks for the default target, then
     _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
     // No current file: the flow asks the platform for its default target, then writes there.
     try testing.expect(flow.next(.ack) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.target.locator);
+    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).autosave.target.locator);
     const wrote = flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } });
     try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"}), wrote.show_status);
     try testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, session.write_context);
@@ -765,7 +765,7 @@ test "save with no current file asks for the default target, writes it and repor
     var session = FileSession{};
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .save = .{ .path = null } });
     try testing.expect(flow.next(.start) == .resolve_default_target);
-    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).save.target.locator);
+    try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).save.target.locator);
     const expected = std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"});
     const wrote: step_mod.Wrote = .{ .ok = SaveTarget.other("sudoku.sud") };
     try testing.expectEqualStrings(expected, flow.next(.{ .wrote = wrote }).show_status);
