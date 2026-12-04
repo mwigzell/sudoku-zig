@@ -697,7 +697,8 @@ test "new with autosave on writes the new game immediately and reports where" {
     _ = flow.next(.start);
     _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
     // The new game is written when it exists, not when the player first moves.
-    try testing.expectEqualStrings("game.sud", flow.next(.ack).autosave.target.locator);
+    const first_write = flow.next(.ack).autosave;
+    try testing.expectEqualStrings("game.sud", first_write.target.locator);
     const wrote = flow.next(.{ .wrote = .{ .ok = SaveTarget.other("game.sud") } });
     try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"game.sud"}), wrote.show_status);
     try testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, session.write_context);
@@ -760,7 +761,8 @@ test "the win dialog's New game writes the next game like a New command, not a m
     try testing.expect(flow.next(.{ .pressed = step_mod.QUESTION_OK }) == .generate_game);
     _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } }).show_game;
     // The next game must be written like a New command: to the current file, reporting where it landed.
-    try testing.expectEqualStrings("game.sud", flow.next(.ack).autosave.target.locator);
+    const next_write = flow.next(.ack).autosave;
+    try testing.expectEqualStrings("game.sud", next_write.target.locator);
     const wrote = flow.next(.{ .wrote = .{ .ok = SaveTarget.other("game.sud") } });
     try testing.expect(wrote == .show_status);
     try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"game.sud"}), wrote.show_status);

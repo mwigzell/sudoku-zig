@@ -120,7 +120,8 @@ test "autosave follows the current file" {
     var session = FileSession{ .write_context = .continuation };
     session.setCurrentFile(SaveTarget.other("/docs/game.sud"));
     var flow = AutosaveFlow.afterCommand(&session, true, .undo, true);
-    try testing.expectEqualStrings("/docs/game.sud", flow.next(.start).autosave.target.locator);
+    const first = flow.next(.start).autosave;
+    try testing.expectEqualStrings("/docs/game.sud", first.target.locator);
     const write = flow.next(.{ .wrote = .exists }).autosave;
     try testing.expectEqualStrings("/docs/game.sud", write.target.locator);
     try testing.expect(write.replace);

@@ -70,8 +70,12 @@ names a file today.
   Core cannot re-derive the kind: on web and Android the host hands the page the fixed string
   `/current-file` and a bare file name at startup, so there is no folder in what core receives. A file
   moved outside the app keeps its stored kind until the next write reports it again.
-- `.sud` files do not change. An older app ignores the new members, and a newer app reading an
-  older file reads `other` (real file) and none (bound file).
+- `.sud` files do not change.
+- **Unknown members are ignored, by design.** A reader of `config.json` skips any member it does not
+  know, at the top level and inside `config`. An older app opening a newer `config.json` ignores the
+  kind members and keeps working; a newer app reading an older file finds them absent and reads
+  `other` (real file) and none (bound file). Adding a member never needs a version bump. A test
+  pins the reader's half of this.
 
 ## Open (not decided here)
 

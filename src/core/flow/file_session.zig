@@ -11,34 +11,33 @@ pub const MAX_NAME_LEN = 4096;
 
 pub const FileSession = struct {
     write_context: file_policy.WriteContext = .detached,
+    /// Owns the current file's locator bytes; `current.locator` is a view into it.
     current_buf: [MAX_NAME_LEN]u8 = undefined,
-    current_len: ?usize = null,
-    /// Kind of the current file's place; `.other` until a platform reports one.
-    current_folder: save_target.Folder = .other,
-    /// Kind of the bound file beside it; null until a platform reports one.
-    current_bound: ?save_target.Folder = null,
+    /// The file autosave follows: the real file's kind, its locator and the bound file's kind.
+    /// Until a platform reports kinds, the file is `.other` with no bound kind.
+    current: ?SaveTarget = null,
 
     /// The file autosave follows; null until something is opened, restored or written.
+    /// The locator is re-pointed at this session's own buffer, so a copied session never dangles.
     pub fn currentFile(self: *const FileSession) ?SaveTarget {
-        const len = self.current_len orelse return null;
-        return SaveTarget.init(self.current_folder, self.current_buf[0..len], self.current_bound);
+        const held = self.current orelse return null;
+        return SaveTarget.init(held.folder, self.current_buf[0..held.locator.len], held.bound_folder);
     }
 
     /// Replace the current file; a name too long to keep clears it. Until a platform reports
     /// a kind, the file is `.other` with no bound kind.
     pub fn setCurrentFile(self: *FileSession, target: ?SaveTarget) void {
         const value = target orelse {
-            self.current_len = null;
+            self.current = null;
             return;
         };
         if (value.locator.len == 0 or value.locator.len > self.current_buf.len) {
-            self.current_len = null;
+            self.current = null;
             return;
         }
         std.mem.copyForwards(u8, self.current_buf[0..value.locator.len], value.locator);
-        self.current_len = value.locator.len;
-        self.current_folder = value.folder;
-        self.current_bound = value.bound_folder;
+        const kept = self.current_buf[0..value.locator.len];
+        self.current = SaveTarget.init(value.folder, kept, value.bound_folder);
     }
 
     /// Apply a lifecycle event to the write context.

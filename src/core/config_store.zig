@@ -800,6 +800,27 @@ test "an older file with no kind member reads the real file as other and the bou
     try std.testing.expectEqual(@as(?save_target.Folder, null), target.bound_folder);
 }
 
+test "a file with members this app does not know still yields its current file and kinds" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+
+    // A newer app may add members at the top level; a reader that does not know them must skip them.
+    const newer_file =
+        \\{"config":{"theme":"light"},"current_file":"/games/a.sud",
+        \\"current_file_folder":"data_dir","bound_file_folder":"default","future_member":{"x":1}}
+    ;
+    try tmp.dir.writeFile(io, .{ .sub_path = file_name, .data = newer_file });
+
+    const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    defer std.testing.allocator.free(target.locator);
+    try std.testing.expectEqual(save_target.Folder.data_dir, target.folder);
+    try std.testing.expectEqualStrings("/games/a.sud", target.locator);
+    try std.testing.expectEqual(@as(?save_target.Folder, .default), target.bound_folder);
+}
+
 test "save keeps the stored kinds beside the current_file pointer" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
