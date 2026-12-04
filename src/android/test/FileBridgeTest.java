@@ -103,7 +103,7 @@ public final class FileBridgeTest {
     private static final Pattern MEDIA_PATH = Pattern.compile("_data=(.*)$");
     private static final Pattern BOUND_NAME = Pattern.compile("name=\"current_name\">([^<]*)<");
     /** The host's log line for a write of the hidden restore copy. */
-    private static final Pattern RESTORE_COPY_WRITE = Pattern.compile("current-file write: .*restore_copy=true");
+    private static final Pattern RESTORE_COPY_WRITE = Pattern.compile("current-file write: .*folder=data_dir");
     private static final Pattern CORE_FLOW_LOG = Pattern.compile("client-log \\[flow\\] write of \\S+: this install may not write it");
     private static final Pattern JS_READY_LOG = Pattern.compile("client-log \\[startup\\] ready");
     private static final Pattern CONSOLE_COPY_LOG = Pattern.compile("JS console: .*client_log\\.js");
