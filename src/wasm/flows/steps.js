@@ -106,7 +106,7 @@ export async function writeGame(ctx, writeUserFile, name, { folder, bound = () =
 export function sharedSteps(ctx) {
   const { game, session, win, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, download, exportText } = ctx;
   return {
-    resolveDefaultTarget: () => saveTarget.init("default", session.default_save_filename),
+    resolveDefaultTarget: () => saveTarget.init(saveTarget.FOLDER.DEFAULT, session.default_save_filename),
     promptMessage: (step) => (promptDialog ? promptDialog.show(step) : step.dismiss ?? step.default),
     exportPuzzle: async (name) => {
       const exported = game.toPuzzle();

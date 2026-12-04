@@ -4,7 +4,7 @@
 // linear memory.
 
 const SCRATCH = 4096;
-const NAME_SCRATCH = 65536;
+const TARGET_SCRATCH = 65536;
 
 // Read NUL-terminated JSON/error payloads emitted by wasm exports.
 const readCString = (memory, ptr) => {
@@ -210,12 +210,17 @@ export async function loadArtifact(wasmBytes) {
       return readJson(exports.flowFail(SCRATCH, bytes.length));
     },
 
-    /** Answer a reading step with what was read and, for a chosen file, its target (`SaveTarget`); returns the next step. */
+    /**
+     * Answer a reading step with what was read and, for a chosen file, its target; returns the next step.
+     * @param {Uint8Array} bytes the file's bytes
+     * @param {import("../types").SaveTarget | null} target the chosen file's target, null when the read names none
+     * @returns {import("../types").FlowStep}
+     */
     flowRead(bytes, target) {
       writeBytes(memory, SCRATCH, bytes);
       const targetBytes = new TextEncoder().encode(target ? JSON.stringify(target) : "");
-      writeBytes(memory, NAME_SCRATCH, targetBytes);
-      return readJson(exports.flowRead(SCRATCH, bytes.length, NAME_SCRATCH, targetBytes.length));
+      writeBytes(memory, TARGET_SCRATCH, targetBytes);
+      return readJson(exports.flowRead(SCRATCH, bytes.length, TARGET_SCRATCH, targetBytes.length));
     },
     get exports() {
       return exports;

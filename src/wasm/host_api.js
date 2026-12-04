@@ -1,5 +1,7 @@
 // host_api.js — HTTP calls to the serving host: startup config, build facts, the Config and the current file.
 
+import * as saveTarget from "./save_target.js";
+
 /** @typedef {import("./types").Config} Config */
 /** @typedef {import("./types").PersistResult} PersistResult */
 /** @typedef {import("./types").HostBuildInfo} HostBuildInfo */
@@ -128,7 +130,7 @@ export async function persistCurrentFileBytes(
   bytes,
   fetchFn = globalThis.fetch,
   saveName = null,
-  { folder = "default", boundFolder = null } = {},
+  { folder = saveTarget.FOLDER.DEFAULT, boundFolder = null } = {},
 ) {
   const headers = { "Content-Type": "application/octet-stream" };
   if (typeof saveName === "string" && saveName.length > 0) headers[FILENAME_HEADER] = saveName;

@@ -4,6 +4,8 @@
 import * as saveTarget from "../save_target.js";
 import * as steps from "./steps.js";
 
+const { FOLDER } = saveTarget;
+
 /** @typedef {import("../types").GameApi} GameApi */
 /** @typedef {import("../types").WebSession} WebSession */
 /** @typedef {import("../types").StepsOptions} StepsOptions */
@@ -76,7 +78,7 @@ export function androidSteps(game, session, bridge, options = {}) {
       if (out?.ok === true && out.bound) boundKind = out.bound;
       return bridgeWrote(out, name);
     };
-    return steps.writeGame(ctx, writeUserFile, name, { folder: "data_dir", bound: () => boundKind });
+    return steps.writeGame(ctx, writeUserFile, name, { folder: FOLDER.DATA_DIR, bound: () => boundKind });
   };
   /**
    * Read the file the bridge's picker returns.
@@ -90,7 +92,7 @@ export function androidSteps(game, session, bridge, options = {}) {
       return { ok: false, error: out?.error };
     }
     if (typeof out.base64 !== "string" || typeof out.name !== "string") return { ok: false, error: INVALID_PAYLOAD_REASON };
-    const target = saveTarget.init("data_dir", out.name, out.bound ?? null);
+    const target = saveTarget.init(FOLDER.DATA_DIR, out.name, out.bound ?? null);
     return { ok: true, bytes: base64ToBytes(out.base64), name: out.name, target };
   };
 
@@ -111,7 +113,7 @@ export function androidSteps(game, session, bridge, options = {}) {
     /** The host copy only: a closing app cannot wait for the bridge. */
     flush: (name) => {
       const fetchFn = steps.keepaliveFetch(ctx.fetchFn);
-      return steps.writeGame(ctx, null, name, { folder: "data_dir", bound: currentBoundKind, fetchFn });
+      return steps.writeGame(ctx, null, name, { folder: FOLDER.DATA_DIR, bound: currentBoundKind, fetchFn });
     },
     reclaimFile: () => writeThroughBridge((b64) => bridge.reclaimFile(b64), session.default_save_filename),
     /** @param {string} name */

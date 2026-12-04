@@ -3,7 +3,10 @@
 
 import * as files from "../files.js";
 import * as hostApi from "../host_api.js";
+import * as saveTarget from "../save_target.js";
 import * as steps from "./steps.js";
+
+const { FOLDER } = saveTarget;
 
 /** @typedef {import("../types").GameApi} GameApi */
 /** @typedef {import("../types").WebSession} WebSession */
@@ -52,9 +55,10 @@ export function webSteps(game, session, options = {}) {
     return { ok: true, name: saved.filename };
   };
   /** The kind of the bound file: a picked handle is `other`; null when nothing is bound. */
-  const bound = () => (session.fileHandle ? "other" : null);
+  const bound = () => (session.fileHandle ? FOLDER.OTHER : null);
   /** @param {GameWrite} target */
-  const saveAs = (target) => steps.writeGame(ctx, (bytes) => writePicked(bytes, target.name), target.name, { folder: "data_dir", bound });
+  const saveAs = (target) =>
+    steps.writeGame(ctx, (bytes) => writePicked(bytes, target.name), target.name, { folder: FOLDER.DATA_DIR, bound });
 
   return {
     ...shared,
@@ -66,21 +70,23 @@ export function webSteps(game, session, options = {}) {
         const wrote = await writeBound(bytes);
         return wrote.ok ? wrote : writePicked(bytes, target.name);
       };
-      return steps.writeGame(ctx, writeBoundOrPick, target.name, { folder: "data_dir", bound });
+      return steps.writeGame(ctx, writeBoundOrPick, target.name, { folder: FOLDER.DATA_DIR, bound });
     },
     saveAs,
     /** The bound file, else the host's file under `name`; never a picker. */
     autosave: async (target) => {
       if (session.fileHandle) {
         if (!target.replace) return steps.EXISTS;
-        return steps.writeGame(ctx, writeBound, target.name, { folder: "data_dir", bound });
+        return steps.writeGame(ctx, writeBound, target.name, { folder: FOLDER.DATA_DIR, bound });
       }
       if (!target.replace && (await hostApi.hostCurrentFileExists(target.name, ctx.fetchFn))) return steps.EXISTS;
-      return steps.writeGame(ctx, null, target.name, { folder: "default", bound });
+      return steps.writeGame(ctx, null, target.name, { folder: FOLDER.DEFAULT, bound });
     },
     /** The host copy only: a closing page cannot wait for the bound file. */
-    flush: (name) =>
-      steps.writeGame(ctx, null, name, { folder: session.fileHandle != null ? "data_dir" : "default", bound, fetchFn: steps.keepaliveFetch(ctx.fetchFn) }),
+    flush: (name) => {
+      const folder = session.fileHandle != null ? FOLDER.DATA_DIR : FOLDER.DEFAULT;
+      return steps.writeGame(ctx, null, name, { folder, bound, fetchFn: steps.keepaliveFetch(ctx.fetchFn) });
+    },
     reclaimFile: () => ({ ok: false, error: NO_RECLAIM_REASON }),
     open: async () => {
       const picked = await ctx.pick(session);

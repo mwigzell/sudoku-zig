@@ -135,7 +135,7 @@ function outcomeInput(input, result) {
 function readTarget(result) {
   if (result.target) return result.target;
   if (typeof result.name !== "string" || result.name.length === 0) return null;
-  return saveTarget.init("other", result.name);
+  return saveTarget.init(saveTarget.FOLDER.OTHER, result.name);
 }
 
 /**
