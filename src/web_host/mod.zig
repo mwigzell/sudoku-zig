@@ -245,11 +245,15 @@ fn folderOf(session: *const Session, path: []const u8) Folder {
     return .other;
 }
 
-/// The Folder the page asked for in `FOLDER_HEADER`: `data_dir` only when it says so, else `default`.
+/// The Folder the page asked for in `FOLDER_HEADER`. The host writes only `data_dir` or `default`;
+/// an absent header is `default`, and any other ask is logged and written as `default`.
 fn askedFolder(request: []const u8) Folder {
     const raw = headerValue(request, FOLDER_HEADER) orelse return .default;
-    const asked = std.meta.stringToEnum(Folder, std.mem.trim(u8, raw, " \t")) orelse return .default;
-    return if (asked == .data_dir) .data_dir else .default;
+    const text = std.mem.trim(u8, raw, " \t");
+    const asked = std.meta.stringToEnum(Folder, text) orelse Folder.other;
+    if (asked == .data_dir) return .data_dir;
+    if (asked != .default) log.warn("page asked for folder '{s}'; the host writes only data_dir or default, using default", .{text});
+    return .default;
 }
 
 /// The bound file's Folder from `BOUND_FOLDER_HEADER`; null when absent or not a Folder name.

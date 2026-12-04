@@ -546,7 +546,7 @@ fn finalState(arena: std.mem.Allocator, app: *shell.Sudoku, recorder: *Recorder)
         .undo = legend.undo,
         .redo = legend.redo,
         .rewind = legend.rewind,
-        .file = if (app.file_session.currentFile()) |f| try arena.dupe(u8, std.fs.path.basename(f.locator)) else null,
+        .file = if (app.file_session.currentFile()) |f| try arena.dupe(u8, f.displayName()) else null,
         .status = recorder.last_status,
         .selected = recorder.last_selected,
         .region = recorder.last_region,

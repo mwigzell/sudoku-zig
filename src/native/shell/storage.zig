@@ -138,11 +138,11 @@ pub const Storage = struct {
     /// The written file becomes the current file; a pointer write the store refuses answers
     /// `written_not_current`, since the bytes are on disk either way, and one that failed for another
     /// reason answers `failed` with the store's error name.
-    pub fn saveGame(self: *const @This(), engine: *game_engine.GameEngine, target: GameWrite, scratch: []u8) flow_mod.Wrote {
-        if (!target.replace and self.exists(target.target.locator)) return .exists;
+    pub fn saveGame(self: *const @This(), engine: *game_engine.GameEngine, write: GameWrite, scratch: []u8) flow_mod.Wrote {
+        if (!write.replace and self.exists(write.target.locator)) return .exists;
         const save_buf = engine.toSaveFormat(std.heap.page_allocator) catch |err| return .{ .failed = @errorName(err) };
         defer std.heap.page_allocator.free(save_buf);
-        const wrote = self.writeNamed(target.target.locator, save_buf, scratch);
+        const wrote = self.writeNamed(write.target.locator, save_buf, scratch);
         if (wrote != .ok) return wrote;
         return switch (self.persistCurrentFile(wrote.ok)) {
             .ok => wrote,

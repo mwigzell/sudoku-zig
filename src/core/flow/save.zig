@@ -227,6 +227,7 @@ pub const SaveFlow = struct {
 
     /// This install may not write the platform's file: ask whether to choose it again or save under a new name.
     fn askTaken(self: *SaveFlow, taken: step_mod.Taken) Step {
+        // A refused write reports only a name, so the kinds are unknown here; the retry's `wrote ok` carries the real target.
         if (taken.name.len > 0) self.setTarget(SaveTarget.other(taken.name));
         log.warn("write of {s}: this install may not write it; asking the player to choose it again", .{self.targetName()});
         const text = std.fmt.bufPrint(&self.text_buf, file_policy.TAKEN_FMT, .{self.targetName()}) catch
