@@ -1,7 +1,7 @@
 // play_pad.test.mjs — the pad shows core's legend and config and runs the same commands as the Edit and View menus.
 
 import assert from "node:assert/strict";
-import * as playPad from "./play_pad.js";
+import * as playPadMod from "./play_pad.js";
 import * as board from "./board.js";
 import * as menu from "./menus/menu.js";
 import * as menuBar from "./menus/menu_bar.js";
@@ -9,8 +9,13 @@ import * as settings from "./menus/settings.js";
 import * as region from "./menus/region.js";
 import * as marks from "./menus/marks.js";
 import * as webSteps from "./flows/web_steps.js";
-import { configTable, fakeSettingsDialog, FILL_MOVE, loadGame, promptDialogStub, settleFlow, startNewGame } from "./test_support.mjs";
+import { asFake, configTable, fakeSettingsDialog, FILL_MOVE, loadGame, promptDialogStub, settleFlow, startNewGame } from "./test_support.mjs";
 
+// The pad takes stub buttons and partial states; the module is called untyped like the fakes.
+/** @type {any} */
+const playPad = playPadMod;
+
+/** @returns {any} */
 function makeBtn() {
   const handlers = {};
   return {
@@ -29,6 +34,7 @@ function makeBtn() {
   };
 }
 
+/** @returns {any} */
 function makePadControls() {
   return {
     digits: [makeBtn(), makeBtn()],
@@ -75,12 +81,17 @@ function makePadControls() {
 {
   const game = await loadGame();
   startNewGame(game);
+  /** @type {any} */
   const session = { state: game.getState(), legend: game.getLegend(), config: game.getConfig() };
-  const status = { textContent: "", className: "" };
+  const status = asFake({ textContent: "", className: "" });
   const steps = webSteps.webSteps(game, session, { statusEl: status, promptDialog: promptDialogStub() });
+  /** @type {any} */
   const boardEl = { children: [], replaceChildren() {} };
+  /** @type {any} */
   const createElement = () => ({ dataset: {}, setAttribute() {}, appendChild() {}, classList: { add() {}, remove() {}, contains: () => false } });
+  /** @type {any} */
   const selection = { getSelection: () => null, select() {}, deselect() {} };
+  /** @type {any} */
   const menuControls = { undo: makeBtn(), redo: makeBtn(), hint: makeBtn(), viewRegion: makeBtn(), viewMarks: makeBtn() };
   const pad = makePadControls();
   const cellAt = ({ row, col }) => session.state.cells[board.cellIndex(row, col)];
@@ -101,6 +112,7 @@ function makePadControls() {
   assert.equal(pad.clear.disabled, true, "Clear is disabled on an empty cell");
   assert.ok(pad.digits.every((key) => !key.disabled), "digits are enabled on an empty cell");
   selectAndSync(null);
+  /** @type {any} */
   const root = { addEventListener() {}, querySelector: () => null };
   const editMenu = menu.wireEditMenu(menuControls.undo, menuControls.redo, null, game, boardEl, selection, session, createElement, root, {
     steps,
@@ -110,7 +122,7 @@ function makePadControls() {
   const marksMenu = marks.wireMarks(menuControls, game, session, boardEl, { onChange: syncControls, steps, createElement });
   playPad.wirePlayPad(pad, { runEdit: editMenu.run, toggleRegion: regionMenu.toggle, togglePencilMode: marksMenu.togglePencilMode });
 
-  await board.runBoardCommand(game, FILL_MOVE, { boardEl, selection, createElement, steps, onShown: syncControls });
+  await board.runBoardCommand(game, FILL_MOVE, asFake({ boardEl, selection, createElement, steps, onShown: syncControls }));
   assert.equal(pad.undo.disabled, false, "a move enables Undo on the pad");
   assert.equal(menuControls.undo.disabled, pad.undo.disabled);
   assert.equal(pad.hint.disabled, false, "core's legend offers Hint");
@@ -153,7 +165,7 @@ function makePadControls() {
   await settleFlow();
   assert.equal(session.state.is_pencil, true);
   assert.equal(pad.pencil.attrs["aria-pressed"], "true");
-  const marked = board.handlePlayKey(game, boardEl, { getSelection: () => markCell, select() {} }, "3", createElement, "", { steps });
+  const marked = board.handlePlayKey(game, boardEl, asFake({ getSelection: () => markCell, select() {} }), "3", createElement, "", { steps });
   await marked.done;
   assert.equal(cellAt(markCell).value, 0, "a digit in Pencil does not fill");
   assert.deepEqual(board.markDigits(cellAt(markCell).marks), [3]);
@@ -184,6 +196,7 @@ function makePadControls() {
 {
   const game = await loadGame();
   startNewGame(game);
+  /** @type {any} */
   const session = {
     state: game.getState(),
     legend: game.getLegend(),
@@ -191,13 +204,15 @@ function makePadControls() {
     configTable,
   };
   const controls = { settings: makeBtn(), viewMarks: makeBtn() };
+  /** @type {any} */
   const boardEl = { children: [], replaceChildren() {} };
+  /** @type {any} */
   const createElement = () => ({ dataset: {}, setAttribute() {}, appendChild() {}, classList: { add() {}, remove() {}, contains: () => false } });
   const posts = [];
-  const fetchFn = async (url, init) => {
+  const fetchFn = asFake(async (url, init) => {
     posts.push(JSON.parse(init.body));
     return { ok: true, status: 204 };
-  };
+  });
   const steps = webSteps.webSteps(game, session, { fetchFn, promptDialog: promptDialogStub() });
   const { modal, createElement: createField, field } = fakeSettingsDialog();
   menuBar.syncMenuBar(session.legend, controls, session.config);

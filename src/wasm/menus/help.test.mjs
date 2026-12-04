@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import * as help from "./help.js";
+import { asFake } from "../test_support.mjs";
 
 const sampleInfo = {
   name: "sudoku-zig",
@@ -25,7 +26,7 @@ function makeModal() {
 
 {
   const modal = makeModal();
-  help.showAboutModal(modal, sampleInfo);
+  help.showAboutModal(asFake(modal), sampleInfo);
   assert.equal(modal.el.hidden, false);
   assert.equal(modal.titleEl.textContent, sampleInfo.name);
   assert.equal(modal.summaryEl.textContent, "sudoku-zig 0.1.0 (6737f7)\nbuilt 2026-09-20");
@@ -40,7 +41,7 @@ function makeModal() {
     },
   };
   const modal = makeModal();
-  help.wireHelpAbout(aboutBtn, { getAbout: () => sampleInfo }, modal);
+  help.wireHelpAbout(asFake(aboutBtn), asFake({ getAbout: () => sampleInfo }), asFake(modal));
   aboutBtn.click();
   assert.equal(modal.titleEl.textContent, sampleInfo.name);
 }
@@ -53,7 +54,7 @@ function makeModal() {
       this.click = fn;
     },
   };
-  help.wireAboutModal(el, dismiss);
+  help.wireAboutModal(asFake(el), asFake(dismiss));
   dismiss.click();
   assert.equal(el.hidden, true);
 }

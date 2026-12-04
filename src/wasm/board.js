@@ -5,6 +5,8 @@ import * as stepRunner from "./flows/step_runner.js";
 /** @typedef {import("./types").GameApi} GameApi */
 /** @typedef {import("./types").FlowHandlers} FlowHandlers */
 /** @typedef {import("./types").FlowStep} FlowStep */
+/** @typedef {import("./types").ShowGameStep} ShowGameStep */
+/** @typedef {import("./types").BoardSelection} BoardSelection */
 
 const GRID_SIZE = 9;
 export const FRAME_SIZE = 11;
@@ -13,11 +15,19 @@ export const GUTTER_FR = 1;
 export const PLAY_FR = 2;
 export const COLUMN_LETTERS = "ABCDEFGHI";
 
+/**
+ * @param {HTMLElement} frameEl
+ * @returns {HTMLElement | null}
+ */
 export function getPlayGrid(frameEl) {
   return frameEl.querySelector(".board-play");
 }
 
-/** Build symmetric frame shell once; return inner 9×9 play grid. */
+/**
+ * Build symmetric frame shell once; return inner 9×9 play grid.
+ * @param {HTMLElement} frameEl
+ * @param {(tag: string) => HTMLElement} createElement
+ */
 export function ensureBoardFrame(frameEl, createElement = (tag) => document.createElement(tag)) {
   if (typeof frameEl.querySelector === "function") {
     const existing = getPlayGrid(frameEl);
@@ -61,6 +71,7 @@ export function ensureBoardFrame(frameEl, createElement = (tag) => document.crea
   return playEl;
 }
 
+/** @param {HTMLElement} boardEl */
 function resolvePlayGrid(boardEl) {
   if (boardEl.classList?.contains("board-play")) return boardEl;
   if (typeof boardEl.querySelector === "function") {
@@ -71,13 +82,21 @@ function resolvePlayGrid(boardEl) {
   return boardEl;
 }
 
-/** Flat cell index, as core's snapshot numbers cells (`region` lists these). */
+/**
+ * Flat cell index, as core's snapshot numbers cells (`region` lists these).
+ * @param {number} row
+ * @param {number} col
+ */
 export function cellIndex(row, col) {
   return row * GRID_SIZE + col;
 }
 
-/** The digits (1..9) marked in a cell's 9-bit `marks`: bit `k` is digit `k + 1`. */
+/**
+ * The digits (1..9) marked in a cell's 9-bit `marks`: bit `k` is digit `k + 1`.
+ * @param {number} marks
+ */
 export function markDigits(marks) {
+  /** @type {number[]} */
   const digits = [];
   for (let k = 0; k < GRID_SIZE; k += 1) if (marks & (1 << k)) digits.push(k + 1);
   return digits;
@@ -111,10 +130,16 @@ function marksGrid(marks, createElement) {
   return grid;
 }
 
+/** @param {import("./types").CellSnapshot} cell */
 export function formatDigit(cell) {
   return cell.value === 0 ? "" : String(cell.value);
 }
 
+/**
+ * @param {number} row
+ * @param {number} col
+ * @param {import("./types").CellSnapshot} cell
+ */
 export function cellClasses(row, col, cell) {
   const classes = ["cell"];
   if (cell.given) classes.push("given");
@@ -150,6 +175,11 @@ export function boardCellDescriptors(state) {
   });
 }
 
+/**
+ * @param {HTMLElement} frameEl
+ * @param {import("./types").GameState} state
+ * @param {(tag: string) => HTMLElement} createElement
+ */
 export function renderBoard(frameEl, state, createElement = (tag) => document.createElement(tag)) {
   const playEl =
     typeof frameEl.querySelector === "function"
@@ -168,12 +198,22 @@ export function renderBoard(frameEl, state, createElement = (tag) => document.cr
   playEl.replaceChildren(...cells);
 }
 
+/**
+ * @param {HTMLElement} statusEl
+ * @param {string} message
+ * @param {{ error?: boolean, busy?: boolean }} [flags]
+ */
 export function setStatus(statusEl, message, { error = false, busy = false } = {}) {
   statusEl.textContent = message;
   statusEl.className = error ? "error" : busy ? "generating" : "";
 }
 
-/** Arrow-key cursor movement constrained inside the 9x9 play grid. */
+/**
+ * Arrow-key cursor movement constrained inside the 9x9 play grid.
+ * @param {number} row
+ * @param {number} col
+ * @param {string} key
+ */
 export function moveSelection(row, col, key) {
   switch (key) {
     case "ArrowUp":
@@ -195,9 +235,10 @@ const ARROW_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
  * Select the cell at `at` in core, or deselect when `at` is null; the board redraws from core's frame.
  * @param {GameApi} game
  * @param {{ row: number, col: number } | null} at
- * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: FlowStep) => void }} options
+ * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
  */
 export function selectCell(game, at, options) {
+  /** @type {import("./types").ExecAction} */
   const action = at ? { action: "select", row: at.row, col: at.col } : { action: "deselect" };
   return runBoardCommand(game, action, options);
 }
@@ -216,19 +257,22 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
 
   playEl.tabIndex = 0;
 
+  /** @param {Event} event */
   const cellFromEvent = (event) => {
-    const el = event.target?.closest?.("[data-row][data-col]");
+    const target = /** @type {Element | null} */ (event.target);
+    const el = /** @type {HTMLElement | null | undefined} */ (target?.closest?.("[data-row][data-col]"));
     if (!el || !playEl.contains(el)) return null;
     return { row: Number(el.dataset.row), col: Number(el.dataset.col) };
   };
 
   /** Track press target so click-to-deselect only toggles off when press+click match. */
+  /** @type {{ row: number, col: number } | null} */
   let pointerDownCell = null;
   const doc = playEl.ownerDocument ?? globalThis.document;
   doc.addEventListener(
     "pointerdown",
     (event) => {
-      if (!playEl.contains(event.target)) pointerDownCell = null;
+      if (!playEl.contains(/** @type {Node | null} */ (event.target))) pointerDownCell = null;
     },
     { capture: true },
   );
@@ -244,11 +288,12 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
     void send(sameAsSelected && sameAsPress ? null : cell);
   });
 
+  /** @param {KeyboardEvent} event */
   const onArrowKey = (event) => {
     if (!ARROW_KEYS.has(event.key)) return;
     const selected = current();
     if (!selected) return;
-    const target = event.target;
+    const target = /** @type {Element | null} */ (event.target);
     if (typeof target?.closest === "function") {
       if (target.closest("input, textarea, select, [contenteditable=true]")) return;
     }
@@ -270,7 +315,12 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
   };
 }
 
-/** Keyboard/pad input parser for gameplay edits (`fill`/`clear`). */
+/**
+ * Keyboard/pad input parser for gameplay edits (`fill`/`clear`).
+ * @param {string} key
+ * @param {string} code
+ * @returns {{ type: "fill", digit: number } | { type: "clear" } | null}
+ */
 export function parsePlayKey(key, code = "") {
   if (key.length === 1 && key >= "1" && key <= "9") {
     return { type: "fill", digit: Number(key) };
@@ -296,7 +346,7 @@ export function parsePlayKey(key, code = "") {
  * Run a board command through core and redraw from the game core shows.
  * @param {GameApi} game
  * @param {import("./types").ExecAction} action
- * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: FlowStep) => void }} options
+ * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
  */
 export function runBoardCommand(game, action, { boardEl, createElement, steps, onShown }) {
   return stepRunner.runCommand(game, action, steps, (step) => {
@@ -308,7 +358,12 @@ export function runBoardCommand(game, action, { boardEl, createElement, steps, o
 /**
  * Run one play key against the selected cell through core.
  * @param {GameApi} game
- * @param {{ steps: FlowHandlers, onShown?: (step: FlowStep) => void }} options
+ * @param {HTMLElement} boardEl
+ * @param {BoardSelection} selection
+ * @param {string} key
+ * @param {((tag: string) => HTMLElement) | undefined} createElement
+ * @param {string} code
+ * @param {{ steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
  */
 export function handlePlayKey(
   game,
@@ -324,6 +379,7 @@ export function handlePlayKey(
   const sel = selection.getSelection();
   if (!sel) return { handled: false };
   const { row, col } = sel;
+  /** @type {import("./types").ExecAction} */
   const action =
     play.type === "fill" ? { action: "fill", row, col, digit: play.digit } : { action: "clear", row, col };
   const done = runBoardCommand(game, action, { boardEl, createElement, steps, onShown });
@@ -332,7 +388,10 @@ export function handlePlayKey(
 
 /**
  * Board key + play-pad event loop that feeds `handlePlayKey` and syncs legend hooks.
+ * @param {HTMLElement} frameEl
  * @param {GameApi} game
+ * @param {BoardSelection} selection
+ * @param {import("./types").WebSession} session
  * @param {{ steps: FlowHandlers, onLegendChange?: (legend: Record<string, boolean>) => void, playPadEl?: HTMLElement | null, createElement?: (tag: string) => HTMLElement }} options
  */
 export function wirePlayLoop(
@@ -343,6 +402,10 @@ export function wirePlayLoop(
   { steps, onLegendChange, playPadEl = null, createElement },
 ) {
   const playEl = resolvePlayGrid(frameEl);
+  /**
+   * @param {string} key
+   * @param {string} [code]
+   */
   const runPlayInput = (key, code = "") =>
     handlePlayKey(game, frameEl, selection, key, createElement, code, {
       steps,
@@ -355,7 +418,7 @@ export function wirePlayLoop(
   }, { capture: true });
 
   if (playPadEl?.querySelectorAll) {
-    for (const btn of playPadEl.querySelectorAll("[data-play-key]")) {
+    for (const btn of /** @type {NodeListOf<HTMLElement>} */ (playPadEl.querySelectorAll("[data-play-key]"))) {
       btn.addEventListener("click", () => {
         const key = btn.dataset?.playKey ?? "";
         const code = btn.dataset?.playCode ?? "";

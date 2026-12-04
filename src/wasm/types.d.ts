@@ -54,16 +54,19 @@ export type FileMenuWiring = {
   onViewRefresh?: () => void;
   steps: FlowHandlers;
 };
+/** The two Clipboard methods the page uses; tests and hosts may supply just these. */
+export type ClipboardLike = Pick<Clipboard, "readText" | "writeText">;
+
 /** What a platform's step handlers are built with; unset hooks take the browser's. */
 export type StepsOptions = {
-  win?: Window & typeof globalThis;
+  win?: typeof globalThis;
   doc?: Document;
   fetchFn?: typeof fetch;
   statusEl?: HTMLElement | null;
   promptDialog?: PromptDialog | null;
   generatingModal?: GeneratingModal;
   genWorker?: GenWorker;
-  clipboard?: Pick<Clipboard, "readText" | "writeText">;
+  clipboard?: ClipboardLike;
   download?: (bytes: Uint8Array, filename: string) => unknown;
   pick?: (session: WebSession, options?: Parameters<typeof import("./files.js").pickBytes>[2]) => Promise<PickResult>;
   exportText?: typeof import("./files.js").persistPuzzleText;
@@ -112,7 +115,7 @@ export type GenWorker =
 /** `flowStart` payload: which core flow to run. */
 export type FlowStart =
   | { flow: "autosave_flush" }
-  | { flow: "startup"; path?: string; name?: string };
+  | { flow: "startup"; path?: string; target?: SaveTarget | null };
 
 /** Generating dialog text from core (`getGenText`): title, overall state and the carving method's label. */
 export type GenText = { title: string; busy: string; done: string; cancelling: string; fast_strip: string; dig_hole: string };
@@ -193,6 +196,9 @@ export type FlowStep =
   | { step: "done" }
   | { ok: false; error: string; step?: undefined };
 
+/** The step core sends when it shows a game: the snapshot every redraw (`onShown`) reads. */
+export type ShowGameStep = Extract<FlowStep, { step: "show_game" }>;
+
 /** Core's kind of place a file lives in, as the host names it (core's `Folder`). */
 export type Folder = "default" | "data_dir" | "other";
 
@@ -236,6 +242,22 @@ export type PointerWriteResult =
 /** Platform result of a `generate_game` step. */
 export type GenerateResult = { ok: true; line: string } | { ok: false; cancelled?: boolean; error?: string };
 
+/** The handlers web and Android share (`sharedSteps`); each platform adds the rest or overrides some. */
+export type SharedHandlers = Pick<
+  FlowHandlers,
+  | "resolveDefaultTarget"
+  | "promptMessage"
+  | "exportPuzzle"
+  | "copyPuzzle"
+  | "pastePuzzle"
+  | "restore"
+  | "showGame"
+  | "generateGame"
+  | "forgetCurrentFile"
+  | "persistConfig"
+  | "showStatus"
+>;
+
 /** The platform's handler for each step, used by every flow; handlers report facts and never decide what happens next. */
 export type FlowHandlers = {
   resolveDefaultTarget: () => SaveTarget | Promise<SaveTarget>;
@@ -251,7 +273,7 @@ export type FlowHandlers = {
   restore: (path: string) => PickResult | Promise<PickResult>;
   open: (path: string | null) => PickResult | Promise<PickResult>;
   importPuzzle: (path: string | null) => PickResult | Promise<PickResult>;
-  showGame: (step: Extract<FlowStep, { step: "show_game" }>) => void | Promise<void>;
+  showGame: (step: ShowGameStep) => void | Promise<void>;
   generateGame: (difficulty: string) => GenerateResult | Promise<GenerateResult>;
   forgetCurrentFile: (forget: { path: string; delete: boolean }) => PointerWriteResult | void | Promise<PointerWriteResult | void>;
   persistConfig: (config: Config) => PersistResult | Promise<PersistResult>;
@@ -288,7 +310,7 @@ export type AndroidFileBridge = {
   /** Bound file name, or "" when none. */
   currentSudokuFileName: () => string;
   /** Bound file's kind (`default` or `other`), or "" when none. */
-  currentBoundKind?: () => string;
+  currentBoundKind?: () => Folder | "";
   setSystemBars: (themeName: string) => void;
   notifyWebBootReady: () => void;
   /** The app's boot failure sentence; the page shows it instead of the browser's. */
@@ -297,11 +319,68 @@ export type AndroidFileBridge = {
 
 /** The Java `__SudokuAndroidBridge` the WebView injects: every method takes and returns plain strings
  * (or a boolean/void), which `android_bridge.js` turns into `AndroidFileBridge`. */
-export type NativeAndroidBridge = Record<string, (...args: string[]) => string | boolean | void>;
+export type NativeAndroidBridge = Record<string, (...args: (string | boolean)[]) => string | boolean | void>;
 
 declare global {
   interface Window {
     __SudokuAndroidBridge?: NativeAndroidBridge;
     AndroidFileBridge?: AndroidFileBridge;
+    /** File System Access API: Chromium only, absent from the DOM lib. */
+    showOpenFilePicker?: (options?: unknown) => Promise<FileSystemFileHandle[]>;
   }
+  /** Closes the open prompt dialog; set by app_wire for the host page. */
+  var __sudokuDismissPrompt: (() => void) | undefined;
+}
+
+declare global {
+  /** Globals the page and Android host put on `globalThis`; each is absent where its host does not set it. */
+  var AndroidFileBridge: AndroidFileBridge | undefined;
+  var __SudokuAndroidBridge: NativeAndroidBridge | undefined;
+  var __hideSudokuBootSplash: (() => unknown) | undefined;
+  var __sudokuSignalAndroidBootReady: (() => void) | undefined;
+  var __sudokuShowBootFailure: (() => void) | undefined;
+}
+
+/** A caught value read for `.message` / `.name`: any thrown value may carry them, none is guaranteed to. */
+export type ErrorLike = { message?: string; name?: string } | null | undefined;
+
+/** Which carving method a generation is running; "" before the first progress event. */
+export type GenMethod = "" | "fast_strip" | "dig_hole";
+
+/** The generating dialog's progress rows: the text per slot and the running carving method. */
+export type GenProgressRowState = { rows: string[]; method: GenMethod };
+
+/** Makes a DOM element by tag name. */
+export type CreateElement = (tag: string) => HTMLElement;
+
+/** Core's generation progress event: wire phase and core's text. */
+export type GenProgressFn = (phase: number, text: string) => void;
+
+/** Holder the generate task fills with its cancel function; the dialog's Cancel button calls it. */
+export type CancelRef = { fn: (() => void) | null };
+
+/** Help → About: the dialog and the elements core's About text fills. */
+export type AboutModal = {
+  el: HTMLElement;
+  titleEl: HTMLElement;
+  summaryEl: HTMLElement;
+  copyrightEl: HTMLElement;
+};
+
+/** Core's About metadata (`getAbout`); every field may be absent. */
+export type AboutInfo = {
+  name?: string;
+  version?: string;
+  commit?: string;
+  summary?: string;
+  build_date?: string;
+  copyright?: string;
+  licence?: string;
+};
+
+declare global {
+  /** File System Access API save picker: Chromium only, absent from the DOM lib. */
+  var showSaveFilePicker:
+    | ((options?: unknown) => Promise<FileSystemFileHandle>)
+    | undefined;
 }

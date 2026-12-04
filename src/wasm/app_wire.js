@@ -28,6 +28,30 @@ import * as shortcuts from "./menus/shortcuts.js";
  */
 
 /**
+ * The page element `id`; the page markup always has it, so a miss is a boot failure.
+ * @param {Document} root
+ * @param {string} id
+ * @returns {HTMLElement}
+ */
+export function requireElement(root, id) {
+  const el = root.getElementById(id);
+  if (!el) throw new Error(`missing page element #${id}`);
+  return el;
+}
+
+/**
+ * A menu control the page markup always has; a miss is a boot failure.
+ * @template {HTMLElement} T
+ * @param {T | null | undefined} control
+ * @param {string} name
+ * @returns {T}
+ */
+function requireControl(control, name) {
+  if (!control) throw new Error(`missing menu control ${name}`);
+  return control;
+}
+
+/**
  * The platform's handler for every core step: Android's when the WebView has the file bridge, else the browser's.
  * @param {GameApi} game
  * @param {WebSession} session
@@ -42,9 +66,9 @@ export function platformSteps(game, session, options) {
 /** @returns {import("./types").SettingsModal} */
 function settingsModalFromDom(root = document) {
   return {
-    el: root.getElementById("settings-modal"),
-    fieldsEl: root.getElementById("settings-fields"),
-    dismissEl: root.getElementById("settings-modal-dismiss"),
+    el: requireElement(root, "settings-modal"),
+    fieldsEl: requireElement(root, "settings-fields"),
+    dismissEl: requireElement(root, "settings-modal-dismiss"),
   };
 }
 
@@ -55,9 +79,9 @@ function settingsModalFromDom(root = document) {
  */
 function difficultyDialogFromDom(root, table) {
   return {
-    el: root.getElementById("new-difficulty-modal"),
-    buttons: fileMenu.buildDifficultyButtons(root.getElementById("new-difficulty-buttons"), table, (tag) => root.createElement(tag)),
-    cancelBtn: root.getElementById("new-difficulty-cancel"),
+    el: requireElement(root, "new-difficulty-modal"),
+    buttons: fileMenu.buildDifficultyButtons(requireElement(root, "new-difficulty-buttons"), table, (tag) => root.createElement(tag)),
+    cancelBtn: requireElement(root, "new-difficulty-cancel"),
   };
 }
 
@@ -68,7 +92,7 @@ function difficultyDialogFromDom(root, table) {
  * @property {GeneratingModal} generatingModal
  * @property {GenWorker} genWorker
  * @property {Document} [root]
- * @property {Window & typeof globalThis} [win]
+ * @property {typeof globalThis} [win]
  */
 
 /**
@@ -90,27 +114,28 @@ export function wireSudokuApp({
   root = document,
   win = globalThis,
 }) {
-  const statusBar = root.getElementById("status-bar");
-  const boardEl = root.getElementById("board");
-  const playPadEl = root.getElementById("play-pad");
+  const statusBar = requireElement(root, "status-bar");
+  const boardEl = requireElement(root, "board");
+  const playPadEl = requireElement(root, "play-pad");
   const padControls = playPad.collectPlayPadControls(playPadEl);
   const menuControls = menuBarMod.collectMenuBarControls(root);
 
   const promptDialog = createPromptDialog(root, win);
 
   const aboutModal = {
-    el: root.getElementById("about-modal"),
-    titleEl: root.getElementById("about-modal-title"),
-    summaryEl: root.getElementById("about-summary"),
-    copyrightEl: root.getElementById("about-copyright"),
+    el: requireElement(root, "about-modal"),
+    titleEl: requireElement(root, "about-modal-title"),
+    summaryEl: requireElement(root, "about-summary"),
+    copyrightEl: requireElement(root, "about-copyright"),
   };
-  help.wireAboutModal(aboutModal.el, root.getElementById("about-modal-dismiss"));
+  help.wireAboutModal(aboutModal.el, requireElement(root, "about-modal-dismiss"));
   const settingsModal = settingsModalFromDom(root);
 
   board.setStatus(statusBar, "");
   statusBarMod.wireStatusOverflow(statusBar, win);
 
   const menuBar = menuBarMod.wireMenuBar(menuControls, session, root);
+  /** @type {import("./types").BoardSelection | undefined} */
   let selection;
   const syncPad = () => {
     const sel = selection?.getSelection();
@@ -132,6 +157,7 @@ export function wireSudokuApp({
     steps,
   });
 
+  /** @type {ReturnType<typeof menu.wireEditMenu> | undefined} */
   let editMenu;
   selection = board.wireSelection(boardEl, {
     game,
@@ -161,25 +187,26 @@ export function wireSudokuApp({
   });
 
   editMenu = menu.wireEditMenu(
-    menuControls.undo,
-    menuControls.redo,
-    menuControls.deselect,
+    requireControl(menuControls.undo, "undo"),
+    requireControl(menuControls.redo, "redo"),
+    requireControl(menuControls.deselect, "deselect"),
     game,
     boardEl,
     selection,
     session,
-    undefined,
+    (tag) => root.createElement(tag),
     root,
     {
       syncLegend: syncControls,
-      copyBtn: menuControls.copy,
-      pasteBtn: menuControls.paste,
+      copyBtn: menuControls.copy ?? undefined,
+      pasteBtn: menuControls.paste ?? undefined,
       closeMenus: () => menuBar.closeAll?.(),
       steps,
     },
   );
   playPad.wirePlayPad(padControls, {
-    runEdit: editMenu.run,
+    // The pad names its edits by the same strings the Edit menu's `EditAction` lists.
+    runEdit: /** @type {(action: string) => unknown} */ (editMenu.run),
     toggleRegion: regionMenu.toggle,
     togglePencilMode: marksMenu.togglePencilMode,
   });
@@ -198,7 +225,7 @@ export function wireSudokuApp({
   shortcuts.wireShortcuts(root, win.navigator);
 
   if (win.matchMedia?.("(pointer: fine)")?.matches === true) {
-    board.getPlayGrid(boardEl).focus();
+    board.getPlayGrid(boardEl)?.focus();
   }
 
   return {
@@ -220,17 +247,17 @@ export function wireSudokuApp({
  * Wire the shared prompt dialog. On Android, Back dismisses an open prompt: the page tells the
  * bridge when one opens or closes, and the activity calls `__sudokuDismissPrompt` on Back.
  * @param {Document} root
- * @param {Window & typeof globalThis} win
+ * @param {typeof globalThis} win
  * @returns {PromptDialog}
  */
 function createPromptDialog(root, win) {
   const bridge = win.__SudokuAndroidBridge;
   const dialog = promptDialogMod.wirePromptDialog({
-    el: root.getElementById("prompt-dialog"),
-    badgeEl: root.getElementById("prompt-dialog-badge"),
-    titleEl: root.getElementById("prompt-dialog-title"),
-    textEl: root.getElementById("prompt-dialog-text"),
-    buttonsEl: root.getElementById("prompt-dialog-buttons"),
+    el: requireElement(root, "prompt-dialog"),
+    badgeEl: requireElement(root, "prompt-dialog-badge"),
+    titleEl: requireElement(root, "prompt-dialog-title"),
+    textEl: requireElement(root, "prompt-dialog-text"),
+    buttonsEl: requireElement(root, "prompt-dialog-buttons"),
     doc: root,
     onOpenChange: bridge ? (open) => bridge.setPromptOpen(open) : undefined,
   });

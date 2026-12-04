@@ -11,12 +11,17 @@ const THEME_DARK = "dark";
 const THEME_SYSTEM = "system";
 const MEDIA_DARK = "(prefers-color-scheme: dark)";
 
+/** @param {import("../types").Config | null | undefined} config */
 export function themeFromConfig(config) {
   if (config?.theme === THEME_LIGHT) return THEME_LIGHT;
   if (config?.theme === THEME_SYSTEM) return THEME_SYSTEM;
   return THEME_DARK;
 }
 
+/**
+ * @param {string} theme
+ * @param {typeof globalThis} [win]
+ */
 export function resolveEffectiveTheme(theme, win = globalThis) {
   if (theme === THEME_LIGHT) return THEME_LIGHT;
   if (theme === THEME_SYSTEM) {
@@ -26,34 +31,59 @@ export function resolveEffectiveTheme(theme, win = globalThis) {
   return THEME_DARK;
 }
 
-function publishAndroidSystemBars(effectiveTheme, win = globalThis) {
+/**
+ * @param {string} effectiveTheme
+ * @param {Window & typeof globalThis} [win]
+ */
+function publishAndroidSystemBars(effectiveTheme, win = /** @type {Window & typeof globalThis} */ (globalThis)) {
   const bridge = win?.AndroidFileBridge;
   if (!bridge || typeof bridge.setSystemBars !== "function") return;
   bridge.setSystemBars(effectiveTheme);
 }
 
-export function applyTheme(theme, root, win = globalThis) {
+/**
+ * @param {string} theme
+ * @param {HTMLElement} root
+ * @param {Window & typeof globalThis} [win]
+ */
+export function applyTheme(theme, root, win = /** @type {Window & typeof globalThis} */ (globalThis)) {
   const effectiveTheme = resolveEffectiveTheme(theme, win);
   if (effectiveTheme === THEME_LIGHT) root.dataset.theme = THEME_LIGHT;
   else delete root.dataset.theme;
   publishAndroidSystemBars(effectiveTheme, win);
 }
 
+/**
+ * @param {import("../types").Config} config
+ * @param {Document} [root]
+ */
 export function applyThemeFromConfig(config, root = document) {
-  applyTheme(themeFromConfig(config), root.documentElement, root.defaultView ?? globalThis);
+  applyTheme(themeFromConfig(config), root.documentElement, root.defaultView ?? /** @type {Window & typeof globalThis} */ (globalThis));
 }
 
-/** Host/engine config → `html[data-theme]` before modals (launch New runs before wireThemeMenu). */
+/**
+ * Host/engine config → `html[data-theme]` before modals (launch New runs before wireThemeMenu).
+ * @param {{ ok?: boolean, config?: import("../types").Config } | null | undefined} boot
+ * @param {Document} [root]
+ */
 export function applyBootTheme(boot, root = document) {
   if (boot?.ok && boot.config) applyThemeFromConfig(boot.config, root);
 }
 
-/** page.html boot order: full engine config, then theme on `<html>` before any modal. */
+/**
+ * page.html boot order: full engine config, then theme on `<html>` before any modal.
+ * @param {{ ok?: boolean, config: import("../types").Config, config_table: import("../types").ConfigTable }} boot
+ * @param {Document} [root]
+ */
 export function primeWebBootChrome(boot, root = document) {
   startup.assertWebBootConfig(boot.config, boot.config_table);
   applyBootTheme(boot, root);
 }
 
+/**
+ * @param {import("../types").MenuBarControls} controls
+ * @param {import("../types").Config} config
+ */
 export function syncThemeMenu(controls, config) {
   const theme = themeFromConfig(config);
   if (controls.viewSystem) {
@@ -74,13 +104,16 @@ export function syncThemeMenu(controls, config) {
 }
 
 /**
- * @param {{ root?: Document, onChange?: () => void, steps: FlowHandlers }} [options]
+ * @param {import("../types").MenuBarControls} controls
+ * @param {import("../types").GameApi} game
+ * @param {import("../types").WebSession} session
+ * @param {{ root?: Document, onChange?: () => void, steps: FlowHandlers }} options
  */
 export function wireThemeMenu(
   controls,
   game,
   session,
-  { root = document, onChange, steps } = {},
+  { root = document, onChange, steps },
 ) {
   const win = root.defaultView ?? globalThis;
   const mediaQuery = typeof win.matchMedia === "function" ? win.matchMedia(MEDIA_DARK) : null;
@@ -95,6 +128,7 @@ export function wireThemeMenu(
 
   sync();
 
+  /** @param {string} theme */
   const chooseTheme = async (theme) => {
     if (session.config.theme === theme) return;
     await stepRunner.runCommand(game, settings.setConfigAction(settings.THEME_FIELD, theme), steps, () => {

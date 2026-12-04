@@ -1,11 +1,18 @@
 // win.test.mjs — the You-win dialog: core's reward and next-game decision, one button set per `auto_new`.
 
 import assert from "node:assert/strict";
-import * as stepRunner from "./step_runner.js";
+import * as stepRunnerMod from "./step_runner.js";
 import { coreText, loadGame, promptDialogStub, startNewGame } from "../test_support.mjs";
 
 // One gap at row 4, col 4 (digit 6); solved is the same with `...729564138...`.
 const NEARLY_SOLVED = "483921657967345821251876493548132976729504138136798245372689514814253769695417382";
+// Fake handlers carry only the steps the flow reaches, so the handlers parameter is loosened here.
+const stepRunner = {
+  runCommand: /** @type {(game: any, action: import("../types").ExecAction, handlers: any) => Promise<any>} */ (
+    stepRunnerMod.runCommand
+  ),
+};
+/** @type {import("../types").ExecAction} */
 const WIN_FILL = { action: "fill", row: 4, col: 4, digit: 6 };
 
 /** Load a real wasm game with `auto_new`, then the nearly-solved board; the fill completes it. */

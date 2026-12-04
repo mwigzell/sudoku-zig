@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import * as themeMod from "./theme.js";
 import * as webSteps from "../flows/web_steps.js";
-import { loadGame, settleFlow } from "../test_support.mjs";
+import { asFake, loadGame, settleFlow } from "../test_support.mjs";
 
 function makeThemeBtn() {
   return {
@@ -23,38 +23,39 @@ function makeThemeBtn() {
       this.attrs[name] = value;
     },
     addEventListener() {},
+    click() {},
   };
 }
 
 {
   const html = { dataset: {} };
   themeMod.applyBootTheme(
-    { ok: true, kind: "empty", config: { theme: "light", show_region: false } },
-    { documentElement: html },
+    asFake({ ok: true, kind: "empty", config: { theme: "light", show_region: false } }),
+    asFake({ documentElement: html }),
   );
   assert.equal(html.dataset.theme, "light");
-  themeMod.applyBootTheme({ ok: false }, { documentElement: html });
+  themeMod.applyBootTheme({ ok: false }, asFake({ documentElement: html }));
   assert.equal(html.dataset.theme, "light");
 }
 
 {
   const html = { dataset: {} };
-  themeMod.applyTheme("light", html, {});
+  themeMod.applyTheme("light", asFake(html), asFake({}));
   assert.equal(html.dataset.theme, "light");
-  themeMod.applyThemeFromConfig({ theme: "light", show_region: false }, { documentElement: html, defaultView: {} });
+  themeMod.applyThemeFromConfig({ theme: "light", show_region: false }, asFake({ documentElement: html, defaultView: {} }));
   assert.equal(html.dataset.theme, "light");
-  themeMod.applyThemeFromConfig({ theme: "dark", show_region: false }, { documentElement: html, defaultView: {} });
+  themeMod.applyThemeFromConfig({ theme: "dark", show_region: false }, asFake({ documentElement: html, defaultView: {} }));
   assert.equal(html.dataset.theme, undefined);
   themeMod.applyThemeFromConfig(
     { theme: "system", show_region: false },
-    { documentElement: html, defaultView: { matchMedia: () => ({ matches: false }) } },
+    asFake({ documentElement: html, defaultView: { matchMedia: () => ({ matches: false }) } }),
   );
   assert.equal(html.dataset.theme, "light");
 }
 
 {
   const controls = { viewSystem: makeThemeBtn(), viewLight: makeThemeBtn(), viewDark: makeThemeBtn() };
-  themeMod.syncThemeMenu(controls, { theme: "light", show_region: false });
+  themeMod.syncThemeMenu(asFake(controls), { theme: "light", show_region: false });
   assert.equal(controls.viewSystem.attrs["aria-checked"], "false");
   assert.equal(controls.viewLight.attrs["aria-checked"], "true");
   assert.equal(controls.viewDark.attrs["aria-checked"], "false");
@@ -70,17 +71,17 @@ function makeThemeBtn() {
     viewDark: { ...makeThemeBtn(), addEventListener() {} },
   };
   const persistCalls = [];
-  const steps = webSteps.webSteps(game, session, {
-    fetchFn: async (url, init) => {
+  const steps = webSteps.webSteps(game, asFake(session), {
+    fetchFn: asFake(async (url, init) => {
       persistCalls.push(JSON.parse(init.body));
       return { ok: true, status: 204 };
-    },
+    }),
   });
-  themeMod.wireThemeMenu(controls, game, session, {
-    root: {
+  themeMod.wireThemeMenu(asFake(controls), game, asFake(session), {
+    root: asFake({
       documentElement: html,
       defaultView: { matchMedia: () => ({ matches: false, addEventListener() {} }) },
-    },
+    }),
     steps,
   });
   assert.equal(themeMod.themeFromConfig(session.config), "dark");

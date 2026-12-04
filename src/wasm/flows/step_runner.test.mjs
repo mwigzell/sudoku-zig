@@ -1,11 +1,11 @@
 // step_runner.test.mjs — core save/autosave/startup/command flows driven through the web step runner (real wasm).
 
 import assert from "node:assert/strict";
-import * as stepRunner from "./step_runner.js";
+import * as stepRunnerMod from "./step_runner.js";
 import * as clientLog from "../client_log.js";
 import * as hostApi from "../host_api.js";
 import * as saveTarget from "../save_target.js";
-import { loadCoreFlow, loadGame, openAs, PUZZLE_LINE, startNewGame, coreText, fillText } from "../test_support.mjs";
+import { asFake, loadCoreFlow, loadGame, openAs, PUZZLE_LINE, startNewGame, coreText, fillText } from "../test_support.mjs";
 
 /**
  * Record a prompt the way these tests read it: a one-button message as its type and text, a question as
@@ -21,13 +21,17 @@ function recordPrompt(log, step, yes) {
 }
 
 /** The startup flow's start on a host current file, with the stored target the page restores it as. */
-const STARTUP_START = {
-  flow: stepRunner.FLOW_STARTUP,
+const STARTUP_START = /** @type {import("../types").FlowStart} */ ({
+  flow: stepRunnerMod.FLOW_STARTUP,
   path: "/current-file",
   target: saveTarget.init("data_dir", "game.sud"),
-};
+});
 
-/** Handlers that record every step and answer from the options; `exists` makes a write without `replace` find its file there. */
+/**
+ * Handlers that record every step and answer from the options; `exists` makes a write without `replace` find its file there.
+ * @param {any} [options]
+ * @returns {any}
+ */
 function recordingHandlers({ exists = false, yes = false, write = (name) => ({ ok: true, name }), defaultName = "sudoku.sud" } = {}) {
   const log = [];
   const writeStep = (step) => ({ name, replace }) => {
@@ -54,9 +58,19 @@ function recordingHandlers({ exists = false, yes = false, write = (name) => ({ o
   };
 }
 
+/** @type {import("../types").ExecAction & { row: number, digit: number }} */
 const FILL = { action: "fill", row: 0, col: 2, digit: 4 };
+/** @type {import("../types").ExecAction} */
 const SAVE = { action: "save" };
+/** @type {import("../types").ExecAction} */
 const SAVE_AS = { action: "save_as" };
+// Fake handlers carry only the steps the flow reaches, so the handlers parameter is loosened here.
+const stepRunner = {
+  ...stepRunnerMod,
+  runCommand: /** @type {(game: any, action: import("../types").ExecAction, handlers: any, onShown?: any) => Promise<any>} */ (
+    stepRunnerMod.runCommand
+  ),
+};
 const DEFAULT = ["default"];
 
 /** Recording handlers whose default target is `game.sud`. */
@@ -257,7 +271,10 @@ const REPLACE_ASK = ["ask", coreText.REPLACE_CONFIRM_TITLE, fillText(coreText.RE
   }
 }
 
-/** Handlers that answer every prompt with its default and keep its text in `texts`. */
+/**
+ * Handlers that answer every prompt with its default and keep its text in `texts`.
+ * @returns {any}
+ */
 function promptTexts() {
   const texts = [];
   return {
@@ -269,7 +286,11 @@ function promptTexts() {
   };
 }
 
-/** Startup handlers that record each step; `read` and `generated` script the platform results. */
+/**
+ * Startup handlers that record each step; `read` and `generated` script the platform results.
+ * @param {any} [options]
+ * @returns {any}
+ */
 function startupRecorder({ read, generated, yes = false } = {}) {
   const log = [];
   return {
@@ -356,7 +377,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const shown = [];
   const persisted = [];
   const errors = [];
-  const handlers = {
+  const handlers = asFake({
     showGame: (step) => shown.push(step),
     persistConfig: (config) => {
       persisted.push(config.theme);
@@ -366,7 +387,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
       errors.push(step.text);
       return step.default;
     },
-  };
+  });
   assert.deepEqual(await stepRunner.runCommand(game, { action: "set_config", field: "theme", value: "light" }, handlers), { kind: "done" });
   assert.equal(shown[0].config.theme, "light");
   assert.equal(shown[0].legend.fill, true);
@@ -436,7 +457,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const shown = [];
   const pasted = await stepRunner.runCommand(game, { action: "paste" }, {
     pastePuzzle: () => ({ ok: true, bytes: new TextEncoder().encode(PUZZLE_LINE) }),
-    showGame: (step) => shown.push(step),
+    showGame: (step) => void shown.push(step),
   });
   assert.deepEqual(pasted, { kind: "done" });
   assert.equal(shown[0].text, coreText.PASTED_MSG);
@@ -459,7 +480,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const bytes = new TextEncoder().encode(blanks.join(""));
   const shown = [];
   for (const action of ["paste", "import"]) {
-    const outcome = await stepRunner.runCommand(game, { action }, {
+    const outcome = await stepRunner.runCommand(game, asFake({ action }), {
       pastePuzzle: () => ({ ok: true, bytes }),
       importPuzzle: () => ({ ok: true, bytes }),
       showGame: (step) => shown.push(step),
@@ -484,7 +505,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const headers = { get: (name) => (name === "X-Sudoku-Failure" ? "OutOfMemory" : null) };
   const handlers = {
     ...startupRecorder({ read: new Error("network down"), yes: true }),
-    forgetCurrentFile: (forget) => hostApi.forgetCurrentFile(forget.delete, async () => ({ ok: false, status: 500, headers })),
+    forgetCurrentFile: (forget) => hostApi.forgetCurrentFile(forget.delete, async () => asFake({ ok: false, status: 500, headers })),
   };
   try {
     await stepRunner.runFlow(game, STARTUP_START, handlers);

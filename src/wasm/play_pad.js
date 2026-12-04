@@ -12,13 +12,13 @@ const CLEAR_KEY = "0";
 
 /**
  * @typedef {Object} PlayPadControls
- * @property {HTMLElement[]} digits Digit keys: they fill the selected cell, or toggle its mark in Pencil.
- * @property {HTMLElement | null} clear Clears the selected cell.
- * @property {HTMLElement | null} undo
- * @property {HTMLElement | null} redo
- * @property {HTMLElement | null} pencil Toggle; `aria-pressed` mirrors core's `is_pencil`.
- * @property {HTMLElement | null} hint
- * @property {HTMLElement | null} region Toggle; `aria-pressed` mirrors `config.show_region`.
+ * @property {HTMLButtonElement[]} digits Digit keys: they fill the selected cell, or toggle its mark in Pencil.
+ * @property {HTMLButtonElement | null} clear Clears the selected cell.
+ * @property {HTMLButtonElement | null} undo
+ * @property {HTMLButtonElement | null} redo
+ * @property {HTMLButtonElement | null} pencil Toggle; `aria-pressed` mirrors core's `is_pencil`.
+ * @property {HTMLButtonElement | null} hint
+ * @property {HTMLButtonElement | null} region Toggle; `aria-pressed` mirrors `config.show_region`.
  */
 
 /**
@@ -27,8 +27,14 @@ const CLEAR_KEY = "0";
  * @returns {PlayPadControls}
  */
 export function collectPlayPadControls(padEl) {
+  /**
+   * @param {string} name
+   * @returns {HTMLButtonElement | null}
+   */
   const command = (name) => padEl?.querySelector?.(`[data-pad-command="${name}"]`) ?? null;
-  const cellKeys = padEl?.querySelectorAll ? [...padEl.querySelectorAll("[data-play-key]")] : [];
+  const cellKeys = /** @type {HTMLButtonElement[]} */ (
+    padEl?.querySelectorAll ? [...padEl.querySelectorAll("[data-play-key]")] : []
+  );
   return {
     digits: cellKeys.filter((key) => key.dataset.playKey !== CLEAR_KEY),
     clear: cellKeys.find((key) => key.dataset.playKey === CLEAR_KEY) ?? null,
@@ -65,7 +71,7 @@ export function syncPlayPad(controls, legend, config, selectedCell, pencilMode) 
  * @param {{ runEdit: (action: string) => unknown, toggleRegion: () => unknown, togglePencilMode: () => unknown }} actions
  */
 export function wirePlayPad(controls, { runEdit, toggleRegion, togglePencilMode }) {
-  for (const action of [PAD_UNDO, PAD_REDO, PAD_HINT]) {
+  for (const action of /** @type {const} */ ([PAD_UNDO, PAD_REDO, PAD_HINT])) {
     controls[action]?.addEventListener("click", () => runEdit(action));
   }
   controls.region?.addEventListener("click", () => toggleRegion());

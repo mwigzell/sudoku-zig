@@ -5,10 +5,15 @@ import * as board from "../board.js";
 import * as menu from "./menu.js";
 import * as menuBar from "./menu_bar.js";
 import * as webSteps from "../flows/web_steps.js";
-import { hostFetch, loadGame, postedCurrentFile, promptDialogStub, settleFlow, startNewGame, withCoreFlow, coreText, fillText } from "../test_support.mjs";
+import { asFake, hostFetch, loadGame, postedCurrentFile, promptDialogStub, settleFlow, startNewGame, withCoreFlow, coreText, fillText } from "../test_support.mjs";
 
 
+/** @returns {HTMLButtonElement} */
 function makeBtn() {
+  return asFake(makeFakeBtn());
+}
+
+function makeFakeBtn() {
   const handlers = {};
   return {
     disabled: false,
@@ -66,16 +71,16 @@ function makeMockBoard() {
   const undoBtn = makeBtn();
   const redoBtn = makeBtn();
   const deselectBtn = makeBtn();
-  menu.syncEditMenu({ undo: false, redo: true }, { undo: undoBtn, redo: redoBtn, deselect: deselectBtn }, {
+  menu.syncEditMenu({ undo: false, redo: true }, { undo: undoBtn, redo: redoBtn, deselect: deselectBtn }, asFake({
     getSelection: () => ({ row: 0, col: 0 }),
-  });
+  }));
   assert.equal(undoBtn.disabled, true);
   assert.equal(redoBtn.disabled, false);
   assert.equal(deselectBtn.disabled, false);
 
-  menu.syncEditMenu({ undo: false, redo: true }, { undo: undoBtn, redo: redoBtn, deselect: deselectBtn }, {
+  menu.syncEditMenu({ undo: false, redo: true }, { undo: undoBtn, redo: redoBtn, deselect: deselectBtn }, asFake({
     getSelection: () => null,
-  });
+  }));
   assert.equal(deselectBtn.disabled, true);
 }
 
@@ -89,9 +94,9 @@ function makeMockBoard() {
       return Promise.resolve();
     },
   };
-  assert.equal(menu.handleDeselect(selection).handled, true);
+  assert.equal(menu.handleDeselect(asFake(selection)).handled, true);
   assert.equal(selected, null);
-  assert.equal(menu.handleDeselect(selection).handled, false);
+  assert.equal(menu.handleDeselect(asFake(selection)).handled, false);
 }
 
 // ── edit actions against a real game ──
@@ -113,8 +118,8 @@ async function editGame(config = {}) {
 }
 
 function runEdit(action, game, session, { selection = { getSelection: () => null, select() {} }, status = statusStub() } = {}) {
-  const steps = webSteps.webSteps(game, session, { statusEl: status, promptDialog: promptDialogStub() });
-  return menu.handleEditAction(action, game, makeMockBoard(), selection, session, makeRenderElement(), { steps });
+  const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake(status), promptDialog: promptDialogStub() });
+  return menu.handleEditAction(action, game, asFake(makeMockBoard()), asFake(selection), asFake(session), asFake(makeRenderElement()), { steps });
 }
 
 // ── hint: core picks a cell when deselected, targets the selected cell otherwise ──
@@ -149,12 +154,12 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
     makeBtn(),
     makeBtn(),
     game,
-    makeMockBoard(),
-    { getSelection: () => ({ row: 2, col: 3 }), select() {} },
-    session,
-    makeRenderElement(),
-    root,
-    { steps: webSteps.webSteps(game, session, { statusEl: status }), closeMenus: () => { closedMenus += 1; } },
+    asFake(makeMockBoard()),
+    asFake({ getSelection: () => ({ row: 2, col: 3 }), select() {} }),
+    asFake(session),
+    asFake(makeRenderElement()),
+    asFake(root),
+    { steps: webSteps.webSteps(game, asFake(session), { statusEl: asFake(status) }), closeMenus: () => { closedMenus += 1; } },
   );
   hintBtn.click();
   await settleFlow();
@@ -211,12 +216,12 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
     redoBtn,
     deselectBtn,
     game,
-    makeMockBoard(),
-    selection,
-    session,
-    makeRenderElement(),
-    root,
-    { steps: webSteps.webSteps(game, session, { statusEl: statusStub(), promptDialog: promptDialogStub() }) },
+    asFake(makeMockBoard()),
+    asFake(selection),
+    asFake(session),
+    asFake(makeRenderElement()),
+    asFake(root),
+    { steps: webSteps.webSteps(game, asFake(session), { statusEl: asFake(statusStub()), promptDialog: promptDialogStub() }) },
   );
 
   assert.equal(undoBtn.disabled, false);
@@ -257,7 +262,7 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
   assert.deepEqual(selected, { row: 2, col: 2 });
 }
 
-assert.equal(menu.anyMenuOpen({ querySelectorAll: () => [] }), false);
+assert.equal(menu.anyMenuOpen(asFake({ querySelectorAll: () => [] })), false);
 
 // ── Copy sends toPuzzle bytes as clipboard text ──
 {
@@ -274,12 +279,12 @@ assert.equal(menu.anyMenuOpen({ querySelectorAll: () => [] }), false);
   });
   const status = { textContent: "", className: "" };
   const prompts = promptDialogStub();
-  const steps = webSteps.webSteps(game, session, {
-    statusEl: status,
+  const steps = webSteps.webSteps(game, asFake(session), {
+    statusEl: asFake(status),
     promptDialog: prompts,
-    clipboard: { writeText: async (text) => { written = text; } },
+    clipboard: asFake({ writeText: async (text) => { written = text; } }),
   });
-  const result = await menu.handleCopyPuzzle(game, session, steps);
+  const result = await menu.handleCopyPuzzle(asFake(game), asFake(session), steps);
   assert.equal(result.ok, true);
   assert.equal(written, line, "clipboard gets toPuzzle one-line string");
   assert.equal(status.textContent, coreText.COPIED_MSG, "core owns the copy status");
@@ -299,15 +304,15 @@ assert.equal(menu.anyMenuOpen({ querySelectorAll: () => [] }), false);
       return { ok: true, bytes: new TextEncoder().encode("2".repeat(81)) };
     },
   });
-  const steps = webSteps.webSteps(game, session, {
-    statusEl: { textContent: "", className: "" },
+  const steps = webSteps.webSteps(game, asFake(session), {
+    statusEl: asFake({ textContent: "", className: "" }),
     promptDialog: prompts,
-    clipboard: {
+    clipboard: asFake({
       writeText: async () => {
         throw new Error("denied");
       },
-    },
-    doc: {
+    }),
+    doc: asFake({
       createElement() {
         return {
           select() {},
@@ -319,9 +324,9 @@ assert.equal(menu.anyMenuOpen({ querySelectorAll: () => [] }), false);
       execCommand() {
         return false;
       },
-    },
+    }),
   });
-  const result = await menu.handleCopyPuzzle(game, session, steps);
+  const result = await menu.handleCopyPuzzle(asFake(game), asFake(session), steps);
   assert.equal(result.ok, false);
   assert.equal(prompts.shown.length, 1);
   assert.equal(prompts.lastText, coreText.COPY_FAILED_MSG);
@@ -333,7 +338,7 @@ assert.equal(menu.anyMenuOpen({ querySelectorAll: () => [] }), false);
   let called = false;
   const session = { legend: {}, state: { cells: [] } };
   const game = { toPuzzle() { called = true; return { ok: true, bytes: new Uint8Array(81) }; } };
-  const result = await menu.handleCopyPuzzle(game, session, webSteps.webSteps(game, session, { clipboard: { writeText: async () => {} } }));
+  const result = await menu.handleCopyPuzzle(asFake(game), asFake(session), webSteps.webSteps(asFake(game), asFake(session), { clipboard: asFake({ writeText: async () => {} }) }));
   assert.equal(result.handled, false);
   assert.equal(called, false);
 }
@@ -354,14 +359,14 @@ assert.equal(menu.anyMenuOpen({ querySelectorAll: () => [] }), false);
     makeBtn(),
     makeBtn(),
     game,
-    makeMockBoard(),
-    { getSelection: () => null, deselect() {}, select() {} },
-    session,
-    makeRenderElement(),
-    { querySelectorAll: () => [], addEventListener() {} },
+    asFake(makeMockBoard()),
+    asFake({ getSelection: () => null, deselect() {}, select() {} }),
+    asFake(session),
+    asFake(makeRenderElement()),
+    asFake({ querySelectorAll: () => [], addEventListener() {} }),
     {
       copyBtn,
-      steps: webSteps.webSteps(game, session, { clipboard: { writeText: async (text) => { written = text; } } }),
+      steps: webSteps.webSteps(game, asFake(session), { clipboard: asFake({ writeText: async (text) => { written = text; } }) }),
     },
   );
   copyBtn.click();
@@ -380,7 +385,7 @@ const clipboardWith = (text) => ({ readText: async () => text });
   const before = JSON.stringify(game.getState());
   const prompts = promptDialogStub();
   const clipboard = { readText: async () => { throw new Error("denied"); } };
-  await menu.handlePastePuzzle(game, session, webSteps.webSteps(game, session, { promptDialog: prompts, clipboard })).done;
+  await menu.handlePastePuzzle(game, asFake(session), webSteps.webSteps(game, asFake(session), { promptDialog: prompts, clipboard: asFake(clipboard) })).done;
   assert.equal(prompts.shown.length, 1);
   assert.match(prompts.lastText, /clipboard/i);
   assert.equal(JSON.stringify(game.getState()), before);
@@ -392,7 +397,7 @@ const clipboardWith = (text) => ({ readText: async () => text });
   const { game } = await editGame();
   const session = { legend: {} };
   const clipboard = { readText: async () => { readCalled = true; return GOLDEN_PUZZLE_LINE; } };
-  const result = menu.handlePastePuzzle(game, session, webSteps.webSteps(game, session, { clipboard }));
+  const result = menu.handlePastePuzzle(game, asFake(session), webSteps.webSteps(game, asFake(session), { clipboard: asFake(clipboard) }));
   assert.equal(result.handled, false);
   assert.equal(readCalled, false);
 }
@@ -404,18 +409,18 @@ const clipboardWith = (text) => ({ readText: async () => text });
   const boardEl = makeMockBoard();
   const host = hostFetch();
   const prevFetch = globalThis.fetch;
-  globalThis.fetch = host.fetchFn;
+  globalThis.fetch = asFake(host.fetchFn);
   menu.wireEditMenu(
     makeBtn(),
     makeBtn(),
     makeBtn(),
     game,
-    boardEl,
-    { getSelection: () => null, deselect() {} },
-    session,
-    makeRenderElement(),
-    { querySelectorAll: () => [], addEventListener() {} },
-    { pasteBtn, steps: webSteps.webSteps(game, session, { clipboard: clipboardWith(GOLDEN_PUZZLE_LINE) }) },
+    asFake(boardEl),
+    asFake({ getSelection: () => null, deselect() {} }),
+    asFake(session),
+    asFake(makeRenderElement()),
+    asFake({ querySelectorAll: () => [], addEventListener() {} }),
+    { pasteBtn, steps: webSteps.webSteps(game, asFake(session), { clipboard: asFake(clipboardWith(GOLDEN_PUZZLE_LINE)) }) },
   );
   pasteBtn.click();
   await settleFlow();
@@ -438,8 +443,10 @@ const clipboardWith = (text) => ({ readText: async () => text });
   assert.equal(rewindItem.label, "Rewind to Bookmark");
   assert.equal(rewindItem.legendKey, "rewind");
 
-  const bookmarkBtn = { disabled: false };
-  const rewindBtn = { disabled: false };
+  /** @type {HTMLButtonElement} */
+  const bookmarkBtn = asFake({ disabled: false });
+  /** @type {HTMLButtonElement} */
+  const rewindBtn = asFake({ disabled: false });
   menuBar.syncMenuBar(
     { new: true, open: true, save: true, save_as: true, undo: true, redo: true, rewind: false },
     { bookmark: bookmarkBtn, rewind: rewindBtn },
@@ -475,15 +482,15 @@ const clipboardWith = (text) => ({ readText: async () => text });
     makeBtn(),
     makeBtn(),
     game,
-    makeMockBoard(),
-    { getSelection: () => null, deselect() {}, select() {} },
-    session,
-    makeRenderElement(),
-    root,
+    asFake(makeMockBoard()),
+    asFake({ getSelection: () => null, deselect() {}, select() {} }),
+    asFake(session),
+    asFake(makeRenderElement()),
+    asFake(root),
     {
       // The page's legend sync is what greys the Rewind item from core's flag.
       syncLegend: () => menuBar.syncMenuBar(session.legend, { bookmark: bookmarkBtn, rewind: rewindBtn }),
-      steps: webSteps.webSteps(game, session, { statusEl: status, promptDialog: promptDialogStub() }),
+      steps: webSteps.webSteps(game, asFake(session), { statusEl: asFake(status), promptDialog: promptDialogStub() }),
       closeMenus: () => {
         closedMenus += 1;
       },

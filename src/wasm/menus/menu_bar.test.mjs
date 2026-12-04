@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as menuBar from "./menu_bar.js";
 import * as settings from "./settings.js";
-import { configTable } from "../test_support.mjs";
+import { asFake, configTable } from "../test_support.mjs";
 
 const rowLabel = (field) => settings.configRow(configTable, field).label;
 const choiceLabel = (field, name) => settings.choiceLabel(configTable, field, name);
@@ -13,7 +13,12 @@ function makeBtn() {
   return { disabled: false, textContent: "", setAttribute() {} };
 }
 
+/** @returns {Parameters<typeof menuBar.syncMenuBar>[1]} */
 function makeControls() {
+  return asFake(makeFakeControls());
+}
+
+function makeFakeControls() {
   return {
     new: makeBtn(),
     open: makeBtn(),
@@ -153,7 +158,7 @@ function makeControls() {
     config: { auto_save: true },
     configTable,
   };
-  menuBar.wireMenuBar(controls, session);
+  menuBar.wireMenuBar(asFake(controls), asFake(session));
   assert.equal(controls.autoSave.textContent, `${rowLabel("auto_save")} (${configTable.on})`);
   assert.equal(controls.undo.disabled, true);
   assert.equal(controls.redo.disabled, true);
@@ -167,7 +172,7 @@ function makeControls() {
       return { id, disabled: false };
     },
   };
-  const controls = menuBar.collectMenuBarControls(root);
+  const controls = menuBar.collectMenuBarControls(asFake(root));
   assert.equal(controls.new.id, "#file-new");
   assert.equal(controls.undo.id, "#edit-undo");
   assert.equal(controls.about.id, "#help-about");
@@ -218,9 +223,9 @@ function makeControls() {
     },
   });
 
-  const dropdowns = menuBar.wireMenuDropdowns(root);
+  const dropdowns = menuBar.wireMenuDropdowns(asFake(root));
   assert.equal(panels[0].hidden, true);
-  dropdowns.openMenu(root.querySelectorAll("#menu-bar .menu")[0]);
+  dropdowns.openMenu(asFake(root.querySelectorAll("#menu-bar .menu")[0]));
   assert.equal(panels[0].hidden, false);
   assert.equal(triggers[0].attrs["aria-expanded"], "true");
 
@@ -291,7 +296,7 @@ function makeControls() {
     addEventListener() {},
   };
 
-  menuBar.wireMenuDropdowns(root);
+  menuBar.wireMenuDropdowns(asFake(root));
 
   triggerListeners[0].mousedown({ preventDefault() {}, stopPropagation() {}, button: 0 });
   assert.equal(menus[0].panel.hidden, false);
@@ -375,7 +380,7 @@ function makeControls() {
     },
     addEventListener() {},
   };
-  menuBar.wireMenuDropdowns(root);
+  menuBar.wireMenuDropdowns(asFake(root));
   triggerListeners.mousedown({ preventDefault() {}, stopPropagation() {}, button: 0 });
   filePanel._hidden = false;
   docListeners.mouseup({
@@ -426,8 +431,8 @@ function makeControls() {
     },
     addEventListener() {},
   };
-  const dropdowns = menuBar.wireMenuDropdowns(root);
-  dropdowns.openMenu(menu);
+  const dropdowns = menuBar.wireMenuDropdowns(asFake(root));
+  dropdowns.openMenu(asFake(menu));
   assert.equal(menu.dataset.open, "true");
   assert.equal(panel.hidden, false);
   const action = {

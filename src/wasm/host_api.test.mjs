@@ -1,8 +1,12 @@
 // host_api.test.mjs — host HTTP calls: current-file writes and the exists check.
 
 import assert from "node:assert/strict";
-import * as hostApi from "./host_api.js";
+import * as hostApiMod from "./host_api.js";
 import { hostFetch } from "./test_support.mjs";
+
+// The fetch fakes answer only the slice of Response the module reads, so the module is called untyped.
+/** @type {any} */
+const hostApi = hostApiMod;
 
 {
   const calls = [];

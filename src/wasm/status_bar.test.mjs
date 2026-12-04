@@ -2,10 +2,11 @@
 
 import assert from "node:assert/strict";
 import * as statusBar from "./status_bar.js";
-import { coreText, fillText } from "./test_support.mjs";
+import { asFake, coreText, fillText } from "./test_support.mjs";
 
 {
-  const status = { textContent: fillText(coreText.SAVED_TO_FMT, "foo"), className: "" };
+  /** @type {HTMLElement} */
+  const status = asFake({ textContent: fillText(coreText.SAVED_TO_FMT, "foo"), className: "" });
   statusBar.applyEventStatus(status, { ok: true, msg: null });
   assert.equal(status.textContent, "");
 
@@ -29,7 +30,8 @@ import { coreText, fillText } from "./test_support.mjs";
       observe() {}
     },
   };
-  const status = {
+  /** @type {any} */
+  const status = asFake({
     dataset: {},
     scrollTop: 0,
     clientHeight: 20,
@@ -37,8 +39,8 @@ import { coreText, fillText } from "./test_support.mjs";
     addEventListener(type, fn) {
       handlers[type] = fn;
     },
-  };
-  statusBar.wireStatusOverflow(status, win);
+  });
+  statusBar.wireStatusOverflow(status, asFake(win));
   assert.equal(status.dataset.more, "false", "one line: nothing hidden");
 
   status.scrollHeight = 60;

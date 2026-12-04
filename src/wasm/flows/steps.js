@@ -45,7 +45,11 @@ export function stepContext(game, session, options = {}) {
   };
 }
 
-/** `fetchFn` for writes that must outlive a closing page. */
+/**
+ * `fetchFn` for writes that must outlive a closing page.
+ * @param {typeof fetch} fetchFn
+ * @returns {typeof fetch}
+ */
 export function keepaliveFetch(fetchFn) {
   return (url, init = {}) => fetchFn(url, { ...init, keepalive: true });
 }
@@ -85,7 +89,7 @@ export async function writeGame(ctx, writeUserFile, name, { folder, bound = () =
   }
   const boundFolder = bound();
   const hosted = await hostApi.persistCurrentFileBytes(serialized.bytes, fetchFn, written, { folder, boundFolder });
-  if (!hosted.ok) {
+  if (hosted.ok === false) {
     // A refuse the host named is core's to word: the answer carries the kind and no text of the
     // page's own. Any other failure shows the host's words, and the reason still travels to core.
     if (hosted.reason) return { ok: false, writtenNotCurrent: hosted.reason, error: hosted.error };
@@ -94,14 +98,14 @@ export async function writeGame(ctx, writeUserFile, name, { folder, bound = () =
   }
   ctx.session.boundFilename = written;
   sessionMod.syncCurrentFileLabels(ctx.session);
-  const target = saveTarget.init(hosted.folder, written, boundFolder);
+  const target = saveTarget.init(hosted.folder ?? folder, written, boundFolder);
   return { ok: true, name: written, target };
 }
 
 /**
  * Handlers that do the same on web and Android.
  * @param {StepContext} ctx
- * @returns {FlowHandlers}
+ * @returns {import("../types").SharedHandlers}
  */
 export function sharedSteps(ctx) {
   const { game, session, win, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, download, exportText } = ctx;
@@ -117,7 +121,7 @@ export function sharedSteps(ctx) {
     copyPuzzle: () => clipboardMod.startCopyPuzzleOnClick(game, { clipboard, doc }),
     pastePuzzle: async () => {
       const read = await clipboardMod.readClipboardText({ clipboard });
-      return read.ok ? { ok: true, bytes: new TextEncoder().encode(read.text) } : read;
+      return read.ok === true ? { ok: true, bytes: new TextEncoder().encode(read.text) } : read;
     },
     restore: (path) => hostApi.restore(path, fetchFn),
     showGame: (step) => {
@@ -129,7 +133,7 @@ export function sharedSteps(ctx) {
         msg: step.text ?? null,
       });
     },
-    generateGame: (difficulty) => generate.generateWithModal(game, generatingModal, { difficulty, genWorker }),
+    generateGame: (difficulty) => generate.generateWithModal(game, /** @type {import("../types").GeneratingModal} */ (generatingModal), { difficulty, genWorker }),
     // A refused forget is reported to core, which words the status line; the page adds nothing.
     forgetCurrentFile: (forget) => hostApi.forgetCurrentFile(forget.delete, fetchFn),
     persistConfig: (config) => hostApi.persistConfig(config, fetchFn),

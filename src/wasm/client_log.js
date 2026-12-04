@@ -23,6 +23,7 @@ let filter = null;
 let pending = [];
 let droppedWhileLoading = 0;
 
+/** @param {LogLevel} level */
 function consoleWriterForLevel(level) {
   if (level === LOG_LEVEL_WARN) return console.warn;
   if (level === LOG_LEVEL_ERR || level === LOG_LEVEL_FATAL) return console.error;
@@ -30,7 +31,10 @@ function consoleWriterForLevel(level) {
   return console.info;
 }
 
-/** @returns {LogLevel} */
+/**
+ * @param {unknown} level
+ * @returns {LogLevel}
+ */
 function normalizedClientLogLevel(level) {
   if (
     level === LOG_LEVEL_DEBUG ||
@@ -44,12 +48,17 @@ function normalizedClientLogLevel(level) {
   return DEFAULT_CLIENT_LOG_LEVEL;
 }
 
+/**
+ * @param {string} scopeName
+ * @param {string} eventName
+ * @param {Record<string, unknown>} details
+ */
 function formatClientLogLine(scopeName, eventName, details) {
   let detailsText = "";
   try {
     detailsText = JSON.stringify(details);
   } catch (err) {
-    detailsText = `{"unserializable_details": ${JSON.stringify(err?.message ?? String(err))}}`;
+    detailsText = `{"unserializable_details": ${JSON.stringify(/** @type {import("./types").ErrorLike} */ (err)?.message ?? String(err))}}`;
   }
   return `[${scopeName}] ${eventName} ${detailsText}`;
 }
@@ -163,6 +172,7 @@ export function startLine(scope, event, details = {}) {
 const UNCAUGHT_LOGGED = Symbol("uncaughtLogged");
 
 /** Where an uncaught `error` event was thrown, as `file:line:column`; empty for a rejection. */
+/** @param {ErrorEvent | null | undefined} ev */
 function errorSource(ev) {
   return ev?.filename ? `${ev.filename}:${ev.lineno ?? 0}:${ev.colno ?? 0}` : "";
 }
@@ -170,13 +180,20 @@ function errorSource(ev) {
 /**
  * After boot is ready or has failed an uncaught error is a bug, not a failed start: log it, show nothing.
  * Before that `page.html` logs it, so each error is logged once whatever the startup state.
- * @param {Window & typeof globalThis} win
+ * @param {typeof globalThis} win
  */
 export function logUncaughtErrors(win) {
-  if (win[UNCAUGHT_LOGGED]) return;
-  win[UNCAUGHT_LOGGED] = true;
-  const log = (reason, source) =>
-    clientLog("page", "err", "uncaught", { error: reason?.message ?? String(reason), source });
+  const marks = /** @type {{ [UNCAUGHT_LOGGED]?: boolean }} */ (/** @type {unknown} */ (win));
+  if (marks[UNCAUGHT_LOGGED]) return;
+  marks[UNCAUGHT_LOGGED] = true;
+  /**
+   * @param {unknown} reason
+   * @param {string} source
+   */
+  const log = (reason, source) => {
+    const error = /** @type {import("./types").ErrorLike} */ (reason)?.message ?? String(reason);
+    clientLog("page", "err", "uncaught", { error, source });
+  };
   win.addEventListener("error", (ev) => log(ev.error ?? ev.message, errorSource(ev)));
   win.addEventListener("unhandledrejection", (ev) => log(ev.reason, "promise"));
 }

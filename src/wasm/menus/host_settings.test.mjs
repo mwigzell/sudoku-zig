@@ -8,7 +8,7 @@ import * as themeMod from "./theme.js";
 import * as region from "./region.js";
 import * as marks from "./marks.js";
 import * as settings from "./settings.js";
-import { configTable, fakeSettingsDialog, loadGame, settleFlow, coreText } from "../test_support.mjs";
+import { asFake, configTable, fakeSettingsDialog, loadGame, settleFlow, coreText } from "../test_support.mjs";
 
 const DEFAULT_CONFIG = {
   difficulty: "easy",
@@ -38,7 +38,7 @@ function recordingSteps(game, session, { status = 204 } = {}) {
     },
     dismiss() {},
   };
-  const steps = webSteps.webSteps(game, session, { fetchFn, promptDialog });
+  const steps = webSteps.webSteps(game, asFake(session), asFake({ fetchFn, promptDialog }));
   return { posts, errors, steps };
 }
 
@@ -68,7 +68,7 @@ const themeRoot = {
   const { game, session } = await gameAndSession();
   const { posts, errors, steps } = recordingSteps(game, session);
   const controls = { viewLight: clickable() };
-  themeMod.wireThemeMenu(controls, game, session, { root: themeRoot, steps });
+  themeMod.wireThemeMenu(asFake(controls), game, asFake(session), { root: asFake(themeRoot), steps });
   controls.viewLight.click();
   await settleFlow();
   assert.deepEqual(posts, [{ url: "./config.json", method: "POST", body: { ...DEFAULT_CONFIG, theme: "light" } }]);
@@ -82,7 +82,7 @@ const themeRoot = {
   const controls = { viewRegion: clickable() };
   const fakeEl = () => ({ classList: { add() {} }, dataset: {}, setAttribute() {}, appendChild() {} });
   const boardEl = { classList: { contains: () => true }, children: [], replaceChildren() {} };
-  region.wireRegionMenu(controls, game, session, boardEl, { steps, createElement: fakeEl });
+  region.wireRegionMenu(asFake(controls), game, asFake(session), asFake(boardEl), { steps, createElement: asFake(fakeEl) });
   controls.viewRegion.click();
   await settleFlow();
   assert.equal(posts.length, 1);
@@ -96,7 +96,7 @@ const themeRoot = {
   const controls = { viewMarks: clickable() };
   const fakeEl = () => ({ classList: { add() {} }, dataset: {}, setAttribute() {}, appendChild() {} });
   const boardEl = { classList: { contains: () => true }, children: [], replaceChildren() {} };
-  marks.wireMarks(controls, game, session, boardEl, { steps, createElement: fakeEl });
+  marks.wireMarks(asFake(controls), game, asFake(session), asFake(boardEl), { steps, createElement: asFake(fakeEl) });
   controls.viewMarks.click();
   await settleFlow();
   assert.equal(posts.length, 1);
@@ -108,7 +108,7 @@ const themeRoot = {
   const { game, session } = await gameAndSession();
   const { posts, steps } = recordingSteps(game, session);
   const { modal, createElement, field } = fakeSettingsDialog();
-  settings.wireSettingsMenu({ addEventListener() {} }, game, session, modal, { steps, createElement });
+  settings.wireSettingsMenu(asFake({ addEventListener() {} }), game, asFake(session), modal, { steps, createElement });
 
   field("difficulty").value = "hard";
   await field("difficulty").onchange();
@@ -132,7 +132,7 @@ const themeRoot = {
   const { game, session } = await gameAndSession();
   const { posts, errors, steps } = recordingSteps(game, session, { status: 500 });
   const controls = { viewDark: clickable(), viewLight: clickable() };
-  themeMod.wireThemeMenu(controls, game, session, { root: themeRoot, steps });
+  themeMod.wireThemeMenu(asFake(controls), game, asFake(session), { root: asFake(themeRoot), steps });
   controls.viewLight.click();
   await settleFlow();
   assert.equal(posts.length, 1);

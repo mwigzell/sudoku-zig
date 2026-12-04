@@ -40,7 +40,12 @@ export async function fetchHostBuildInfo(fetchFn = globalThis.fetch) {
   return { debug_build: body.debug_build === true };
 }
 
-/** Read the host's current file for a startup `restore` step. */
+/**
+ * Read the host's current file for a startup `restore` step.
+ * @param {string} path
+ * @param {typeof fetch} [fetchFn]
+ * @returns {Promise<import("./types").PickResult>}
+ */
 export async function restore(path, fetchFn = globalThis.fetch) {
   const res = await fetchFn(path);
   if (!res.ok) return { ok: false, error: `fetch failed: ${res.status}` };
@@ -52,9 +57,12 @@ export async function restore(path, fetchFn = globalThis.fetch) {
  * A refusal names which settings repair applies in `reason` (the host's header), so core words the
  * status; any other failure keeps the host's system message in `error`, which is what core's log
  * takes.
+ * @param {boolean} deleteFile
+ * @param {typeof fetch} [fetchFn]
  * @returns {Promise<import("./types").PointerWriteResult>}
  */
 export async function forgetCurrentFile(deleteFile, fetchFn = globalThis.fetch) {
+  /** @type {Record<string, string>} */
   const headers = {};
   if (deleteFile === true) headers[DELETE_FILE_HEADER] = "true";
   const res = await fetchFn(CURRENT_FILE_PATH, { method: "DELETE", headers });
@@ -89,6 +97,7 @@ function pointerErrorText(res, status) {
 /**
  * Hand core's Config to the host, which stores it in `config.json`.
  * @param {Config} config
+ * @param {typeof fetch} fetchFn
  * @returns {Promise<PersistResult>}
  */
 export async function persistConfig(config, fetchFn) {
@@ -111,11 +120,16 @@ async function refusalText(res) {
   return (await res.text()).trim();
 }
 
-/** The Folder the host's answer names; the Folder asked for when the answer has no body (a fake host). */
+/**
+ * The Folder the host's answer names; the Folder asked for when the answer has no body (a fake host).
+ * @param {{ json?: () => Promise<{ folder?: unknown } | null> }} res
+ * @param {import("./types").Folder} asked
+ * @returns {Promise<import("./types").Folder>}
+ */
 async function wroteFolder(res, asked) {
   if (typeof res.json !== "function") return asked;
   const payload = await res.json();
-  return typeof payload?.folder === "string" ? payload.folder : asked;
+  return typeof payload?.folder === "string" ? /** @type {import("./types").Folder} */ (payload.folder) : asked;
 }
 
 /**
@@ -124,6 +138,10 @@ async function wroteFolder(res, asked) {
  * host answers the Folder it wrote.
  * A refused write names which settings repair applies in `reason` (the host's header) and keeps the
  * host's own sentence in `hostSaid`; the technical status stays in `error`, which is what core's log takes.
+ * @param {Uint8Array} bytes
+ * @param {typeof fetch} [fetchFn]
+ * @param {string | null} [saveName]
+ * @param {{ folder?: import("./types").Folder, boundFolder?: import("./types").Folder | null }} [where]
  * @returns {Promise<import("./types").PointerWriteResult>}
  */
 export async function persistCurrentFileBytes(
@@ -132,6 +150,7 @@ export async function persistCurrentFileBytes(
   saveName = null,
   { folder = saveTarget.FOLDER.DEFAULT, boundFolder = null } = {},
 ) {
+  /** @type {Record<string, string>} */
   const headers = { "Content-Type": "application/octet-stream" };
   if (typeof saveName === "string" && saveName.length > 0) headers[FILENAME_HEADER] = saveName;
   headers[FOLDER_HEADER] = folder;
@@ -139,14 +158,19 @@ export async function persistCurrentFileBytes(
   const res = await fetchFn(CURRENT_FILE_PATH, {
     method: "POST",
     headers,
-    body: bytes,
+    body: /** @type {BodyInit} */ (bytes),
   });
   if (!res.ok) return { ok: false, error: pointerErrorText(res, `current-file persist failed: ${res.status}`), hostSaid: await refusalText(res), reason: refusalReason(res) };
   return { ok: true, folder: await wroteFolder(res, folder) };
 }
 
-/** Whether the host's write of `saveName` would land on an existing file the user can see. */
+/**
+ * Whether the host's write of `saveName` would land on an existing file the user can see.
+ * @param {string | null} saveName
+ * @param {typeof fetch} [fetchFn]
+ */
 export async function hostCurrentFileExists(saveName, fetchFn = globalThis.fetch) {
+  /** @type {Record<string, string>} */
   const headers = {};
   if (typeof saveName === "string" && saveName.length > 0) headers[FILENAME_HEADER] = saveName;
   const res = await fetchFn(CURRENT_FILE_EXISTS_PATH, { headers });

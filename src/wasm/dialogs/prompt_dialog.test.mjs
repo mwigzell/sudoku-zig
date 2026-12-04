@@ -42,11 +42,13 @@ function wire() {
     buttonsEl: fakeElement(),
   };
   const opens = [];
-  const dialog = promptDialogMod.wirePromptDialog({
-    ...els,
-    doc: { createElement: (tag) => fakeElement(tag) },
-    onOpenChange: (open) => opens.push(open),
-  });
+  const dialog = promptDialogMod.wirePromptDialog(
+    /** @type {any} */ ({
+      ...els,
+      doc: { createElement: (tag) => fakeElement(tag) },
+      onOpenChange: (open) => opens.push(open),
+    }),
+  );
   return { ...els, dialog, opens };
 }
 

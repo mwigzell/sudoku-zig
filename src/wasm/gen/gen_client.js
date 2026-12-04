@@ -9,7 +9,12 @@ export function canUseGenWorker() {
   return typeof Worker !== "undefined" && globalThis.isSecureContext === true;
 }
 
-/** Warm the worker module URL in HTTP cache before `new Worker()`. */
+/**
+ * Warm the worker module URL in HTTP cache before `new Worker()`.
+ * @param {string} workerUrl
+ * @param {{ fetchFn?: typeof fetch }} [options]
+ * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+ */
 export async function prefetchWorkerScript(workerUrl, { fetchFn } = {}) {
   const fetchImpl = fetchFn ?? globalThis.fetch;
   if (!fetchImpl) return { ok: true };
@@ -19,13 +24,18 @@ export async function prefetchWorkerScript(workerUrl, { fetchFn } = {}) {
     await res.arrayBuffer();
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: `${WORKER_FAILED_REASON}: ${err?.message ?? String(err)}` };
+    const message = /** @type {Error | undefined} */ (err)?.message;
+    return { ok: false, error: `${WORKER_FAILED_REASON}: ${message ?? String(err)}` };
   }
 }
 
 const CANCEL_TERMINATE_MS = 500;
 
-/** Start one worker generate; `{ promise, cancel }` for abort (cooperative + terminate). */
+/**
+ * Start one worker generate; `{ promise, cancel }` for abort (cooperative + terminate).
+ * @param {{ workerUrl: string, wasmBytes: Uint8Array, difficulty: string | undefined, logLevel: string | undefined, onProgress?: import("../types").GenProgressFn, WorkerCtor?: typeof Worker, fetchFn?: typeof fetch }} options
+ * @returns {{ promise: Promise<import("../types").GenerateResult>, cancel: () => void }}
+ */
 export function startGenInWorker({
   workerUrl,
   wasmBytes,
@@ -45,13 +55,16 @@ export function startGenInWorker({
 
   let settled = false;
   let cancelling = false;
+  /** @type {Worker | null} */
   let worker = null;
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let cancelTimer = null;
   let cancelImpl = () => {
     if (settled) return;
     cancelling = true;
   };
 
+  /** @param {import("../types").GenerateResult} result */
   const finish = (result) => {
     if (settled) return;
     settled = true;
@@ -59,18 +72,21 @@ export function startGenInWorker({
     resolveOuter?.(result);
   };
 
+  /** @type {((result: import("../types").GenerateResult) => void) | null} */
   let resolveOuter = null;
+  /** @type {Promise<import("../types").GenerateResult>} */
   const promise = (async () => {
     if (!WorkerCtor) {
       const warm = await prefetchWorkerScript(workerUrl, { fetchFn });
-      if (!warm.ok) return warm;
+      if (!warm.ok) return /** @type {import("../types").GenerateResult} */ (warm);
     }
     if (cancelling) return { ok: false, cancelled: true };
 
     return await new Promise((resolve) => {
       resolveOuter = resolve;
 
-      worker = new WorkerImpl(workerUrl, { type: "module" });
+      const w = new WorkerImpl(workerUrl, { type: "module" });
+      worker = w;
 
       cancelImpl = () => {
         if (settled) return;
@@ -88,7 +104,7 @@ export function startGenInWorker({
         return;
       }
 
-      worker.onmessage = (event) => {
+      w.onmessage = (event) => {
         const msg = event.data;
         if (msg?.type === "log") {
           clientLog.coreLine(msg.level, msg.scope, msg.text);
@@ -100,30 +116,30 @@ export function startGenInWorker({
           return;
         }
         if (msg?.type === "cancelled") {
-          worker.terminate();
+          w.terminate();
           finish({ ok: false, cancelled: true });
           return;
         }
         if (msg?.type === "done") {
           if (cancelling) return;
-          worker.terminate();
+          w.terminate();
           finish({ ok: true, line: msg.line });
           return;
         }
         if (msg?.type === "error") {
           if (cancelling) return;
-          worker.terminate();
+          w.terminate();
           finish({ ok: false, error: msg.error ?? "generate failed" });
         }
       };
 
-      worker.onerror = (ev) => {
-        worker.terminate();
+      w.onerror = (ev) => {
+        w.terminate();
         if (cancelling) finish({ ok: false, cancelled: true });
         else finish({ ok: false, error: ev?.message || "worker failed" });
       };
 
-      worker.postMessage({
+      w.postMessage({
         type: "run",
         wasmBytes,
         difficulty,

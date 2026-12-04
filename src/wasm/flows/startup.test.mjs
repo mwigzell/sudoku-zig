@@ -4,9 +4,10 @@ import assert from "node:assert/strict";
 import * as saveTarget from "../save_target.js";
 import * as sessionMod from "./session.js";
 import * as startupMod from "./startup.js";
-import * as webSteps from "./web_steps.js";
+import * as webStepsMod from "./web_steps.js";
 import * as board from "../board.js";
-import { flushDialogPaint, generatingModalStub, hostFetch, loadGame, moveWithAutosave, noPromptDialog, postedCurrentFile, startNewGame, coreText, configTable, fillText } from "../test_support.mjs";
+import * as support from "../test_support.mjs";
+import { asFake, flushDialogPaint, generatingModalStub, hostFetch, loadGame, noPromptDialog, postedCurrentFile, startNewGame, coreText, configTable, fillText } from "../test_support.mjs";
 
 /** A Config in `config.json`'s shape, as the host serves it. */
 const PLAYER_CONFIG = {
@@ -22,7 +23,16 @@ const PLAYER_CONFIG = {
   show_marks: false,
 };
 
-/** A fake game answering the boot calls with `config`, recording what bootstrap received. */
+// Fakes carry only the slice the flow reads, so the step builder is loosened here.
+const webSteps = /** @type {any} */ (webStepsMod);
+const moveWithAutosave = /** @type {any} */ (support.moveWithAutosave);
+
+/**
+ * A fake game answering the boot calls with `config`, recording what bootstrap received.
+ * @param {any} config
+ * @param {any} [recorders]
+ * @returns {any}
+ */
 function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
   return {
     bootstrapHostConfig(cfg) {
@@ -46,10 +56,10 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
   const buildInfoCalls = [];
   const game = bootGame(PLAYER_CONFIG, { bootCalls, buildInfoCalls });
   const out = await startupMod.initializeWebSession(game, {
-    fetchFn: async (url) => ({
+    fetchFn: asFake(async (url) => ({
       ok: true,
       json: async () => (url === "./build-info.json" ? { debug_build: true } : hostCfg),
-    }),
+    })),
   });
   assert.equal(out.ok, true);
   assert.deepEqual(bootCalls, [PLAYER_CONFIG], "the host's config object reaches core unchanged");
@@ -64,7 +74,7 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
 {
   const hostCfg = { config: PLAYER_CONFIG, default_save_filename: "sudoku_save.sud", startup_save_path: null, startup_target: null };
   const out = await startupMod.initializeWebSession(bootGame(PLAYER_CONFIG), {
-    fetchFn: async () => ({ ok: true, json: async () => hostCfg }),
+    fetchFn: asFake(async () => ({ ok: true, json: async () => hostCfg })),
   });
   assert.equal(out.ok, true);
   assert.equal(out.startup_save_path, null);
@@ -337,10 +347,12 @@ for (const key of ["config", "default_save_filename", "startup_save_path", "star
 // A forget that fails without a refusal kind — a bare 500 or a dropped connection — is not a settings
 // refusal, so no repair sentence is true of it: core ends the flow on its generic failure, not on a
 // repair the player cannot carry out.
-for (const [what, options] of [
+/** @type {[string, any][]} */
+const FORGET_FAILURES = [
   ["a bare 500", { forgetRefused: "" }],
   ["a dropped connection", { forgetDropped: true }],
-]) {
+];
+for (const [what, options] of FORGET_FAILURES) {
   const run = await runStartupScenario({
     config: { auto_restore: true },
     currentFile: { name: "game.sud", bytes: null },

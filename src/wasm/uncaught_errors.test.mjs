@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { asFake } from "./test_support.mjs";
 
 const html = readFileSync(new URL("./artifacts/page.html", import.meta.url), "utf8");
 const pageScript = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
@@ -33,7 +34,7 @@ async function androidPage() {
       {},
       {
         get: (_, name) => (...args) => {
-          if (!NOT_LOGGING.has(name)) out.native.push([name, ...args]);
+          if (!NOT_LOGGING.has(/** @type {string} */ (name))) out.native.push([name, ...args]);
           return "";
         },
       },
@@ -66,10 +67,10 @@ async function androidPage() {
 /** Run `body` with the client log's fetch and console captured into `out`. */
 async function capturing(out, body) {
   const original = { fetch: globalThis.fetch, error: console.error };
-  globalThis.fetch = async (_url, init) => {
+  globalThis.fetch = asFake(async (_url, init) => {
     out.posts.push(JSON.parse(init.body));
     return { ok: true };
-  };
+  });
   console.error = () => {};
   try {
     await body();
@@ -88,15 +89,19 @@ function bootSettled(page) {
   page.clientLog.logUncaughtErrors(page.win);
 }
 
-for (const [state, settle] of [
+/** @type {[string, (page: any) => void][]} */
+const BOOT_STATES = [
   ["before boot is ready", () => {}],
   ["after boot is ready", bootSettled],
   ["after boot has failed", bootSettled],
-]) {
-  for (const [kind, type, ev] of [
+];
+for (const [state, settle] of BOOT_STATES) {
+  /** @type {[string, string, () => any][]} */
+  const events = [
     ["error", "error", thrown],
     ["rejection", "unhandledrejection", rejected],
-  ]) {
+  ];
+  for (const [kind, type, ev] of events) {
     const page = await androidPage();
     await capturing(page.out, async () => {
       settle(page);

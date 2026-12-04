@@ -7,6 +7,10 @@ const SCRATCH = 4096;
 const TARGET_SCRATCH = 65536;
 
 // Read NUL-terminated JSON/error payloads emitted by wasm exports.
+/**
+ * @param {WebAssembly.Memory} memory
+ * @param {number} ptr
+ */
 const readCString = (memory, ptr) => {
   const view = new Uint8Array(memory.buffer);
   let end = ptr;
@@ -15,12 +19,18 @@ const readCString = (memory, ptr) => {
 };
 
 // Write request payloads into wasm linear memory scratch space.
+/**
+ * @param {WebAssembly.Memory} memory
+ * @param {number} ptr
+ * @param {Uint8Array} bytes
+ */
 const writeBytes = (memory, ptr, bytes) => {
   const view = new Uint8Array(memory.buffer);
   while (memory.buffer.byteLength < ptr + bytes.length) memory.grow(1);
   view.set(bytes, ptr);
 };
 
+/** @type {import("../types").GenProgressFn | null} */
 let genProgressListener = null;
 
 // Core's `logger.Severity` names, in rank order.
@@ -36,36 +46,48 @@ function randomSeed32() {
       return a[0] >>> 0;
     }
   } catch (err) {
-    console.info(`expected: crypto unavailable, using a time-based seed (${err?.message ?? String(err)})`);
+    console.info(`expected: crypto unavailable, using a time-based seed (${/** @type {import("../types").ErrorLike} */ (err)?.message ?? String(err)})`);
   }
   const t = Date.now() >>> 0;
   const r = Math.floor(Math.random() * 0x100000000) >>> 0;
   return (t ^ r) >>> 0;
 }
 
+/**
+ * @param {BufferSource} wasmBytes the compiled artifact
+ */
 export async function loadArtifact(wasmBytes) {
-  /** @type {WebAssembly.Exports} */
+  /** @type {{ memory: WebAssembly.Memory } & Record<string, (...args: number[]) => number>} */
   let exports;
   /** @type {((level: import("../types").LogLevel, scope: string, text: string) => void) | null} */
   let logListener = null;
+  /** @param {number} ptr @param {number} len */
   const decodeText = (ptr, len) => new TextDecoder().decode(new Uint8Array(exports.memory.buffer, ptr, len));
   const imports = {
     env: {
+      /** @param {number} phase @param {number} textPtr @param {number} textLen */
       sudoku_gen_progress(phase, textPtr, textLen) {
         genProgressListener?.(phase, decodeText(textPtr, textLen));
       },
+      /** @param {number} level @param {number} scopePtr @param {number} scopeLen @param {number} textPtr @param {number} textLen */
       sudoku_log(level, scopePtr, scopeLen, textPtr, textLen) {
         logListener?.(LOG_LEVELS[level] ?? LOG_LEVELS[LOG_LEVELS.length - 1], decodeText(scopePtr, scopeLen), decodeText(textPtr, textLen));
       },
     },
   };
   const { instance } = await WebAssembly.instantiate(wasmBytes, imports);
-  exports = instance.exports;
+  // WebAssembly.Exports is untyped; the artifact exports numbers-in, number-out functions plus memory.
+  exports = /** @type {typeof exports} */ (/** @type {unknown} */ (instance.exports));
   const memory = exports.memory;
 
   // Most wasm exports return an out-pointer to a JSON string response.
+  /** @param {number} ptr */
   const readJson = (ptr) => JSON.parse(readCString(memory, ptr));
   // JSON payload in at SCRATCH, JSON out.
+  /**
+   * @param {(ptr: number, len: number) => number} fn
+   * @param {unknown} payload
+   */
   const callJsonPayload = (fn, payload) => {
     const bytes = new TextEncoder().encode(JSON.stringify(payload));
     writeBytes(memory, SCRATCH, bytes);
@@ -73,7 +95,10 @@ export async function loadArtifact(wasmBytes) {
   };
 
   return {
-    // Worker and main-thread generators share one progress callback contract.
+    /**
+     * Worker and main-thread generators share one progress callback contract.
+     * @param {import("../types").GenProgressFn | null} fn
+     */
     setGenProgressListener(fn) {
       genProgressListener = fn ?? null;
     },
@@ -121,7 +146,7 @@ export async function loadArtifact(wasmBytes) {
      * @param {{ difficulty: string, logLevel: import("../types").LogLevel, seed?: number }} request choices by name
      */
     generatePuzzle({ difficulty, logLevel, seed }) {
-      const entropy = Number.isInteger(seed) ? (seed >>> 0) : randomSeed32();
+      const entropy = typeof seed === "number" && Number.isInteger(seed) ? (seed >>> 0) : randomSeed32();
       return callJsonPayload(exports.generatePuzzle, { difficulty, log_level: logLevel, seed: entropy });
     },
 
@@ -188,22 +213,34 @@ export async function loadArtifact(wasmBytes) {
       return { ok: true, bytes: new Uint8Array(memory.buffer, base, ret).slice() };
     },
 
-    /** Start a core flow; returns its first step. */
+    /**
+     * Start a core flow; returns its first step.
+     * @param {import("../types").FlowStart} start
+     */
     flowStart(start) {
       return callJsonPayload(exports.flowStart, start);
     },
 
-    /** Run one player command end to end (same action JSON as `exec`); returns the first step. */
+    /**
+     * Run one player command end to end (same action JSON as `exec`); returns the first step.
+     * @param {import("../types").ExecAction} action
+     */
     commandStart(action) {
       return callJsonPayload(exports.commandStart, action);
     },
 
-    /** Report one step result to the running flow; returns the next step. */
+    /**
+     * Report one step result to the running flow; returns the next step.
+     * @param {Record<string, unknown>} input
+     */
     flowNext(input) {
       return callJsonPayload(exports.flowNext, input);
     },
 
-    /** End the running flow because the web side could not carry it on; core logs `reason` and returns its error step. */
+    /**
+     * End the running flow because the web side could not carry it on; core logs `reason` and returns its error step.
+     * @param {string | null | undefined} reason
+     */
     flowFail(reason) {
       const bytes = new TextEncoder().encode(reason ?? "");
       writeBytes(memory, SCRATCH, bytes);

@@ -2,6 +2,7 @@
 
 import * as glue from "./glue.js";
 
+/** @type {import("../types").GameApi | null} */
 let game = null;
 
 self.onmessage = async (event) => {
@@ -17,7 +18,7 @@ self.onmessage = async (event) => {
       game = await glue.loadArtifact(msg.wasmBytes);
       game.setLogListener((level, scope, text) => self.postMessage({ type: "log", level, scope, text }));
     }
-    game.setGenProgressListener((phase, text) => {
+    game.setGenProgressListener((/** @type {number} */ phase, /** @type {string} */ text) => {
       self.postMessage({ type: "progress", phase, text });
     });
     const result = game.generatePuzzle({ difficulty: msg.difficulty, logLevel: msg.logLevel });
@@ -33,6 +34,6 @@ self.onmessage = async (event) => {
     self.postMessage({ type: "done", line: result.line });
   } catch (err) {
     game?.setGenProgressListener(null);
-    self.postMessage({ type: "error", error: err?.message ?? String(err) });
+    self.postMessage({ type: "error", error: /** @type {import("../types").ErrorLike} */ (err)?.message ?? String(err) });
   }
 };

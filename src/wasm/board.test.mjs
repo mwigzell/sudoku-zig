@@ -1,11 +1,13 @@
 // board.test.mjs — DOM board shell contract.
 
 import assert from "node:assert/strict";
-import * as boardMod from "./board.js";
+import * as boardModule from "./board.js";
 import * as webSteps from "./flows/web_steps.js";
-import { hostFetch, loadGame, postedCurrentFile, promptDialogStub, settleFlow, startNewGame, coreText, fillText } from "./test_support.mjs";
+import { asFake, hostFetch, loadGame, postedCurrentFile, promptDialogStub, settleFlow, startNewGame, coreText, fillText } from "./test_support.mjs";
 
-
+// The board is drawn into stub elements from partial snapshots, so the module is called untyped.
+/** @type {any} */
+const boardMod = boardModule;
 
 assert.equal(boardMod.cellIndex(2, 4), 22);
 assert.equal(boardMod.cellIndex(0, 0), 0);
@@ -93,6 +95,7 @@ function makeFrameElement() {
   };
 }
 
+/** @returns {any} */
 function makeRenderElement() {
   return (tag) => {
     const el = {
@@ -265,6 +268,7 @@ function makeMockCell(row, col) {
   return el;
 }
 
+/** @returns {any} */
 function makeMockBoard() {
   const cells = [];
   for (let row = 0; row < 9; row += 1) {
@@ -358,14 +362,15 @@ function cellsWith(board, name) {
   const { handleEditAction } = await import("./menus/menu.js");
   const game = await loadGame();
   startNewGame(game);
+  /** @type {any} */
   const session = { state: game.getState(), legend: game.getLegend() };
   const board = makeMockBoard();
-  const status = { textContent: "", className: "" };
+  const status = asFake({ textContent: "", className: "" });
   const outcome = handleEditAction(
     "hint",
     game,
     board,
-    { getSelection: () => ({ row: 1, col: 2 }), select() {} },
+    asFake({ getSelection: () => ({ row: 1, col: 2 }), select() {} }),
     session,
     makeRenderElement(),
     { steps: webSteps.webSteps(game, session, { statusEl: status }) },
@@ -384,20 +389,20 @@ assert.deepEqual(boardMod.parsePlayKey("", "Space"), { type: "clear" });
 assert.deepEqual(boardMod.parsePlayKey("", "Backspace"), { type: "clear" });
 assert.deepEqual(boardMod.parsePlayKey("", "Delete"), { type: "clear" });
 
+/** @returns {any} */
 const statusStub = () => ({ textContent: "", className: "" });
 
 async function playGame(config = {}) {
   const game = await loadGame(config);
   startNewGame(game);
-  return {
-    game,
-    session: {
-      state: game.getState(),
-      legend: game.getLegend(),
-      config: game.getConfig(),
-      default_save_filename: "sudoku.sud",
-    },
+  /** @type {any} */
+  const session = {
+    state: game.getState(),
+    legend: game.getLegend(),
+    config: game.getConfig(),
+    default_save_filename: "sudoku.sud",
   };
+  return { game, session };
 }
 
 function selectedAt(board, row, col) {
@@ -495,7 +500,7 @@ function selectedAt(board, row, col) {
   const { game, session } = await playGame({ auto_save: true });
   const host = hostFetch({ exists: false });
   const prevFetch = globalThis.fetch;
-  globalThis.fetch = host.fetchFn;
+  globalThis.fetch = asFake(host.fetchFn);
   const outcome = boardMod.handlePlayKey(game, board, selectedAt(board, 0, 2), "4", makeRenderElement(), "", { steps: webSteps.webSteps(game, session, { statusEl: statusStub(), promptDialog: prompts }) });
   await outcome.done;
   globalThis.fetch = prevFetch;
@@ -509,7 +514,7 @@ function selectedAt(board, row, col) {
   const { game, session } = await playGame({ auto_save: true });
   const host = hostFetch({ exists: true });
   const prevFetch = globalThis.fetch;
-  globalThis.fetch = host.fetchFn;
+  globalThis.fetch = asFake(host.fetchFn);
   const outcome = boardMod.handlePlayKey(game, board, selectedAt(board, 0, 2), "4", makeRenderElement(), "", { steps: webSteps.webSteps(game, session, { statusEl: statusStub(), promptDialog: prompts }) });
   await outcome.done;
   globalThis.fetch = prevFetch;

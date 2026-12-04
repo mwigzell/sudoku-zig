@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import * as clientLog from "./client_log.js";
-import { loadGame, openAs, startNewGame } from "./test_support.mjs";
+import { asFake, loadGame, openAs, startNewGame } from "./test_support.mjs";
 
 const CLIENT_LOG_PATH = "./client-log";
 
@@ -15,11 +15,11 @@ async function captured(body) {
   console.info = (line) => lines.push({ level: "info", line });
   console.warn = (line) => lines.push({ level: "warn", line });
   console.error = (line) => lines.push({ level: "err", line });
-  globalThis.fetch = async (url, init) => {
+  globalThis.fetch = asFake(async (url, init) => {
     assert.equal(url, CLIENT_LOG_PATH);
     posts.push(JSON.parse(init.body));
     return { ok: true, status: 204 };
-  };
+  });
   try {
     await body();
   } finally {
@@ -93,7 +93,7 @@ for (const [fail, reason] of [
 ]) {
   const log = await freshClientLog();
   const out = await captured(async () => {
-    globalThis.fetch = fail;
+    globalThis.fetch = asFake(fail);
     log.clientLog("startup", "err", "boot_failed", { error: "x" });
     await settle();
   });
@@ -121,7 +121,7 @@ const game = await loadGame({ log_level: "warn" });
 
 // Core's filter: with min_level warn, debug and info don't run, warn and err do.
 assert.deepEqual(
-  ["debug", "info", "warn", "err", "fatal"].map((level) => game.logEnabled(level)),
+  ["debug", "info", "warn", "err", "fatal"].map((level) => game.logEnabled(asFake(level))),
   [false, false, true, true, true],
 );
 

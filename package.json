@@ -11,7 +11,7 @@
     "sandcastle": "npx tsx .sandcastle/main.mts",
     "sandcastle:plan": "npx tsx .sandcastle/main.mts --plan",
     "sandcastle:test": "node --test .sandcastle/*.test.mts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p src/wasm/jsconfig.json && tsc -p src/wasm/jsconfig.test.json",
     "sandcastle:verdict": "scripts/sandcastle-verdict.sh",
     "sandcastle:logs": "scripts/sandcastle-logs.sh",
     "sandcastle:status": "npx tsx .sandcastle/status.mts",

@@ -8,7 +8,7 @@ import * as glue from "../artifacts/glue.js";
 import * as menu from "./menu.js";
 import * as boardMod from "../board.js";
 import * as webSteps from "../flows/web_steps.js";
-import { coreText } from "../test_support.mjs";
+import { asFake, coreText } from "../test_support.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wasmBytes = readFileSync(join(here, "../artifacts/artifact.wasm"));
@@ -31,7 +31,7 @@ function makeMockCell(row, col) {
   };
 }
 
-function makeMockBoard() {
+function makeFakeBoard() {
   const cells = [];
   for (let row = 0; row < 9; row += 1) {
     for (let col = 0; col < 9; col += 1) {
@@ -90,7 +90,7 @@ function makeMockBoard() {
   };
 }
 
-function makeRenderElement() {
+function makeFakeRenderElement() {
   return (tag) => {
     const el = {
       tag,
@@ -120,21 +120,32 @@ function makeRenderElement() {
   };
 }
 
+/** @returns {HTMLElement} */
+function makeMockBoard() {
+  return asFake(makeFakeBoard());
+}
+
+/** @returns {(tag: string) => HTMLElement} */
+function makeRenderElement() {
+  return asFake(makeFakeRenderElement());
+}
+
 async function runHint(game, board, selection, session, status) {
   const outcome = menu.handleEditAction(
     "hint",
     game,
     board,
     selection,
-    session,
+    asFake(session),
     makeRenderElement(),
-    { steps: webSteps.webSteps(game, session, { statusEl: status }) },
+    { steps: webSteps.webSteps(game, asFake(session), { statusEl: asFake(status) }) },
   );
   assert.equal(outcome.handled, true);
   await outcome.done;
 }
 
 {
+  /** @type {any} Core wasm game; init takes options the glue typedef omits. */
   const game = await glue.loadArtifact(wasmBytes);
   assert.equal(game.init({ difficulty: 1, logLevel: 1 }).ok, true);
 
@@ -145,8 +156,8 @@ async function runHint(game, board, selection, session, status) {
     legend: game.getLegend(),
   };
   const status = { textContent: coreText.NEW_GAME_STARTED_MSG, className: "" };
-  const steps = webSteps.webSteps(game, session, { statusEl: status });
-  const selection = boardMod.wireSelection(board, { game, session, steps, createElement: makeRenderElement() });
+  const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake(status) });
+  const selection = boardMod.wireSelection(board, { game, session: asFake(session), steps, createElement: makeRenderElement() });
 
   await selection.select(0, 2);
   assert.deepEqual(selection.getSelection(), { row: 0, col: 2 });
@@ -162,6 +173,7 @@ async function runHint(game, board, selection, session, status) {
 }
 
 {
+  /** @type {any} Core wasm game; init takes options the glue typedef omits. */
   const game = await glue.loadArtifact(wasmBytes);
   assert.equal(game.init({ difficulty: 1, logLevel: 1 }).ok, true);
 
@@ -173,8 +185,8 @@ async function runHint(game, board, selection, session, status) {
   };
   const modal = { el: { hidden: true }, msgEl: { textContent: "" } };
   const status = { textContent: "", className: "" };
-  const steps = webSteps.webSteps(game, session, { statusEl: status });
-  const selection = boardMod.wireSelection(board, { game, session, steps, createElement: makeRenderElement() });
+  const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake(status) });
+  const selection = boardMod.wireSelection(board, { game, session: asFake(session), steps, createElement: makeRenderElement() });
 
   const deadFill = game.exec({ action: "fill", row: 1, col: 1, digit: 8 });
   assert.equal(deadFill.ok, true);

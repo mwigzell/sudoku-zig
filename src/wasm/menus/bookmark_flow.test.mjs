@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import * as menu from "./menu.js";
 import * as webSteps from "../flows/web_steps.js";
 import * as stepRunner from "../flows/step_runner.js";
-import { coreText, fillText, loadGame, openAs, startNewGame } from "../test_support.mjs";
+import { asFake, coreText, fillText, loadGame, openAs, startNewGame } from "../test_support.mjs";
 
 function makeMockBoard() {
   return {
@@ -55,7 +55,7 @@ async function bookmarkGame() {
     config: game.getConfig(),
     default_save_filename: "sudoku.sud",
   };
-  const steps = webSteps.webSteps(game, session, { statusEl: status });
+  const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake(status) });
   const boardEl = makeMockBoard();
   const selection = { getSelection: () => null, select() {} };
   return {
@@ -66,7 +66,7 @@ async function bookmarkGame() {
     selection,
     /** One Edit menu activation, exactly as the wired item runs it. */
     runMenu: (action) =>
-      menu.handleEditAction(action, game, boardEl, selection, session, makeRenderElement(), { steps }),
+      menu.handleEditAction(action, game, asFake(boardEl), asFake(selection), asFake(session), asFake(makeRenderElement()), { steps }),
     /** One player move through the core command flow. */
     move: (action) => stepRunner.runCommand(game, action, steps),
   };

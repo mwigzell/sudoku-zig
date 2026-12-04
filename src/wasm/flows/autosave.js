@@ -15,9 +15,11 @@ const TRIGGER_APP_CLOSE = "app_close";
  * Install the best-effort final flush: once on page hide, and each time the Android entry reports the app closing.
  * @param {GameApi} game
  * @param {FlowHandlers} steps the platform's step handlers
+ * @param {{ win?: typeof globalThis }} [options]
  */
 export function wireFlushOnClose(game, steps, { win = globalThis } = {}) {
   if (!win || typeof win.addEventListener !== "function") return () => {};
+  /** @param {string} trigger */
   const flush = (trigger) =>
     stepRunner
       .runFlow(game, { flow: stepRunner.FLOW_AUTOSAVE_FLUSH }, steps)
@@ -29,9 +31,10 @@ export function wireFlushOnClose(game, steps, { win = globalThis } = {}) {
     void flush(TRIGGER_PAGE_HIDE);
   };
   win.addEventListener(TRIGGER_PAGE_HIDE, onPageHide);
-  win[FLUSH_ON_CLOSE_HOOK] = () => void flush(TRIGGER_APP_CLOSE);
+  const hooks = /** @type {Record<string, (() => void) | undefined>} */ (/** @type {unknown} */ (win));
+  hooks[FLUSH_ON_CLOSE_HOOK] = () => void flush(TRIGGER_APP_CLOSE);
   return () => {
     win.removeEventListener?.(TRIGGER_PAGE_HIDE, onPageHide);
-    delete win[FLUSH_ON_CLOSE_HOOK];
+    delete hooks[FLUSH_ON_CLOSE_HOOK];
   };
 }

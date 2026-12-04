@@ -21,6 +21,7 @@ export function wirePromptDialog({ el, badgeEl, titleEl, textEl, buttonsEl, doc,
   /** @type {{ step: PromptStep, resolve: (index: number) => void } | null} */
   let open = null;
 
+  /** @param {number} index */
   const answer = (index) => {
     if (!open) return;
     const { resolve } = open;

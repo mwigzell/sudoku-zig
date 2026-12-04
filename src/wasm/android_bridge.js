@@ -3,8 +3,11 @@
 // before any app code looks for it; does nothing outside Android.
 /** @param {Window} win the page's global object (`globalThis`, passed in below) */
 (function (win) {
-  const native = win.__SudokuAndroidBridge;
-  if (!native) return;
+  const bridge = win.__SudokuAndroidBridge;
+  if (!bridge) return;
+  // The Java side returns strings, a boolean or nothing; each wrapper below knows which.
+  const native = /** @type {Record<string, (...args: string[]) => any>} */ (bridge);
+  /** @param {unknown} value */
   const text = (value) => String(value || "");
 
   /** @type {import("./types").AndroidFileBridge} */
@@ -18,7 +21,7 @@
     importPuzzle: () => JSON.parse(native.importPuzzle()),
     exportPuzzle: (base64, suggestedName) => JSON.parse(native.exportPuzzle(text(base64), text(suggestedName))),
     currentSudokuFileName: () => text(native.currentSudokuFileName()),
-    currentBoundKind: () => text(native.currentBoundKind()),
+    currentBoundKind: () => /** @type {import("./types").Folder | ""} */ (text(native.currentBoundKind())),
     setSystemBars: (themeName) => native.setSystemBars(String(themeName || "dark")),
     notifyWebBootReady: () => native.notifyWebBootReady(),
     bootFailedText: () => text(native.bootFailedText()),

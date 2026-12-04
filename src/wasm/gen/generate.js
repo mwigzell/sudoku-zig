@@ -6,7 +6,12 @@ import * as genProgressRows from "./gen_progress_rows.js";
 
 /** @typedef {import("../types").GameApi} GameApi */
 
-/** Merge the dialog row sink and the plain text sink for core's progress lines. */
+/**
+ * Merge the dialog row sink and the plain text sink for core's progress lines.
+ * @param {import("../types").GenProgressFn | undefined} onProgressWire
+ * @param {((text: string) => void) | undefined} onGenProgress
+ * @returns {import("../types").GenProgressFn | undefined}
+ */
 function mergeGenProgressHandlers(onProgressWire, onGenProgress) {
   if (!onProgressWire && !onGenProgress) return undefined;
   return (phase, text) => {
@@ -15,18 +20,32 @@ function mergeGenProgressHandlers(onProgressWire, onGenProgress) {
   };
 }
 
-/** Resolve effective difficulty/log level for generation from call options or live engine config. */
+/**
+ * Resolve effective difficulty/log level for generation from call options or live engine config.
+ * @param {GameApi} game
+ * @param {{ difficulty?: string, logLevel?: import("../types").LogLevel }} options
+ */
 function genWireFromEngine(game, options) {
   const cfg = game.getConfig();
   return {
-    difficulty: options.difficulty ?? cfg.difficulty,
-    logLevel: options.logLevel ?? cfg.log_level,
+    difficulty: options.difficulty ?? /** @type {string} */ (cfg.difficulty),
+    logLevel: options.logLevel ?? /** @type {import("../types").LogLevel} */ (cfg.log_level),
   };
 }
 
-/** Generate a puzzle line in a Web Worker; modal + optional Cancel. Core applies the line. */
-/** @param {GameApi} game */
-export async function generateWithWorker(game, modal, { difficulty, logLevel, genWorker, onGenProgress, onProgressWire } = {}) {
+/**
+ * @typedef {{ difficulty?: string, logLevel?: import("../types").LogLevel, genWorker?: import("../types").GenWorker, onGenProgress?: (text: string) => void, onProgressWire?: import("../types").GenProgressFn }} GenerateOptions
+ */
+
+/** @typedef {Omit<GenerateOptions, "genWorker"> & { genWorker: NonNullable<import("../types").GenWorker> }} WorkerGenerateOptions */
+
+/**
+ * Generate a puzzle line in a Web Worker; modal + optional Cancel. Core applies the line.
+ * @param {GameApi} game
+ * @param {import("../types").GeneratingModal} modal
+ * @param {WorkerGenerateOptions} options
+ */
+export async function generateWithWorker(game, modal, { difficulty, logLevel, genWorker, onGenProgress, onProgressWire }) {
   const wire = genWireFromEngine(game, { difficulty, logLevel });
   const onProgress = mergeGenProgressHandlers(onProgressWire, onGenProgress);
   return generating.runWithGeneratingDialog(modal, async (cancelRef) => {
@@ -44,8 +63,12 @@ export async function generateWithWorker(game, modal, { difficulty, logLevel, ge
   });
 }
 
-/** Generate a puzzle line on the main thread (modal spinner; blocks the page). */
-/** @param {GameApi} game */
+/**
+ * Generate a puzzle line on the main thread (modal spinner; blocks the page).
+ * @param {GameApi} game
+ * @param {import("../types").GeneratingModal} modal
+ * @param {GenerateOptions} [options]
+ */
 async function generateOnMainThread(game, modal, { difficulty, logLevel, onGenProgress, onProgressWire } = {}) {
   const wire = genWireFromEngine(game, { difficulty, logLevel });
   const onProgress = mergeGenProgressHandlers(onProgressWire, onGenProgress);
@@ -62,9 +85,11 @@ async function generateOnMainThread(game, modal, { difficulty, logLevel, onGenPr
   });
 }
 
+/** @param {import("../types").GenerateResult} result */
 function shouldFallbackFromWorker(result) {
-  if (result.ok || result.cancelled) return false;
-  const err = result.error ?? "";
+  const failure = /** @type {{ cancelled?: boolean, error?: string }} */ (result);
+  if (result.ok || failure.cancelled) return false;
+  const err = failure.error ?? "";
   // Only when Workers are missing — main-thread generation blocks the page (Cancel cannot run).
   return err === "workers unavailable";
 }
@@ -72,6 +97,8 @@ function shouldFallbackFromWorker(result) {
 /**
  * Answer a `generate` step: prefer the worker, fall back to the main thread.
  * @param {GameApi} game
+ * @param {import("../types").GeneratingModal} modal
+ * @param {GenerateOptions} [options]
  * @returns {Promise<import("../types").GenerateResult>}
  */
 export async function generateWithModal(game, modal, options = {}) {
@@ -79,6 +106,7 @@ export async function generateWithModal(game, modal, options = {}) {
   const wire = genWireFromEngine(game, options);
   const rowSink =
     typeof modal?.renderProgressRows === "function" ? genProgressRows.createGenProgressModalSink(modal) : null;
+  /** @type {import("../types").GenProgressFn | undefined} */
   const onProgressWire = rowSink ? (phase, text) => rowSink.push(phase, text) : undefined;
   const gen = { difficulty: wire.difficulty, logLevel: wire.logLevel, onGenProgress, onProgressWire };
   if (genWorker && genClient.canUseGenWorker()) {

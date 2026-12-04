@@ -1,6 +1,10 @@
 // status_bar.js — status bar: shows core's Event text (`Event.ok.msg`).
 
-/** Update the status bar from a successful exec result only. */
+/**
+ * Update the status bar from a successful exec result only.
+ * @param {HTMLElement} statusEl
+ * @param {{ ok: boolean, msg?: string | null }} result
+ */
 export function applyEventStatus(statusEl, result) {
   if (!result.ok) return;
   const msg = result.msg;
@@ -32,7 +36,7 @@ export function hasTextBelow(statusEl) {
  * Keep `data-more` on the bar while text is hidden below (the page fades its bottom edge),
  * and show each new message from its first line. Observes the bar, so every writer is covered.
  * @param {HTMLElement} statusEl
- * @param {Window & typeof globalThis} [win]
+ * @param {typeof globalThis} [win]
  */
 export function wireStatusOverflow(statusEl, win = globalThis) {
   const sync = () => {

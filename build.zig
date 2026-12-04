@@ -88,9 +88,10 @@ pub fn build(b: *std.Build) void {
     const sandcastle_test_step = b.step("sandcastle-test", "Run the sandcastle harness tests (node)");
     sandcastle_test_step.dependOn(&sandcastle_test.step);
 
-    // Nothing typechecks .mts at run time, so the gate asks tsc; a typed harness is proof of its shape.
+    // Nothing typechecks .mts or the web shell's JSDoc at run time, so the gate asks tsc; a typed
+    // harness and shell are proof of their shape.
     const typecheck = b.addSystemCommand(&.{ "npm", "run", "typecheck" });
-    const typecheck_step = b.step("typecheck", "Typecheck the sandcastle harness (tsc --noEmit)");
+    const typecheck_step = b.step("typecheck", "Typecheck the sandcastle harness and the web shell (tsc)");
     typecheck_step.dependOn(&typecheck.step);
 
     // --- Tests ---

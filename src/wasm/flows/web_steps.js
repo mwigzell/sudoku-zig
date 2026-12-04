@@ -28,24 +28,28 @@ export function webSteps(game, session, options = {}) {
   const ctx = steps.stepContext(game, session, options);
   const shared = steps.sharedSteps(ctx);
   /** The file `open` picked; its handle is bound once core shows that game loaded. */
+  /** @type {{ name?: string, handle: FileSystemFileHandle | null } | null} */
   let opened = null;
 
   /**
    * Write the bound file; a handle that fails is dropped so the next save picks again.
+   * @param {Uint8Array} bytes
    * @returns {Promise<WriteResult>}
    */
   const writeBound = async (bytes) => {
-    const handle = session.fileHandle;
+    const handle = /** @type {FileSystemFileHandle} */ (session.fileHandle);
     try {
       await files.writeHandle(handle, bytes);
       return { ok: true, name: handle.name };
     } catch (err) {
       session.fileHandle = null;
-      return { ok: false, error: err?.message ?? String(err) };
+      return { ok: false, error: /** @type {Error | undefined} */ (err)?.message ?? String(err) };
     }
   };
   /**
    * Write a file the player picks, suggesting `name`; a picked handle becomes the bound file.
+   * @param {Uint8Array} bytes
+   * @param {string} name
    * @returns {Promise<WriteResult>}
    */
   const writePicked = async (bytes, name) => {
@@ -66,6 +70,7 @@ export function webSteps(game, session, options = {}) {
     save: (target) => {
       if (!session.fileHandle) return saveAs(target);
       if (!target.replace) return steps.EXISTS;
+      /** @param {Uint8Array} bytes */
       const writeBoundOrPick = async (bytes) => {
         const wrote = await writeBound(bytes);
         return wrote.ok ? wrote : writePicked(bytes, target.name);

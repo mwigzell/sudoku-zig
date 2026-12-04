@@ -153,15 +153,15 @@ export function fakeElement(tag) {
  * @returns {{ modal: import("./types").SettingsModal, createElement: (tag: string) => any, field: (name: string) => any }}
  */
 export function fakeSettingsDialog() {
-  const modal = { el: { hidden: true }, fieldsEl: fakeElement("div"), dismissEl: fakeElement("button") };
+  const modal = asFake({ el: { hidden: true }, fieldsEl: fakeElement("div"), dismissEl: fakeElement("button") });
   const field = (name) => {
-    for (const label of modal.fieldsEl.children) {
+    for (const label of /** @type {any} */ (modal.fieldsEl).children) {
       const input = label.children.find((c) => c.dataset.field === name);
       if (input) return input;
     }
     throw new Error(`no Settings control for ${name}`);
   };
-  return { modal, createElement: fakeElement, field };
+  return { modal, createElement: asFake(fakeElement), field };
 }
 
 /** Fetch fake answering `/current-file-exists` with `exists` and recording every call. */
@@ -185,20 +185,22 @@ export async function settleFlow() {
 }
 
 /** Generating dialog wired to stub elements; `progressRowsEl` turns on the progress rows. */
-export function generatingModalStub({ progressRowsEl } = {}) {
+export function generatingModalStub(/** @type {{ progressRowsEl?: any }} */ { progressRowsEl } = {}) {
   const el = { hidden: true };
   const continueBtn = makeContinueBtn();
   const cancelBtn = makeContinueBtn();
-  return generating.wireGeneratingModal({
-    genText,
-    el,
-    continueBtn,
-    cancelBtn,
-    spinnerEl: { hidden: true },
-    msgEl: { textContent: "" },
-    progressRowsEl,
-    createElement: progressRowsEl ? () => makeRowEl() : undefined,
-  });
+  return generating.wireGeneratingModal(
+    asFake({
+      genText,
+      el,
+      continueBtn,
+      cancelBtn,
+      spinnerEl: { hidden: true },
+      msgEl: { textContent: "" },
+      progressRowsEl,
+      createElement: progressRowsEl ? () => makeRowEl() : undefined,
+    }),
+  );
 }
 
 /** Wait until the dialog has painted (two animation frames, or one macrotask under node). */
@@ -212,6 +214,7 @@ export async function flushDialogPaint() {
   await new Promise((resolve) => setImmediate(resolve));
 }
 
+/** @type {{ action: "fill", row: number, col: number, digit: number }} */
 export const FILL_MOVE = { action: "fill", row: 0, col: 2, digit: 4 };
 
 /**
@@ -241,9 +244,13 @@ export function noPromptDialog(why) {
 
 /**
  * One move through the core command flow with `steps` (the browser's by default); core decides what is written.
- * @param {import("./types").StepsOptions & { steps?: import("./types").FlowHandlers }} [options]
+ * @param {any} game
+ * @param {any} session
+ * @param {import("./types").StepsOptions & { steps?: import("./types").FlowHandlers }} [opts]
+ * @param {import("./types").ExecAction} [move]
  */
-export function moveWithAutosave(game, session, { steps, ...options } = {}, move = FILL_MOVE) {
+export function moveWithAutosave(game, session, opts = {}, move = FILL_MOVE) {
+  const { steps, ...options } = opts;
   const handlers = steps ?? webSteps.webSteps(game, session, options);
   return stepRunner.runCommand(game, move, { ...handlers, showGame() {} });
 }
@@ -273,4 +280,15 @@ function makeRowEl() {
       },
     },
   };
+}
+
+/**
+ * Casts a hand-rolled fake to the real type a production seam expects. Fakes implement only
+ * the slice the code under test touches, so the cast is the one honest place the gap is named.
+ * @template T
+ * @param {unknown} fake
+ * @returns {T}
+ */
+export function asFake(fake) {
+  return /** @type {T} */ (fake);
 }

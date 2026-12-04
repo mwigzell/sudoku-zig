@@ -5,21 +5,40 @@
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import * as androidSteps from "./android_steps.js";
-import * as autosave from "./autosave.js";
+import * as androidStepsMod from "./android_steps.js";
+import * as autosaveMod from "./autosave.js";
 import * as saveTarget from "../save_target.js";
 import * as sessionMod from "./session.js";
 import * as startupMod from "./startup.js";
-import * as stepRunner from "./step_runner.js";
-import * as webSteps from "./web_steps.js";
-import * as board from "../board.js";
-import * as fileMenu from "../menus/file_menu.js";
-import * as marksMod from "../menus/marks.js";
-import * as menu from "../menus/menu.js";
-import * as region from "../menus/region.js";
-import * as settingsMenu from "../menus/settings.js";
-import * as themeMod from "../menus/theme.js";
+import * as stepRunnerMod from "./step_runner.js";
+import * as webStepsMod from "./web_steps.js";
+import * as boardMod from "../board.js";
+import * as fileMenuMod from "../menus/file_menu.js";
+import * as marksModule from "../menus/marks.js";
+import * as menuMod from "../menus/menu.js";
+import * as regionMod from "../menus/region.js";
+import * as settingsMenuMod from "../menus/settings.js";
+import * as themeModule from "../menus/theme.js";
 import { fakeSettingsDialog, generatingModalStub, loadGame, settleFlow } from "../test_support.mjs";
+
+// The scenario drives the real shell with hand-rolled fakes that carry only the slice each seam reads,
+// so the seams' parameter types are loosened here.
+const androidSteps = /** @type {any} */ (androidStepsMod);
+const autosave = /** @type {any} */ (autosaveMod);
+const webSteps = /** @type {any} */ (webStepsMod);
+const board = /** @type {any} */ (boardMod);
+const fileMenu = /** @type {any} */ (fileMenuMod);
+const marksMod = /** @type {any} */ (marksModule);
+const menu = /** @type {any} */ (menuMod);
+const region = /** @type {any} */ (regionMod);
+const settingsMenu = /** @type {any} */ (settingsMenuMod);
+const themeMod = /** @type {any} */ (themeModule);
+const stepRunner = {
+  ...stepRunnerMod,
+  runCommand: /** @type {(game: any, action: import("../types").ExecAction, handlers: any) => Promise<any>} */ (
+    stepRunnerMod.runCommand
+  ),
+};
 
 /** @typedef {import("../types").GameApi} GameApi */
 /** @typedef {import("../types").FlowStep} FlowStep */
@@ -318,7 +337,7 @@ function fileHandle(world, name) {
 function browserWindow(world) {
   const listeners = {};
   const win = {
-    showSaveFilePicker: async ({ suggestedName } = {}) => {
+    showSaveFilePicker: async ({ suggestedName } = /** @type {{ suggestedName?: string }} */ ({})) => {
       const pick = world.takePick(suggestedName);
       if (pick === CANCEL) throw abort();
       return fileHandle(world, pick);

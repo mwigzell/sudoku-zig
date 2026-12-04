@@ -1,7 +1,10 @@
 // session.test.mjs — web session: startup shape, outcomes and the current-file label.
 
 import assert from "node:assert/strict";
-import * as sessionMod from "./session.js";
+import * as sessionModule from "./session.js";
+
+// Fake sessions and roots carry only the slice each function reads, so the module is loosened here.
+const sessionMod = /** @type {any} */ (sessionModule);
 
 {
   const ready = {

@@ -21,14 +21,20 @@ const BRIDGE_CANCELLED = "cancelled";
 const BRIDGE_TAKEN = "taken";
 const INVALID_PAYLOAD_REASON = "invalid Android file payload";
 
-/** File bytes as the bridge's base64 text. */
+/**
+ * File bytes as the bridge's base64 text.
+ * @param {Uint8Array} bytes
+ */
 function bytesToBase64(bytes) {
   const chars = [];
   for (const b of bytes) chars.push(String.fromCharCode(b));
   return btoa(chars.join(""));
 }
 
-/** The bridge's base64 text as bytes. */
+/**
+ * The bridge's base64 text as bytes.
+ * @param {string} base64
+ */
 function base64ToBytes(base64) {
   const text = atob(base64);
   const out = new Uint8Array(text.length);

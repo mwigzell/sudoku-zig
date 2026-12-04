@@ -9,25 +9,36 @@ import * as stepRunner from "../flows/step_runner.js";
 /** @typedef {import("../types").GameApi} GameApi */
 /** @typedef {import("../types").FlowHandlers} FlowHandlers */
 /** @typedef {import("../types").FlowStep} FlowStep */
+/** @typedef {import("../types").ShowGameStep} ShowGameStep */
+/** @typedef {"undo" | "redo" | "bookmark" | "rewind" | "solve" | "copy" | "paste" | "deselect" | "hint"} EditAction */
 
 const PASTE_COMMAND = "paste";
 const COPY_COMMAND = "copy";
 
-/** Mirror legend flags and deselect enablement (active only when core has a cell selected). */
+/**
+ * Mirror legend flags and deselect enablement (active only when core has a cell selected).
+ * @param {Record<string, boolean>} legend
+ * @param {Record<string, HTMLButtonElement | null | undefined>} controls
+ * @param {import("../types").BoardSelection | null | undefined} selection
+ */
 export function syncEditMenu(legend, controls, selection) {
   menuBarMod.syncMenuBar(legend, controls);
   if (controls.deselect) controls.deselect.disabled = selection?.getSelection?.() == null;
 }
 
-/** Used by Escape handling to avoid deselect while a menubar popup is active. */
+/**
+ * Used by Escape handling to avoid deselect while a menubar popup is active.
+ * @param {Document} root
+ */
 export function anyMenuOpen(root) {
   if (typeof root.querySelectorAll !== "function") return false;
-  return [...root.querySelectorAll("#menu-bar .menu")].some((menu) => menu.dataset.open === "true");
+  return [...root.querySelectorAll("#menu-bar .menu")].some((menu) => /** @type {HTMLElement} */ (menu).dataset.open === "true");
 }
 
 /**
  * Edit → Copy: core has the puzzle put on the clipboard; denied leaves the board intact.
  * @param {GameApi} game
+ * @param {import("../types").WebSession} session
  * @param {FlowHandlers} steps
  */
 export async function handleCopyPuzzle(game, session, steps) {
@@ -39,21 +50,31 @@ export async function handleCopyPuzzle(game, session, steps) {
 /**
  * Edit → Paste: core asks for the clipboard puzzle and loads it; a read or load failure keeps the board.
  * @param {GameApi} game
+ * @param {import("../types").WebSession} session
  * @param {FlowHandlers} steps
- * @param {(step: FlowStep) => void} [onShown]
+ * @param {(step: ShowGameStep) => void} [onShown]
  */
 export function handlePastePuzzle(game, session, steps, onShown) {
   if (!session.legend[menuBar.LEGEND_WIRE_PASTE]) return { handled: false };
   return { handled: true, done: stepRunner.runCommand(game, { action: PASTE_COMMAND }, steps, onShown) };
 }
 
-/** Deselect in core when a cell is selected; `done` settles once the board is redrawn. */
+/**
+ * Deselect in core when a cell is selected; `done` settles once the board is redrawn.
+ * @param {import("../types").BoardSelection} selection
+ * @returns {{ handled: false } | { handled: true, done: ReturnType<import("../types").BoardSelection["deselect"]> }}
+ */
 export function handleDeselect(selection) {
   if (!selection.getSelection()) return { handled: false };
   return { handled: true, done: selection.deselect() };
 }
 
 /** Hint carries core's selected cell as its target (board-wide when none); other edit actions carry nothing. */
+/**
+ * @param {EditAction} action
+ * @param {import("../types").BoardSelection} selection
+ * @returns {import("../types").ExecAction}
+ */
 function execPayloadForEditAction(action, selection) {
   if (action !== "hint") return { action };
   const sel = selection.getSelection();
@@ -63,8 +84,13 @@ function execPayloadForEditAction(action, selection) {
 
 /**
  * Edit dispatcher: actions the legend disables are not handled; the rest run through core.
+ * @param {EditAction} action
  * @param {GameApi} game
- * @param {{ steps: FlowHandlers, onShown?: (step: FlowStep) => void }} options
+ * @param {HTMLElement} boardEl
+ * @param {import("../types").BoardSelection} selection
+ * @param {import("../types").WebSession} session
+ * @param {(tag: string) => HTMLElement} createElement
+ * @param {{ steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
  */
 export function handleEditAction(
   action,
@@ -83,8 +109,16 @@ export function handleEditAction(
 
 /**
  * Wires edit controls and Escape (deselect) onto one shared edit action dispatcher.
+ * @param {HTMLButtonElement} undoBtn
+ * @param {HTMLButtonElement} redoBtn
+ * @param {HTMLButtonElement} deselectBtn
  * @param {GameApi} game
- * @param {{ steps: FlowHandlers, syncLegend?: () => void, copyBtn?: HTMLElement, pasteBtn?: HTMLElement, closeMenus?: () => void }} options
+ * @param {HTMLElement} boardEl
+ * @param {import("../types").BoardSelection} selection
+ * @param {import("../types").WebSession} session
+ * @param {(tag: string) => HTMLElement} createElement
+ * @param {Document} root
+ * @param {{ steps: FlowHandlers, syncLegend?: () => void, copyBtn?: HTMLButtonElement, pasteBtn?: HTMLButtonElement, closeMenus?: () => void }} options
  */
 export function wireEditMenu(
   undoBtn,
@@ -112,6 +146,7 @@ export function wireEditMenu(
   };
   syncEdit();
 
+  /** @param {EditAction} action */
   const run = (action) =>
     handleEditAction(action, game, boardEl, selection, session, createElement, { steps, onShown: syncEdit });
 

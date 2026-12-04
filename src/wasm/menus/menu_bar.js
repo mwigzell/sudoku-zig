@@ -65,7 +65,7 @@ export const MENU_BAR_MENUS = [
  * Show Pencil Marks while Auto Pencil is on: core draws its candidates there, so the player's
  * setting has no pick to make.
  * @param {Record<string, boolean>} legend
- * @param {Record<string, HTMLElement | null | undefined>} controls
+ * @param {Record<string, HTMLButtonElement | null | undefined>} controls
  * @param {import("../types").Config} [config]
  */
 export function syncMenuBar(legend, controls, config) {
@@ -87,7 +87,7 @@ export function syncMenuBar(legend, controls, config) {
 
 /**
  * File → Auto Save shows its row label and core's word for the current value, e.g. "Auto Save (On)".
- * @param {{ autoSave?: HTMLElement | null }} controls
+ * @param {{ autoSave?: HTMLButtonElement | null }} controls
  * @param {Config} config
  * @param {ConfigTable} table
  */
@@ -101,7 +101,7 @@ export function syncAutoSave(controls, config, table) {
 
 /**
  * View items that set a Config field carry the table's words: the theme choices and the on/off rows.
- * @param {{ viewSystem?: HTMLElement | null, viewLight?: HTMLElement | null, viewDark?: HTMLElement | null, viewRegion?: HTMLElement | null, viewMarks?: HTMLElement | null }} controls
+ * @param {{ viewSystem?: HTMLButtonElement | null, viewLight?: HTMLButtonElement | null, viewDark?: HTMLButtonElement | null, viewRegion?: HTMLButtonElement | null, viewMarks?: HTMLButtonElement | null }} controls
  * @param {ConfigTable} table
  */
 export function labelConfigItems(controls, table) {
@@ -113,53 +113,74 @@ export function labelConfigItems(controls, table) {
   if (controls.viewMarks) controls.viewMarks.textContent = settings.configRow(table, settings.SHOW_MARKS_FIELD).label;
 }
 
-/** Resolve menu control elements from the page shell. */
+/**
+ * The page's button for a selector, or null. The shell's menu items are all `<button>`s.
+ * @param {ParentNode} root
+ * @param {string} selector
+ * @returns {HTMLButtonElement | null}
+ */
+function menuButton(root, selector) {
+  return /** @type {HTMLButtonElement | null} */ (root.querySelector(selector));
+}
+
+/**
+ * Resolve menu control elements from the page shell.
+ * @param {ParentNode} root
+ */
 export function collectMenuBarControls(root) {
+  /** @param {string} id */
+  const byId = (id) => menuButton(root, `#${id}`);
   return {
-    new: root.querySelector("#file-new"),
-    open: root.querySelector("#file-open"),
-    import: root.querySelector("#file-import"),
-    export: root.querySelector("#file-export"),
-    save: root.querySelector("#file-save"),
-    saveAs: root.querySelector("#file-save-as"),
-    autoSave: root.querySelector("#file-auto-save"),
-    settings: root.querySelector("#file-settings"),
-    undo: root.querySelector("#edit-undo"),
-    redo: root.querySelector("#edit-redo"),
-    bookmark: root.querySelector("#edit-bookmark"),
-    rewind: root.querySelector("#edit-rewind"),
-    copy: root.querySelector("#edit-copy"),
-    paste: root.querySelector("#edit-paste"),
-    solve: root.querySelector("#edit-solve"),
-    hint: root.querySelector("#edit-hint"),
-    deselect: root.querySelector("#edit-deselect"),
-    viewSystem: root.querySelector("#view-system"),
-    viewLight: root.querySelector("#view-light"),
-    viewDark: root.querySelector("#view-dark"),
-    viewRegion: root.querySelector("#view-region"),
-    viewMarks: root.querySelector("#view-marks"),
-    about: root.querySelector("#help-about"),
+    new: byId("file-new"),
+    open: byId("file-open"),
+    import: byId("file-import"),
+    export: byId("file-export"),
+    save: byId("file-save"),
+    saveAs: byId("file-save-as"),
+    autoSave: byId("file-auto-save"),
+    settings: byId("file-settings"),
+    undo: byId("edit-undo"),
+    redo: byId("edit-redo"),
+    bookmark: byId("edit-bookmark"),
+    rewind: byId("edit-rewind"),
+    copy: byId("edit-copy"),
+    paste: byId("edit-paste"),
+    solve: byId("edit-solve"),
+    hint: byId("edit-hint"),
+    deselect: byId("edit-deselect"),
+    viewSystem: byId("view-system"),
+    viewLight: byId("view-light"),
+    viewDark: byId("view-dark"),
+    viewRegion: byId("view-region"),
+    viewMarks: byId("view-marks"),
+    about: byId("help-about"),
   };
 }
 
-/** Menubar dropdowns: open on mousedown, drag across titles, release on an item to run it; Escape or a click outside closes. */
+/**
+ * Menubar dropdowns: open on mousedown, drag across titles, release on an item to run it; Escape or a click outside closes.
+ * @param {Document} [root]
+ */
 export function wireMenuDropdowns(root = document) {
-  const menus = [...root.querySelectorAll("#menu-bar .menu")];
+  const menus = /** @type {HTMLElement[]} */ ([...root.querySelectorAll("#menu-bar .menu")]);
+  /** @param {HTMLElement} menu */
+  const panelOf = (menu) => /** @type {HTMLElement | null} */ (menu.querySelector(".menu-panel"));
 
   const closeAll = () => {
     for (const menu of menus) {
       menu.dataset.open = "false";
-      const panel = menu.querySelector(".menu-panel");
+      const panel = panelOf(menu);
       const trigger = menu.querySelector(".menu-trigger");
       if (panel) panel.hidden = true;
       if (trigger) trigger.setAttribute("aria-expanded", "false");
     }
   };
 
+  /** @param {HTMLElement} menu */
   const openMenu = (menu) => {
     closeAll();
     menu.dataset.open = "true";
-    const panel = menu.querySelector(".menu-panel");
+    const panel = panelOf(menu);
     const trigger = menu.querySelector(".menu-trigger");
     if (panel) panel.hidden = false;
     if (trigger) trigger.setAttribute("aria-expanded", "true");
@@ -168,8 +189,10 @@ export function wireMenuDropdowns(root = document) {
   /** True while the primary button is down after a menu-trigger press — enables drag-across. */
   let barDragging = false;
   /** Trigger pressed while its menu was open; mouseup on that same trigger toggles closed. */
+  /** @type {Element | null} */
   let pendingCloseTrigger = null;
 
+  /** @param {Event} event */
   const endBarDrag = (event) => {
     if (pendingCloseTrigger && event.target === pendingCloseTrigger) closeAll();
     barDragging = false;
@@ -181,19 +204,21 @@ export function wireMenuDropdowns(root = document) {
     ".menu-panel button[role=menuitem], .menu-panel button[role=menuitemradio], .menu-panel button[role=menuitemcheckbox]";
 
   /** Trigger mousedown suppresses the item's native click — activate release target ourselves. */
+  /** @param {MouseEvent} event */
   const activateDragReleaseMenuItem = (event) => {
     if (!barDragging || event.button !== 0) return;
     if (typeof doc.elementFromPoint !== "function") return;
     const hit = doc.elementFromPoint(event.clientX, event.clientY);
-    const item = hit?.closest?.(panelItemSelector) ?? null;
+    const item = /** @type {HTMLButtonElement | null} */ (hit?.closest?.(panelItemSelector) ?? null);
     if (!item || item.disabled) return;
-    const panel = item.closest?.(".menu-panel");
+    const panel = /** @type {HTMLElement | null} */ (item.closest?.(".menu-panel"));
     if (!panel || panel.hidden) return;
-    const menu = panel.closest?.(".menu");
+    const menu = /** @type {HTMLElement | null} */ (panel.closest?.(".menu"));
     if (menu?.dataset?.open !== "true") return;
     item.click();
   };
 
+  /** @param {MouseEvent} event */
   const onBarMouseUp = (event) => {
     activateDragReleaseMenuItem(event);
     endBarDrag(event);
@@ -230,7 +255,8 @@ export function wireMenuDropdowns(root = document) {
     panel?.addEventListener?.("click", (event) => {
       event.stopPropagation();
       // Menu actions should always dismiss the dropdown after activation.
-      const item = event.target?.closest?.(panelItemSelector) ?? null;
+      const target = /** @type {Element | null} */ (event.target);
+      const item = /** @type {HTMLButtonElement | null} */ (target?.closest?.(panelItemSelector) ?? null);
       if (item && !item.disabled) closeAll();
     });
   }
@@ -244,7 +270,12 @@ export function wireMenuDropdowns(root = document) {
   return { closeAll, openMenu };
 }
 
-/** Wire the dropdowns, label the Config items from the table, and keep enablement and Auto Save in step with the session. */
+/**
+ * Wire the dropdowns, label the Config items from the table, and keep enablement and Auto Save in step with the session.
+ * @param {import("../types").MenuBarControls} controls
+ * @param {import("../types").WebSession} session
+ * @param {Document} [root]
+ */
 export function wireMenuBar(controls, session, root) {
   const dropdowns = root ? wireMenuDropdowns(root) : null;
   labelConfigItems(controls, session.configTable);

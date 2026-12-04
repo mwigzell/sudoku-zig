@@ -1,15 +1,23 @@
 // android_steps.test.mjs — the Android step handlers over a fake file bridge, driven by core flows.
 
 import assert from "node:assert/strict";
-import * as androidSteps from "./android_steps.js";
-import * as autosave from "./autosave.js";
+import * as androidStepsMod from "./android_steps.js";
+import * as autosaveMod from "./autosave.js";
 import * as saveTarget from "../save_target.js";
 import * as stepRunner from "./step_runner.js";
-import { coreText, promptDialogStub, fillText, moveWithAutosave, settleFlow, withCoreFlow } from "../test_support.mjs";
+import * as support from "../test_support.mjs";
+
+// The helpers take real game and session types; these fakes carry only the slice the flow reads.
+const androidSteps = /** @type {any} */ (androidStepsMod);
+const autosave = /** @type {any} */ (autosaveMod);
+const { coreText, promptDialogStub, fillText, moveWithAutosave, settleFlow, withCoreFlow } = /** @type {any} */ (support);
 
 const okFetch = async () => ({ ok: true, status: 204 });
 
-/** Autosave session with nothing written yet, over a fake game whose saved bytes are [4, 2]. */
+/**
+ * Autosave session with nothing written yet, over a fake game whose saved bytes are [4, 2].
+ * @returns {Promise<any>}
+ */
 async function autosaveGame() {
   const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([4, 2]) }) }, { autoSave: true });
   const session = { legend: {}, state: { cells: [] }, config: { auto_save: true }, default_save_filename: "sudoku.sud" };

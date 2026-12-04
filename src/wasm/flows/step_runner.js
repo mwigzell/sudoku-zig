@@ -6,6 +6,7 @@ import * as saveTarget from "../save_target.js";
 /** @typedef {import("../types").GameApi} GameApi */
 /** @typedef {import("../types").FlowStart} FlowStart */
 /** @typedef {import("../types").FlowStep} FlowStep */
+/** @typedef {import("../types").ShowGameStep} ShowGameStep */
 /** @typedef {import("../types").FlowHandlers} FlowHandlers */
 /** @typedef {import("../types").FlowOutcome} FlowOutcome */
 /** @typedef {import("../types").ExecAction} ExecAction */
@@ -45,12 +46,14 @@ const INPUT_FORGOT = "forgot";
 const INPUT_ACK = "ack";
 
 /** Game write steps and the handler that carries each out. */
+/** @type {Record<string, "save" | "saveAs" | "autosave">} */
 const GAME_WRITE_HANDLERS = {
   [STEP_SAVE]: "save",
   [STEP_SAVE_AS]: "saveAs",
   [STEP_AUTOSAVE]: "autosave",
 };
 /** Reading steps and the handler that carries each out; the path is the one core named, if any. */
+/** @type {Record<string, "restore" | "open" | "importPuzzle" | "pastePuzzle">} */
 const READ_HANDLERS = {
   [STEP_RESTORE]: "restore",
   [STEP_OPEN]: "open",
@@ -101,7 +104,7 @@ function generatedInput(result) {
 /**
  * Answer a forget step: the host's refusal kind travels untouched, since core's boundary knows which
  * kinds exist; any other failure carries its reason for the log.
- * @param {{ ok?: boolean, reason?: string, error?: string }} result
+ * @param {{ ok?: boolean, reason?: string | null, error?: string }} result
  */
 function forgotInput(result) {
   if (result?.ok === true) return { input: INPUT_FORGOT, ok: true };
@@ -160,7 +163,7 @@ async function settle(fn) {
   try {
     return await fn();
   } catch (err) {
-    return { ok: false, error: err?.message ?? String(err) };
+    return { ok: false, error: /** @type {Error | undefined} */ (err)?.message ?? String(err) };
   }
 }
 
@@ -170,7 +173,7 @@ async function settle(fn) {
  * @param {GameApi} game
  * @param {FlowStart} start
  * @param {FlowHandlers} handlers
- * @param {(step: FlowStep) => void} [onShown]
+ * @param {(step: ShowGameStep) => void} [onShown]
  * @returns {Promise<FlowOutcome>}
  */
 export function runFlow(game, start, handlers, onShown) {
@@ -182,7 +185,7 @@ export function runFlow(game, start, handlers, onShown) {
  * @param {GameApi} game
  * @param {ExecAction} action
  * @param {FlowHandlers} handlers
- * @param {(step: FlowStep) => void} [onShown]
+ * @param {(step: ShowGameStep) => void} [onShown]
  * @returns {Promise<FlowOutcome>}
  */
 export function runCommand(game, action, handlers, onShown) {
@@ -191,7 +194,7 @@ export function runCommand(game, action, handlers, onShown) {
 
 /**
  * @param {FlowHandlers} handlers
- * @param {(step: FlowStep) => void} [onShown]
+ * @param {(step: ShowGameStep) => void} [onShown]
  * @returns {FlowHandlers}
  */
 function withShown(handlers, onShown) {
@@ -212,11 +215,12 @@ function withShown(handlers, onShown) {
  * @returns {Promise<FlowOutcome>}
  */
 function enqueueFlow(game, begin, handlers) {
-  const previous = game[FLOW_LANE] ?? Promise.resolve();
+  const laneGame = /** @type {GameApi & Record<symbol, Promise<unknown> | undefined>} */ (game);
+  const previous = laneGame[FLOW_LANE] ?? Promise.resolve();
   // The previous flow's own caller gets its outcome or error; this flow only waits for it to settle.
   const start = () => driveFlow(begin, game, handlers);
   const run = previous.then(start, start);
-  game[FLOW_LANE] = run;
+  laneGame[FLOW_LANE] = run;
   return run;
 }
 
@@ -230,12 +234,15 @@ async function driveFlow(begin, game, handlers) {
   try {
     return await stepThrough(game, begin(), handlers);
   } catch (err) {
-    return failFlow(game, handlers, err?.message ?? String(err));
+    return failFlow(game, handlers, /** @type {Error | undefined} */ (err)?.message ?? String(err));
   }
 }
 
 /**
  * The web side could not carry the flow on: core logs why and ends it with its own sentence.
+ * @param {GameApi} game
+ * @param {FlowHandlers} handlers
+ * @param {string} reason
  * @returns {Promise<FlowOutcome>}
  */
 function failFlow(game, handlers, reason) {
@@ -251,7 +258,7 @@ function failFlow(game, handlers, reason) {
 async function stepThrough(game, first, handlers) {
   let step = first;
   while (true) {
-    if (step?.ok === false) return failFlow(game, handlers, step.error ?? NO_REASON);
+    if ("ok" in step && step.ok === false) return failFlow(game, handlers, step.error ?? NO_REASON);
     switch (step.step) {
       case STEP_RESOLVE_DEFAULT_TARGET:
         step = game.flowNext({ input: INPUT_DEFAULT_TARGET, target: await handlers.resolveDefaultTarget() });
@@ -287,9 +294,9 @@ async function stepThrough(game, first, handlers) {
       case STEP_OPEN:
       case STEP_IMPORT_PUZZLE:
       case STEP_PASTE_PUZZLE: {
-        const path = step.path ?? null;
+        const path = "path" in step ? step.path : null;
         const handler = READ_HANDLERS[step.step];
-        step = readAnswer(game, await settle(() => handlers[handler](path)));
+        step = readAnswer(game, await settle(() => handlers[handler](/** @type {string} */ (path))));
         break;
       }
       case STEP_SHOW_GAME:
@@ -304,7 +311,9 @@ async function stepThrough(game, first, handlers) {
       case STEP_FORGET_CURRENT_FILE: {
         const forget = { path: step.path, delete: step.delete === true };
         // Core owns the outcome: a refusal ends the flow on core's sentence, any other failure is logged.
-        step = game.flowNext(forgotInput(await settle(() => handlers.forgetCurrentFile(forget))));
+        // A handler that answers nothing reads as a failure with no reason (forgotInput tolerates undefined).
+        const answer = /** @type {import("../types").PointerWriteResult} */ (await settle(() => handlers.forgetCurrentFile(forget)));
+        step = game.flowNext(forgotInput(answer));
         break;
       }
       case STEP_PERSIST_CONFIG: {
@@ -318,7 +327,7 @@ async function stepThrough(game, first, handlers) {
       case STEP_DONE:
         return { kind: STEP_DONE };
       default:
-        return failFlow(game, handlers, `${UNKNOWN_STEP_PREFIX}${step.step}`);
+        return failFlow(game, handlers, `${UNKNOWN_STEP_PREFIX}${/** @type {{ step: string }} */ (/** @type {unknown} */ (step)).step}`);
     }
   }
 }

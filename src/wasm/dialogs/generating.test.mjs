@@ -3,7 +3,12 @@
 import assert from "node:assert/strict";
 import * as generating from "./generating.js";
 import { GEN_METHOD_FAST } from "../gen/gen_progress_rows.js";
-import { genText } from "../test_support.mjs";
+import { asFake, genText } from "../test_support.mjs";
+
+/** The dialog wired to stub elements that implement only what the dialog touches. */
+function wireModal(els) {
+  return generating.wireGeneratingModal(asFake(els));
+}
 
 /** Match runWithGeneratingDialog paint yield (Node 22+ has requestAnimationFrame). */
 async function flushDialogPaint() {
@@ -34,7 +39,7 @@ function makeContinueBtn() {
   const msgEl = { textContent: "" };
   const titleEl = { textContent: "" };
   const continueBtn = makeContinueBtn();
-  const modal = generating.wireGeneratingModal({ genText, el, titleEl, continueBtn, spinnerEl, msgEl });
+  const modal = wireModal({ genText, el, titleEl, continueBtn, spinnerEl, msgEl });
   assert.equal(titleEl.textContent, genText.title, "core titles the dialog");
 
   modal.open();
@@ -61,15 +66,15 @@ function makeContinueBtn() {
   const spinnerEl = { hidden: true };
   const msgEl = { textContent: "" };
   const continueBtn = makeContinueBtn();
-  const modal = generating.wireGeneratingModal({ genText, el, continueBtn, spinnerEl, msgEl });
+  const modal = wireModal({ genText, el, continueBtn, spinnerEl, msgEl });
 
-  const running = generating.runWithGeneratingDialog(modal, async () => ({ ok: true, value: 42 }));
+  const running = generating.runWithGeneratingDialog(modal, asFake(async () => ({ ok: true, value: 42 })));
   await flushDialogPaint();
   assert.equal(continueBtn.disabled, false);
   assert.equal(spinnerEl.hidden, true, "runWithGeneratingDialog hides spinner when done");
   assert.equal(msgEl.textContent, genText.done);
   continueBtn.click();
-  const out = await running;
+  const out = /** @type {any} */ (await running);
   assert.equal(out.ok, true);
   assert.equal(out.value, 42);
   assert.equal(el.hidden, true);
@@ -78,12 +83,14 @@ function makeContinueBtn() {
 {
   const el = { hidden: true };
   const continueBtn = makeContinueBtn();
-  const modal = generating.wireGeneratingModal({ genText, el, continueBtn });
+  const modal = wireModal({ genText, el, continueBtn });
 
-  const out = await generating.runWithGeneratingDialog(modal, async () => ({
-    ok: false,
-    error: "nope",
-  }));
+  const out = /** @type {any} */ (
+    await generating.runWithGeneratingDialog(modal, async () => ({
+      ok: false,
+      error: "nope",
+    }))
+  );
   assert.equal(out.ok, false);
   assert.equal(out.error, "nope");
   assert.equal(el.hidden, true, "failure closes without Continue");
@@ -95,7 +102,7 @@ function makeContinueBtn() {
   const msgEl = { textContent: "" };
   const continueBtn = makeContinueBtn();
   const cancelBtn = makeContinueBtn();
-  const modal = generating.wireGeneratingModal({ genText, el, continueBtn, cancelBtn, spinnerEl, msgEl });
+  const modal = wireModal({ genText, el, continueBtn, cancelBtn, spinnerEl, msgEl });
 
   modal.setCancelling();
   assert.equal(msgEl.textContent, genText.cancelling);
@@ -107,9 +114,11 @@ function makeContinueBtn() {
 {
   const el = { hidden: true };
   const continueBtn = makeContinueBtn();
-  const modal = generating.wireGeneratingModal({ genText, el, continueBtn });
+  const modal = wireModal({ genText, el, continueBtn });
 
-  const out = await generating.runWithGeneratingDialog(modal, async () => ({ ok: false, cancelled: true }));
+  const out = /** @type {any} */ (
+    await generating.runWithGeneratingDialog(modal, async () => ({ ok: false, cancelled: true }))
+  );
   assert.equal(out.cancelled, true);
   assert.equal(el.hidden, true, "cancelled closes without Continue");
 }
@@ -151,7 +160,7 @@ function makeContinueBtn() {
   };
   const el = { hidden: true };
   const continueBtn = makeContinueBtn();
-  const modal = generating.wireGeneratingModal({
+  const modal = wireModal({
     genText,
     el,
     continueBtn,

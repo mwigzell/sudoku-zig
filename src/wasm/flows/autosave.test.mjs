@@ -1,11 +1,16 @@
 // autosave.test.mjs — autosave platform work: host copy, bound files, ordering and the page-hide flush.
 
 import assert from "node:assert/strict";
-import * as autosave from "./autosave.js";
+import * as autosaveMod from "./autosave.js";
 import * as saveTarget from "../save_target.js";
 import * as stepRunner from "./step_runner.js";
-import * as webSteps from "./web_steps.js";
-import { noPromptDialog, promptDialogStub, hostFetch, moveWithAutosave, postedCurrentFile, settleFlow, withCoreFlow, coreText } from "../test_support.mjs";
+import * as webStepsMod from "./web_steps.js";
+import * as support from "../test_support.mjs";
+
+// The helpers take real game, session and window types; these fakes carry only the slice the flow reads.
+const autosave = /** @type {any} */ (autosaveMod);
+const webSteps = /** @type {any} */ (webStepsMod);
+const { noPromptDialog, promptDialogStub, hostFetch, moveWithAutosave, postedCurrentFile, settleFlow, withCoreFlow, coreText } = /** @type {any} */ (support);
 
 function makePageHideWin() {
   const listeners = new Map();

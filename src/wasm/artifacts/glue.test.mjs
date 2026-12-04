@@ -206,7 +206,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
 // ── error_msg ──
 {
-  const res = game.exec({ action: "xyzzy" });
+  const res = game.exec(/** @type {any} */ ({ action: "xyzzy" }));
   assert.equal(res.ok, false);
   assert.ok(res.error, "expected error string");
 }
@@ -247,7 +247,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
     [{ action: "set_config", field: "show_region", value: "plaid" }, coreText.BAD_VALUE_MSG],
   ]) {
     const before = game.getConfig();
-    const step = game.commandStart(action);
+    const step = game.commandStart(/** @type {any} */ (action));
     assert.equal(step.step, "prompt_message", JSON.stringify(step));
     assert.equal(step.text, msg);
     assert.equal(game.flowNext({ input: "pressed", index: step.dismiss }).step, "done");

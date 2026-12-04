@@ -2,10 +2,12 @@
 
 import assert from "node:assert/strict";
 import * as files from "./files.js";
+import { asFake } from "./test_support.mjs";
 
 {
-  assert.equal(files.filePickerStartIn({}), "documents");
-  assert.equal(files.filePickerStartIn({ fileHandle: { name: "game.sud" } }).name, "game.sud");
+  assert.equal(files.filePickerStartIn(asFake({})), "documents");
+  const start = files.filePickerStartIn(asFake({ fileHandle: { name: "game.sud" } }));
+  assert.equal(/** @type {FileSystemFileHandle} */ (start).name, "game.sud");
 }
 
 {
@@ -27,7 +29,7 @@ import * as files from "./files.js";
       };
     },
   };
-  const out = files.downloadBytes(new Uint8Array([1, 2, 3]), "game.sud", doc);
+  const out = files.downloadBytes(new Uint8Array([1, 2, 3]), "game.sud", asFake(doc));
   assert.equal(out.ok, true);
   assert.equal(links[0].download, "game.sud");
 }
@@ -35,8 +37,8 @@ import * as files from "./files.js";
 {
   // Without a save picker the bytes download under the suggested name.
   let downloaded = null;
-  const out = await files.persistBytes(new Uint8Array([4, 5]), {}, "sudoku_save.sud", {
-    win: {},
+  const out = await files.persistBytes(new Uint8Array([4, 5]), asFake({}), "sudoku_save.sud", {
+    win: asFake({}),
     download(bytes, name) {
       downloaded = { bytes, name };
     },
@@ -56,12 +58,12 @@ import * as files from "./files.js";
     },
   };
   const win = { showSaveFilePicker: async () => handle };
-  const saved = await files.persistBytes(new Uint8Array([7]), {}, "sudoku.sud", { win, download: () => assert.fail("no download") });
+  const saved = await files.persistBytes(new Uint8Array([7]), asFake({}), "sudoku.sud", { win: asFake(win), download: () => assert.fail("no download") });
   assert.equal(saved.ok, true);
   assert.equal(saved.handle, handle);
   assert.deepEqual([...written], [7]);
   const abort = Object.assign(new Error("closed"), { name: "AbortError" });
-  const closed = await files.persistBytes(new Uint8Array([7]), {}, "sudoku.sud", { win: { showSaveFilePicker: async () => { throw abort; } } });
+  const closed = await files.persistBytes(new Uint8Array([7]), asFake({}), "sudoku.sud", { win: asFake({ showSaveFilePicker: async () => { throw abort; } }) });
   assert.deepEqual(closed, { ok: false, cancelled: true });
 }
 
@@ -85,7 +87,7 @@ import * as files from "./files.js";
       throw new Error("fallback input should not run");
     },
   };
-  const picked = await files.pickBytes(doc, { fileHandle: { name: "prior.sud" } });
+  const picked = await files.pickBytes(asFake(doc), asFake({ fileHandle: { name: "prior.sud" } }));
   assert.equal(picked.ok, true);
   assert.equal(picked.name, "picked.sud");
   assert.ok(picked.handle, "the picked handle comes back for binding");

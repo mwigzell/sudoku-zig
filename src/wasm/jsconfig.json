@@ -5,8 +5,10 @@
     "moduleResolution": "bundler",
     "lib": ["es2022", "dom", "webworker"],
     "allowJs": true,
-    "checkJs": false,
+    "checkJs": true,
+    "strict": true,
     "noEmit": true
   },
-  "include": ["**/*.js", "**/*.mjs", "types.d.ts"]
+  "include": ["**/*.js", "types.d.ts"],
+  "exclude": ["**/*.test.mjs", "test_support.mjs", "node_modules"]
 }

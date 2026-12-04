@@ -21,7 +21,18 @@ const SAVE_COMMAND = "save";
 const SAVE_AS_COMMAND = "save_as";
 const EXPORT_COMMAND = "export";
 
-/** View-only refresh used after session has already been updated through shell helpers. */
+/** @typedef {{ label: string, difficulty: string, el: HTMLElement }} DifficultyButton */
+/** @typedef {{ el: HTMLElement, buttons: DifficultyButton[], cancelBtn?: HTMLElement | null }} DifficultyDialog */
+/** @typedef {import("../types").ExecAction} ExecAction */
+
+/**
+ * View-only refresh used after session has already been updated through shell helpers.
+ * @param {HTMLElement} boardEl
+ * @param {MenuBar} menuBar
+ * @param {import("../types").GameState} state
+ * @param {((tag: string) => HTMLElement) | undefined} createElement
+ * @param {(() => void) | undefined} onViewRefresh
+ */
 export function refreshSessionView(
   boardEl,
   menuBar,
@@ -43,7 +54,8 @@ export function refreshSessionView(
  */
 export function buildDifficultyButtons(container, table, createElement) {
   container.replaceChildren();
-  return settings.configRow(table, settings.DIFFICULTY_FIELD).choices.map((choice) => {
+  const choices = settings.configRow(table, settings.DIFFICULTY_FIELD).choices ?? [];
+  return choices.map((choice) => {
     const el = createElement("button");
     el.setAttribute("type", "button");
     el.className = "new-difficulty-btn";
@@ -53,7 +65,11 @@ export function buildDifficultyButtons(container, table, createElement) {
   });
 }
 
-/** Difficulty sub-dialog for New — picking a level closes the dialog and drives generation. */
+/**
+ * Difficulty sub-dialog for New — picking a level closes the dialog and drives generation.
+ * @param {DifficultyDialog} dialog
+ * @param {(difficulty: string) => unknown} onChoose
+ */
 export function wireDifficultyDialog(dialog, onChoose) {
   for (const button of dialog.buttons) {
     button.el.addEventListener("click", () => {
@@ -84,6 +100,7 @@ export function wireDifficultyDialog(dialog, onChoose) {
 /**
  * Run a File command through core; the view follows the game core shows.
  * @param {FileMenuWiring} wiring
+ * @param {ExecAction} action
  */
 function runFileCommand(wiring, action) {
   const { game, session, boardEl, menuBar, createElement, onViewRefresh, steps } = wiring;
@@ -91,10 +108,15 @@ function runFileCommand(wiring, action) {
     refreshSessionView(boardEl, menuBar, session.state, createElement, onViewRefresh));
 }
 
-/** New opens the difficulty chooser; generation starts only after a pick. */
-/** @param {FileMenuWiring} wiring */
+/**
+ * New opens the difficulty chooser; generation starts only after a pick.
+ * @param {HTMLElement | null | undefined} button
+ * @param {FileMenuWiring} wiring
+ * @param {DifficultyDialog} difficultyDialog
+ */
 function wireNew(button, wiring, difficultyDialog) {
   const { session, menuBar } = wiring;
+  /** @param {string} difficulty */
   const startNewGame = (difficulty) =>
     runFileCommand(wiring, { action: NEW_COMMAND, difficulty });
   const newDialog = wireDifficultyDialog(difficultyDialog, startNewGame);
@@ -105,8 +127,13 @@ function wireNew(button, wiring, difficultyDialog) {
   });
 }
 
-/** Open and Import: core asks the platform for the file and loads it. */
-/** @param {FileMenuWiring} wiring */
+/**
+ * Open and Import: core asks the platform for the file and loads it.
+ * @param {HTMLElement | null | undefined} button
+ * @param {FileMenuWiring} wiring
+ * @param {string} legendKey
+ * @param {"open" | "import"} command
+ */
 function wireLoad(button, wiring, legendKey, command) {
   button?.addEventListener("click", async () => {
     if (!wiring.session.legend[legendKey]) return;
@@ -114,8 +141,13 @@ function wireLoad(button, wiring, legendKey, command) {
   });
 }
 
-/** Save writes the current file; Save As chooses a fresh target. */
-/** @param {FileMenuWiring} wiring */
+/**
+ * Save writes the current file; Save As chooses a fresh target.
+ * @param {HTMLElement | null | undefined} button
+ * @param {FileMenuWiring} wiring
+ * @param {string} legendKey
+ * @param {"save" | "save_as"} command
+ */
 function wireSave(button, wiring, legendKey, command) {
   button?.addEventListener("click", async () => {
     if (!wiring.session.legend[legendKey]) return;
@@ -123,8 +155,11 @@ function wireSave(button, wiring, legendKey, command) {
   });
 }
 
-/** Auto Save toggles through core, then the menu re-syncs its check mark. */
-/** @param {FileMenuWiring} wiring */
+/**
+ * Auto Save toggles through core, then the menu re-syncs its check mark.
+ * @param {HTMLElement | null | undefined} button
+ * @param {FileMenuWiring} wiring
+ */
 function wireAutoSave(button, wiring) {
   button?.addEventListener("click", async () => {
     await stepRunner.runCommand(wiring.game, settings.toggleConfigAction(wiring.session.config, settings.AUTO_SAVE_FIELD), wiring.steps, () => {
@@ -134,8 +169,11 @@ function wireAutoSave(button, wiring) {
   });
 }
 
-/** Export runs through core, which names the file. */
-/** @param {FileMenuWiring} wiring */
+/**
+ * Export runs through core, which names the file.
+ * @param {HTMLElement | null | undefined} button
+ * @param {FileMenuWiring} wiring
+ */
 function wireExport(button, wiring) {
   button?.addEventListener("click", async () => {
     if (!wiring.session.legend[menuBarMod.LEGEND_WIRE_EXPORT]) return;
@@ -151,7 +189,7 @@ function wireExport(button, wiring) {
  * @param {HTMLElement} statusEl
  * @param {WebSession} session
  * @param {MenuBar} menuBar
- * @param {{ steps: FlowHandlers, difficultyDialog?: unknown, createElement?: (tag: string) => HTMLElement, onViewRefresh?: () => void }} options
+ * @param {{ steps: FlowHandlers, difficultyDialog: DifficultyDialog, createElement?: (tag: string) => HTMLElement, onViewRefresh?: () => void }} options
  */
 export function wireFileMenu(
   controls,

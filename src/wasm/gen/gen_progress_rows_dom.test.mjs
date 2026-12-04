@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import * as genProgressRows from "./gen_progress_rows.js";
 import { genText } from "../test_support.mjs";
 
+/** Stub DOM element implementing only what the progress rows touch. @returns {any} */
 function makeElement(tag = "div") {
   const el = {
     tag,

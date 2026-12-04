@@ -5,7 +5,7 @@ import * as generate from "./generate.js";
 import * as androidSteps from "../flows/android_steps.js";
 import * as stepRunner from "../flows/step_runner.js";
 import * as webSteps from "../flows/web_steps.js";
-import { flushDialogPaint, generatingModalStub, genText, loadGame } from "../test_support.mjs";
+import { asFake, flushDialogPaint, generatingModalStub, genText, loadGame } from "../test_support.mjs";
 
 function makeWorkerGenMock({ line, cooperativeCancel = true }) {
   const instances = [];
@@ -80,11 +80,11 @@ function makeProgressRowsEl() {
     },
   };
   const modal = generatingModalStub();
-  const running = generate.generateWithWorker(game, modal, {
+  const running = generate.generateWithWorker(asFake(game), modal, {
     genWorker: {
       workerUrl: "/gen_worker.js",
       wasmBytes: new Uint8Array([0]),
-      WorkerCtor: MockWorker,
+      WorkerCtor: asFake(MockWorker),
     },
   });
   await new Promise((r) => setTimeout(r, 0));
@@ -123,16 +123,16 @@ function makeProgressRowsEl() {
     },
   };
   const modal = generatingModalStub();
-  const running = generate.generateWithWorker(game, modal, {
+  const running = generate.generateWithWorker(asFake(game), modal, {
     genWorker: {
       workerUrl: "/gen_worker.js",
       wasmBytes: new Uint8Array([0]),
-      WorkerCtor: HangWorker,
+      WorkerCtor: asFake(HangWorker),
     },
   });
   await new Promise((r) => setTimeout(r, 0));
   modal.cancelBtn.click();
-  const out = await running;
+  const out = /** @type {any} */ (await running);
   assert.equal(out.cancelled, true);
   assert.equal(modal.el.hidden, true);
 }
@@ -156,7 +156,7 @@ function makeProgressRowsEl() {
   };
   const progressRowsEl = makeProgressRowsEl();
   const modal = generatingModalStub({ progressRowsEl });
-  const running = generate.generateWithModal(game, modal, { difficulty: 2 });
+  const running = generate.generateWithModal(asFake(game), modal, asFake({ difficulty: 2 }));
   await flushDialogPaint();
   assert.equal(progressRowsEl._children[0].textContent, "progress line 1");
   assert.equal(progressRowsEl._children[0].hidden, false);
@@ -171,10 +171,12 @@ function makeProgressRowsEl() {
 }
 
 // New on web and Android: the real wasm generates, and every line the generating dialog shows is the text core reported.
-for (const [platform, makeSteps] of [
+/** @type {[string, (game: any, session: any, options: any) => any][]} */
+const PLATFORMS = [
   ["web", (game, session, options) => webSteps.webSteps(game, session, options)],
-  ["android", (game, session, options) => androidSteps.androidSteps(game, session, {}, options)],
-]) {
+  ["android", (game, session, options) => androidSteps.androidSteps(game, session, asFake({}), options)],
+];
+for (const [platform, makeSteps] of PLATFORMS) {
   const game = await loadGame();
   const reported = [];
   const setGenProgressListener = game.setGenProgressListener.bind(game);

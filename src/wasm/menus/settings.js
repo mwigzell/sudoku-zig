@@ -160,7 +160,7 @@ export function wireSettingsMenu(
   settingsBtn.addEventListener("click", () => {
     closeMenus?.();
     syncSettingsFields(controls, session.config);
-    modal.el.hidden = false;
+    if (modal.el) modal.el.hidden = false;
   });
 
   for (const [field, input] of Object.entries(controls)) {
@@ -172,7 +172,7 @@ export function wireSettingsMenu(
   }
 
   modal.dismissEl?.addEventListener("click", () => {
-    modal.el.hidden = true;
+    if (modal.el) modal.el.hidden = true;
     onDismiss?.();
   });
 }

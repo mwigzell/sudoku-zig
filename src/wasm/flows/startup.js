@@ -22,7 +22,11 @@ export function assertWebBootConfig(config, table, label = "boot.config") {
   }
 }
 
-/** Required keys from `/host-config.json` before engine bootstrap: the config object and the host's file facts. */
+/**
+ * Required keys from `/host-config.json` before engine bootstrap: the config object and the host's file facts.
+ * @param {{ config?: unknown, default_save_filename?: string, startup_save_path?: string | null, startup_target?: import("../types").SaveTarget | null }} hostCfg
+ * @param {string} [label]
+ */
 export function assertHostStartupConfig(hostCfg, label = "host-config") {
   if (!hostCfg?.config || typeof hostCfg.config !== "object") {
     throw new Error(`${label}: missing config object`);
@@ -41,7 +45,10 @@ export function assertHostStartupConfig(hostCfg, label = "host-config") {
 /**
  * Host config bootstrap + startup policy payload from /host-config.json.
  */
-/** @param {GameApi} game */
+/**
+ * @param {GameApi} game
+ * @param {{ fetchFn?: typeof fetch }} [options]
+ */
 export async function initializeWebSession(game, { fetchFn } = {}) {
   // Phase 1: fetch host startup contract payload and validate required keys.
   const hostCfg = await hostApi.fetchHostStartupConfig(fetchFn);
@@ -69,10 +76,12 @@ export async function initializeWebSession(game, { fetchFn } = {}) {
 /**
  * Run the core startup flow on the host's current file (if any); `onShown` redraws the view.
  * @param {GameApi} game
+ * @param {{ startup_save_path?: string | null, startup_target?: import("../types").SaveTarget | null }} boot
  * @param {import("../types").FlowHandlers} steps the platform's step handlers
- * @param {(step: import("../types").FlowStep) => void} [onShown]
+ * @param {(step: import("../types").ShowGameStep) => void} [onShown]
  */
 export function runStartupFlow(game, boot, steps, onShown) {
+  /** @type {import("../types").FlowStart} */
   const start = boot.startup_save_path
     ? { flow: stepRunner.FLOW_STARTUP, path: boot.startup_save_path, target: boot.startup_target }
     : { flow: stepRunner.FLOW_STARTUP };

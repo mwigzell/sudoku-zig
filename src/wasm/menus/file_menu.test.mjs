@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import * as fileMenu from "./file_menu.js";
 import * as webSteps from "../flows/web_steps.js";
-import { PUZZLE_LINE, noPromptDialog, promptDialogStub, hostFetch, loadGame, moveWithAutosave, openAs, postedCurrentFile, startNewGame, withCoreFlow, coreText, configTable, fakeElement, fillText } from "../test_support.mjs";
+import { asFake, PUZZLE_LINE, noPromptDialog, promptDialogStub, hostFetch, loadGame, moveWithAutosave, openAs, postedCurrentFile, startNewGame, withCoreFlow, coreText, configTable, fakeElement, fillText } from "../test_support.mjs";
 import * as settings from "./settings.js";
 import * as menuBar from "./menu_bar.js";
 
@@ -27,13 +27,14 @@ function makeBoard() {
 }
 
 function makeRenderElement() {
-  return (tag) => ({ tag, classList: { add() {}, remove() {} }, textContent: "", dataset: {}, setAttribute() {} });
+  return asFake((tag) => ({ tag, classList: { add() {}, remove() {} }, textContent: "", dataset: {}, setAttribute() {} }));
 }
 
 /**
  * File menu over `game` with the browser's step handlers; `generated` answers New and records
  * the difficulty, the rest of `options` reach `webSteps` (pick, download, exportText, ...).
  */
+/** @param {any} controls @param {any} game @param {any} session @param {{ statusEl?: any, difficultyDialog?: any, generated?: any[], [option: string]: any }} [opts] */
 function wireFile(controls, game, session, { statusEl = makeStatus(), difficultyDialog = { el: { hidden: true }, buttons: [] }, generated = [], ...options } = {}) {
   const difficulties = [];
   const steps = {
@@ -48,7 +49,7 @@ function wireFile(controls, game, session, { statusEl = makeStatus(), difficulty
       return generated.shift() ?? { ok: true, line: PUZZLE_LINE };
     },
   };
-  fileMenu.wireFileMenu(controls, game, makeBoard(), statusEl, session, { sync() {} }, {
+  fileMenu.wireFileMenu(controls, game, asFake(makeBoard()), statusEl, session, asFake({ sync() {} }), {
     difficultyDialog,
     createElement: makeRenderElement(),
     steps,
@@ -64,7 +65,7 @@ const DIFFICULTY_BUTTONS = settings
 // ── New's buttons are generated from the table: core's label, the choice's name ──
 {
   const container = fakeElement("div");
-  const buttons = fileMenu.buildDifficultyButtons(container, configTable, fakeElement);
+  const buttons = fileMenu.buildDifficultyButtons(asFake(container), configTable, asFake(fakeElement));
   assert.deepEqual(buttons.map((b) => [b.difficulty, b.el.textContent]), DIFFICULTY_BUTTONS.map((d) => [d.difficulty, d.label]));
   assert.equal(container.children.length, buttons.length);
   assert.equal(buttons[0].el.className, "new-difficulty-btn");
@@ -100,9 +101,9 @@ function easyDialog() {
   assert.equal(session.state.cells[0].value, 5, "board shows the generated puzzle");
   const host = hostFetch();
   const prevFetch = globalThis.fetch;
-  globalThis.fetch = host.fetchFn;
+  globalThis.fetch = asFake(host.fetchFn);
   await controls.save.click();
-  globalThis.fetch = prevFetch;
+  globalThis.fetch = asFake(prevFetch);
   assert.deepEqual([...downloaded.bytes], [...game.toSaveFormat().bytes]);
   assert.equal(downloaded.name, "host-default.sud");
   assert.equal(session.boundFilename, "host-default.sud");
@@ -125,9 +126,9 @@ function easyDialog() {
     },
   });
   const prevFetch = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, status: 204 });
+  globalThis.fetch = asFake(async () => ({ ok: true, status: 204 }));
   await controls.saveAs.click();
-  globalThis.fetch = prevFetch;
+  globalThis.fetch = asFake(prevFetch);
   assert.equal(downloaded, null, "save-as requires host-provided default filename");
   assert.equal(prompts.shown.length, 1);
 }
@@ -139,13 +140,13 @@ function easyDialog() {
   const controls = { saveAs: makeBtn() };
   const fetchCalls = [];
   const prevFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
+  globalThis.fetch = asFake(async (url, init) => {
     fetchCalls.push({ url, init });
     return { ok: true, status: 204 };
-  };
+  });
   wireFile(controls, game, session);
   await controls.saveAs.click();
-  globalThis.fetch = prevFetch;
+  globalThis.fetch = asFake(prevFetch);
   const currentFilePost = fetchCalls.find((c) => c.url === "./current-file");
   assert.equal(currentFilePost?.init?.headers?.["X-Sudoku-Filename"], "host-default.sud");
 }
@@ -163,9 +164,9 @@ function easyDialog() {
     },
   });
   const prevFetch = globalThis.fetch;
-  globalThis.fetch = hostFetch().fetchFn;
+  globalThis.fetch = asFake(hostFetch().fetchFn);
   await controls.save.click();
-  globalThis.fetch = prevFetch;
+  globalThis.fetch = asFake(prevFetch);
   assert.equal(downloaded?.name, "opened.sud");
 }
 
@@ -227,7 +228,7 @@ function easyDialog() {
     el: { hidden: true },
     buttons: DIFFICULTY_BUTTONS.map((d) => ({ ...d, el: makeBtn() })),
   };
-  fileMenu.wireDifficultyDialog(dialog, (difficulty) => {
+  fileMenu.wireDifficultyDialog(asFake(dialog), (difficulty) => {
     chosen = difficulty;
   });
   await dialog.buttons[2].el.click();
@@ -242,7 +243,7 @@ function easyDialog() {
     buttons: DIFFICULTY_BUTTONS.map((d) => ({ ...d, el: makeBtn() })),
     cancelBtn: makeBtn(),
   };
-  fileMenu.wireDifficultyDialog(dialog, (difficulty) => {
+  fileMenu.wireDifficultyDialog(asFake(dialog), (difficulty) => {
     chosen = difficulty;
   });
   await dialog.cancelBtn.click();
@@ -418,7 +419,7 @@ function easyDialog() {
     default_save_filename: "sudoku.sud",
   };
   const game = { toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([4, 2]) }) };
-  await withCoreFlow(game, { autoSave: true });
+  await withCoreFlow(game, asFake({ autoSave: true }));
   const host = hostFetch();
   const fetchFn = async (url, init) => {
     if (url === "./current-file") hostWrites.push([...new Uint8Array(init.body)]);

@@ -2,6 +2,12 @@
 
 import assert from "node:assert/strict";
 import * as genClient from "./gen_client.js";
+import { asFake } from "../test_support.mjs";
+
+/** Starts a worker run; tests pass mock workers and plain numbers the real seam would type tighter. */
+function startGen(opts) {
+  return genClient.startGenInWorker(asFake(opts));
+}
 
 function makeMockWorker() {
   const instances = [];
@@ -35,7 +41,7 @@ function makeMockWorker() {
 
 {
   const MockWorker = makeMockWorker();
-  const { promise, cancel } = genClient.startGenInWorker({
+  const { promise, cancel } = startGen({
     workerUrl: "/gen_worker.js",
     wasmBytes: new Uint8Array([0, 1, 2]),
     difficulty: 2,
@@ -56,7 +62,7 @@ function makeMockWorker() {
 // A core line from the worker's wasm goes to the page's log output as it came.
 {
   const MockWorker = makeMockWorker();
-  const { promise } = genClient.startGenInWorker({
+  const { promise } = startGen({
     workerUrl: "/gen_worker.js",
     wasmBytes: new Uint8Array([0]),
     difficulty: 1,
@@ -82,7 +88,7 @@ function makeMockWorker() {
 
 {
   const MockWorker = makeMockWorker();
-  const { promise, cancel } = genClient.startGenInWorker({
+  const { promise, cancel } = startGen({
     workerUrl: "/gen_worker.js",
     wasmBytes: new Uint8Array([0]),
     difficulty: 3,
@@ -103,10 +109,10 @@ function makeMockWorker() {
 {
   const calls = [];
   const out = await genClient.prefetchWorkerScript("/gen_worker.js", {
-    fetchFn: async (url) => {
+    fetchFn: asFake(async (url) => {
       calls.push(url);
       return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
-    },
+    }),
   });
   assert.equal(out.ok, true);
   assert.equal(calls.length, 1);

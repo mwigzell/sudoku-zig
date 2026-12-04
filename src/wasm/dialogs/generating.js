@@ -12,7 +12,8 @@ function waitForDialogPaint() {
 
 /**
  * Wire Continue dismiss; disabled until `setReady(true)`.
- * `genText` is core's dialog text (`game.getGenText()`).
+ * `genText` is core's dialog text (`game.getGenText()`); `createElement` defaults to the page's `document`.
+ * @param {{ genText: import("../types").GenText, el: HTMLElement, titleEl: HTMLElement, continueBtn: HTMLButtonElement, cancelBtn: HTMLButtonElement, spinnerEl: HTMLElement, msgEl: HTMLElement, progressRowsEl: HTMLElement, createElement?: (tag: string) => HTMLElement }} elements
  */
 export function wireGeneratingModal({
   genText,
@@ -25,23 +26,29 @@ export function wireGeneratingModal({
   progressRowsEl,
   createElement,
 }) {
+  /** @type {(() => void) | null} */
   let continueResolve = null;
+  /** @type {(() => void) | null} */
   let cancelHandler = null;
   let progressRowState = genProgressRows.createGenProgressRowState();
+  /** @type {import("../types").CreateElement | null} */
   const mkEl =
     createElement ??
     (typeof document !== "undefined" ? (tag) => document.createElement(tag) : null);
 
+  /** @param {boolean} visible */
   const showSpinner = (visible) => {
     if (spinnerEl) spinnerEl.hidden = !visible;
   };
 
+  /** @param {string} text */
   const setMessage = (text) => {
     if (msgEl) msgEl.textContent = text;
   };
 
   if (titleEl) titleEl.textContent = genText.title;
 
+  /** @param {boolean} disabled */
   const setButtonsDisabled = (disabled) => {
     continueBtn.disabled = disabled;
     if (cancelBtn) cancelBtn.disabled = disabled;
@@ -89,6 +96,7 @@ export function wireGeneratingModal({
         genProgressRows.renderGenProgressRows(progressRowsEl, progressRowState, mkEl, genText);
       }
     },
+    /** @param {boolean} ready */
     setReady(ready) {
       continueBtn.disabled = !ready;
       if (cancelBtn) cancelBtn.disabled = true;
@@ -103,25 +111,33 @@ export function wireGeneratingModal({
       setMessage(genText.cancelling);
       if (progressRowsEl) genProgressRows.setProgressRowsVisible(progressRowsEl, false);
     },
+    /** @param {import("../types").GenProgressRowState} state */
     renderProgressRows(state) {
       if (!progressRowsEl || !mkEl) return;
       progressRowState = state;
       genProgressRows.renderGenProgressRows(progressRowsEl, progressRowState, mkEl, genText);
     },
+    /** @param {(() => void) | null | undefined} fn */
     setCancelHandler(fn) {
       cancelHandler = fn ?? null;
     },
     waitForContinue() {
-      return new Promise((resolve) => {
+      return new Promise((/** @type {(value?: unknown) => void} */ resolve) => {
         continueResolve = resolve;
       });
     },
   };
 }
 
-/** Open modal, run gen task, enable Continue on success, close after Continue. */
+/**
+ * Open modal, run gen task, enable Continue on success, close after Continue.
+ * @param {import("../types").GeneratingModal} modal
+ * @param {(cancelRef: import("../types").CancelRef) => Promise<import("../types").GenerateResult>} task
+ * @returns {Promise<import("../types").GenerateResult>}
+ */
 export async function runWithGeneratingDialog(modal, task) {
   modal.open();
+  /** @type {import("../types").CancelRef} */
   const cancelRef = { fn: null };
   modal.setCancelHandler(() => {
     modal.setCancelling();
@@ -130,7 +146,7 @@ export async function runWithGeneratingDialog(modal, task) {
   await waitForDialogPaint();
   const result = await task(cancelRef);
   modal.setCancelHandler(null);
-  if (result.cancelled) {
+  if (!result.ok && /** @type {{ cancelled?: boolean }} */ (result).cancelled) {
     modal.close();
     return result;
   }

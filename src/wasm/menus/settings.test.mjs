@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import * as settings from "./settings.js";
 import * as webSteps from "../flows/web_steps.js";
-import { configTable, coreText, fakeSettingsDialog, loadGame } from "../test_support.mjs";
+import { asFake, configTable, coreText, fakeSettingsDialog, loadGame } from "../test_support.mjs";
 
 // ── the actions every Config control sends ──
 {
@@ -46,7 +46,7 @@ import { configTable, coreText, fakeSettingsDialog, loadGame } from "../test_sup
   const game = { commandStart: (action) => (sent.push(action), { step: "done" }) };
   const session = { config: { [extra]: false }, configTable: table };
   const { modal, createElement, field } = fakeSettingsDialog();
-  settings.wireSettingsMenu(createElement("button"), game, session, modal, { steps: {}, createElement });
+  settings.wireSettingsMenu(createElement("button"), asFake(game), asFake(session), modal, { steps: asFake({}), createElement });
   assert.equal(modal.fieldsEl.children.length, table.rows.length);
   field(extra).checked = true;
   await field(extra).onchange();
@@ -59,11 +59,11 @@ async function settingsHarness() {
   const session = { config: game.getConfig(), configTable, legend: game.getLegend(), state: game.getState() };
   const persisted = [];
   const errors = [];
-  const steps = webSteps.webSteps(game, session, {
-    fetchFn: async (url, init) => {
+  const steps = webSteps.webSteps(game, asFake(session), {
+    fetchFn: asFake(async (url, init) => {
       persisted.push(JSON.parse(init.body));
       return { ok: true, status: 204 };
-    },
+    }),
     promptDialog: {
       show: async (step) => {
         errors.push(step.text);
@@ -74,14 +74,14 @@ async function settingsHarness() {
   });
   const dialog = fakeSettingsDialog();
   const btn = dialog.createElement("button");
-  settings.wireSettingsMenu(btn, game, session, dialog.modal, { steps, createElement: dialog.createElement });
+  settings.wireSettingsMenu(btn, game, asFake(session), dialog.modal, { steps, createElement: dialog.createElement });
   return { game, session, persisted, errors, btn, ...dialog };
 }
 
 // ── open, change a checkbox, dismiss ──
 {
   const { session, persisted, btn, modal, field } = await settingsHarness();
-  btn.onclick();
+  btn.onclick(undefined);
   assert.equal(modal.el.hidden, false);
   assert.equal(field("warn_solvability").checked, false, "opening syncs from the session's Config");
 
@@ -92,7 +92,7 @@ async function settingsHarness() {
   assert.equal(persisted.length, 1, "core asks to persist after the change");
   assert.equal(persisted[0].warn_solvability, true);
 
-  modal.dismissEl.onclick();
+  modal.dismissEl.onclick(undefined);
   assert.equal(modal.el.hidden, true);
 }
 

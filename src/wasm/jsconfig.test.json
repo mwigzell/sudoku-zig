@@ -1,0 +1,6 @@
+{
+  "extends": "./jsconfig.json",
+  "compilerOptions": { "types": ["node"], "strict": false },
+  "include": ["**/*.test.mjs", "test_support.mjs", "types.d.ts"],
+  "exclude": ["node_modules"]
+}

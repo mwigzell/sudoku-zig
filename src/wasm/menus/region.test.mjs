@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import * as regionMod from "./region.js";
 import * as webSteps from "../flows/web_steps.js";
-import { loadGame, settleFlow } from "../test_support.mjs";
+import { asFake, loadGame, settleFlow } from "../test_support.mjs";
 
 function makeToggleBtn() {
   return {
@@ -23,6 +23,7 @@ function makeToggleBtn() {
       this.attrs[name] = value;
     },
     addEventListener() {},
+    click() {},
   };
 }
 
@@ -51,7 +52,7 @@ function makePlayGrid() {
 
 {
   const controls = { viewRegion: makeToggleBtn() };
-  regionMod.syncRegionMenu(controls, { show_region: true });
+  regionMod.syncRegionMenu(asFake(controls), { show_region: true });
   assert.equal(controls.viewRegion.attrs["aria-checked"], "true");
 }
 
@@ -70,17 +71,17 @@ function makePlayGrid() {
   };
   const persistCalls = [];
   const menu = regionMod.wireRegionMenu(
-    controls,
+    asFake(controls),
     game,
-    session,
-    board,
+    asFake(session),
+    asFake(board),
     {
-      createElement,
-      steps: webSteps.webSteps(game, session, {
-        fetchFn: async (url, init) => {
+      createElement: asFake(createElement),
+      steps: webSteps.webSteps(game, asFake(session), {
+        fetchFn: asFake(async (url, init) => {
           persistCalls.push(JSON.parse(init.body));
           return { ok: true, status: 204 };
-        },
+        }),
       }),
     },
   );

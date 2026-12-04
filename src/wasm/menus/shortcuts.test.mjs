@@ -5,7 +5,7 @@ import * as shortcuts from "./shortcuts.js";
 import * as playPad from "../play_pad.js";
 import * as marks from "./marks.js";
 import * as webSteps from "../flows/web_steps.js";
-import { loadGame, promptDialogStub, settleFlow, startNewGame } from "../test_support.mjs";
+import { asFake, loadGame, promptDialogStub, settleFlow, startNewGame } from "../test_support.mjs";
 
 const byTarget = (selector) => shortcuts.SHORTCUTS.find((s) => s.target === selector);
 const PENCIL = '#play-pad [data-pad-command="pencil"]';
@@ -119,12 +119,12 @@ function makeRoot(controls) {
   const game = await loadGame();
   startNewGame(game);
   const session = { state: game.getState(), legend: game.getLegend(), config: game.getConfig() };
-  const steps = webSteps.webSteps(game, session, { statusEl: { textContent: "", className: "" }, promptDialog: promptDialogStub() });
+  const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake({ textContent: "", className: "" }), promptDialog: promptDialogStub() });
   const boardEl = { children: [], replaceChildren() {} };
   const createElement = () => ({ dataset: {}, setAttribute() {}, appendChild() {}, classList: { add() {}, remove() {}, contains: () => false } });
   const pencil = makeControl();
-  const marksMenu = marks.wireMarks({}, game, session, boardEl, { steps, createElement });
-  playPad.wirePlayPad({ pencil }, { runEdit() {}, toggleRegion() {}, togglePencilMode: marksMenu.togglePencilMode });
+  const marksMenu = marks.wireMarks({}, game, asFake(session), asFake(boardEl), { steps, createElement: asFake(createElement) });
+  playPad.wirePlayPad(asFake({ pencil }), { runEdit() {}, toggleRegion() {}, togglePencilMode: marksMenu.togglePencilMode });
   const root = makeRoot({ [PENCIL]: pencil });
   shortcuts.wireShortcuts(/** @type {any} */ (root), { platform: "Linux x86_64" });
 
