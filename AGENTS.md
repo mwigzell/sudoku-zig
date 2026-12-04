@@ -105,7 +105,7 @@ Single-context. `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/
 
 `npm run sandcastle -- --issue N` runs an issue's `## Steps` through one agent per step and leaves a branch for a human to accept or drop. The harness never closes an issue, never ticks acceptance criteria, and the agent never accepts or drops a run. See `docs/agents/sandcastle.md`.
 
-A **parity window** is the one sanctioned way to run a cross-arm refactor, and a step-scoped one: parity compares the front ends against each other, so the first arm of a change to a parity-observed contract — a `CommandTag`, a flow `Step` kind, a fixture `expect` field, a runner step — is red even when it is correct. A windowed step is handed `zig build verify -Dparity=off -Dparity-off-issue=<N>`; every later step and the whole-branch review run plain `zig build verify`, which is the proof parity is back on. See `docs/agents/sandcastle.md` ("The parity window") and ADR-0022 §3.
+A **parity window** is the one sanctioned way to run a cross-arm refactor. Definitions of **Parity** and **Parity window** live in `CONTEXT.md`; see also `docs/agents/sandcastle.md` and ADR-0022 §3.
 
 ### Native renderer facade seam
 

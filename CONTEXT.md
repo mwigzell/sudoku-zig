@@ -423,8 +423,12 @@ _Avoid_: decision, approval
 The run host's edit that flips one checkbox in the issue body (an issue step or an acceptance criterion). Every tick is recorded in the run's ledger so a drop can take back exactly those it wrote.
 _Avoid_: marking done, closing (closing is accept)
 
+**Parity**:
+The check that compares the front ends against each other on the same scenarios. It observes shared contracts: a `CommandTag`, a flow `Step` kind, a fixture `expect` field, a runner step. It does not observe adapter classification: each adapter decides the `SaveTarget` and its `Folder` in its own terms (native path compare, web `folderOf`, Android `boundKind`), so `Folder` is not a parity-checked value. Each adapter's classification is proved in that adapter's own tests (Zig, JS fakes, Android scenarios); core proves what it does with each `Folder`.
+_Avoid_: expecting parity to prove `Folder` or `SaveTarget` classification
+
 **Parity window**:
-A step-scoped, issue-declared period in which `verify` runs with `-Dparity=off`, because a cross-arm contract change cannot be green arm by arm. It names an open issue, ends at the first post-window issue step (plain verify), and the whole-branch review runs plain verify too and must prove parity restored — it is recorded in ADR-0022.
+A step-scoped, issue-declared period in which `verify` runs with `-Dparity=off`, because the first arm of a change to a parity-observed contract is red even when correct, so a cross-arm change cannot be green arm by arm. A windowed step is handed `zig build verify -Dparity=off -Dparity-off-issue=<N>`; every later step and the whole-branch review run plain `zig build verify`, the proof parity is back on. See `docs/agents/sandcastle.md` ("The parity window"). It names an open issue, ends at the first post-window issue step (plain verify), and the whole-branch review runs plain verify too and must prove parity restored — it is recorded in ADR-0022.
 _Avoid_: turning parity off without a declared window
 
 **Run record**:
