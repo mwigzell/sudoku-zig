@@ -33,10 +33,26 @@ import { hostFetch } from "./test_support.mjs";
       return { ok: true, status: 204 };
     },
     "picked.sud",
-    { restoreCopy: true },
+    { folder: "data_dir", boundFolder: "other" },
   );
   assert.equal(out.ok, true);
-  assert.equal(calls[0].init.headers["X-Sudoku-Restore-Copy"], "true", "restore copy stays out of the visible folder");
+  assert.equal(calls[0].init.headers["X-Sudoku-Folder"], "data_dir", "the copy stays out of the visible folder");
+  assert.equal(calls[0].init.headers["X-Sudoku-Bound-Folder"], "other", "the page's bound kind travels with the write");
+}
+
+// The host answers the Folder it wrote; it may differ from the one asked for.
+{
+  const answer = { ok: true, status: 200, json: async () => ({ ok: true, folder: "data_dir" }) };
+  const out = await hostApi.persistCurrentFileBytes(new Uint8Array([3]), async () => answer, "a.sud", { folder: "default" });
+  assert.deepEqual(out, { ok: true, folder: "data_dir" });
+}
+
+// Nothing bound sends no bound header.
+{
+  const calls = [];
+  await hostApi.persistCurrentFileBytes(new Uint8Array([3]), async (url, init) => (calls.push(init), { ok: true, status: 204 }), "a.sud");
+  assert.equal(calls[0].headers["X-Sudoku-Bound-Folder"], undefined);
+  assert.equal(calls[0].headers["X-Sudoku-Folder"], "default");
 }
 
 {

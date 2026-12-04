@@ -39,7 +39,8 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
 
 // ── initializeWebSession: host config boot + host startup policy payload ──
 {
-  const hostCfg = { config: PLAYER_CONFIG, default_save_filename: "sudoku_save.sud", startup_save_path: "/current-file" };
+  const stored = { folder: "data_dir", locator: "sudoku_save.sud", bound_folder: "other" };
+  const hostCfg = { config: PLAYER_CONFIG, default_save_filename: "sudoku_save.sud", startup_save_path: "/current-file", startup_target: stored };
   const bootCalls = [];
   const buildInfoCalls = [];
   const game = bootGame(PLAYER_CONFIG, { bootCalls, buildInfoCalls });
@@ -55,11 +56,12 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
   assert.equal(out.config.difficulty, "medium");
   assert.equal(out.config_table, configTable);
   assert.equal(out.startup_save_path, "/current-file");
+  assert.deepEqual(out.startup_target, stored, "the stored target reaches the boot payload");
   assert.equal(out.default_save_filename, "sudoku_save.sud");
 }
 
 {
-  const hostCfg = { config: PLAYER_CONFIG, default_save_filename: "sudoku_save.sud", startup_save_path: null };
+  const hostCfg = { config: PLAYER_CONFIG, default_save_filename: "sudoku_save.sud", startup_save_path: null, startup_target: null };
   const out = await startupMod.initializeWebSession(bootGame(PLAYER_CONFIG), {
     fetchFn: async () => ({ ok: true, json: async () => hostCfg }),
   });
@@ -117,6 +119,7 @@ async function runStartupScenario({ config = {}, currentFile = null, answers = [
     config_table: game.getConfigTable(),
     default_save_filename: currentFile?.name ?? "sudoku.sud",
     startup_save_path: currentFile ? HOST_CURRENT_FILE : null,
+    startup_target: currentFile ? { folder: "data_dir", locator: currentFile.name, bound_folder: null } : null,
   };
   const session = sessionMod.createWebSessionFromStartup(boot);
   const promptDialog = {
@@ -297,8 +300,8 @@ for (const deleteIt of [true, false]) {
   assert.doesNotThrow(() => startupMod.assertWebBootConfig(PLAYER_CONFIG, configTable));
 }
 
-for (const key of ["config", "default_save_filename", "startup_save_path"]) {
-  const hostCfg = { config: PLAYER_CONFIG, default_save_filename: "sudoku_save.sud", startup_save_path: null };
+for (const key of ["config", "default_save_filename", "startup_save_path", "startup_target"]) {
+  const hostCfg = { config: PLAYER_CONFIG, default_save_filename: "sudoku_save.sud", startup_save_path: null, startup_target: null };
   delete hostCfg[key];
   assert.throws(() => startupMod.assertHostStartupConfig(hostCfg), new RegExp(`missing ${key}`));
 }

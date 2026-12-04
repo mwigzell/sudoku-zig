@@ -33,6 +33,9 @@ export function assertHostStartupConfig(hostCfg, label = "host-config") {
   if (hostCfg.startup_save_path === undefined) {
     throw new Error(`${label}: missing startup_save_path`);
   }
+  if (hostCfg.startup_target === undefined) {
+    throw new Error(`${label}: missing startup_target`);
+  }
 }
 
 /**
@@ -59,6 +62,7 @@ export async function initializeWebSession(game, { fetchFn } = {}) {
     msg: boot.msg ?? null,
     default_save_filename: hostCfg.default_save_filename,
     startup_save_path: hostCfg.startup_save_path ?? null,
+    startup_target: hostCfg.startup_target ?? null,
   };
 }
 
@@ -70,7 +74,7 @@ export async function initializeWebSession(game, { fetchFn } = {}) {
  */
 export function runStartupFlow(game, boot, steps, onShown) {
   const start = boot.startup_save_path
-    ? { flow: stepRunner.FLOW_STARTUP, path: boot.startup_save_path, name: boot.default_save_filename }
+    ? { flow: stepRunner.FLOW_STARTUP, path: boot.startup_save_path, target: boot.startup_target }
     : { flow: stepRunner.FLOW_STARTUP };
   return stepRunner.runFlow(game, start, steps, onShown);
 }

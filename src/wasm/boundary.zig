@@ -16,7 +16,8 @@ const wire = @import("wire.zig");
 const flow = @import("../core/flow/mod.zig");
 const config_store = @import("../core/config_store.zig");
 const file_policy = @import("../core/file_policy.zig");
-const SaveTarget = @import("../core/save_target.zig").SaveTarget;
+const save_target = @import("../core/save_target.zig");
+const SaveTarget = save_target.SaveTarget;
 const startup_policy = @import("../core/startup/policy.zig");
 const flow_command = @import("../core/flow/command.zig");
 const flow_config = @import("../core/flow/config.zig");
@@ -271,31 +272,51 @@ pub const FlowStart = union(enum) {
     startup: ?StartupFile,
 };
 
-/// Where the host serves its current file, and the name to label and save it under.
+/// Where the host serves its current file, and the stored target (folder, locator, bound kind)
+/// the session restores it as.
 pub const StartupFile = struct {
     path: []const u8,
-    name: []const u8,
+    target: SaveTarget,
 };
 
 const JsonFlowStart = struct {
     flow: []const u8,
-    name: ?[]const u8 = null,
     path: ?[]const u8 = null,
+    target: ?JsonSaveTarget = null,
 };
 
-/// Parse `{flow, name?, path?}`; slices live in `arena`.
+/// Parse `{flow, path?, target?}`; slices live in `arena`.
 pub fn parseFlowStart(arena: std.mem.Allocator, json_text: []const u8) !FlowStart {
     const v = try std.json.parseFromSliceLeaky(JsonFlowStart, arena, json_text, .{});
     const kind = std.meta.stringToEnum(std.meta.Tag(FlowStart), v.flow) orelse return error.UnknownFlow;
     return switch (kind) {
         .autosave_flush => .autosave_flush,
-        .startup => .{ .startup = if (v.path) |path| .{ .path = path, .name = v.name orelse return error.MissingField } else null },
+        .startup => .{ .startup = if (v.path) |path| .{ .path = path, .target = (v.target orelse return error.MissingField).toTarget() } else null },
     };
+}
+
+/// A `SaveTarget` on the wire: `{folder, locator, bound_folder?}`; `folder` names a `Folder` tag.
+const JsonSaveTarget = struct {
+    folder: save_target.Folder,
+    locator: []const u8,
+    bound_folder: ?save_target.Folder = null,
+
+    fn toTarget(self: JsonSaveTarget) SaveTarget {
+        return SaveTarget.init(self.folder, self.locator, self.bound_folder);
+    }
+};
+
+/// Parse a wire `SaveTarget` (`flowRead`'s payload); slices live in `arena`.
+pub fn parseSaveTarget(arena: std.mem.Allocator, json_text: []const u8) !SaveTarget {
+    const v = try std.json.parseFromSliceLeaky(JsonSaveTarget, arena, json_text, .{});
+    return v.toTarget();
 }
 
 const JsonFlowInput = struct {
     input: []const u8,
     name: ?[]const u8 = null,
+    /// The file a step reports, with the kinds it lives in; a write that names only `name` is `other`.
+    target: ?JsonSaveTarget = null,
     exists: ?bool = null,
     index: ?usize = null,
     ok: ?bool = null,
@@ -319,12 +340,12 @@ pub fn parseFlowInput(arena: std.mem.Allocator, json_text: []const u8) !flow.Inp
     return switch (kind) {
         .start => .start,
         .default_target => blk: {
-            const name = v.name orelse return error.MissingField;
-            break :blk .{ .default_target = SaveTarget.other(name) };
+            const target = v.target orelse return error.MissingField;
+            break :blk .{ .default_target = target.toTarget() };
         },
         .pressed => .{ .pressed = v.index orelse return error.MissingField },
         .wrote => .{ .wrote = if (v.ok == true)
-            .{ .ok = SaveTarget.other(v.name orelse return error.MissingField) }
+            .{ .ok = try wroteTarget(v) }
         else if (v.exists == true)
             .exists
         else if (v.cancelled == true)
@@ -358,6 +379,13 @@ pub fn parseFlowInput(arena: std.mem.Allocator, json_text: []const u8) !flow.Inp
             .{ .failed = v.@"error" orelse return error.MissingField } },
         .ack => .ack,
     };
+}
+
+/// The file a landed write reports: its `target`, else (an export, which has no host copy) the
+/// bare `name` in an unclassified place.
+fn wroteTarget(v: JsonFlowInput) !SaveTarget {
+    if (v.target) |target| return target.toTarget();
+    return SaveTarget.other(v.name orelse return error.MissingField);
 }
 
 fn parseOutcome(v: JsonFlowInput) !flow.step.Outcome {
@@ -1048,13 +1076,15 @@ test "flow start parses each web flow" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"save\",\"name\":\"game.sud\"}"));
+    try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"save\",\"path\":\"game.sud\"}"));
     try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"autosave\"}"));
     try std.testing.expect((try parseFlowStart(a, "{\"flow\":\"autosave_flush\"}")) == .autosave_flush);
     try std.testing.expect((try parseFlowStart(a, "{\"flow\":\"startup\"}")).startup == null);
-    const startup = (try parseFlowStart(a, "{\"flow\":\"startup\",\"path\":\"/current-file\",\"name\":\"g.sud\"}")).startup.?;
+    const startup = (try parseFlowStart(a, "{\"flow\":\"startup\",\"path\":\"/current-file\",\"target\":{\"folder\":\"data_dir\",\"locator\":\"g.sud\",\"bound_folder\":\"other\"}}")).startup.?;
     try std.testing.expectEqualStrings("/current-file", startup.path);
-    try std.testing.expectEqualStrings("g.sud", startup.name);
+    try std.testing.expectEqualStrings("g.sud", startup.target.locator);
+    try std.testing.expectEqual(save_target.Folder.data_dir, startup.target.folder);
+    try std.testing.expectEqual(@as(?save_target.Folder, .other), startup.target.bound_folder);
     try std.testing.expectError(error.MissingField, parseFlowStart(a, "{\"flow\":\"startup\",\"path\":\"/current-file\"}"));
     try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"copy\"}"));
     try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"nope\"}"));
@@ -1065,7 +1095,17 @@ test "flow input parses every step result" {
     defer arena.deinit();
     const a = arena.allocator();
     try std.testing.expectEqual(@as(usize, 2), (try parseFlowInput(a, "{\"input\":\"pressed\",\"index\":2}")).pressed);
-    try std.testing.expectEqualStrings("d.sud", (try parseFlowInput(a, "{\"input\":\"default_target\",\"name\":\"d.sud\"}")).default_target.locator);
+    const default_input = "{\"input\":\"default_target\",\"target\":{\"folder\":\"default\",\"locator\":\"d.sud\",\"bound_folder\":\"other\"}}";
+    const default_target = (try parseFlowInput(a, default_input)).default_target;
+    try std.testing.expectEqualStrings("d.sud", default_target.locator);
+    try std.testing.expectEqual(save_target.Folder.default, default_target.folder);
+    try std.testing.expectEqual(@as(?save_target.Folder, .other), default_target.bound_folder);
+    try std.testing.expectError(error.MissingField, parseFlowInput(a, "{\"input\":\"default_target\",\"name\":\"d.sud\"}"));
+    const hosted = "{\"input\":\"wrote\",\"ok\":true,\"name\":\"w.sud\",\"target\":{\"folder\":\"data_dir\",\"locator\":\"w.sud\",\"bound_folder\":null}}";
+    const hosted_target = (try parseFlowInput(a, hosted)).wrote.ok;
+    try std.testing.expectEqual(save_target.Folder.data_dir, hosted_target.folder);
+    try std.testing.expectEqual(@as(?save_target.Folder, null), hosted_target.bound_folder);
+    try std.testing.expectError(error.InvalidEnumTag, parseFlowInput(a, "{\"input\":\"default_target\",\"target\":{\"folder\":\"nope\",\"locator\":\"x\"}}"));
     const written = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":true,\"name\":\"w.sud\"}")).wrote;
     try std.testing.expectEqualStrings("w.sud", written.ok.locator);
     const not_current = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":false,\"written_not_current\":true,\"reason\":\"settings_unwritable\"}")).wrote.written_not_current;

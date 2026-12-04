@@ -70,7 +70,7 @@ function makePageHideWin() {
   const outcome = await moveWithAutosave(game, session, { fetchFn: host.fetchFn });
   assert.equal(outcome.kind, "done");
   assert.equal(session.boundFilename, "sudoku.sud");
-  assert.equal(postedCurrentFile(host.calls)?.init?.headers?.["X-Sudoku-Restore-Copy"], undefined, "host file is the user's file");
+  assert.equal(postedCurrentFile(host.calls)?.init?.headers?.["X-Sudoku-Folder"], "default", "host file is the user's file");
 }
 
 {
@@ -110,7 +110,7 @@ async function boundAutosaveSetup(writes, failure = null) {
   const session = { config: { auto_save: true }, boundFilename: "bound.sud", fileHandle };
   const fetchFn = async (url, init) => {
     if (url === "./current-file") {
-      writes.push({ lane: "host", bytes: [...new Uint8Array(init.body)], restoreCopy: init.headers["X-Sudoku-Restore-Copy"], keepalive: init.keepalive === true });
+      writes.push({ lane: "host", bytes: [...new Uint8Array(init.body)], folder: init.headers["X-Sudoku-Folder"], bound: init.headers["X-Sudoku-Bound-Folder"], keepalive: init.keepalive === true });
       return { ok: true, status: 204 };
     }
     throw new Error(`unexpected fetch url: ${url}`);
@@ -125,7 +125,7 @@ async function boundAutosaveSetup(writes, failure = null) {
   await moveWithAutosave(game, session, { fetchFn, promptDialog: noPromptDialog("continuation must not ask") });
   assert.deepEqual(writes, [
     { lane: "bound", bytes: [4, 2] },
-    { lane: "host", bytes: [4, 2], restoreCopy: "true", keepalive: false },
+    { lane: "host", bytes: [4, 2], folder: "data_dir", bound: "other", keepalive: false },
   ]);
 }
 
@@ -137,7 +137,7 @@ async function boundAutosaveSetup(writes, failure = null) {
   autosave.wireFlushOnClose(game, webSteps.webSteps(game, session, { fetchFn }), { win });
   win.listeners.get("pagehide")?.();
   await settleFlow();
-  assert.deepEqual(writes, [{ lane: "host", bytes: [4, 2], restoreCopy: "true", keepalive: true }]);
+  assert.deepEqual(writes, [{ lane: "host", bytes: [4, 2], folder: "data_dir", bound: "other", keepalive: true }]);
 }
 
 {
@@ -251,4 +251,19 @@ function refusingHost(reason, body) {
   firstWriteResolve?.();
   await Promise.all([first, second]);
   assert.deepEqual(writes.map((bytes) => [...bytes]), [[1], [2]], "latest autosave snapshot lands last");
+}
+
+{
+  // The write answers one SaveTarget: the host's Folder, the name written and the page's bound kind.
+  const game = { toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }) };
+  const answer = { ok: true, status: 200, json: async () => ({ ok: true, folder: "default" }) };
+  const fetchFn = async () => answer;
+  const session = { config: { auto_save: true }, default_save_filename: "sudoku.sud", boundFilename: null };
+  const steps = webSteps.webSteps(game, session, { fetchFn });
+  const wrote = await steps.autosave({ name: "sudoku.sud", replace: true });
+  assert.deepEqual(wrote.target, { folder: "default", locator: "sudoku.sud", bound_folder: null });
+
+  session.fileHandle = { createWritable: async () => ({ write: async () => {}, close: async () => {} }) };
+  const bound = await steps.autosave({ name: "sudoku.sud", replace: true });
+  assert.deepEqual(bound.target, { folder: "default", locator: "sudoku.sud", bound_folder: "other" });
 }

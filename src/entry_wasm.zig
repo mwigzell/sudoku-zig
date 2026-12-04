@@ -303,7 +303,7 @@ export fn flowStart(in_ptr: u32, in_len: u32) callconv(.c) u32 {
         .startup => |file| blk: {
             const current: ?flow.startup.CurrentFile = if (file) |f| .{
                 .path = f.path,
-                .current = SaveTarget.other(f.name),
+                .current = f.target,
             } else null;
             break :blk .{ .startup = flow.StartupFlow.init(eng, &file_session, &cfg, current) };
         },
@@ -344,14 +344,25 @@ export fn flowFail(reason_ptr: u32, reason_len: u32) callconv(.c) u32 {
     return returnUnexpected(outBuffer());
 }
 
+/// The target a read reports: null when the platform names none (a paste), else its wire JSON.
+fn parseReadTarget(arena: std.mem.Allocator, json: ?[]const u8) !?SaveTarget {
+    const text = json orelse return null;
+    return try boundary.parseSaveTarget(arena, text);
+}
+
 /// Answer a reading step (`open`, `import_puzzle`, `restore`, `paste_puzzle`) with what was
-/// read and, for a chosen file, its name; returns the next step JSON.
-export fn flowRead(in_ptr: u32, in_len: u32, name_ptr: u32, name_len: u32) callconv(.c) u32 {
+/// read and, for a chosen file, its target as JSON; returns the next step JSON.
+export fn flowRead(in_ptr: u32, in_len: u32, target_ptr: u32, target_len: u32) callconv(.c) u32 {
     const out = outBuffer();
     if (!have_flow) return returnUnexpected(out);
     const bytes = if (in_len == 0) "" else @as([*]const u8, @ptrFromInt(in_ptr))[0..in_len];
-    const name: ?[]const u8 = if (name_len > 0) @as([*]const u8, @ptrFromInt(name_ptr))[0..name_len] else null;
-    const target: ?SaveTarget = if (name) |n| SaveTarget.other(n) else null;
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
+    const target_json: ?[]const u8 = if (target_len > 0) @as([*]const u8, @ptrFromInt(target_ptr))[0..target_len] else null;
+    const target = parseReadTarget(arena.allocator(), target_json) catch |err| {
+        log.err("unreadable read target ({s}): {s}", .{ @errorName(err), target_json.? });
+        return returnUnexpected(out);
+    };
     const file: flow.step.ReadFile = .{ .bytes = bytes, .target = target };
     return returnStep(out, active_flow.next(.{ .read = .{ .file = file } }));
 }

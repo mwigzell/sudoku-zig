@@ -19,6 +19,13 @@ function recordPrompt(log, step, yes) {
   return yes ? step.default : step.dismiss;
 }
 
+/** The startup flow's start on a host current file, with the stored target the page restores it as. */
+const STARTUP_START = {
+  flow: stepRunner.FLOW_STARTUP,
+  path: "/current-file",
+  target: { folder: "data_dir", locator: "game.sud", bound_folder: null },
+};
+
 /** Handlers that record every step and answer from the options; `exists` makes a write without `replace` find its file there. */
 function recordingHandlers({ exists = false, yes = false, write = (name) => ({ ok: true, name }), defaultName = "sudoku.sud" } = {}) {
   const log = [];
@@ -31,7 +38,7 @@ function recordingHandlers({ exists = false, yes = false, write = (name) => ({ o
     log,
     resolveDefaultTarget: () => {
       log.push(["default"]);
-      return defaultName;
+      return { folder: "default", locator: defaultName, bound_folder: null };
     },
     promptMessage: (step) => recordPrompt(log, step, yes),
     save: writeStep(stepRunner.STEP_SAVE),
@@ -289,7 +296,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   startNewGame(source);
   const game = await loadGame({ auto_restore: true });
   const handlers = startupRecorder({ read: { ok: true, bytes: source.toSaveFormat().bytes } });
-  const outcome = await stepRunner.runFlow(game, { flow: stepRunner.FLOW_STARTUP, path: "/current-file", name: "game.sud" }, handlers);
+  const outcome = await stepRunner.runFlow(game, STARTUP_START, handlers);
   assert.equal(outcome.kind, "done");
   assert.deepEqual(handlers.log[0], ["read", "/current-file"]);
   assert.equal(handlers.log[1][0], "show");
@@ -300,7 +307,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
 {
   const game = await loadGame({ auto_restore: true });
   const handlers = startupRecorder({ read: new Error("network down") });
-  await stepRunner.runFlow(game, { flow: stepRunner.FLOW_STARTUP, path: "/current-file", name: "game.sud" }, handlers);
+  await stepRunner.runFlow(game, STARTUP_START, handlers);
   assert.deepEqual(handlers.log.map((entry) => entry.slice(0, 2)), [
     ["read", "/current-file"],
     ["show", WELCOME],
@@ -319,7 +326,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
     ...startupRecorder({ read: new Error("network down"), yes: true }),
     forgetCurrentFile: () => ({ ok: false, reason: "store_said_no", error: "current-file forget failed: 500" }),
   };
-  await stepRunner.runFlow(game, { flow: stepRunner.FLOW_STARTUP, path: "/current-file", name: "game.sud" }, handlers);
+  await stepRunner.runFlow(game, STARTUP_START, handlers);
   assert.deepEqual(handlers.log.at(-1), ["error", coreText.UNEXPECTED_INPUT_MSG], "core is the one that rejects an unknown kind");
 }
 
@@ -479,7 +486,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
     forgetCurrentFile: (forget) => hostApi.forgetCurrentFile(forget.delete, async () => ({ ok: false, status: 500, headers })),
   };
   try {
-    await stepRunner.runFlow(game, { flow: stepRunner.FLOW_STARTUP, path: "/current-file", name: "game.sud" }, handlers);
+    await stepRunner.runFlow(game, STARTUP_START, handlers);
   } finally {
     game.setLogListener(null);
   }

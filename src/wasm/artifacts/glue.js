@@ -210,12 +210,12 @@ export async function loadArtifact(wasmBytes) {
       return readJson(exports.flowFail(SCRATCH, bytes.length));
     },
 
-    /** Answer a reading step with what was read and, for a chosen file, its name; returns the next step. */
-    flowRead(bytes, name) {
+    /** Answer a reading step with what was read and, for a chosen file, its target (`SaveTarget`); returns the next step. */
+    flowRead(bytes, target) {
       writeBytes(memory, SCRATCH, bytes);
-      const nameBytes = new TextEncoder().encode(name ?? "");
-      writeBytes(memory, NAME_SCRATCH, nameBytes);
-      return readJson(exports.flowRead(SCRATCH, bytes.length, NAME_SCRATCH, nameBytes.length));
+      const targetBytes = new TextEncoder().encode(target ? JSON.stringify(target) : "");
+      writeBytes(memory, NAME_SCRATCH, targetBytes);
+      return readJson(exports.flowRead(SCRATCH, bytes.length, NAME_SCRATCH, targetBytes.length));
     },
     get exports() {
       return exports;

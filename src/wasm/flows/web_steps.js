@@ -51,8 +51,10 @@ export function webSteps(game, session, options = {}) {
     if (saved.handle) session.fileHandle = saved.handle;
     return { ok: true, name: saved.filename };
   };
+  /** The kind of the bound file: a picked handle is `other`; null when nothing is bound. */
+  const bound = () => (session.fileHandle ? "other" : null);
   /** @param {GameWrite} target */
-  const saveAs = (target) => steps.writeGame(ctx, (bytes) => writePicked(bytes, target.name), target.name, { restoreCopy: true });
+  const saveAs = (target) => steps.writeGame(ctx, (bytes) => writePicked(bytes, target.name), target.name, { folder: "data_dir", bound });
 
   return {
     ...shared,
@@ -64,21 +66,21 @@ export function webSteps(game, session, options = {}) {
         const wrote = await writeBound(bytes);
         return wrote.ok ? wrote : writePicked(bytes, target.name);
       };
-      return steps.writeGame(ctx, writeBoundOrPick, target.name, { restoreCopy: true });
+      return steps.writeGame(ctx, writeBoundOrPick, target.name, { folder: "data_dir", bound });
     },
     saveAs,
     /** The bound file, else the host's file under `name`; never a picker. */
     autosave: async (target) => {
       if (session.fileHandle) {
         if (!target.replace) return steps.EXISTS;
-        return steps.writeGame(ctx, writeBound, target.name, { restoreCopy: true });
+        return steps.writeGame(ctx, writeBound, target.name, { folder: "data_dir", bound });
       }
       if (!target.replace && (await hostApi.hostCurrentFileExists(target.name, ctx.fetchFn))) return steps.EXISTS;
-      return steps.writeGame(ctx, null, target.name, { restoreCopy: false });
+      return steps.writeGame(ctx, null, target.name, { folder: "default", bound });
     },
     /** The host copy only: a closing page cannot wait for the bound file. */
     flush: (name) =>
-      steps.writeGame(ctx, null, name, { restoreCopy: session.fileHandle != null, fetchFn: steps.keepaliveFetch(ctx.fetchFn) }),
+      steps.writeGame(ctx, null, name, { folder: session.fileHandle != null ? "data_dir" : "default", bound, fetchFn: steps.keepaliveFetch(ctx.fetchFn) }),
     reclaimFile: () => ({ ok: false, error: NO_RECLAIM_REASON }),
     open: async () => {
       const picked = await ctx.pick(session);

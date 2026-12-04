@@ -79,7 +79,7 @@ function failedInput(input, result) {
  * @param {string | null} name the target core named, reported when the platform names none
  */
 function wroteInput(result, name) {
-  if (result?.ok === true) return { input: INPUT_WROTE, ok: true, name: result.name ?? name };
+  if (result?.ok === true) return { input: INPUT_WROTE, ok: true, name: result.name ?? name, target: result.target };
   if (result?.writtenNotCurrent) return { input: INPUT_WROTE, ok: false, written_not_current: true, reason: result.writtenNotCurrent };
   if (result?.exists === true) return { input: INPUT_WROTE, ok: false, exists: true };
   if (result?.cancelled === true) return { input: INPUT_WROTE, ok: false, cancelled: true };
@@ -126,13 +126,25 @@ function outcomeInput(input, result) {
 }
 
 /**
+ * The target a read reports: the handler's own, else a chosen file's name in an unclassified place
+ * (`other`, the kind core holds until a platform reports one); null when the read names no file.
+ * @param {import("../types").PickResult & { ok: true }} result
+ * @returns {import("../types").SaveTarget | null}
+ */
+function readTarget(result) {
+  if (result.target) return result.target;
+  if (typeof result.name !== "string" || result.name.length === 0) return null;
+  return { folder: "other", locator: result.name, bound_folder: null };
+}
+
+/**
  * Answer a reading step: bytes go to core through `flowRead`.
  * @param {GameApi} game
  * @param {import("../types").PickResult} result
  * @returns {FlowStep}
  */
 function readAnswer(game, result) {
-  if (result?.ok === true) return game.flowRead(result.bytes, result.name ?? null);
+  if (result?.ok === true) return game.flowRead(result.bytes, readTarget(result));
   if (result?.cancelled === true) return game.flowNext({ input: INPUT_READ, ok: false, cancelled: true });
   return game.flowNext(failedInput(INPUT_READ, result));
 }
@@ -241,7 +253,7 @@ async function stepThrough(game, first, handlers) {
     if (step?.ok === false) return failFlow(game, handlers, step.error ?? NO_REASON);
     switch (step.step) {
       case STEP_RESOLVE_DEFAULT_TARGET:
-        step = game.flowNext({ input: INPUT_DEFAULT_TARGET, name: await handlers.resolveDefaultTarget() });
+        step = game.flowNext({ input: INPUT_DEFAULT_TARGET, target: await handlers.resolveDefaultTarget() });
         break;
       case STEP_PROMPT_MESSAGE:
         step = game.flowNext({ input: INPUT_PRESSED, index: await handlers.promptMessage(step) });

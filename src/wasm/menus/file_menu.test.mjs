@@ -108,7 +108,7 @@ function easyDialog() {
   assert.equal(session.boundFilename, "host-default.sud");
   assert.equal(statusEl.textContent, fillText(coreText.SAVED_TO_FMT, "host-default.sud"), "core composes the save status");
   const hosted = postedCurrentFile(host.calls);
-  assert.equal(hosted?.init?.headers?.["X-Sudoku-Restore-Copy"], "true", "downloaded save keeps a hidden host copy");
+  assert.equal(hosted?.init?.headers?.["X-Sudoku-Folder"], "data_dir", "downloaded save keeps a hidden host copy");
 }
 
 {
@@ -464,7 +464,7 @@ function easyDialog() {
   });
   await controls.save.click();
   assert.deepEqual(written, [[...game.toSaveFormat().bytes]]);
-  assert.equal(postedCurrentFile(host.calls)?.init?.headers?.["X-Sudoku-Restore-Copy"], "true");
+  assert.equal(postedCurrentFile(host.calls)?.init?.headers?.["X-Sudoku-Folder"], "data_dir");
   assert.equal(statusEl.textContent, fillText(coreText.SAVED_TO_FMT, "bound.sud"));
 }
 

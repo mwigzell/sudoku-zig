@@ -62,7 +62,7 @@ const CURRENT_FILE = "./current-file";
 const CURRENT_FILE_EXISTS = "./current-file-exists";
 const CONFIG_BODY = "./config.json";
 const FILENAME_HEADER = "X-Sudoku-Filename";
-const RESTORE_COPY_HEADER = "X-Sudoku-Restore-Copy";
+const FOLDER_HEADER = "X-Sudoku-Folder";
 const DELETE_FILE_HEADER = "X-Sudoku-Delete-File";
 /** Response header naming which refusal stopped a pointer write, as the served host answers it. */
 const REFUSAL_HEADER = "X-Sudoku-Refusal";
@@ -126,7 +126,7 @@ function describeStep(step) {
 function describeAnswer(input) {
   switch (input.input) {
     case "default_target":
-      return { name: baseName(input.name) };
+      return { name: baseName(input.target.locator) };
     case "pressed":
       return { pressed: input.index };
     case "wrote":
@@ -171,9 +171,9 @@ function recordSteps(game) {
     answered(describeAnswer(input));
     return issued(flowNext(input));
   };
-  game.flowRead = (bytes, name) => {
+  game.flowRead = (bytes, target) => {
     answered({ read: "file" });
-    return issued(flowRead(bytes, name));
+    return issued(flowRead(bytes, target));
   };
   game.flowFail = (reason) => {
     answered({ flow_failed: true });
@@ -189,7 +189,7 @@ async function savedGame(file) {
   await stepRunner.runCommand(game, { action: "new", difficulty: "easy" }, {
     generateGame: async () => ({ ok: true, line: file.puzzle_line }),
     showGame() {},
-    resolveDefaultTarget: () => DEFAULT_SAVE_NAME,
+    resolveDefaultTarget: () => ({ folder: "default", locator: DEFAULT_SAVE_NAME, bound_folder: null }),
     autosave: async () => ({ ok: true }),
   });
   for (const m of file.moves ?? []) assert.equal(game.exec({ action: "fill", row: m.row, col: m.col, digit: m.digit }).ok, true);
@@ -257,7 +257,7 @@ async function makeWorld(scenario) {
     if (url === CURRENT_FILE_EXISTS) return { ok: true, json: async () => ({ exists: world.files.has(name) }) };
     if (url === CURRENT_FILE && init.method === "POST") {
       const bytes = toBytes(init.body);
-      if (headers[RESTORE_COPY_HEADER] === "true") {
+      if (headers[FOLDER_HEADER] === "data_dir") {
         world.restoreCopies.set(name, bytes);
         return { ok: true, status: 204 };
       }
@@ -463,6 +463,7 @@ async function launch(platform, cfg, world, ui) {
     config_table: game.getConfigTable(),
     default_save_filename: world.current ?? DEFAULT_SAVE_NAME,
     startup_save_path: world.current ? CURRENT_FILE : null,
+    startup_target: world.current ? { folder: "data_dir", locator: world.current, bound_folder: null } : null,
   };
   const session = sessionMod.createWebSessionFromStartup(boot);
   const win = browserWindow(world);

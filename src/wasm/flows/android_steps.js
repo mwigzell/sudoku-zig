@@ -66,7 +66,7 @@ export function androidSteps(game, session, bridge, options = {}) {
    * @param {string} name
    */
   const writeThroughBridge = (call, name) =>
-    steps.writeGame(ctx, async (bytes) => bridgeWrote(await call(bytesToBase64(bytes)), name), name, { restoreCopy: true });
+    steps.writeGame(ctx, async (bytes) => bridgeWrote(await call(bytesToBase64(bytes)), name), name, { folder: "data_dir" });
   /**
    * Read the file the bridge's picker returns.
    * @param {() => AndroidBridgeResult | Promise<AndroidBridgeResult>} pick
@@ -97,7 +97,7 @@ export function androidSteps(game, session, bridge, options = {}) {
       return writeThroughBridge((b64) => bridge.autosave(b64, target.name), target.name);
     },
     /** The host copy only: a closing app cannot wait for the bridge. */
-    flush: (name) => steps.writeGame(ctx, null, name, { restoreCopy: true, fetchFn: steps.keepaliveFetch(ctx.fetchFn) }),
+    flush: (name) => steps.writeGame(ctx, null, name, { folder: "data_dir", fetchFn: steps.keepaliveFetch(ctx.fetchFn) }),
     reclaimFile: () => writeThroughBridge((b64) => bridge.reclaimFile(b64), session.default_save_filename),
     /** @param {string} name */
     exportPuzzle: async (name) => {

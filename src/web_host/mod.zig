@@ -11,6 +11,9 @@ const file_path = @import("../core/path.zig");
 const forget_mod = @import("../core/flow/forget.zig");
 const save_mod = @import("../core/flow/save.zig");
 const save_defaults = @import("../core/save_defaults.zig");
+const save_target = @import("../core/save_target.zig");
+const Folder = save_target.Folder;
+const SaveTarget = save_target.SaveTarget;
 const router_mod = @import("router.zig");
 const embed = @import("embed.zig");
 
@@ -53,21 +56,32 @@ const Session = struct {
     /// Host-computed startup metadata: web restore depends on capability+path.
     has_current_file: bool,
     current_file: ?[]const u8,
+    /// Kind of the folder `current_file` lives in, and of the file the page bound beside it: the
+    /// stored target the startup JSON hands the page.
+    current_folder: Folder = .other,
+    bound_folder: ?Folder = null,
     host_config_body_buf: [1024]u8,
     /// Allocator for per-request paths and `current_file`; tests pass a leak-checking one.
     gpa: std.mem.Allocator = std.heap.page_allocator,
 
     fn hostConfigBody(self: *Session) ServeError![]const u8 {
         const startup_name = startupFilename(self.current_file);
-        return startup_config.formatHostStartupJsonWithCurrentFile(self.host_config, self.has_current_file, startup_name, &self.host_config_body_buf) catch return ServeError.System;
+        const current: ?SaveTarget = if (self.has_current_file)
+            SaveTarget.init(self.current_folder, startup_name, self.bound_folder)
+        else
+            null;
+        return startup_config.formatHostStartupJsonWithCurrentFile(self.host_config, current, startup_name, &self.host_config_body_buf) catch return ServeError.System;
     }
 };
 
 /// Save file name the web shell is writing (bare name, no folders).
 const FILENAME_HEADER = "X-Sudoku-Filename";
-/// Set when the user's own file was written elsewhere (picker, file handle, Android bridge):
-/// the host copy is only the restore copy and lives in the hidden data dir.
-const RESTORE_COPY_HEADER = "X-Sudoku-Restore-Copy";
+/// The Folder the page asks the host to write (`data_dir` for a copy of a file written elsewhere,
+/// else `default`); the host answers with the Folder it actually wrote.
+const FOLDER_HEADER = "X-Sudoku-Folder";
+/// The kind of the file the page has bound beside the host copy (`other` for a picked file);
+/// absent when nothing is bound. Only the page and the Android bridge know it.
+const BOUND_FOLDER_HEADER = "X-Sudoku-Bound-Folder";
 /// On `DELETE /current-file`: also delete the file itself, not just the restore pointer.
 const DELETE_FILE_HEADER = "X-Sudoku-Delete-File";
 const CURRENT_FILE_PATH = "/current-file";
@@ -181,48 +195,64 @@ fn applyConfigPost(io: std.Io, session: *Session, body: []const u8) ServeError!v
     config_store.save(session.gpa, io, session.data_dir, session.host_config) catch return ServeError.System;
 }
 
-/// Owned write path for a current-file write, and whether it is only the hidden restore copy.
+/// Owned write path for a current-file write, and the kind of folder it lands in.
 const CurrentFileTarget = struct {
     path: []u8,
-    restore_copy: bool,
+    folder: Folder,
 };
 
 /// No current file: the default visible file. Current file with the same (or no) name: that file
-/// in place. A restore copy, or a different name, goes to the hidden data dir.
-fn currentFileTarget(io: std.Io, session: *const Session, save_name: ?[]const u8, restore_copy: bool) !CurrentFileTarget {
+/// in place. A `data_dir` ask, or a different name, goes to the hidden data dir.
+fn currentFileTarget(io: std.Io, session: *const Session, save_name: ?[]const u8, asked: Folder) !CurrentFileTarget {
     const gpa = session.gpa;
     const requested: ?[]const u8 = if (save_name) |n| blk: {
         const trimmed = std.mem.trim(u8, n, " \t");
         break :blk if (validSaveName(trimmed)) trimmed else null;
     } else null;
-    if (restore_copy) {
+    if (asked == .data_dir) {
         const name = requested orelse startupFilename(session.current_file);
-        return .{ .path = try file_path.resolveSavePath(gpa, session.data_dir, name), .restore_copy = true };
+        return .{ .path = try file_path.resolveSavePath(gpa, session.data_dir, name), .folder = .data_dir };
     }
     const current = session.current_file orelse {
         std.Io.Dir.cwd().createDirPath(io, session.visible_save_dir) catch |err| {
             log.warn("could not create save folder {s}: {s}", .{ session.visible_save_dir, @errorName(err) });
         };
-        return .{ .path = try file_path.resolveSavePath(gpa, session.visible_save_dir, requested orelse save_defaults.DEFAULT_SAVE_FILE), .restore_copy = false };
+        return .{ .path = try file_path.resolveSavePath(gpa, session.visible_save_dir, requested orelse save_defaults.DEFAULT_SAVE_FILE), .folder = .default };
     };
-    const in_place: CurrentFileTarget = .{ .path = try gpa.dupe(u8, current), .restore_copy = isRestoreCopyPath(session, current) };
+    const in_place: CurrentFileTarget = .{ .path = try gpa.dupe(u8, current), .folder = folderOf(session, current) };
     const name = requested orelse return in_place;
     if (std.mem.eql(u8, name, std.fs.path.basename(current))) return in_place;
     gpa.free(in_place.path);
-    return .{ .path = try file_path.resolveSavePath(gpa, session.data_dir, name), .restore_copy = true };
+    return .{ .path = try file_path.resolveSavePath(gpa, session.data_dir, name), .folder = .data_dir };
 }
 
-/// A file directly in the hidden data dir, when that dir is not also the visible save folder.
-fn isRestoreCopyPath(session: *const Session, path: []const u8) bool {
-    if (std.mem.eql(u8, session.data_dir, session.visible_save_dir)) return false;
-    return std.mem.eql(u8, std.fs.path.dirname(path) orelse "", session.data_dir);
+/// The kind of folder `path` sits directly in: the hidden data dir (unless it is also the visible
+/// save folder), the visible save folder, or anywhere else.
+fn folderOf(session: *const Session, path: []const u8) Folder {
+    const dir = std.fs.path.dirname(path) orelse "";
+    if (std.mem.eql(u8, dir, session.visible_save_dir)) return .default;
+    if (std.mem.eql(u8, dir, session.data_dir)) return .data_dir;
+    return .other;
+}
+
+/// The Folder the page asked for in `FOLDER_HEADER`: `data_dir` only when it says so, else `default`.
+fn askedFolder(request: []const u8) Folder {
+    const raw = headerValue(request, FOLDER_HEADER) orelse return .default;
+    const asked = std.meta.stringToEnum(Folder, std.mem.trim(u8, raw, " \t")) orelse return .default;
+    return if (asked == .data_dir) .data_dir else .default;
+}
+
+/// The bound file's Folder from `BOUND_FOLDER_HEADER`; null when absent or not a Folder name.
+fn boundFolder(request: []const u8) ?Folder {
+    const raw = headerValue(request, BOUND_FOLDER_HEADER) orelse return null;
+    return std.meta.stringToEnum(Folder, std.mem.trim(u8, raw, " \t"));
 }
 
 /// True when a write of `save_name` would land on an existing file the user can see.
 fn currentFileTargetExists(io: std.Io, session: *const Session, save_name: ?[]const u8) ServeError!bool {
-    const target = currentFileTarget(io, session, save_name, false) catch return ServeError.System;
+    const target = currentFileTarget(io, session, save_name, .default) catch return ServeError.System;
     defer session.gpa.free(target.path);
-    if (target.restore_copy) return false;
+    if (target.folder == .data_dir) return false;
     _ = std.Io.Dir.cwd().statFile(io, target.path, .{}) catch |err| switch (err) {
         error.FileNotFound => {
             log.info("expected: {s} is not there yet ({s})", .{ target.path, @errorName(err) });
@@ -241,8 +271,10 @@ fn currentFileTargetExists(io: std.Io, session: *const Session, save_name: ?[]co
 /// the cause rather than the status code. Nothing here is logged: the host writes no line of its
 /// own for an event core's flow already records once.
 const PointerOutcome = union(enum) {
-    /// The pointer write landed, or the forget reached the state it asked for.
+    /// A forget reached the state it asked for.
     landed,
+    /// The file and pointer write landed, in this kind of folder.
+    wrote: Folder,
     /// The settings store refused, for a cause core words.
     refused: forget_mod.Refusal,
     /// A store error this app cannot explain, carrying its error name.
@@ -268,23 +300,26 @@ fn hostFault(what: []const u8, err: anyerror) PointerOutcome {
 /// Write `body` to the file a save lands on, then record it as the current file. A settings file
 /// the store refuses to read or to write makes the pointer update impossible, so the page is told
 /// core's sentence rather than left with a save it cannot explain.
-fn applyCurrentFilePost(io: std.Io, session: *Session, body: []const u8, save_name: ?[]const u8, restore_copy: bool) PointerOutcome {
-    if (session.data_dir.len == 0 or std.mem.eql(u8, session.data_dir, ".")) return .landed;
+fn applyCurrentFilePost(io: std.Io, session: *Session, body: []const u8, save_name: ?[]const u8, asked: Folder, bound: ?Folder) PointerOutcome {
+    if (session.data_dir.len == 0 or std.mem.eql(u8, session.data_dir, ".")) return .{ .wrote = asked };
 
     config_store.ensureConfigDir(io, session.data_dir);
-    const target = currentFileTarget(io, session, save_name, restore_copy) catch |err| return hostFault("target", err);
+    const target = currentFileTarget(io, session, save_name, asked) catch |err| return hostFault("target", err);
     defer session.gpa.free(target.path);
 
     const transport = file_transport.NativeTransport.make(io);
     transport.write(transport.context, target.path, body) catch |err| return hostFault("file", err);
 
-    config_store.setCurrentFile(session.gpa, io, session.data_dir, target.path) catch |err| return pointerError(err);
+    const stored = SaveTarget.init(target.folder, target.path, bound);
+    config_store.setSaveTarget(session.gpa, io, session.data_dir, stored) catch |err| return pointerError(err);
 
     if (session.current_file) |old| session.gpa.free(old);
     session.current_file = session.gpa.dupe(u8, target.path) catch |err| return hostFault("pointer copy", err);
     session.has_current_file = true;
-    log.info("current-file write: bytes={d} target={s} restore_copy={any}", .{ body.len, target.path, target.restore_copy });
-    return .landed;
+    session.current_folder = target.folder;
+    session.bound_folder = bound;
+    log.info("current-file write: bytes={d} target={s} folder={s}", .{ body.len, target.path, @tagName(target.folder) });
+    return .{ .wrote = target.folder };
 }
 
 /// The host's delete for core's forget: the file the current pointer names, removed with the host's io.
@@ -326,6 +361,8 @@ fn applyCurrentFileForget(io: std.Io, session: *Session, delete_file: bool) Poin
     session.gpa.free(current);
     session.current_file = null;
     session.has_current_file = false;
+    session.current_folder = .other;
+    session.bound_folder = null;
     return .landed;
 }
 
@@ -349,10 +386,18 @@ const PointerStep = enum { save, forget };
 fn answerPointerWrite(w: *std.Io.Writer, step: PointerStep, outcome: PointerOutcome) ServeError!void {
     switch (outcome) {
         .landed => return writeFull(w, "204 No Content", "application/octet-stream", ""),
+        .wrote => |folder| return answerWrote(w, folder),
         .refused => |reason| return answerRefusal(w, step, reason),
         .failed => |reason| return answerFailure(w, step, reason),
         .system => return ServeError.System,
     }
+}
+
+/// A landed write's answer: `{"ok":true,"folder":"<kind>"}`, the Folder the host wrote.
+fn answerWrote(w: *std.Io.Writer, folder: Folder) ServeError!void {
+    var buf: [64]u8 = undefined;
+    const body = std.fmt.bufPrint(&buf, "{{\"ok\":true,\"folder\":\"{s}\"}}", .{@tagName(folder)}) catch return ServeError.System;
+    return writeFull(w, "200 OK", "application/json", body);
 }
 
 /// A refusal's answer: core's sentence for the step that was refused, and the kind the page hands
@@ -506,10 +551,11 @@ fn bindProbe(io: std.Io, bind: BindFn, gate: *ReadyGate, session: *Session) Serv
 pub fn runBlocking(io: std.Io, bind: BindFn, host_cfg: config.Config, data_dir: []const u8, visible_save_dir: []const u8, on_ready: OnReadyFn) ServeError!void {
     shutdown_requested.store(false, .release);
 
-    const current_file = config_store.loadCurrentFile(std.heap.page_allocator, io, data_dir) catch |err| blk: {
+    const stored = config_store.loadSaveTarget(std.heap.page_allocator, io, data_dir) catch |err| blk: {
         log.warn("current file setting unreadable: {s}", .{@errorName(err)});
         break :blk null;
     };
+    const current_file: ?[]const u8 = if (stored) |target| target.locator else null;
     const startup_name = startupFilename(current_file);
     if (current_file) |path| {
         log.info("startup current file: path={s} name={s}", .{ path, startup_name });
@@ -522,6 +568,8 @@ pub fn runBlocking(io: std.Io, bind: BindFn, host_cfg: config.Config, data_dir: 
         .visible_save_dir = visible_save_dir,
         .has_current_file = current_file != null,
         .current_file = current_file,
+        .current_folder = if (stored) |target| target.folder else .other,
+        .bound_folder = if (stored) |target| target.bound_folder else null,
         .host_config_body_buf = undefined,
     };
     defer if (session.current_file) |p| session.gpa.free(p);
@@ -581,7 +629,7 @@ fn serveClient(io: std.Io, session: *Session, rt_router: *Router, client: net.St
     }
     if (std.mem.eql(u8, method, "POST") and std.mem.eql(u8, req_path, CURRENT_FILE_PATH)) {
         const body = requestBody(request) orelse return ServeError.System;
-        try answerPointerWrite(&w.interface, .save, applyCurrentFilePost(io, session, body, headerValue(request, FILENAME_HEADER), headerFlag(request, RESTORE_COPY_HEADER)));
+        try answerPointerWrite(&w.interface, .save, applyCurrentFilePost(io, session, body, headerValue(request, FILENAME_HEADER), askedFolder(request), boundFolder(request)));
         return;
     }
     if (std.mem.eql(u8, method, "DELETE") and std.mem.eql(u8, req_path, CURRENT_FILE_PATH)) {
@@ -1045,10 +1093,19 @@ test "a config POST body is written to config.json on disk" {
     try std.testing.expect(loaded.auto_save);
 }
 
-/// Run the save arm a test expects to land; a refusal or failure fails the test with the outcome it
-/// did answer.
-fn applyFilePostLanded(io: std.Io, session: *Session, body: []const u8, save_name: ?[]const u8, restore_copy: bool) !void {
-    try std.testing.expectEqual(PointerOutcome.landed, applyCurrentFilePost(io, session, body, save_name, restore_copy));
+/// Run the save arm and return the Folder it reports; a refusal or failure fails the test with the
+/// outcome it did answer.
+fn applyFilePostWrote(io: std.Io, session: *Session, body: []const u8, save_name: ?[]const u8, asked: Folder) !Folder {
+    const outcome = applyCurrentFilePost(io, session, body, save_name, asked, null);
+    switch (outcome) {
+        .wrote => |folder| return folder,
+        else => return error.TestFailed,
+    }
+}
+
+/// Run the save arm asking for the default folder, expecting it to land.
+fn applyFilePostLanded(io: std.Io, session: *Session, body: []const u8, save_name: ?[]const u8) !void {
+    _ = try applyFilePostWrote(io, session, body, save_name, .default);
 }
 
 /// Run the forget arm a test expects to land, clearing the pointer exactly as production does.
@@ -1074,7 +1131,7 @@ test "current-file POST writes startup snapshot and updates current_file pointer
     defer if (session.current_file) |p| std.heap.page_allocator.free(p);
 
     const body = "SUD0 v1 sample";
-    try applyFilePostLanded(io, &session, body, null, false);
+    try applyFilePostLanded(io, &session, body, null);
 
     try std.testing.expect(session.has_current_file);
     try std.testing.expect(session.current_file != null);
@@ -1374,7 +1431,7 @@ test "current-file DELETE on a settings file the store cannot write answers with
     try std.testing.expect(std.mem.indexOf(u8, reply, startup_config.SETTINGS_REFUSED_MSG) == null);
 }
 
-test "current-file POST on a writable settings file saves, records the pointer and answers 204" {
+test "current-file POST on a writable settings file saves, records the pointer and answers its Folder" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -1388,7 +1445,8 @@ test "current-file POST on a writable settings file saves, records the pointer a
     var reply_buf: [512]u8 = undefined;
     const reply = try pointerRequestReply(io, &session, "POST", body, "", &reply_buf);
 
-    try std.testing.expect(std.mem.startsWith(u8, reply, "HTTP/1.1 204"));
+    try std.testing.expect(std.mem.startsWith(u8, reply, "HTTP/1.1 200"));
+    try std.testing.expect(std.mem.endsWith(u8, reply, "{\"ok\":true,\"folder\":\"default\"}"));
     try std.testing.expect(std.mem.indexOf(u8, reply, startup_config.SETTINGS_REFUSED_MSG) == null);
 
     const pointer = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
@@ -1437,7 +1495,7 @@ fn forgetScenario(delete_file: bool) !void {
         .host_config_body_buf = undefined,
     };
     defer if (session.current_file) |p| std.heap.page_allocator.free(p);
-    try applyFilePostLanded(io, &session, "broken", null, false);
+    try applyFilePostLanded(io, &session, "broken", null);
     const written = try std.testing.allocator.dupe(u8, session.current_file.?);
     defer std.testing.allocator.free(written);
 
@@ -1682,7 +1740,7 @@ test "current-file POST with no current file writes the visible save folder and 
     };
     defer if (session.current_file) |p| std.heap.page_allocator.free(p);
 
-    try applyFilePostLanded(io, &session, "SUD0 first autosave", save_defaults.DEFAULT_SAVE_FILE, false);
+    try applyFilePostLanded(io, &session, "SUD0 first autosave", save_defaults.DEFAULT_SAVE_FILE);
 
     const expected = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/Documents/Sudoku/sudoku.sud", .{tmp.sub_path});
     defer std.testing.allocator.free(expected);
@@ -1711,8 +1769,8 @@ test "current-file POST keeps writing a visible current file in place" {
     };
     defer if (session.current_file) |p| std.heap.page_allocator.free(p);
 
-    try applyFilePostLanded(io, &session, "SUD0 first", save_defaults.DEFAULT_SAVE_FILE, false);
-    try applyFilePostLanded(io, &session, "SUD0 second", save_defaults.DEFAULT_SAVE_FILE, false);
+    try applyFilePostLanded(io, &session, "SUD0 first", save_defaults.DEFAULT_SAVE_FILE);
+    try applyFilePostLanded(io, &session, "SUD0 second", save_defaults.DEFAULT_SAVE_FILE);
 
     const expected = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/Documents/Sudoku/sudoku.sud", .{tmp.sub_path});
     defer std.testing.allocator.free(expected);
@@ -1742,8 +1800,8 @@ test "current-file POST with a new name keeps the restore copy in the hidden dat
     };
     defer if (session.current_file) |p| std.heap.page_allocator.free(p);
 
-    try applyFilePostLanded(io, &session, "SUD0 first", save_defaults.DEFAULT_SAVE_FILE, false);
-    try applyFilePostLanded(io, &session, "SUD0 renamed", "picked.sud", false);
+    try applyFilePostLanded(io, &session, "SUD0 first", save_defaults.DEFAULT_SAVE_FILE);
+    try applyFilePostLanded(io, &session, "SUD0 renamed", "picked.sud");
 
     const expected = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/data/picked.sud", .{tmp.sub_path});
     defer std.testing.allocator.free(expected);
@@ -1767,7 +1825,7 @@ test "current-file POST supports explicit save name" {
     };
     defer if (session.current_file) |p| std.heap.page_allocator.free(p);
 
-    try applyFilePostLanded(io, &session, "SUD0 named", "custom-save.sud", false);
+    try applyFilePostLanded(io, &session, "SUD0 named", "custom-save.sud");
     try std.testing.expect(session.current_file != null);
     try std.testing.expect(std.mem.endsWith(u8, session.current_file.?, "/custom-save.sud"));
 }
@@ -1789,7 +1847,7 @@ test "host-config default_save_filename follows persisted current_file basename"
     };
     defer if (session.current_file) |p| std.heap.page_allocator.free(p);
 
-    try applyFilePostLanded(io, &session, "SUD0 named", "my-save.sud", false);
+    try applyFilePostLanded(io, &session, "SUD0 named", "my-save.sud");
     const body = try session.hostConfigBody();
     try std.testing.expect(std.mem.indexOf(u8, body, "\"default_save_filename\":\"my-save.sud\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, body, "\"startup_save_path\":\"/current-file\"") != null);
@@ -1812,11 +1870,11 @@ test "current-file POST without explicit name reuses existing current_file basen
     };
     defer if (session.current_file) |p| std.heap.page_allocator.free(p);
 
-    try applyFilePostLanded(io, &session, "SUD0 first", "chosen-name.sud", false);
+    try applyFilePostLanded(io, &session, "SUD0 first", "chosen-name.sud");
     const first = try std.heap.page_allocator.dupe(u8, session.current_file.?);
     defer std.heap.page_allocator.free(first);
 
-    try applyFilePostLanded(io, &session, "SUD0 second", null, false);
+    try applyFilePostLanded(io, &session, "SUD0 second", null);
     try std.testing.expectEqualStrings(first, session.current_file.?);
 }
 
@@ -1837,8 +1895,8 @@ test "current-file POST bound target overwrite does not require replace header" 
     };
     defer if (session.current_file) |p| std.heap.page_allocator.free(p);
 
-    try applyFilePostLanded(io, &session, "SUD0 first", "replace-me.sud", false);
-    try applyFilePostLanded(io, &session, "SUD0 second", "replace-me.sud", false);
+    try applyFilePostLanded(io, &session, "SUD0 first", "replace-me.sud");
+    try applyFilePostLanded(io, &session, "SUD0 second", "replace-me.sud");
 }
 
 fn testSession(data_path: []const u8, visible_path: []const u8) Session {
@@ -1987,7 +2045,7 @@ test "web_host: a long session of moves, config changes and restores leaks nothi
     const requests = [_][]const u8{
         try std.fmt.bufPrint(request_buf[0..1024], "POST {s} HTTP/1.1\r\nContent-Length: {d}\r\n\r\n{s}", .{ CONFIG_PATH, config_body.len, config_body }),
         try std.fmt.bufPrint(request_buf[1024..1280], "POST {s} HTTP/1.1\r\nContent-Length: {d}\r\n\r\n{s}", .{ CURRENT_FILE_PATH, game.len, game }),
-        try std.fmt.bufPrint(request_buf[1280..1536], "POST {s} HTTP/1.1\r\n{s}: true\r\nContent-Length: {d}\r\n\r\n{s}", .{ CURRENT_FILE_PATH, RESTORE_COPY_HEADER, game.len, game }),
+        try std.fmt.bufPrint(request_buf[1280..1536], "POST {s} HTTP/1.1\r\n{s}: data_dir\r\nContent-Length: {d}\r\n\r\n{s}", .{ CURRENT_FILE_PATH, FOLDER_HEADER, game.len, game }),
         try std.fmt.bufPrint(request_buf[1536..1792], "GET {s} HTTP/1.1\r\n\r\n", .{CURRENT_FILE_EXISTS_PATH}),
         try std.fmt.bufPrint(request_buf[1792..2048], "GET {s} HTTP/1.1\r\n\r\n", .{CURRENT_FILE_PATH}),
     };
@@ -2014,7 +2072,7 @@ test "current-file exists reports the visible target the next write lands on" {
     defer if (session.current_file) |p| std.heap.page_allocator.free(p);
 
     try std.testing.expect(!try currentFileTargetExists(io, &session, save_defaults.DEFAULT_SAVE_FILE));
-    try applyFilePostLanded(io, &session, "SUD0 first", save_defaults.DEFAULT_SAVE_FILE, false);
+    try applyFilePostLanded(io, &session, "SUD0 first", save_defaults.DEFAULT_SAVE_FILE);
     try std.testing.expect(try currentFileTargetExists(io, &session, save_defaults.DEFAULT_SAVE_FILE));
 }
 
@@ -2031,9 +2089,65 @@ test "current-file exists never reports the hidden restore copy" {
     var session = testSession(data_path, visible_path);
     defer if (session.current_file) |p| std.heap.page_allocator.free(p);
 
-    try applyFilePostLanded(io, &session, "SUD0 first", save_defaults.DEFAULT_SAVE_FILE, false);
-    try applyFilePostLanded(io, &session, "SUD0 renamed", "picked.sud", false);
+    try applyFilePostLanded(io, &session, "SUD0 first", save_defaults.DEFAULT_SAVE_FILE);
+    try applyFilePostLanded(io, &session, "SUD0 renamed", "picked.sud");
     try std.testing.expect(!try currentFileTargetExists(io, &session, "picked.sud"));
+}
+
+test "current-file POST reports the Folder it wrote" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/data", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+    const visible_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/Documents/Sudoku", .{tmp.sub_path});
+    defer std.testing.allocator.free(visible_path);
+    try std.Io.Dir.cwd().createDirPath(io, data_path);
+
+    var session = testSession(data_path, visible_path);
+    defer if (session.current_file) |p| std.heap.page_allocator.free(p);
+
+    const first = try applyFilePostWrote(io, &session, "SUD0 a", save_defaults.DEFAULT_SAVE_FILE, .default);
+    const copy = try applyFilePostWrote(io, &session, "SUD0 b", save_defaults.DEFAULT_SAVE_FILE, .data_dir);
+    const renamed = try applyFilePostWrote(io, &session, "SUD0 c", "other.sud", .default);
+    try std.testing.expectEqual(Folder.default, first);
+    try std.testing.expectEqual(Folder.data_dir, copy);
+    try std.testing.expectEqual(Folder.data_dir, renamed);
+}
+
+test "current-file POST stores the Folder it wrote and the bound kind the page sent" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/data", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+    const visible_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/Documents/Sudoku", .{tmp.sub_path});
+    defer std.testing.allocator.free(visible_path);
+    try std.Io.Dir.cwd().createDirPath(io, data_path);
+
+    var session = testSession(data_path, visible_path);
+    defer if (session.current_file) |p| std.heap.page_allocator.free(p);
+
+    const outcome = applyCurrentFilePost(io, &session, "SUD0 a", "picked.sud", .data_dir, .other);
+    try std.testing.expectEqual(Folder.data_dir, outcome.wrote);
+
+    const stored = (try config_store.loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    defer std.testing.allocator.free(stored.locator);
+    try std.testing.expectEqual(Folder.data_dir, stored.folder);
+    try std.testing.expectEqual(@as(?Folder, .other), stored.bound_folder);
+    try std.testing.expectEqualStrings(session.current_file.?, stored.locator);
+
+    // The startup JSON hands the page that same target, with the bare file name as locator.
+    const body = try session.hostConfigBody();
+    const target_json = "\"startup_target\":{\"folder\":\"data_dir\",\"locator\":\"picked.sud\",\"bound_folder\":\"other\"}";
+    try std.testing.expect(std.mem.indexOf(u8, body, target_json) != null);
+}
+
+test "a landed write is answered as JSON naming the Folder" {
+    var buf: [256]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buf);
+    try answerWrote(&w, .data_dir);
+    try std.testing.expect(std.mem.endsWith(u8, w.buffered(), "{\"ok\":true,\"folder\":\"data_dir\"}"));
 }
 
 test "restore-copy POST writes the hidden data dir and leaves the visible current file alone" {
@@ -2049,8 +2163,8 @@ test "restore-copy POST writes the hidden data dir and leaves the visible curren
     var session = testSession(data_path, visible_path);
     defer if (session.current_file) |p| std.heap.page_allocator.free(p);
 
-    try applyFilePostLanded(io, &session, "SUD0 visible", save_defaults.DEFAULT_SAVE_FILE, false);
-    try applyFilePostLanded(io, &session, "SUD0 picked", save_defaults.DEFAULT_SAVE_FILE, true);
+    try applyFilePostLanded(io, &session, "SUD0 visible", save_defaults.DEFAULT_SAVE_FILE);
+    _ = try applyFilePostWrote(io, &session, "SUD0 picked", save_defaults.DEFAULT_SAVE_FILE, .data_dir);
 
     const visible_file = try std.fmt.allocPrint(std.testing.allocator, "{s}/{s}", .{ visible_path, save_defaults.DEFAULT_SAVE_FILE });
     defer std.testing.allocator.free(visible_file);

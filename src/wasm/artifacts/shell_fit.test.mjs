@@ -70,6 +70,7 @@ const HOST_CONFIG = {
   },
   default_save_filename: "sudoku.sav",
   startup_save_path: null,
+  startup_target: null,
 };
 
 const CONTENT_TYPES = {

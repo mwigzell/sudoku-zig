@@ -29,12 +29,12 @@ async function autosaveGame() {
     defaultFileExists: () => false,
   };
   const fetchFn = async (url, init) => {
-    if (url === "./current-file") hostNames.push([init.headers["X-Sudoku-Filename"], init.headers["X-Sudoku-Restore-Copy"]]);
+    if (url === "./current-file") hostNames.push([init.headers["X-Sudoku-Filename"], init.headers["X-Sudoku-Folder"]]);
     return { ok: true, status: 204 };
   };
   await moveWithAutosave(game, session, { steps: androidSteps.androidSteps(game, session, bridge, { fetchFn }) });
   assert.deepEqual(bridgeWrites, [[Buffer.from([4, 2]).toString("base64"), "sudoku.sud"]]);
-  assert.deepEqual(hostNames, [["sudoku.sud", "true"]]);
+  assert.deepEqual(hostNames, [["sudoku.sud", "data_dir"]]);
 }
 
 {
@@ -181,7 +181,7 @@ for (const bound of ["", "sudoku.sud"]) {
   const session = { config: { auto_save: true }, boundFilename: "bound.sud", default_save_filename: "sudoku.sud" };
   const flushes = [];
   const fetchFn = async (url, init) => {
-    if (url === "./current-file") flushes.push([init.headers["X-Sudoku-Filename"], init.headers["X-Sudoku-Restore-Copy"], init.keepalive]);
+    if (url === "./current-file") flushes.push([init.headers["X-Sudoku-Filename"], init.headers["X-Sudoku-Folder"], init.keepalive]);
     return { ok: true, status: 204 };
   };
   const win = { addEventListener() {} };
@@ -191,8 +191,8 @@ for (const bound of ["", "sudoku.sud"]) {
   win[autosave.FLUSH_ON_CLOSE_HOOK]();
   await settleFlow();
   assert.deepEqual(flushes, [
-    ["bound.sud", "true", true],
-    ["bound.sud", "true", true],
+    ["bound.sud", "data_dir", true],
+    ["bound.sud", "data_dir", true],
   ]);
 }
 

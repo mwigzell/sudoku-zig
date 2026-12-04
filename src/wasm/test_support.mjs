@@ -80,7 +80,7 @@ function loadNow(game, action, answer) {
     if (step.step === "show_game") shown = step;
     const input = {
       show_game: { input: "ack" },
-      resolve_default_target: { input: "default_target", name: "sudoku.sud" },
+      resolve_default_target: { input: "default_target", target: { folder: "default", locator: "sudoku.sud", bound_folder: null } },
       autosave: { input: "wrote", ok: true, name: step.name },
     }[step.step];
     if (!input) break;
@@ -97,7 +97,7 @@ export function startNewGame(game, line = PUZZLE_LINE, difficulty = "easy") {
 
 /** Open saved-game `bytes` picked as `name` on a real wasm game; returns the `show_game` step. */
 export function openBytes(game, bytes, name = null) {
-  return loadNow(game, { action: "open" }, () => game.flowRead(bytes, name));
+  return loadNow(game, { action: "open" }, () => game.flowRead(bytes, name ? { folder: "other", locator: name, bound_folder: null } : null));
 }
 
 /** Open the game's own bytes under `name` on a real wasm game, as File -> Open does. */

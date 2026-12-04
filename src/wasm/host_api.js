@@ -10,7 +10,10 @@ const CURRENT_FILE_PATH = "./current-file";
 const BUILD_INFO_PATH = "./build-info.json";
 const CURRENT_FILE_EXISTS_PATH = "./current-file-exists";
 const FILENAME_HEADER = "X-Sudoku-Filename";
-const RESTORE_COPY_HEADER = "X-Sudoku-Restore-Copy";
+/** Request header: the Folder the page asks the host to write (`data_dir` or `default`). */
+const FOLDER_HEADER = "X-Sudoku-Folder";
+/** Request header: the kind of the file the page has bound; absent when nothing is bound. */
+const BOUND_FOLDER_HEADER = "X-Sudoku-Bound-Folder";
 const DELETE_FILE_HEADER = "X-Sudoku-Delete-File";
 /** Response header naming which refusal stopped a pointer write, so core words it for the player. */
 const REFUSAL_HEADER = "X-Sudoku-Refusal";
@@ -106,8 +109,17 @@ async function refusalText(res) {
   return (await res.text()).trim();
 }
 
+/** The Folder the host's answer names; the Folder asked for when the answer has no body (a fake host). */
+async function wroteFolder(res, asked) {
+  if (typeof res.json !== "function") return asked;
+  const payload = await res.json();
+  return typeof payload?.folder === "string" ? payload.folder : asked;
+}
+
 /**
- * Write SUD0 bytes as the host copy (`/current-file`); `restoreCopy` keeps it out of the visible folder.
+ * Write SUD0 bytes as the host copy (`/current-file`). `folder` is the Folder asked for (`data_dir` keeps
+ * it out of the visible folder), `boundFolder` the kind of the page's bound file (null when none); the
+ * host answers the Folder it wrote.
  * A refused write names which settings repair applies in `reason` (the host's header) and keeps the
  * host's own sentence in `hostSaid`; the technical status stays in `error`, which is what core's log takes.
  * @returns {Promise<import("./types").PointerWriteResult>}
@@ -116,18 +128,19 @@ export async function persistCurrentFileBytes(
   bytes,
   fetchFn = globalThis.fetch,
   saveName = null,
-  { restoreCopy = false } = {},
+  { folder = "default", boundFolder = null } = {},
 ) {
   const headers = { "Content-Type": "application/octet-stream" };
   if (typeof saveName === "string" && saveName.length > 0) headers[FILENAME_HEADER] = saveName;
-  if (restoreCopy === true) headers[RESTORE_COPY_HEADER] = "true";
+  headers[FOLDER_HEADER] = folder;
+  if (boundFolder) headers[BOUND_FOLDER_HEADER] = boundFolder;
   const res = await fetchFn(CURRENT_FILE_PATH, {
     method: "POST",
     headers,
     body: bytes,
   });
   if (!res.ok) return { ok: false, error: pointerErrorText(res, `current-file persist failed: ${res.status}`), hostSaid: await refusalText(res), reason: refusalReason(res) };
-  return { ok: true };
+  return { ok: true, folder: await wroteFolder(res, folder) };
 }
 
 /** Whether the host's write of `saveName` would land on an existing file the user can see. */

@@ -193,11 +193,17 @@ export type FlowStep =
   | { step: "done" }
   | { ok: false; error: string; step?: undefined };
 
+/** Core's kind of place a file lives in, as the host names it (core's `Folder`). */
+export type Folder = "default" | "data_dir" | "other";
+
+/** Core's `SaveTarget` on the wire: the real file's folder and locator, and the bound file's kind (null: none). */
+export type SaveTarget = { folder: Folder; locator: string; bound_folder: Folder | null };
+
 /** Platform result of a write step; `exists` means a fixed file is there and was left alone,
  * `taken` that this install may not write the file, `writtenNotCurrent` that the bytes landed but
  * the settings store refused to name them the current file (core words that outcome). */
 export type WriteResult =
-  | { ok: true; name?: string }
+  | { ok: true; name?: string; target?: SaveTarget }
   | {
       ok: false;
       exists?: boolean;
@@ -210,7 +216,7 @@ export type WriteResult =
 /** Platform result of a reading step (`restore`, `open`, `import_puzzle`, `paste_puzzle`); a browser
  * pick also carries the file's handle so a saved game can be bound. */
 export type PickResult =
-  | { ok: true; bytes: Uint8Array; name?: string; handle?: FileSystemFileHandle }
+  | { ok: true; bytes: Uint8Array; name?: string; target?: SaveTarget; handle?: FileSystemFileHandle }
   | { ok: false; cancelled?: boolean; error?: string };
 
 /** Platform result of a `persist_config` or `copy_puzzle` step. */
@@ -224,7 +230,7 @@ export type RefusalKind = string;
  * sentence, in the body of a refused write, so the page can show what the host said instead of wording it;
  * `reason` is the refusal kind the host named, handed back to core for either arm. */
 export type PointerWriteResult =
-  | { ok: true }
+  | { ok: true; folder?: Folder }
   | { ok: false; error: string; hostSaid?: string; reason?: RefusalKind | null };
 
 /** Platform result of a `generate_game` step. */
@@ -232,7 +238,7 @@ export type GenerateResult = { ok: true; line: string } | { ok: false; cancelled
 
 /** The platform's handler for each step, used by every flow; handlers report facts and never decide what happens next. */
 export type FlowHandlers = {
-  resolveDefaultTarget: () => string | Promise<string>;
+  resolveDefaultTarget: () => SaveTarget | Promise<SaveTarget>;
   promptMessage: (step: PromptStep) => number | Promise<number>;
   save: (target: GameWrite) => WriteResult | Promise<WriteResult>;
   saveAs: (target: GameWrite) => WriteResult | Promise<WriteResult>;
