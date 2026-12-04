@@ -134,7 +134,11 @@ The `Facade` vtable (`src/core/renderer/facade.zig`, ADR-0009) is the **terminal
 5. **Constructors are pure.** A constructor (`init`, `fromX`, etc.) only sets fields and returns the object. No rendering, no logging, no mutation of external state, no hidden behaviour. The caller controls when and how side effects happen.
 6. **Nothing is silent**: every caught error is logged with its system message (`@errorName(err)`, `err.message`, `e.toString()`), whether or not the user is told. An expected error, part of normal processing, is logged at info as `expected: <why> (<system message>)`; any other at warn or err. A line that cannot reach the host log goes to the console (JS) or stderr (Zig) instead. `scripts/verify-standards.sh` flags new silent catches.
 7. **no God classes**: do not make huge multi-page functions or switch statements. Modularize early so the structure is easy to discern.
-8. **Clean** code style.
+8. **Clean** code style — the owner reads every line, so it must be legible. `zig fmt` does not wrap or cap line width and no gate checks it, so legibility is the author's job.
+   - A statement that nests a struct literal, a call and a conditional, or runs past about 100 columns, is split: name the intermediate values in `const` locals, write a literal one field per line, or extract a named helper.
+   - Do not cram a function body or a whole decision into one line or one expression. A `return` of nested struct literals (`return .{ .save_as = .{ .target = .{ ... }, .replace = false } };`) is the typical offender: build the inner value first, then return it.
+   - A helper must name a concept (`save_target.other(...)`, `SaveFlow.gameWrite`), not merely shorten a line; the same literal built in several places gets one constructor.
+   - Tests follow the same rule: a long assertion gets a named `expected` or `actual` local.
 9. **Central plumbing is mandatory (hard rule).**
    - **HARD RULE (MANDATORY):** Cross-platform behavior policy lives in core modules only (e.g. startup policy, save/restore policy, defaults, user-facing status text, wire-contract fields).
    - **HARD RULE (MANDATORY):** Platform adapters (`src/native/**`, `src/wasm/**`, `src/android/**`) may adapt capabilities only (I/O APIs, picker/clipboard/bridge plumbing, rendering mechanics); they must not define independent policy semantics.
@@ -233,6 +237,25 @@ zig test src/entry_native.zig -lc
 - **`zig build verify` is the gate and runs every test.** A test counts as passing only from a run whose output shows its name.
 - **Never filter from `src/entry_native.zig`** (`-Dtest-filter`, `--test-filter`): a file's tests are only found when a running test calls into it, so a filter can match nothing and still exit 0. `-Dtest-filter` is for single `android-test` methods.
 - **One Zig test on its own:** a temporary root in `src/` that imports the test's file (a root inside a subfolder cannot import `../`), e.g. `src/_one_test.zig` with `test { _ = @import("core/engine/pencil.zig"); }`, then `zig test src/_one_test.zig -lc --test-filter "<name>"`; check the name in the output, then delete the root.
+
+### Build steps (read this, don't guess a command)
+
+Each `zig build <step>` is self-contained — it builds its own dependencies. There is no `zig build` preamble to run first. `zig build` (bare) only builds/installs the native `sudoku` binary; it runs no tests.
+
+- `zig build test` — native Zig unit tests (server mode; use the `zig test` form for full console output).
+- `zig build glue` — native Zig unit tests, then the wasm artifact build, then `node --test src/wasm/` (all `*.test.mjs`). It is the web-layer step but it runs the native tests too.
+- `zig build verify` — the gate: exe + test + fmt + standards + parity + glue + coverage + timing.
+- `zig build run` — build and run the native binary.
+- `zig build web` — serve + open the web UI (long-running server; not a test or build-only step).
+- `zig build wasm` does **not** exist — the wasm artifact (`src/wasm/artifacts/artifact.wasm`) is a dependency of `test`/`glue`/`verify`, not a standalone step.
+
+### Fast inner loop (per layer)
+
+The gate is `zig build verify`, but the fast signal for a single step is per layer — run the layer you touched, not a guess:
+- **Zig (native/core):** `zig test src/entry_native.zig -lc` (full console output, no server mode).
+- **Web JS (`src/wasm/**/*.mjs`):** `node --test src/wasm/flows/startup.test.mjs` for one file (needs the wasm artifact already built), or `zig build glue` for all of it (also runs the native tests).
+- **`zig build web` is a serve-and-open step** (long-running server + browser), not a build-only or test step. Do not run it to "build the wasm" or to run web tests.
+
 ## zig version
 zig version
 
