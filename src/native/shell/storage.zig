@@ -5,7 +5,8 @@ const game_engine = @import("../../core/engine/game_engine.zig");
 const config = @import("../../core/config.zig");
 const config_store = @import("../../core/config_store.zig");
 const flow_mod = @import("../../core/flow/mod.zig");
-const SaveTarget = @import("../../core/save_target.zig").SaveTarget;
+const save_target = @import("../../core/save_target.zig");
+const SaveTarget = save_target.SaveTarget;
 const file_transport = @import("file_transport.zig");
 const path_mod = @import("../../core/path.zig");
 const save_defaults = @import("../../core/save_defaults.zig");
@@ -62,10 +63,11 @@ pub const Storage = struct {
     /// supplies its own.
     gpa: std.mem.Allocator = std.heap.page_allocator,
 
-    /// The current-file pointer saved by the last run, owned by `gpa`; null when there is none.
-    pub fn loadCurrentFile(self: *const @This(), gpa: std.mem.Allocator) ?[]u8 {
+    /// The target the last run saved (pointer and both kinds), its locator owned by `gpa`; null
+    /// when there is none.
+    pub fn loadSaveTarget(self: *const @This(), gpa: std.mem.Allocator) ?SaveTarget {
         const sp = self.config_persist orelse return null;
-        return config_store.loadCurrentFile(gpa, sp.io, sp.data_dir) catch |err| {
+        return config_store.loadSaveTarget(gpa, sp.io, sp.data_dir) catch |err| {
             log.warn("current file setting unreadable: {s}", .{@errorName(err)});
             return null;
         };
@@ -103,28 +105,28 @@ pub const Storage = struct {
         return true;
     }
 
-    /// Carry out a `resolve_default_target` step: `<visible_save_dir>/sudoku.sud`, or the bare
-    /// default name without config persistence. Only the default folder is created on demand;
-    /// a missing current-file folder must still fail the write.
-    pub fn resolveDefaultTarget(self: *const @This(), scratch: []u8) []const u8 {
-        const sp = self.config_persist orelse return copyInto(scratch, save_defaults.DEFAULT_SAVE_FILE);
+    /// Carry out a `resolve_default_target` step: `<visible_save_dir>/sudoku.sud` (kind `default`),
+    /// or the bare default name without config persistence (kind `other`). Only the default folder
+    /// is created on demand; a missing current-file folder must still fail the write.
+    pub fn resolveDefaultTarget(self: *const @This(), scratch: []u8) SaveTarget {
+        const sp = self.config_persist orelse return self.classify(copyInto(scratch, save_defaults.DEFAULT_SAVE_FILE));
         std.Io.Dir.cwd().createDirPath(sp.io, sp.visible_save_dir) catch |err| {
             log.warn("could not create save folder {s}: {s}", .{ sp.visible_save_dir, @errorName(err) });
         };
         const path = path_mod.resolveSavePath(std.heap.page_allocator, sp.visible_save_dir, save_defaults.DEFAULT_SAVE_FILE) catch |err| {
             log.err("default save path failed, using the bare name: {s}", .{@errorName(err)});
-            return copyInto(scratch, save_defaults.DEFAULT_SAVE_FILE);
+            return self.classify(copyInto(scratch, save_defaults.DEFAULT_SAVE_FILE));
         };
         defer std.heap.page_allocator.free(path);
-        return copyInto(scratch, path);
+        return self.classify(copyInto(scratch, path));
     }
 
-    /// Remember `path` as the file the next launch restores; null forgets it. A refusal says which
+    /// Remember `target` (pointer and both kinds) as the file the next launch restores. A refusal says which
     /// settings repair applies, so the caller shows core's words; any other store error carries its
     /// name, because no repair sentence is true of it.
-    pub fn persistCurrentFile(self: *const @This(), path: ?[]const u8) PointerWrite {
+    pub fn persistCurrentFile(self: *const @This(), target: SaveTarget) PointerWrite {
         const sp = self.config_persist orelse return .ok;
-        config_store.setCurrentFile(self.gpa, sp.io, sp.data_dir, path) catch |err|
+        config_store.setSaveTarget(self.gpa, sp.io, sp.data_dir, target) catch |err|
             return pointerWriteFor(err);
         return .ok;
     }
@@ -140,7 +142,7 @@ pub const Storage = struct {
         defer std.heap.page_allocator.free(save_buf);
         const wrote = self.writeNamed(target.target.locator, save_buf, scratch);
         if (wrote != .ok) return wrote;
-        return switch (self.persistCurrentFile(wrote.ok.locator)) {
+        return switch (self.persistCurrentFile(wrote.ok)) {
             .ok => wrote,
             .refused => |reason| .{ .written_not_current = reason },
             .failed => |reason| .{ .failed = reason },
@@ -179,7 +181,7 @@ pub const Storage = struct {
         switch (self.readNamed(path, scratch)) {
             .ok => |got| {
                 read.* = got;
-                return .{ .file = .{ .bytes = got.bytes, .target = SaveTarget.other(got.resolved) } };
+                return .{ .file = .{ .bytes = got.bytes, .target = self.classify(got.resolved) } };
             },
             .failed => |text| return .{ .failed = text },
         }
@@ -192,7 +194,18 @@ pub const Storage = struct {
         defer self.transport.free(self.transport.context, resolved);
         self.transport.write(self.transport.context, resolved, bytes) catch |err| return .{ .failed = @errorName(err) };
         const written = copyInto(scratch, resolved);
-        return .{ .ok = SaveTarget.other(written) };
+        return .{ .ok = self.classify(written) };
+    }
+
+    /// The target for a resolved path: `default` when its directory is the visible save folder
+    /// (compared as strings, trailing `/` ignored, links not followed), else `other`. Native has
+    /// no bound file, and without a visible save folder (tests) every path is `other`.
+    fn classify(self: *const @This(), path: []const u8) SaveTarget {
+        const sp = self.config_persist orelse return SaveTarget.other(path);
+        const dir = std.fs.path.dirname(path) orelse return SaveTarget.other(path);
+        const visible = std.mem.trimEnd(u8, sp.visible_save_dir, "/");
+        const folder: save_target.Folder = if (std.mem.eql(u8, dir, visible)) .default else .other;
+        return SaveTarget.init(folder, path, null);
     }
 
     /// Carry out a `forget_current_file` step: core orders the two writes (clear the pointer, then
@@ -326,11 +339,14 @@ test "resolveDefaultTarget: the default file in the visible folder, creating the
     const target = root.storage(visible).resolveDefaultTarget(&scratch);
     const expected = try std.fmt.allocPrint(std.testing.allocator, "{s}/{s}", .{ visible, save_defaults.DEFAULT_SAVE_FILE });
     defer std.testing.allocator.free(expected);
-    try std.testing.expectEqualStrings(expected, target);
+    try std.testing.expectEqualStrings(expected, target.locator);
+    try std.testing.expectEqual(save_target.Folder.default, target.folder);
     _ = try std.Io.Dir.cwd().statFile(std.testing.io, visible, .{});
 
     const bare: Storage = .{ .transport = file_transport.NativeTransport.make(std.testing.io) };
-    try std.testing.expectEqualStrings(save_defaults.DEFAULT_SAVE_FILE, bare.resolveDefaultTarget(&scratch));
+    const bare_target = bare.resolveDefaultTarget(&scratch);
+    try std.testing.expectEqualStrings(save_defaults.DEFAULT_SAVE_FILE, bare_target.locator);
+    try std.testing.expectEqual(save_target.Folder.other, bare_target.folder);
 }
 
 test "saveGame makes the target the current file; exportPuzzle leaves it alone" {
@@ -358,7 +374,7 @@ test "saveGame makes the target the current file; exportPuzzle leaves it alone" 
 
     const line = try root.path("puzzle.txt");
     defer std.testing.allocator.free(line);
-    _ = store.persistCurrentFile(game);
+    _ = store.persistCurrentFile(SaveTarget.other(game));
     try std.testing.expectEqualStrings(line, store.exportPuzzle(&engine, line, &scratch).ok.locator);
     const bytes = try store.transport.readAll(store.transport.context, line);
     defer store.transport.free(store.transport.context, bytes);
@@ -366,6 +382,80 @@ test "saveGame makes the target the current file; exportPuzzle leaves it alone" 
     const after = (try root.currentFile()) orelse return error.TestFailed;
     defer std.testing.allocator.free(after);
     try std.testing.expectEqualStrings(game, after);
+}
+
+test "a written file is reported default in the visible save folder and other anywhere else" {
+    var root = try TestRoot.init();
+    defer root.deinit();
+    const visible = try root.path("Documents/Sudoku");
+    defer std.testing.allocator.free(visible);
+    const store = root.storage(visible);
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
+    defer engine.deinit();
+    var scratch: [flow_mod.file_session.MAX_NAME_LEN]u8 = undefined;
+    try std.Io.Dir.cwd().createDirPath(std.testing.io, visible);
+
+    const in_visible = try root.path("Documents/Sudoku/game.sud");
+    defer std.testing.allocator.free(in_visible);
+    const default_wrote = store.saveGame(&engine, GameWrite.named(in_visible, false), &scratch);
+    try std.testing.expectEqual(save_target.Folder.default, default_wrote.ok.folder);
+    try std.testing.expectEqual(@as(?save_target.Folder, null), default_wrote.ok.bound_folder);
+
+    const elsewhere = try root.path("game.sud");
+    defer std.testing.allocator.free(elsewhere);
+    const other_wrote = store.saveGame(&engine, GameWrite.named(elsewhere, false), &scratch);
+    try std.testing.expectEqual(save_target.Folder.other, other_wrote.ok.folder);
+}
+
+test "a file read from the visible save folder is reported default, one elsewhere other" {
+    var root = try TestRoot.init();
+    defer root.deinit();
+    const visible = try root.path("Documents/Sudoku");
+    defer std.testing.allocator.free(visible);
+    const store = root.storage(visible);
+    var scratch: [flow_mod.file_session.MAX_NAME_LEN]u8 = undefined;
+    var read: ?ReadResult = null;
+    defer if (read) |r| {
+        store.transport.free(store.transport.context, r.resolved);
+        store.transport.free(store.transport.context, r.bytes);
+    };
+    try std.Io.Dir.cwd().createDirPath(std.testing.io, visible);
+
+    const in_visible = try root.path("Documents/Sudoku/game.sud");
+    defer std.testing.allocator.free(in_visible);
+    try store.transport.write(store.transport.context, in_visible, "x");
+    const default_read = store.open(in_visible, &scratch, &read).file;
+    try std.testing.expectEqual(save_target.Folder.default, default_read.target.?.folder);
+
+    store.transport.free(store.transport.context, read.?.resolved);
+    store.transport.free(store.transport.context, read.?.bytes);
+    read = null;
+    const elsewhere = try root.path("puzzle.sud");
+    defer std.testing.allocator.free(elsewhere);
+    try store.transport.write(store.transport.context, elsewhere, "x");
+    const other_read = store.importPuzzle(elsewhere, &scratch, &read).file;
+    try std.testing.expectEqual(save_target.Folder.other, other_read.target.?.folder);
+}
+
+test "saveGame stores the file's kind beside the pointer, so the next launch finds both" {
+    var root = try TestRoot.init();
+    defer root.deinit();
+    const visible = try root.path("Documents/Sudoku");
+    defer std.testing.allocator.free(visible);
+    const store = root.storage(visible);
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
+    defer engine.deinit();
+    var scratch: [flow_mod.file_session.MAX_NAME_LEN]u8 = undefined;
+    try std.Io.Dir.cwd().createDirPath(std.testing.io, visible);
+
+    const game = try root.path("Documents/Sudoku/game.sud");
+    defer std.testing.allocator.free(game);
+    _ = store.saveGame(&engine, GameWrite.named(game, false), &scratch);
+    const stored = (try config_store.loadSaveTarget(std.testing.allocator, std.testing.io, root.dir)) orelse
+        return error.TestFailed;
+    defer std.testing.allocator.free(stored.locator);
+    try std.testing.expectEqualStrings(game, stored.locator);
+    try std.testing.expectEqual(save_target.Folder.default, stored.folder);
 }
 
 test "saveGame: a file already there answers exists unless replacing is allowed" {
@@ -431,7 +521,7 @@ test "a failed write reports why and keeps the current file" {
     var scratch: [flow_mod.file_session.MAX_NAME_LEN]u8 = undefined;
     const kept = try root.path("kept.sud");
     defer std.testing.allocator.free(kept);
-    _ = store.persistCurrentFile(kept);
+    _ = store.persistCurrentFile(SaveTarget.other(kept));
     const unwritable = try root.path("no-such-folder/game.sud");
     defer std.testing.allocator.free(unwritable);
 
@@ -452,7 +542,7 @@ test "forgetCurrentFile: deletes the file only when asked, and forgets it either
 
     for ([_]bool{ false, true }) |delete| {
         try store.transport.write(store.transport.context, file, "x");
-        _ = store.persistCurrentFile(file);
+        _ = store.persistCurrentFile(SaveTarget.other(file));
         try std.testing.expect(store.forgetCurrentFile(.{ .path = file, .delete = delete }) == .forgotten);
         try std.testing.expectEqual(!delete, store.exists(file));
         try std.testing.expect((try root.currentFile()) == null);

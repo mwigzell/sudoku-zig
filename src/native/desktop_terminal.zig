@@ -43,10 +43,10 @@ pub fn run(io: std.Io, gpa: std.mem.Allocator, cfg: config.Config, data_dir: []c
     var game = try sudoku.Sudoku.init(cfg, facade_f, file_transport.NativeTransport.make(host.io), host.writer(), config_persist);
     defer game.deinit();
 
-    const current_file = game.storage.loadCurrentFile(gpa);
-    defer if (current_file) |path| gpa.free(path);
+    const remembered = game.storage.loadSaveTarget(gpa);
+    defer if (remembered) |target| gpa.free(target.locator);
 
-    try game.runStartupFlow(current_file);
+    try game.runStartupFlow(remembered);
     while (true) if (try game.turn()) break;
 
     log.debug("Ending sudoku game.", .{});

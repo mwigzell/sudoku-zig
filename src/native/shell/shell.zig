@@ -14,7 +14,8 @@ const startup_engine = @import("../../core/startup/engine.zig");
 const startup_config = @import("../../core/startup/config.zig");
 const file_policy = @import("../../core/file_policy.zig");
 const flow_mod = @import("../../core/flow/mod.zig");
-const SaveTarget = @import("../../core/save_target.zig").SaveTarget;
+const save_target = @import("../../core/save_target.zig");
+const SaveTarget = save_target.SaveTarget;
 const legend = @import("../../core/renderer/legend.zig");
 
 const host_mod = @import("../host.zig");
@@ -70,9 +71,9 @@ pub const Sudoku = struct {
             .out = out,
             .engine = try startup_engine.initEngineFromStartup(cfg),
         };
-        const current = sudoku.storage.loadCurrentFile(std.heap.page_allocator);
-        defer if (current) |p| std.heap.page_allocator.free(p);
-        sudoku.file_session.setCurrentFile(if (current) |p| SaveTarget.other(p) else null);
+        const current = sudoku.storage.loadSaveTarget(std.heap.page_allocator);
+        defer if (current) |t| std.heap.page_allocator.free(t.locator);
+        sudoku.file_session.setCurrentFile(current);
         return sudoku;
     }
 
@@ -90,10 +91,7 @@ pub const Sudoku = struct {
                 transport.free(transport.context, o.bytes);
             };
             const input: flow_mod.Input = switch (step) {
-                .resolve_default_target => blk: {
-                    const path = self.storage.resolveDefaultTarget(&scratch);
-                    break :blk .{ .default_target = SaveTarget.other(path) };
-                },
+                .resolve_default_target => .{ .default_target = self.storage.resolveDefaultTarget(&scratch) },
                 .prompt_message => |prompt| .{ .pressed = try self.renderer.promptMessage(prompt) },
                 .save, .save_as, .autosave => |target| .{ .wrote = self.storage.saveGame(&self.engine, target, &scratch) },
                 .export_puzzle => |name| .{ .wrote = self.storage.exportPuzzle(&self.engine, name, &scratch) },
@@ -159,7 +157,7 @@ pub const Sudoku = struct {
         const not_remembered: ?[]const u8 = blk: {
             if (!game.loaded) break :blk null;
             const file = game.file orelse break :blk null;
-            break :blk switch (self.storage.persistCurrentFile(file.locator)) {
+            break :blk switch (self.storage.persistCurrentFile(file)) {
                 .ok => null,
                 .refused => |reason| flow_mod.command.loadedNotRememberedMsg(reason),
                 // Not a settings repair: the game still shows, and the store's error name is recorded
@@ -233,10 +231,10 @@ pub const Sudoku = struct {
     }
 
     /// Run the shared startup flow: restore `current_file`, start a new game, or show the idle board.
-    pub fn runStartupFlow(self: *@This(), current_file: ?[]const u8) Error!void {
-        const current: ?flow_mod.startup.CurrentFile = if (current_file) |path| .{
-            .path = path,
-            .current = SaveTarget.other(path),
+    pub fn runStartupFlow(self: *@This(), remembered: ?SaveTarget) Error!void {
+        const current: ?flow_mod.startup.CurrentFile = if (remembered) |target| .{
+            .path = target.locator,
+            .current = target,
         } else null;
         self.flow = .{ .startup = flow_mod.StartupFlow.init(&self.engine, &self.file_session, &self.cfg, current) };
         switch (try self.runFlow()) {
@@ -578,12 +576,52 @@ test "startup: an accepted new game is written and shows core's saved-to line be
     var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport.asTransport(), &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = MemoryTransport.DIR });
     defer app.deinit();
 
-    try app.runStartupFlow("startup.sud");
+    try app.runStartupFlow(SaveTarget.other("startup.sud"));
 
     // One question (the solved prompt); the write itself is a continuation and does not ask.
     try std.testing.expectEqual(@as(usize, 1), facade_impl.replace_prompts);
     try std.testing.expectEqualStrings(std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{MemoryTransport.DIR ++ "/startup.sud"}), facade_impl.last_render_msg.?);
     try std.testing.expect(!app.engine.state.board.isSolved());
+}
+
+test "startup restores the game and follows the kinds stored in config.json" {
+    const test_defaults = @import("../../test/config_defaults.zig");
+    const solved_line = "534678912672195348198342567859761423426853791713924856961537284287419635345286179";
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(gpa, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer gpa.free(data_path);
+
+    var transport = MemoryTransport.init(gpa);
+    defer transport.deinit();
+    var saved = try game_engine.GameEngine.init(solved_line, test_defaults.testConfigDefaults());
+    defer saved.deinit();
+    const bytes = try saved.toSaveFormat(gpa);
+    defer gpa.free(bytes);
+    const locator = MemoryTransport.DIR ++ "/startup.sud";
+    try transport.put(locator, bytes);
+    const stored = SaveTarget.init(.data_dir, locator, .other);
+    try config_store.setSaveTarget(gpa, io, data_path, stored);
+
+    var cfg = test_defaults.testConfigDefaults();
+    cfg.auto_restore = true;
+    cfg.auto_new = false;
+    var facade_impl = DeterministicFacade{ .steps = &[_]command.ParseCommandResult{} };
+    var out = std.Io.Writer.Allocating.init(gpa);
+    defer out.deinit();
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport.asTransport(), &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = MemoryTransport.DIR });
+    defer app.deinit();
+
+    const remembered = app.storage.loadSaveTarget(gpa);
+    defer if (remembered) |t| gpa.free(t.locator);
+    try app.runStartupFlow(remembered);
+
+    const followed = app.file_session.currentFile().?;
+    try std.testing.expectEqual(save_target.Folder.data_dir, followed.folder);
+    try std.testing.expectEqual(@as(?save_target.Folder, .other), followed.bound_folder);
+    try std.testing.expectEqualStrings(locator, followed.locator);
 }
 
 test "showGameWithStatus forwards startup status to renderer" {
@@ -694,7 +732,7 @@ fn restoreFailureScenario(delete: bool) !void {
     defer app.deinit();
     const before = app.engine.toPuzzle();
 
-    try app.runStartupFlow(broken_path);
+    try app.runStartupFlow(SaveTarget.other(broken_path));
 
     const after = app.engine.toPuzzle();
     try std.testing.expectEqualSlices(u8, &before, &after);
@@ -754,7 +792,7 @@ test "startup: a refused forget leaves the save, shows core's sentence and ends"
     var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport, &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = data_path });
     defer app.deinit();
 
-    try app.runStartupFlow(broken_path);
+    try app.runStartupFlow(SaveTarget.other(broken_path));
 
     // The clear was refused before the file was touched, so Delete left it in place.
     _ = try std.Io.Dir.cwd().statFile(io, broken_path, .{});
@@ -799,7 +837,7 @@ test "startup: a forget the adapter could not complete shows core's generic fail
     var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 2 });
     app.storage.gpa = failing.allocator();
 
-    try app.runStartupFlow(broken_path);
+    try app.runStartupFlow(SaveTarget.other(broken_path));
 
     // The clear failed before the delete, so the file Delete asked for is still on disk.
     _ = try std.Io.Dir.cwd().statFile(io, broken_path, .{});

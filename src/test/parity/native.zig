@@ -17,6 +17,7 @@ const cell = @import("../../core/board/cell.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const game_engine = @import("../../core/engine/game_engine.zig");
 const config_store = @import("../../core/config_store.zig");
+const SaveTarget = @import("../../core/save_target.zig").SaveTarget;
 const test_defaults = @import("../config_defaults.zig");
 const MemoryTransport = @import("../support/memory_transport.zig").MemoryTransport;
 
@@ -594,7 +595,8 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
 
     var app = try rig.launch(cfg);
     defer app.deinit();
-    try app.runStartupFlow(if (scenario.current_file) |f| f.name else null);
+    const remembered: ?SaveTarget = if (scenario.current_file) |f| SaveTarget.other(f.name) else null;
+    try app.runStartupFlow(remembered);
     if (scenario.expect.solved_after_startup) |solved| {
         try std.testing.expectEqual(solved, app.engine.state.board.isSolved());
     }
@@ -614,7 +616,7 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
             const next = try rig.launch(app.cfg);
             app.deinit();
             app = next;
-            try app.runStartupFlow(path);
+            try app.runStartupFlow(SaveTarget.other(path));
             continue;
         }
         if (step.close != null) return error.CloseIsNotANativeStep;
