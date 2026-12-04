@@ -25,6 +25,8 @@ pub const prompt_dialog_js: []const u8 = @embedFile("../wasm/dialogs/prompt_dial
 pub const client_log_js: []const u8 = @embedFile("../wasm/client_log.js");
 /// Web session and current-file label (`/session.js`).
 pub const session_js: []const u8 = @embedFile("../wasm/flows/session.js");
+/// The page's one SaveTarget constructor (`/save_target.js`).
+pub const save_target_js: []const u8 = @embedFile("../wasm/save_target.js");
 /// Host HTTP calls (`/host_api.js`).
 pub const host_api_js: []const u8 = @embedFile("../wasm/host_api.js");
 /// Generate step answerer (`/generate.js`).
@@ -124,6 +126,10 @@ test "embedded client_log.js is non-empty" {
 
 test "embedded session.js is non-empty" {
     try std.testing.expect(session_js.len > 0);
+}
+
+test "embedded save_target.js is non-empty" {
+    try std.testing.expect(save_target_js.len > 0);
 }
 
 test "embedded host_api.js is non-empty" {

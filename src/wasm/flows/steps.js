@@ -4,6 +4,7 @@ import * as clipboardMod from "../clipboard.js";
 import * as files from "../files.js";
 import * as generate from "../gen/generate.js";
 import * as hostApi from "../host_api.js";
+import * as saveTarget from "../save_target.js";
 import * as sessionMod from "./session.js";
 import * as statusBar from "../status_bar.js";
 
@@ -93,7 +94,8 @@ export async function writeGame(ctx, writeUserFile, name, { folder, bound = () =
   }
   ctx.session.boundFilename = written;
   sessionMod.syncCurrentFileLabels(ctx.session);
-  return { ok: true, name: written, target: { folder: hosted.folder, locator: written, bound_folder: boundFolder } };
+  const target = saveTarget.init(hosted.folder, written, boundFolder);
+  return { ok: true, name: written, target };
 }
 
 /**
@@ -104,7 +106,7 @@ export async function writeGame(ctx, writeUserFile, name, { folder, bound = () =
 export function sharedSteps(ctx) {
   const { game, session, win, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, download, exportText } = ctx;
   return {
-    resolveDefaultTarget: () => ({ folder: "default", locator: session.default_save_filename, bound_folder: null }),
+    resolveDefaultTarget: () => saveTarget.init("default", session.default_save_filename),
     promptMessage: (step) => (promptDialog ? promptDialog.show(step) : step.dismiss ?? step.default),
     exportPuzzle: async (name) => {
       const exported = game.toPuzzle();

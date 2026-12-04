@@ -199,6 +199,11 @@ fn applyConfigPost(io: std.Io, session: *Session, body: []const u8) ServeError!v
 const CurrentFileTarget = struct {
     path: []u8,
     folder: Folder,
+
+    /// A target for the owned `path`, which sits in `folder`.
+    fn init(path: []u8, folder: Folder) CurrentFileTarget {
+        return .{ .path = path, .folder = folder };
+    }
 };
 
 /// No current file: the default visible file. Current file with the same (or no) name: that file
@@ -211,19 +216,24 @@ fn currentFileTarget(io: std.Io, session: *const Session, save_name: ?[]const u8
     } else null;
     if (asked == .data_dir) {
         const name = requested orelse startupFilename(session.current_file);
-        return .{ .path = try file_path.resolveSavePath(gpa, session.data_dir, name), .folder = .data_dir };
+        const path = try file_path.resolveSavePath(gpa, session.data_dir, name);
+        return CurrentFileTarget.init(path, .data_dir);
     }
     const current = session.current_file orelse {
         std.Io.Dir.cwd().createDirPath(io, session.visible_save_dir) catch |err| {
             log.warn("could not create save folder {s}: {s}", .{ session.visible_save_dir, @errorName(err) });
         };
-        return .{ .path = try file_path.resolveSavePath(gpa, session.visible_save_dir, requested orelse save_defaults.DEFAULT_SAVE_FILE), .folder = .default };
+        const default_name = requested orelse save_defaults.DEFAULT_SAVE_FILE;
+        const path = try file_path.resolveSavePath(gpa, session.visible_save_dir, default_name);
+        return CurrentFileTarget.init(path, .default);
     };
-    const in_place: CurrentFileTarget = .{ .path = try gpa.dupe(u8, current), .folder = folderOf(session, current) };
+    const current_copy = try gpa.dupe(u8, current);
+    const in_place = CurrentFileTarget.init(current_copy, folderOf(session, current));
     const name = requested orelse return in_place;
     if (std.mem.eql(u8, name, std.fs.path.basename(current))) return in_place;
     gpa.free(in_place.path);
-    return .{ .path = try file_path.resolveSavePath(gpa, session.data_dir, name), .folder = .data_dir };
+    const moved = try file_path.resolveSavePath(gpa, session.data_dir, name);
+    return CurrentFileTarget.init(moved, .data_dir);
 }
 
 /// The kind of folder `path` sits directly in: the hidden data dir (unless it is also the visible
@@ -805,6 +815,7 @@ test "web_host: embedded JS transitive imports resolve to embedded routes" {
         .{ .name = "dialogs/prompt_dialog.js", .body = embed.prompt_dialog_js },
         .{ .name = "client_log.js", .body = embed.client_log_js },
         .{ .name = "flows/session.js", .body = embed.session_js },
+        .{ .name = "save_target.js", .body = embed.save_target_js },
         .{ .name = "host_api.js", .body = embed.host_api_js },
         .{ .name = "gen/generate.js", .body = embed.generate_js },
         .{ .name = "clipboard.js", .body = embed.clipboard_js },
@@ -949,6 +960,7 @@ test "web_host: route map resolves every served path" {
         .{ .path = "/dialogs/prompt_dialog.js", .expected = .prompt_dialog },
         .{ .path = "/client_log.js", .expected = .client_log },
         .{ .path = "/flows/session.js", .expected = .session },
+        .{ .path = "/save_target.js", .expected = .save_target },
         .{ .path = "/host_api.js", .expected = .host_api },
         .{ .path = "/gen/generate.js", .expected = .generate },
         .{ .path = "/clipboard.js", .expected = .clipboard },
@@ -2239,6 +2251,9 @@ test "web_host: allDelivered false until each route marked, true after; re-marki
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.session);
+    try std.testing.expect(!r.allDelivered());
+
+    r.markDelivered(.save_target);
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.host_api);

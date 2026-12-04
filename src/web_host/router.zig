@@ -19,6 +19,7 @@ pub const RouteResult = enum {
     prompt_dialog,
     client_log,
     session,
+    save_target,
     host_api,
     generate,
     clipboard,
@@ -84,6 +85,7 @@ pub const Router = struct {
         if (std.mem.eql(u8, path, "/dialogs/prompt_dialog.js")) return .prompt_dialog;
         if (std.mem.eql(u8, path, "/client_log.js")) return .client_log;
         if (std.mem.eql(u8, path, "/flows/session.js")) return .session;
+        if (std.mem.eql(u8, path, "/save_target.js")) return .save_target;
         if (std.mem.eql(u8, path, "/host_api.js")) return .host_api;
         if (std.mem.eql(u8, path, "/gen/generate.js")) return .generate;
         if (std.mem.eql(u8, path, "/clipboard.js")) return .clipboard;
@@ -148,6 +150,7 @@ pub const Router = struct {
             .prompt_dialog => embed.prompt_dialog_js,
             .client_log => embed.client_log_js,
             .session => embed.session_js,
+            .save_target => embed.save_target_js,
             .host_api => embed.host_api_js,
             .generate => embed.generate_js,
             .clipboard => embed.clipboard_js,
@@ -193,7 +196,7 @@ pub const Router = struct {
             .build_info, .host_config => "application/json",
             .site_webmanifest => "application/manifest+json",
             .brand_favicon_16, .brand_favicon_32, .brand_apple_touch_icon, .brand_android_chrome_192, .brand_android_chrome_512, .brand_splash_mark_256, .brand_about_variant_96 => "image/png",
-            .glue, .gen_client, .gen_worker, .app_boot, .app_wire, .status_bar, .play_pad, .prompt_dialog, .client_log, .session, .host_api, .generate, .clipboard, .autosave, .files, .steps, .web_steps, .android_steps, .startup, .board, .menu, .menu_bar, .theme, .file_menu, .step_runner, .android_bridge, .generating, .gen_progress_rows, .region, .marks, .shortcuts, .help, .settings => "text/javascript",
+            .glue, .gen_client, .gen_worker, .app_boot, .app_wire, .status_bar, .play_pad, .prompt_dialog, .client_log, .session, .save_target, .host_api, .generate, .clipboard, .autosave, .files, .steps, .web_steps, .android_steps, .startup, .board, .menu, .menu_bar, .theme, .file_menu, .step_runner, .android_bridge, .generating, .gen_progress_rows, .region, .marks, .shortcuts, .help, .settings => "text/javascript",
         };
     }
 };

@@ -1,6 +1,7 @@
 // step_runner.js — carries out core flow steps on the web: core (wasm) decides
 // what happens next; handlers only do the platform work and report back.
 
+import * as saveTarget from "../save_target.js";
 
 /** @typedef {import("../types").GameApi} GameApi */
 /** @typedef {import("../types").FlowStart} FlowStart */
@@ -134,7 +135,7 @@ function outcomeInput(input, result) {
 function readTarget(result) {
   if (result.target) return result.target;
   if (typeof result.name !== "string" || result.name.length === 0) return null;
-  return { folder: "other", locator: result.name, bound_folder: null };
+  return saveTarget.init("other", result.name);
 }
 
 /**

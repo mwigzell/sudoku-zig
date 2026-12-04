@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import * as autosave from "./autosave.js";
+import * as saveTarget from "../save_target.js";
 import * as stepRunner from "./step_runner.js";
 import * as webSteps from "./web_steps.js";
 import { noPromptDialog, promptDialogStub, hostFetch, moveWithAutosave, postedCurrentFile, settleFlow, withCoreFlow, coreText } from "../test_support.mjs";
@@ -261,9 +262,9 @@ function refusingHost(reason, body) {
   const session = { config: { auto_save: true }, default_save_filename: "sudoku.sud", boundFilename: null };
   const steps = webSteps.webSteps(game, session, { fetchFn });
   const wrote = await steps.autosave({ name: "sudoku.sud", replace: true });
-  assert.deepEqual(wrote.target, { folder: "default", locator: "sudoku.sud", bound_folder: null });
+  assert.deepEqual(wrote.target, saveTarget.init("default", "sudoku.sud"));
 
   session.fileHandle = { createWritable: async () => ({ write: async () => {}, close: async () => {} }) };
   const bound = await steps.autosave({ name: "sudoku.sud", replace: true });
-  assert.deepEqual(bound.target, { folder: "default", locator: "sudoku.sud", bound_folder: "other" });
+  assert.deepEqual(bound.target, saveTarget.init("default", "sudoku.sud", "other"));
 }

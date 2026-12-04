@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import * as stepRunner from "./step_runner.js";
 import * as clientLog from "../client_log.js";
 import * as hostApi from "../host_api.js";
+import * as saveTarget from "../save_target.js";
 import { loadCoreFlow, loadGame, openAs, PUZZLE_LINE, startNewGame, coreText, fillText } from "../test_support.mjs";
 
 /**
@@ -23,7 +24,7 @@ function recordPrompt(log, step, yes) {
 const STARTUP_START = {
   flow: stepRunner.FLOW_STARTUP,
   path: "/current-file",
-  target: { folder: "data_dir", locator: "game.sud", bound_folder: null },
+  target: saveTarget.init("data_dir", "game.sud"),
 };
 
 /** Handlers that record every step and answer from the options; `exists` makes a write without `replace` find its file there. */
@@ -38,7 +39,7 @@ function recordingHandlers({ exists = false, yes = false, write = (name) => ({ o
     log,
     resolveDefaultTarget: () => {
       log.push(["default"]);
-      return { folder: "default", locator: defaultName, bound_folder: null };
+      return saveTarget.init("default", defaultName);
     },
     promptMessage: (step) => recordPrompt(log, step, yes),
     save: writeStep(stepRunner.STEP_SAVE),

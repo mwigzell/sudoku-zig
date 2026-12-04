@@ -1,6 +1,7 @@
 // startup.test.mjs — web startup: host config boot and the core startup flow.
 
 import assert from "node:assert/strict";
+import * as saveTarget from "../save_target.js";
 import * as sessionMod from "./session.js";
 import * as startupMod from "./startup.js";
 import * as webSteps from "./web_steps.js";
@@ -39,7 +40,7 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
 
 // ── initializeWebSession: host config boot + host startup policy payload ──
 {
-  const stored = { folder: "data_dir", locator: "sudoku_save.sud", bound_folder: "other" };
+  const stored = saveTarget.init("data_dir", "sudoku_save.sud", "other");
   const hostCfg = { config: PLAYER_CONFIG, default_save_filename: "sudoku_save.sud", startup_save_path: "/current-file", startup_target: stored };
   const bootCalls = [];
   const buildInfoCalls = [];
@@ -119,7 +120,7 @@ async function runStartupScenario({ config = {}, currentFile = null, answers = [
     config_table: game.getConfigTable(),
     default_save_filename: currentFile?.name ?? "sudoku.sud",
     startup_save_path: currentFile ? HOST_CURRENT_FILE : null,
-    startup_target: currentFile ? { folder: "data_dir", locator: currentFile.name, bound_folder: null } : null,
+    startup_target: currentFile ? saveTarget.init("data_dir", currentFile.name) : null,
   };
   const session = sessionMod.createWebSessionFromStartup(boot);
   const promptDialog = {
