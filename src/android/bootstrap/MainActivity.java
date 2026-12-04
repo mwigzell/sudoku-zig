@@ -88,6 +88,9 @@ public final class MainActivity extends Activity {
     private static final String KEY_ERROR = "error";
     private static final String KEY_REASON = "reason";
     private static final String KEY_NAME = "name";
+    private static final String KEY_BOUND = "bound";
+    private static final String BOUND_DEFAULT = "default";
+    private static final String BOUND_OTHER = "other";
     private static final String KEY_BASE64 = "base64";
     private static final String JSON_FAILED_FALLBACK = "{\"" + KEY_OK + "\":false}";
     /** Failure kinds the bridge reports to JS; core words what the user sees, the kind and detail are logged. */
@@ -520,12 +523,22 @@ public final class MainActivity extends Activity {
         return jsonResult(KEY_OK, false, KEY_REASON, REASON_TAKEN, KEY_NAME, name);
     }
 
-    private static String jsonSaveOk(String name) {
-        return jsonResult(KEY_OK, true, KEY_NAME, name);
+    /** A save succeeded; `bound` is the bound file's kind, left out when nothing is bound. */
+    private String jsonSaveOk(String name) {
+        return jsonResult(KEY_OK, true, KEY_NAME, name, KEY_BOUND, boundKind());
     }
 
-    private static String jsonOpenOk(String name, String base64) {
-        return jsonResult(KEY_OK, true, KEY_NAME, name, KEY_BASE64, base64);
+    /** An open succeeded; `bound` is the bound file's kind, left out when nothing is bound. */
+    private String jsonOpenOk(String name, String base64) {
+        return jsonResult(KEY_OK, true, KEY_NAME, name, KEY_BASE64, base64, KEY_BOUND, boundKind());
+    }
+
+    /** `default` for the app's own entry in the default folder, else `other`; null when nothing is bound. */
+    private String boundKind() {
+        final Uri bound = currentUri();
+        if (bound == null) return null;
+        final Uri owned = findOwnedDefaultVisible(displayNameOf(bound, DEFAULT_SAVE_FILENAME));
+        return bound.equals(owned) ? BOUND_DEFAULT : BOUND_OTHER;
     }
 
     /** Decode the page's Base64 payload and hand the bytes to `save`; a bad payload fails the call. */

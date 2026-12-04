@@ -357,6 +357,26 @@ public final class FileBridgeTest {
     }
 
     @Test
+    public void theDefaultEntryIsStoredAsTheBoundKindDefault() throws IOException {
+        launchApp();
+        startEasyGame();
+
+        fillAnEmptyCell();
+        awaitDefaultEntry();
+        awaitStoredBoundKind("default");
+    }
+
+    @Test
+    public void aPickedFileIsStoredAsTheBoundKindOther() throws IOException {
+        reachTakenAskAfterReinstall();
+
+        need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
+        saveInCreatePicker(CHOSEN_NAME);
+        awaitChosenNamePath();
+        awaitStoredBoundKind("other");
+    }
+
+    @Test
     public void autosaveAfterAnotherNewGameRewritesTheBoundFile() throws IOException {
         launchApp();
         startEasyGame();
@@ -1095,6 +1115,19 @@ public final class FileBridgeTest {
     private String boundNameNow() throws IOException {
         final Matcher m = BOUND_NAME.matcher(sh("run-as " + APP + " cat " + BINDING_PREFS + " 2>/dev/null\n"));
         return m.find() ? m.group(1) : "";
+    }
+
+    /** Wait until `config.json` stores `kind` as the bound file's kind. */
+    private void awaitStoredBoundKind(String kind) throws IOException {
+        final Pattern stored = Pattern.compile("\"bound_file_folder\"\\s*:\\s*\"" + kind + "\"");
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        String config = "";
+        while (SystemClock.uptimeMillis() <= deadline) {
+            config = sh("run-as " + APP + " cat files/config.json 2>/dev/null\n");
+            if (stored.matcher(config).find()) return;
+            SystemClock.sleep(POLL_MS);
+        }
+        fail("config.json does not store bound kind " + kind + ": " + config);
     }
 
     private String awaitBoundName() throws IOException {
