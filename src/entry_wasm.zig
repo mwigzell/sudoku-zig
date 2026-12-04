@@ -12,6 +12,7 @@ const config_store = @import("core/config_store.zig");
 const config = @import("core/config.zig");
 const startup_config = @import("core/startup/config.zig");
 const flow = @import("core/flow/mod.zig");
+const SaveTarget = @import("core/save_target.zig").SaveTarget;
 
 const log = logger.Logger(.wasm);
 
@@ -299,7 +300,14 @@ export fn flowStart(in_ptr: u32, in_len: u32) callconv(.c) u32 {
     const start = boundary.parseFlowStart(arena.allocator(), json) catch |err| return exportFailure(out, "invalid flow start", err);
     active_flow = switch (start) {
         .autosave_flush => .{ .autosave = flow.AutosaveFlow.flush(&file_session, cfg.auto_save) },
-        .startup => |file| .{ .startup = flow.StartupFlow.init(eng, &file_session, &cfg, if (file) |f| .{ .path = f.path, .name = f.name, .current = f.name } else null) },
+        .startup => |file| blk: {
+            const current: ?flow.startup.CurrentFile = if (file) |f| .{
+                .path = f.path,
+                .name = f.name,
+                .current = SaveTarget.other(f.name),
+            } else null;
+            break :blk .{ .startup = flow.StartupFlow.init(eng, &file_session, &cfg, current) };
+        },
     };
     have_flow = true;
     return returnStep(out, active_flow.next(.start));
@@ -344,7 +352,9 @@ export fn flowRead(in_ptr: u32, in_len: u32, name_ptr: u32, name_len: u32) callc
     if (!have_flow) return returnUnexpected(out);
     const bytes = if (in_len == 0) "" else @as([*]const u8, @ptrFromInt(in_ptr))[0..in_len];
     const name: ?[]const u8 = if (name_len > 0) @as([*]const u8, @ptrFromInt(name_ptr))[0..name_len] else null;
-    return returnStep(out, active_flow.next(.{ .read = .{ .file = .{ .bytes = bytes, .name = name } } }));
+    const target: ?SaveTarget = if (name) |n| SaveTarget.other(n) else null;
+    const file: flow.step.ReadFile = .{ .bytes = bytes, .target = target };
+    return returnStep(out, active_flow.next(.{ .read = .{ .file = file } }));
 }
 
 /// Pointer to the shared out buffer (JSON NUL-terminated or SUD0 bytes from toSaveFormat).

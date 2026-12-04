@@ -16,6 +16,7 @@ const wire = @import("wire.zig");
 const flow = @import("../core/flow/mod.zig");
 const config_store = @import("../core/config_store.zig");
 const file_policy = @import("../core/file_policy.zig");
+const SaveTarget = @import("../core/save_target.zig").SaveTarget;
 const startup_policy = @import("../core/startup/policy.zig");
 const flow_command = @import("../core/flow/command.zig");
 const flow_config = @import("../core/flow/config.zig");
@@ -320,7 +321,7 @@ pub fn parseFlowInput(arena: std.mem.Allocator, json_text: []const u8) !flow.Inp
         .default_target => .{ .default_target = v.name orelse return error.MissingField },
         .pressed => .{ .pressed = v.index orelse return error.MissingField },
         .wrote => .{ .wrote = if (v.ok == true)
-            .{ .ok = v.name orelse return error.MissingField }
+            .{ .ok = SaveTarget.other(v.name orelse return error.MissingField) }
         else if (v.exists == true)
             .exists
         else if (v.cancelled == true)
@@ -1062,7 +1063,8 @@ test "flow input parses every step result" {
     const a = arena.allocator();
     try std.testing.expectEqual(@as(usize, 2), (try parseFlowInput(a, "{\"input\":\"pressed\",\"index\":2}")).pressed);
     try std.testing.expectEqualStrings("d.sud", (try parseFlowInput(a, "{\"input\":\"default_target\",\"name\":\"d.sud\"}")).default_target);
-    try std.testing.expectEqualStrings("w.sud", (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":true,\"name\":\"w.sud\"}")).wrote.ok);
+    const written = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":true,\"name\":\"w.sud\"}")).wrote;
+    try std.testing.expectEqualStrings("w.sud", written.ok.locator);
     const not_current = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":false,\"written_not_current\":true,\"reason\":\"settings_unwritable\"}")).wrote.written_not_current;
     try std.testing.expectEqual(flow_forget.Refusal.settings_unwritable, not_current);
     try std.testing.expectError(error.UnknownInput, parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":false,\"written_not_current\":true,\"reason\":\"no_such_cause\"}"));
@@ -1098,9 +1100,9 @@ test "step JSON carries the tag and its payload" {
     try std.testing.expectEqualStrings("{\"step\":\"prompt_message\",\"type\":\"warning\",\"title\":\"T\",\"text\":\"Q?\",\"buttons\":[\"A\",\"B\",\"C\"],\"default\":2,\"dismiss\":0}", out.finishJson());
     try writeStepJson(out, .{ .prompt_message = .{ .type = .information, .title = "T", .text = "Q?", .buttons = &.{ "A", "B" } } });
     try std.testing.expectEqualStrings("{\"step\":\"prompt_message\",\"type\":\"information\",\"title\":\"T\",\"text\":\"Q?\",\"buttons\":[\"A\",\"B\"],\"default\":1,\"dismiss\":null}", out.finishJson());
-    try writeStepJson(out, .{ .save_as = .{ .target = .{ .folder = .other, .locator = "a.sud", .bound_folder = null }, .replace = false } });
+    try writeStepJson(out, .{ .save_as = flow.step.GameWrite.named("a.sud", false) });
     try std.testing.expectEqualStrings("{\"step\":\"save_as\",\"name\":\"a.sud\",\"replace\":false}", out.finishJson());
-    try writeStepJson(out, .{ .autosave = .{ .target = .{ .folder = .other, .locator = "a.sud", .bound_folder = null }, .replace = true } });
+    try writeStepJson(out, .{ .autosave = flow.step.GameWrite.named("a.sud", true) });
     try std.testing.expectEqualStrings("{\"step\":\"autosave\",\"name\":\"a.sud\",\"replace\":true}", out.finishJson());
     try writeStepJson(out, .{ .flush = "sudoku.sud" });
     try std.testing.expectEqualStrings("{\"step\":\"flush\",\"name\":\"sudoku.sud\"}", out.finishJson());
@@ -1117,7 +1119,7 @@ test "step JSON carries the tag and its payload" {
     var shown_engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer shown_engine.deinit();
     shown_engine.setSelected(.{ .row = 1, .col = 2 });
-    var shown = flow.step.showGame(&shown_engine, config.Config.default(), null, .{ .folder = .other, .locator = "g.sud", .bound_folder = null });
+    var shown = flow.step.showGame(&shown_engine, config.Config.default(), null, SaveTarget.other("g.sud"));
     try writeStepJson(out, shown);
     const shown_json = out.finishJson();
     try std.testing.expect(std.mem.startsWith(u8, shown_json, "{\"step\":\"show_game\",\"text\":null,\"file\":\"g.sud\",\"state\":{"));

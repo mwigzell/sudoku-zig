@@ -216,7 +216,7 @@ pub const CommandFlow = struct {
                 if (input != .read) return self.finish(unexpected);
                 return switch (input.read) {
                     .file => |file| switch (self.cmd) {
-                        .open => self.load(.{ .open = file.name }, file.bytes),
+                        .open => self.load(.{ .open = file.target }, file.bytes),
                         .import => self.load(.import, file.bytes),
                         else => self.load(.paste, file.bytes),
                     },
@@ -253,7 +253,7 @@ pub const CommandFlow = struct {
     fn load(self: *CommandFlow, loaded: file_session_mod.Load, data: []const u8) Step {
         const ev = switch (loaded) {
             .new_game => self.engine.newFromOneLinePuzzle(data),
-            .open => |name| self.engine.openFromSave(data, name),
+            .open => |target| self.engine.openFromSave(data, if (target) |t| t.locator else null),
             .import => self.engine.fromPuzzle(data),
             .paste => self.engine.pasteFromLine(data),
         };
@@ -359,6 +359,8 @@ pub const CommandFlow = struct {
 
 const testing = std.testing;
 const puzzle_gen = @import("../puzzle_gen/mod.zig");
+const save_target = @import("../save_target.zig");
+const SaveTarget = save_target.SaveTarget;
 
 fn testEngine(cfg: config.Config) !game_engine.GameEngine {
     return game_engine.GameEngine.init(puzzle_gen.PuzzleGen.easy(), cfg);
@@ -391,7 +393,7 @@ test "a move shows the board and the edited cell, then autosaves to the default 
     try testing.expect(shown.legend.undo);
     try testing.expect(flow.next(.ack) == .resolve_default_target);
     try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.target.locator);
-    try testing.expect(flow.next(.{ .wrote = .{ .ok = "sudoku.sud" } }) == .done);
+    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } }) == .done);
 }
 
 test "a rewind that cannot act changes nothing and does not autosave" {
@@ -414,7 +416,7 @@ test "a no-op rewind writes nothing even when a file is already bound" {
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
-    session.setCurrentFile("game.sud");
+    session.setCurrentFile(SaveTarget.other("game.sud"));
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .rewind = {} });
 
     _ = flow.next(.start).show_game;
@@ -436,7 +438,7 @@ test "a rewind that acts autosaves the rewound game" {
     _ = flow.next(.start).show_game;
     try testing.expect(flow.next(.ack) == .resolve_default_target);
     try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.target.locator);
-    try testing.expect(flow.next(.{ .wrote = .{ .ok = "sudoku.sud" } }) == .done);
+    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } }) == .done);
 }
 
 test "a rejected command shows the engine's error and nothing else" {
@@ -555,12 +557,52 @@ test "open asks for a game file, loads the pick and makes it the current file" {
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
     try testing.expect(flow.next(.start).open == null);
-    const shown = flow.next(.{ .read = .{ .file = .{ .bytes = saved, .name = "game.sud" } } }).show_game;
+    const opened = SaveTarget.other("game.sud");
+    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .target = opened } };
+    const shown = flow.next(.{ .read = picked }).show_game;
     try testing.expect(shown.loaded);
     try testing.expectEqualStrings("game.sud", shown.file.?.locator);
     try testing.expect(!shown.legend.undo);
     try testing.expectEqualStrings("game.sud", session.currentFile().?.locator);
     try testing.expect(flow.next(.ack) == .done);
+}
+
+test "open labels the game with the whole locator the platform reported" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    const saved = try engine.toSaveFormat(testing.allocator);
+    defer testing.allocator.free(saved);
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
+    _ = flow.next(.start);
+    const reported = SaveTarget.other("/docs/game.sud");
+    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .target = reported } };
+    const shown = flow.next(.{ .read = picked }).show_game;
+    // Native reports a full path and its status has always named it whole.
+    const opened = std.fmt.comptimePrint(game_engine.OPENED_FMT, .{"/docs/game.sud"});
+    try testing.expect(std.mem.indexOf(u8, shown.frame.status.?, opened) != null);
+}
+
+test "open makes the file the current file with the kinds the platform reported" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    const saved = try engine.toSaveFormat(testing.allocator);
+    defer testing.allocator.free(saved);
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
+    _ = flow.next(.start);
+    const reported = SaveTarget.init(.data_dir, "game.sud", .other);
+    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .target = reported } };
+    _ = flow.next(.{ .read = picked });
+    const current = session.currentFile().?;
+    try testing.expectEqual(save_target.Folder.data_dir, current.folder);
+    try testing.expectEqual(@as(?save_target.Folder, .other), current.bound_folder);
 }
 
 test "a typed path rides the import step; backing out of the picker clears the status" {
@@ -583,7 +625,9 @@ test "an import that is not a puzzle shows the error and keeps the board" {
     const before = engine.state.board;
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .import = .{ .path = null } });
     _ = flow.next(.start);
-    try testing.expect(flow.next(.{ .read = .{ .file = .{ .bytes = "123", .name = "bad.txt" } } }) == .prompt_message);
+    const bad = SaveTarget.other("bad.txt");
+    const picked: step_mod.Read = .{ .file = .{ .bytes = "123", .target = bad } };
+    try testing.expect(flow.next(.{ .read = picked }) == .prompt_message);
     try testing.expectEqualStrings(LOAD_ENDED_STATUS, flow.next(.{ .pressed = 0 }).show_status);
     try testing.expect(@import("../board/board.zig").equal(engine.state.board, before));
 }
@@ -623,7 +667,7 @@ test "new generates at the chosen difficulty, which the game then keeps" {
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
-    session.setCurrentFile("game.sud");
+    session.setCurrentFile(SaveTarget.other("game.sud"));
     session.apply(.open_success);
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
@@ -639,7 +683,7 @@ test "new with autosave on writes the new game immediately and reports where" {
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
-    session.setCurrentFile("game.sud");
+    session.setCurrentFile(SaveTarget.other("game.sud"));
     session.apply(.open_success);
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
@@ -647,7 +691,7 @@ test "new with autosave on writes the new game immediately and reports where" {
     _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
     // The new game is written when it exists, not when the player first moves.
     try testing.expectEqualStrings("game.sud", flow.next(.ack).autosave.target.locator);
-    const wrote = flow.next(.{ .wrote = .{ .ok = "game.sud" } });
+    const wrote = flow.next(.{ .wrote = .{ .ok = SaveTarget.other("game.sud") } });
     try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"game.sud"}), wrote.show_status);
     try testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, session.write_context);
 }
@@ -665,7 +709,7 @@ test "new with autosave on and no current file asks for the default target, then
     // No current file: the flow asks the platform for its default target, then writes there.
     try testing.expect(flow.next(.ack) == .resolve_default_target);
     try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.target.locator);
-    const wrote = flow.next(.{ .wrote = .{ .ok = "sudoku.sud" } });
+    const wrote = flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } });
     try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"}), wrote.show_status);
     try testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, session.write_context);
 }
@@ -676,7 +720,7 @@ test "new with autosave off writes nothing and stays detached" {
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
-    session.setCurrentFile("game.sud");
+    session.setCurrentFile(SaveTarget.other("game.sud"));
     session.apply(.open_success);
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
@@ -696,7 +740,7 @@ test "the win dialog's New game writes the next game like a New command, not a m
     var engine = try game_engine.GameEngine.init(nearly_solved, cfg);
     defer engine.deinit();
     var session = FileSession{};
-    session.setCurrentFile("game.sud");
+    session.setCurrentFile(SaveTarget.other("game.sud"));
     session.apply(.open_success);
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .fill = .{ .row = 4, .col = 4, .digit = .six } });
@@ -708,7 +752,7 @@ test "the win dialog's New game writes the next game like a New command, not a m
     _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } }).show_game;
     // The next game must be written like a New command: to the current file, reporting where it landed.
     try testing.expectEqualStrings("game.sud", flow.next(.ack).autosave.target.locator);
-    const wrote = flow.next(.{ .wrote = .{ .ok = "game.sud" } });
+    const wrote = flow.next(.{ .wrote = .{ .ok = SaveTarget.other("game.sud") } });
     try testing.expect(wrote == .show_status);
     try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"game.sud"}), wrote.show_status);
 }
@@ -722,7 +766,9 @@ test "save with no current file asks for the default target, writes it and repor
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .save = .{ .path = null } });
     try testing.expect(flow.next(.start) == .resolve_default_target);
     try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).save.target.locator);
-    try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"}), flow.next(.{ .wrote = .{ .ok = "sudoku.sud" } }).show_status);
+    const expected = std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"});
+    const wrote: step_mod.Wrote = .{ .ok = SaveTarget.other("sudoku.sud") };
+    try testing.expectEqualStrings(expected, flow.next(.{ .wrote = wrote }).show_status);
     try testing.expect(flow.next(.ack) == .done);
     try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
 }
@@ -732,13 +778,15 @@ test "save as suggests the current file; export and copy hand over the puzzle" {
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
-    session.setCurrentFile("game.sud");
+    session.setCurrentFile(SaveTarget.other("game.sud"));
     var save_as = CommandFlow.init(&engine, &session, &cfg, .{ .save_as = .{ .path = null } });
     try testing.expectEqualStrings("game.sud", save_as.next(.start).save_as.target.locator);
 
     var exported = CommandFlow.init(&engine, &session, &cfg, .{ .@"export" = .{ .path = null } });
     try testing.expectEqualStrings(export_mod.DEFAULT_EXPORT_FILE, exported.next(.start).export_puzzle);
-    try testing.expectEqualStrings(std.fmt.comptimePrint(export_mod.EXPORTED_TO_FMT, .{"puzzle.txt"}), exported.next(.{ .wrote = .{ .ok = "puzzle.txt" } }).show_status);
+    const expected = std.fmt.comptimePrint(export_mod.EXPORTED_TO_FMT, .{"puzzle.txt"});
+    const wrote: step_mod.Wrote = .{ .ok = SaveTarget.other("puzzle.txt") };
+    try testing.expectEqualStrings(expected, exported.next(.{ .wrote = wrote }).show_status);
 
     var copied = CommandFlow.init(&engine, &session, &cfg, .{ .copy = {} });
     try testing.expect(copied.next(.start) == .copy_puzzle);

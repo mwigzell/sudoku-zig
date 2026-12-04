@@ -6,6 +6,7 @@ const command = @import("../command.zig");
 const step_mod = @import("step.zig");
 const file_session_mod = @import("file_session.zig");
 const save_mod = @import("save.zig");
+const SaveTarget = @import("../save_target.zig").SaveTarget;
 
 const Step = step_mod.Step;
 const Input = step_mod.Input;
@@ -108,25 +109,25 @@ test "with no current file autosave asks the platform for its default target" {
     var flow = AutosaveFlow.afterCommand(&session, true, .fill, true);
     try testing.expect(flow.next(.start) == .resolve_default_target);
     try testing.expectEqualStrings("sudoku.sud", flow.next(.{ .default_target = "sudoku.sud" }).autosave.target.locator);
-    try testing.expect(flow.next(.{ .wrote = .{ .ok = "sudoku.sud" } }) == .done);
+    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } }) == .done);
     try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
 test "autosave follows the current file" {
     var session = FileSession{ .write_context = .continuation };
-    session.setCurrentFile("/docs/game.sud");
+    session.setCurrentFile(SaveTarget.other("/docs/game.sud"));
     var flow = AutosaveFlow.afterCommand(&session, true, .undo, true);
     try testing.expectEqualStrings("/docs/game.sud", flow.next(.start).autosave.target.locator);
     const write = flow.next(.{ .wrote = .exists }).autosave;
     try testing.expectEqualStrings("/docs/game.sud", write.target.locator);
     try testing.expect(write.replace);
-    try testing.expect(flow.next(.{ .wrote = .{ .ok = "/docs/game.sud" } }) == .done);
+    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("/docs/game.sud") } }) == .done);
 }
 
 test "autosave onto an existing file after New asks first and keeps it when declined" {
     var session = FileSession{};
-    session.setCurrentFile("game.sud");
+    session.setCurrentFile(SaveTarget.other("game.sud"));
     session.apply(.new_game_success);
     var flow = AutosaveFlow.afterCommand(&session, true, .paste, true);
     _ = flow.next(.start);
@@ -137,7 +138,7 @@ test "autosave onto an existing file after New asks first and keeps it when decl
 
 test "autosave write failure is shown" {
     var session = FileSession{};
-    session.setCurrentFile("game.sud");
+    session.setCurrentFile(SaveTarget.other("game.sud"));
     var flow = AutosaveFlow.afterCommand(&session, true, .fill, true);
     _ = flow.next(.start);
     try testing.expectEqualStrings(save_mod.SAVE_FAILED_MSG, flow.next(.{ .wrote = .{ .failed = "AccessDenied" } }).prompt_message.text);
@@ -145,22 +146,22 @@ test "autosave write failure is shown" {
 
 test "flush writes the current file's restore copy" {
     var session = FileSession{ .write_context = .continuation };
-    session.setCurrentFile("game.sud");
+    session.setCurrentFile(SaveTarget.other("game.sud"));
     var flow = AutosaveFlow.flush(&session, true);
     try testing.expectEqualStrings("game.sud", flow.next(.start).flush);
-    try testing.expect(flow.next(.{ .wrote = .{ .ok = "game.sud" } }) == .done);
+    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("game.sud") } }) == .done);
 }
 
 test "flush never writes a detached game, since nobody can be asked" {
     var session = FileSession{};
-    session.setCurrentFile("game.sud");
+    session.setCurrentFile(SaveTarget.other("game.sud"));
     var flow = AutosaveFlow.flush(&session, true);
     try testing.expect(flow.next(.start) == .done);
 }
 
 test "flush with autosave off does nothing" {
     var session = FileSession{ .write_context = .continuation };
-    session.setCurrentFile("game.sud");
+    session.setCurrentFile(SaveTarget.other("game.sud"));
     var flow = AutosaveFlow.flush(&session, false);
     try testing.expect(flow.next(.start) == .done);
 }

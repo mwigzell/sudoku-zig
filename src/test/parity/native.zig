@@ -364,15 +364,23 @@ const Recorder = struct {
         return event;
     }
 
+    /// The answer to a write step: its outcome, and for a success the base name of the file written.
+    fn describeWrote(self: *Recorder, wrote: flow_mod.Wrote) !Answer {
+        switch (wrote) {
+            .ok => |written| {
+                const name = try self.baseName(written.locator);
+                return .{ .wrote = "ok", .name = name };
+            },
+            else => return .{ .wrote = @tagName(wrote) },
+        }
+    }
+
     fn describeAnswer(self: *Recorder, input: flow_mod.Input) !?Answer {
         return switch (input) {
             .start, .ack => null,
             .default_target => |name| .{ .name = try self.baseName(name) },
             .pressed => |i| .{ .pressed = i },
-            .wrote => |w| switch (w) {
-                .ok => |name| .{ .wrote = "ok", .name = try self.baseName(name) },
-                else => .{ .wrote = @tagName(w) },
-            },
+            .wrote => |wrote| try self.describeWrote(wrote),
             .read => |r| .{ .read = @tagName(r) },
             .generated => |g| .{ .generated = @tagName(g) },
             .persisted, .copied => |o| .{ .outcome = @tagName(o) },

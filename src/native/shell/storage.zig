@@ -5,11 +5,14 @@ const game_engine = @import("../../core/engine/game_engine.zig");
 const config = @import("../../core/config.zig");
 const config_store = @import("../../core/config_store.zig");
 const flow_mod = @import("../../core/flow/mod.zig");
+const SaveTarget = @import("../../core/save_target.zig").SaveTarget;
 const file_transport = @import("file_transport.zig");
 const path_mod = @import("../../core/path.zig");
 const save_defaults = @import("../../core/save_defaults.zig");
 const logger = @import("../../core/logger.zig");
 const forget_mod = @import("../../core/flow/forget.zig");
+
+const GameWrite = flow_mod.step.GameWrite;
 
 const log = logger.Logger(.storage);
 
@@ -131,13 +134,13 @@ pub const Storage = struct {
     /// The written file becomes the current file; a pointer write the store refuses answers
     /// `written_not_current`, since the bytes are on disk either way, and one that failed for another
     /// reason answers `failed` with the store's error name.
-    pub fn saveGame(self: *const @This(), engine: *game_engine.GameEngine, target: flow_mod.step.GameWrite, scratch: []u8) flow_mod.Wrote {
+    pub fn saveGame(self: *const @This(), engine: *game_engine.GameEngine, target: GameWrite, scratch: []u8) flow_mod.Wrote {
         if (!target.replace and self.exists(target.target.locator)) return .exists;
         const save_buf = engine.toSaveFormat(std.heap.page_allocator) catch |err| return .{ .failed = @errorName(err) };
         defer std.heap.page_allocator.free(save_buf);
         const wrote = self.writeNamed(target.target.locator, save_buf, scratch);
         if (wrote != .ok) return wrote;
-        return switch (self.persistCurrentFile(wrote.ok)) {
+        return switch (self.persistCurrentFile(wrote.ok.locator)) {
             .ok => wrote,
             .refused => |reason| .{ .written_not_current = reason },
             .failed => |reason| .{ .failed = reason },
@@ -176,7 +179,7 @@ pub const Storage = struct {
         switch (self.readNamed(path, scratch)) {
             .ok => |got| {
                 read.* = got;
-                return .{ .file = .{ .bytes = got.bytes, .name = got.resolved } };
+                return .{ .file = .{ .bytes = got.bytes, .target = SaveTarget.other(got.resolved) } };
             },
             .failed => |text| return .{ .failed = text },
         }
@@ -188,7 +191,8 @@ pub const Storage = struct {
             return .{ .failed = failedAt(scratch, RESOLVE_STAGE, err) };
         defer self.transport.free(self.transport.context, resolved);
         self.transport.write(self.transport.context, resolved, bytes) catch |err| return .{ .failed = @errorName(err) };
-        return .{ .ok = copyInto(scratch, resolved) };
+        const written = copyInto(scratch, resolved);
+        return .{ .ok = SaveTarget.other(written) };
     }
 
     /// Carry out a `forget_current_file` step: core orders the two writes (clear the pointer, then
@@ -339,7 +343,8 @@ test "saveGame makes the target the current file; exportPuzzle leaves it alone" 
 
     const game = try root.path("game.sud");
     defer std.testing.allocator.free(game);
-    try std.testing.expectEqualStrings(game, store.saveGame(&engine, .{ .target = .{ .folder = .other, .locator = game, .bound_folder = null }, .replace = false }, &scratch).ok);
+    const wrote = store.saveGame(&engine, GameWrite.named(game, false), &scratch);
+    try std.testing.expectEqualStrings(game, wrote.ok.locator);
     const current = (try root.currentFile()) orelse return error.TestFailed;
     defer std.testing.allocator.free(current);
     try std.testing.expectEqualStrings(game, current);
@@ -354,7 +359,7 @@ test "saveGame makes the target the current file; exportPuzzle leaves it alone" 
     const line = try root.path("puzzle.txt");
     defer std.testing.allocator.free(line);
     _ = store.persistCurrentFile(game);
-    try std.testing.expectEqualStrings(line, store.exportPuzzle(&engine, line, &scratch).ok);
+    try std.testing.expectEqualStrings(line, store.exportPuzzle(&engine, line, &scratch).ok.locator);
     const bytes = try store.transport.readAll(store.transport.context, line);
     defer store.transport.free(store.transport.context, bytes);
     try std.testing.expectEqualSlices(u8, &engine.toPuzzle(), bytes);
@@ -374,11 +379,13 @@ test "saveGame: a file already there answers exists unless replacing is allowed"
     defer std.testing.allocator.free(game);
     try store.transport.write(store.transport.context, game, "old");
 
-    try std.testing.expect(store.saveGame(&engine, .{ .target = .{ .folder = .other, .locator = game, .bound_folder = null }, .replace = false }, &scratch) == .exists);
+    const first = store.saveGame(&engine, GameWrite.named(game, false), &scratch);
+    try std.testing.expect(first == .exists);
     const kept = try store.transport.readAll(store.transport.context, game);
     defer store.transport.free(store.transport.context, kept);
     try std.testing.expectEqualStrings("old", kept);
-    try std.testing.expectEqualStrings(game, store.saveGame(&engine, .{ .target = .{ .folder = .other, .locator = game, .bound_folder = null }, .replace = true }, &scratch).ok);
+    const second = store.saveGame(&engine, GameWrite.named(game, true), &scratch);
+    try std.testing.expectEqualStrings(game, second.ok.locator);
 }
 
 test "saveGame: a refused pointer write reports its cause and leaves the game file written" {
@@ -401,7 +408,7 @@ test "saveGame: a refused pointer write reports its cause and leaves the game fi
     const game = try root.path("game.sud");
     defer std.testing.allocator.free(game);
 
-    const wrote = store.saveGame(&engine, .{ .target = .{ .folder = .other, .locator = game, .bound_folder = null }, .replace = false }, &scratch);
+    const wrote = store.saveGame(&engine, GameWrite.named(game, false), &scratch);
     switch (wrote) {
         .written_not_current => |reason| try std.testing.expectEqual(forget_mod.Refusal.settings_unreadable, reason),
         else => return error.TestFailed,
@@ -428,7 +435,8 @@ test "a failed write reports why and keeps the current file" {
     const unwritable = try root.path("no-such-folder/game.sud");
     defer std.testing.allocator.free(unwritable);
 
-    try std.testing.expect(store.saveGame(&engine, .{ .target = .{ .folder = .other, .locator = unwritable, .bound_folder = null }, .replace = true }, &scratch) == .failed);
+    const wrote = store.saveGame(&engine, GameWrite.named(unwritable, true), &scratch);
+    try std.testing.expect(wrote == .failed);
     try std.testing.expect(store.exportPuzzle(&engine, unwritable, &scratch) == .failed);
     const current = (try root.currentFile()) orelse return error.TestFailed;
     defer std.testing.allocator.free(current);
@@ -538,7 +546,7 @@ test "importPuzzle and restore: a typed path's bytes come back, with the resolve
         store.transport.free(store.transport.context, r.bytes);
     };
     try std.testing.expectEqualSlices(u8, payload, picked.bytes);
-    try std.testing.expectEqualStrings(file, picked.name.?);
+    try std.testing.expectEqualStrings(file, picked.target.?.locator);
 
     const bytes = store.restore(file, &scratch).file.bytes;
     defer store.transport.free(store.transport.context, @constCast(bytes));

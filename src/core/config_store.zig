@@ -5,6 +5,7 @@ const config_table = @import("config_table.zig");
 const logger = @import("logger.zig");
 const path = @import("path.zig");
 const save_target = @import("save_target.zig");
+const SaveTarget = save_target.SaveTarget;
 
 const log = logger.Logger(.sudoku);
 
@@ -121,7 +122,7 @@ pub fn applyConfigJson(gpa: std.mem.Allocator, cfg: *config.Config, bytes: []con
 
 /// The whole file: `{"config": {…}, "current_file": …}` plus the real file's kind and, when
 /// there is one, the bound file's kind, newline-terminated.
-fn writeFileJson(gpa: std.mem.Allocator, cfg: config.Config, target: ?save_target.SaveTarget) Error![]u8 {
+fn writeFileJson(gpa: std.mem.Allocator, cfg: config.Config, target: ?SaveTarget) Error![]u8 {
     var aw = std.Io.Writer.Allocating.init(gpa);
     defer aw.deinit();
     var s: std.json.Stringify = .{ .writer = &aw.writer };
@@ -192,7 +193,7 @@ fn readFolder(object: std.json.ObjectMap, key: []const u8) ?save_target.Folder {
 /// Lenient by design: the caller holds the Config already and repairs such a file on its next write,
 /// so a file this cannot parse is null here rather than a refusal. `unusable` words the one line
 /// for this lane: a save repairs the file, a pointer-only read leaves it.
-fn loadSaveTargetBytes(gpa: std.mem.Allocator, bytes: []const u8, unusable: Unusable) Error!?save_target.SaveTarget {
+fn loadSaveTargetBytes(gpa: std.mem.Allocator, bytes: []const u8, unusable: Unusable) Error!?SaveTarget {
     // `System` is the only way `parseFile` fails, and here it means "no pointer", not "refuse".
     const parsed = parseFile(gpa, bytes, unusable) catch |err| switch (err) {
         error.System => return null,
@@ -201,11 +202,10 @@ fn loadSaveTargetBytes(gpa: std.mem.Allocator, bytes: []const u8, unusable: Unus
     const stored = parsed.value.object.get(CURRENT_FILE_KEY) orelse return null;
     if (stored != .string) return null;
     const locator = gpa.dupe(u8, stored.string) catch return Error.OutOfMemory;
-    return .{
-        .folder = readFolder(parsed.value.object, CURRENT_FILE_FOLDER_KEY) orelse .other,
-        .locator = locator,
-        .bound_folder = readFolder(parsed.value.object, BOUND_FILE_FOLDER_KEY),
-    };
+    // A file with no kind member is an older file: its real file reads as `other`.
+    const folder = readFolder(parsed.value.object, CURRENT_FILE_FOLDER_KEY) orelse .other;
+    const bound_folder = readFolder(parsed.value.object, BOUND_FILE_FOLDER_KEY);
+    return SaveTarget.init(folder, locator, bound_folder);
 }
 
 /// Read the config file's bytes for a caller that must have a Config.
@@ -245,7 +245,7 @@ pub fn loadOrDefault(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) E
 }
 
 /// Loads the optional save target used by startup restore; null when unset/missing/unreadable.
-pub fn loadSaveTarget(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) Error!?save_target.SaveTarget {
+pub fn loadSaveTarget(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) Error!?SaveTarget {
     const file_path = try configPath(gpa, data_dir);
     defer gpa.free(file_path);
 
@@ -267,8 +267,8 @@ pub fn loadCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8)
 /// Updates only the current-file pointer, keeping the stored Config; a stored Config the read refuses
 /// is refused too, not replaced by defaults. The pointer is written with the safe `other` kind.
 pub fn setCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, current_file: ?[]const u8) Error!void {
-    const target: ?save_target.SaveTarget = if (current_file) |loc|
-        .{ .folder = .other, .locator = loc, .bound_folder = null }
+    const target: ?SaveTarget = if (current_file) |loc|
+        SaveTarget.other(loc)
     else
         null;
     return setSaveTarget(gpa, io, data_dir, target);
@@ -276,7 +276,7 @@ pub fn setCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, 
 
 /// Persists the save target (the pointer and both kinds), keeping the stored Config; a stored
 /// Config the read refuses is refused too, not replaced by defaults.
-pub fn setSaveTarget(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, target: ?save_target.SaveTarget) Error!void {
+pub fn setSaveTarget(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, target: ?SaveTarget) Error!void {
     const cfg = try loadOrDefault(gpa, io, data_dir);
 
     const file_path = try configPath(gpa, data_dir);
@@ -772,11 +772,8 @@ test "setSaveTarget round-trips the real file's kind and the bound file's kind" 
     defer std.testing.allocator.free(data_path);
 
     try save(std.testing.allocator, io, data_path, nonDefaultConfig());
-    try setSaveTarget(std.testing.allocator, io, data_path, .{
-        .folder = .other,
-        .locator = "/games/a.sud",
-        .bound_folder = .default,
-    });
+    const stored = SaveTarget.init(.other, "/games/a.sud", .default);
+    try setSaveTarget(std.testing.allocator, io, data_path, stored);
 
     const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
     defer std.testing.allocator.free(target.locator);
@@ -809,11 +806,8 @@ test "save keeps the stored kinds beside the current_file pointer" {
     const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
     defer std.testing.allocator.free(data_path);
 
-    try setSaveTarget(std.testing.allocator, io, data_path, .{
-        .folder = .data_dir,
-        .locator = "/games/a.sud",
-        .bound_folder = null,
-    });
+    const stored = SaveTarget.init(.data_dir, "/games/a.sud", null);
+    try setSaveTarget(std.testing.allocator, io, data_path, stored);
     var cfg = config.Config.default();
     cfg.theme = .light;
     try save(std.testing.allocator, io, data_path, cfg);

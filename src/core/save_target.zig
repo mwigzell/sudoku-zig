@@ -22,6 +22,18 @@ pub const SaveTarget = struct {
     /// Kind of the bound file beside it; null when there is none.
     bound_folder: ?Folder,
 
+    /// The one place a target is built: a place of `folder` kind, the platform's `locator` in it,
+    /// and the kind of the bound file beside it (null when there is none).
+    pub fn init(folder: Folder, locator: []const u8, bound_folder: ?Folder) SaveTarget {
+        return .{ .folder = folder, .locator = locator, .bound_folder = bound_folder };
+    }
+
+    /// A target in an unclassified place with no bound file: the safe kind core holds until a
+    /// platform reports one.
+    pub fn other(locator: []const u8) SaveTarget {
+        return init(.other, locator, null);
+    }
+
     /// The file name the player sees: the locator's basename. Core's one place that
     /// derives a display name from a target.
     pub fn displayName(self: SaveTarget) []const u8 {
@@ -30,27 +42,26 @@ pub const SaveTarget = struct {
 };
 
 test "SaveTarget carries a folder, locator and bound kind" {
-    const target = SaveTarget{
-        .folder = .default,
-        .locator = "/home/user/Documents/Sudoku/game.sud",
-        .bound_folder = null,
-    };
+    const target = SaveTarget.init(.default, "/home/user/Documents/Sudoku/game.sud", null);
     try std.testing.expectEqual(Folder.default, target.folder);
     try std.testing.expectEqualStrings("/home/user/Documents/Sudoku/game.sud", target.locator);
     try std.testing.expectEqual(@as(?Folder, null), target.bound_folder);
 }
 
 test "SaveTarget reports a bound file's kind when one is bound" {
-    const target = SaveTarget{
-        .folder = .data_dir,
-        .locator = "game.sud",
-        .bound_folder = .other,
-    };
+    const target = SaveTarget.init(.data_dir, "game.sud", .other);
     try std.testing.expectEqual(Folder.data_dir, target.folder);
     try std.testing.expectEqual(Folder.other, target.bound_folder.?);
 }
 
 test "displayName is the locator's basename" {
-    const target = SaveTarget{ .folder = .other, .locator = "/home/user/Documents/Sudoku/game.sud", .bound_folder = null };
+    const target = SaveTarget.other("/home/user/Documents/Sudoku/game.sud");
     try std.testing.expectEqualStrings("game.sud", target.displayName());
+}
+
+test "other is the safe kind with the locator untouched and no bound file" {
+    const target = SaveTarget.other("/docs/game.sud");
+    try std.testing.expectEqual(Folder.other, target.folder);
+    try std.testing.expectEqualStrings("/docs/game.sud", target.locator);
+    try std.testing.expectEqual(@as(?Folder, null), target.bound_folder);
 }

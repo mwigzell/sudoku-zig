@@ -14,6 +14,7 @@ const startup_engine = @import("../../core/startup/engine.zig");
 const startup_config = @import("../../core/startup/config.zig");
 const file_policy = @import("../../core/file_policy.zig");
 const flow_mod = @import("../../core/flow/mod.zig");
+const SaveTarget = @import("../../core/save_target.zig").SaveTarget;
 const legend = @import("../../core/renderer/legend.zig");
 
 const host_mod = @import("../host.zig");
@@ -71,7 +72,7 @@ pub const Sudoku = struct {
         };
         const current = sudoku.storage.loadCurrentFile(std.heap.page_allocator);
         defer if (current) |p| std.heap.page_allocator.free(p);
-        sudoku.file_session.setCurrentFile(current);
+        sudoku.file_session.setCurrentFile(if (current) |p| SaveTarget.other(p) else null);
         return sudoku;
     }
 
@@ -230,10 +231,11 @@ pub const Sudoku = struct {
 
     /// Run the shared startup flow: restore `current_file`, start a new game, or show the idle board.
     pub fn runStartupFlow(self: *@This(), current_file: ?[]const u8) Error!void {
-        const current: ?flow_mod.startup.CurrentFile = if (current_file) |path|
-            .{ .path = path, .name = std.fs.path.basename(path), .current = path }
-        else
-            null;
+        const current: ?flow_mod.startup.CurrentFile = if (current_file) |path| .{
+            .path = path,
+            .name = std.fs.path.basename(path),
+            .current = SaveTarget.other(path),
+        } else null;
         self.flow = .{ .startup = flow_mod.StartupFlow.init(&self.engine, &self.file_session, &self.cfg, current) };
         switch (try self.runFlow()) {
             // A refused forget ends startup on core's sentence, the same line the web host answers with.

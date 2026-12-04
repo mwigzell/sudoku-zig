@@ -7,7 +7,7 @@ const legend_mod = @import("../renderer/legend.zig");
 const game_engine = @import("../engine/game_engine.zig");
 const frame_mod = @import("../frame.zig");
 const forget_mod = @import("forget.zig");
-const save_target = @import("../save_target.zig");
+const SaveTarget = @import("../save_target.zig").SaveTarget;
 
 /// What a prompt is about; front ends mark it with its icon.
 pub const MessageType = enum { information, warning, @"error" };
@@ -112,8 +112,20 @@ pub const Step = union(enum) {
 /// A saved-game write. Without `replace`, a write to a fixed file that is already there
 /// answers `exists` and writes nothing; core then decides whether to replace it.
 pub const GameWrite = struct {
-    target: save_target.SaveTarget,
+    /// The file to write.
+    target: SaveTarget,
+    /// Whether a file already there may be overwritten.
     replace: bool,
+
+    /// The one place a write is built: `target`, replacing a file already there or not.
+    pub fn init(target: SaveTarget, replace: bool) GameWrite {
+        return .{ .target = target, .replace = replace };
+    }
+
+    /// A write to a name core cannot classify (typed, suggested or kept), so its target is `other`.
+    pub fn named(name: []const u8, replace: bool) GameWrite {
+        return init(SaveTarget.other(name), replace);
+    }
 };
 
 /// True once the flow has nothing more for the adapter to do.
@@ -129,7 +141,7 @@ pub const ShowGame = struct {
     /// The board, status line, selection and mark display to draw.
     frame: frame_mod.Frame,
     /// The current file to label the game with; null for an unsaved game.
-    file: ?save_target.SaveTarget,
+    file: ?SaveTarget,
     legend: legend_mod.Legend,
     config: config.Config,
     /// The game was replaced (new, open, import, paste): rebind to `file`.
@@ -137,7 +149,7 @@ pub const ShowGame = struct {
 };
 
 /// The `show_game` step for the engine's current game under the player's Config.
-pub fn showGame(engine: *game_engine.GameEngine, cfg: config.Config, status: ?[]const u8, file: ?save_target.SaveTarget) Step {
+pub fn showGame(engine: *game_engine.GameEngine, cfg: config.Config, status: ?[]const u8, file: ?SaveTarget) Step {
     return .{ .show_game = .{
         .frame = frame_mod.build(engine, cfg, status),
         .file = file,
@@ -154,10 +166,10 @@ pub const Read = union(enum) {
     failed: []const u8,
 };
 
-/// What was read; `name` labels the game when it is a saved game.
+/// What was read; `target` labels the game when it is a saved game, else null.
 pub const ReadFile = struct {
     bytes: []const u8,
-    name: ?[]const u8 = null,
+    target: ?SaveTarget = null,
 };
 
 /// The current file to forget, and whether to delete it from disk too.
@@ -194,8 +206,8 @@ pub const Outcome = union(enum) {
 
 /// Outcome of a write step (`save`, `save_as`, `autosave`, `flush`, `export_puzzle`, `reclaim_file`).
 pub const Wrote = union(enum) {
-    /// Name of the target actually written (the platform may rename it).
-    ok: []const u8,
+    /// The target actually written (the platform may rename it).
+    ok: SaveTarget,
     /// The bytes landed, but the settings store refused to make them the current file. The cause
     /// is the refusal whose sentence core shows; the session keeps the file it had.
     written_not_current: forget_mod.Refusal,
