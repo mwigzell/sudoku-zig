@@ -264,7 +264,7 @@ export type FlowOutcome = { kind: "show_status"; text: string } | { kind: "done"
 /** What an Android bridge save or open reports; `taken` means this install may not write the file (an earlier
  * install created it, or its permission is gone). */
 export type AndroidBridgeResult =
-  | { ok: true; name?: string; base64?: string }
+  | { ok: true; name?: string; base64?: string; bound?: Folder }
   | { ok: false; cancelled?: boolean; reason?: "cancelled" | "taken"; name?: string; error?: string };
 
 /** Android WebView file bridge (`android_bridge.js` over the Java `__SudokuAndroidBridge`); absent elsewhere. */
@@ -287,14 +287,21 @@ export type AndroidFileBridge = {
   exportPuzzle: (base64: string, suggestedName: string) => AndroidBridgeResult;
   /** Bound file name, or "" when none. */
   currentSudokuFileName: () => string;
+  /** Bound file's kind (`default` or `other`), or "" when none. */
+  currentBoundKind?: () => string;
   setSystemBars: (themeName: string) => void;
   notifyWebBootReady: () => void;
   /** The app's boot failure sentence; the page shows it instead of the browser's. */
   bootFailedText: () => string;
 };
 
+/** The Java `__SudokuAndroidBridge` the WebView injects: every method takes and returns plain strings
+ * (or a boolean/void), which `android_bridge.js` turns into `AndroidFileBridge`. */
+export type NativeAndroidBridge = Record<string, (...args: string[]) => string | boolean | void>;
+
 declare global {
   interface Window {
+    __SudokuAndroidBridge?: NativeAndroidBridge;
     AndroidFileBridge?: AndroidFileBridge;
   }
 }

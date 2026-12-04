@@ -60,13 +60,23 @@ export function androidSteps(game, session, bridge, options = {}) {
     const name = bridge.currentSudokuFileName?.();
     return typeof name === "string" && name.length > 0;
   };
+  /** The bridge's bound file kind now, null when nothing is bound. */
+  const currentBoundKind = () => bridge.currentBoundKind?.() || null;
   /**
    * Write the saved game through `call` and keep the restore copy.
    * @param {(base64: string) => AndroidBridgeResult | Promise<AndroidBridgeResult>} call
    * @param {string} name
    */
-  const writeThroughBridge = (call, name) =>
-    steps.writeGame(ctx, async (bytes) => bridgeWrote(await call(bytesToBase64(bytes)), name), name, { folder: "data_dir" });
+  const writeThroughBridge = (call, name) => {
+    /** @type {import("../types").Folder | null} */
+    let boundKind = null;
+    const writeUserFile = async (/** @type {Uint8Array} */ bytes) => {
+      const out = await call(bytesToBase64(bytes));
+      if (out?.ok === true && out.bound) boundKind = out.bound;
+      return bridgeWrote(out, name);
+    };
+    return steps.writeGame(ctx, writeUserFile, name, { folder: "data_dir", bound: () => boundKind });
+  };
   /**
    * Read the file the bridge's picker returns.
    * @param {() => AndroidBridgeResult | Promise<AndroidBridgeResult>} pick
@@ -97,7 +107,10 @@ export function androidSteps(game, session, bridge, options = {}) {
       return writeThroughBridge((b64) => bridge.autosave(b64, target.name), target.name);
     },
     /** The host copy only: a closing app cannot wait for the bridge. */
-    flush: (name) => steps.writeGame(ctx, null, name, { folder: "data_dir", fetchFn: steps.keepaliveFetch(ctx.fetchFn) }),
+    flush: (name) => {
+      const fetchFn = steps.keepaliveFetch(ctx.fetchFn);
+      return steps.writeGame(ctx, null, name, { folder: "data_dir", bound: currentBoundKind, fetchFn });
+    },
     reclaimFile: () => writeThroughBridge((b64) => bridge.reclaimFile(b64), session.default_save_filename),
     /** @param {string} name */
     exportPuzzle: async (name) => {

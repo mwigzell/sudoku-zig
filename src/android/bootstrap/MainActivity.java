@@ -966,6 +966,12 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String currentBoundKind() {
+            final String kind = boundKind();
+            return kind == null ? "" : kind;
+        }
+
+        @JavascriptInterface
         public void setPromptOpen(boolean open) {
             runOnUiThread(() -> MainActivity.this.setPromptOpen(open));
         }

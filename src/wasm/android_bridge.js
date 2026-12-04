@@ -1,6 +1,7 @@
 // android_bridge.js — Android WebView only: wraps the Java `__SudokuAndroidBridge` (string results)
 // as `window.AndroidFileBridge` (JS objects). Loaded as a classic <head> script so the bridge exists
 // before any app code looks for it; does nothing outside Android.
+/** @param {Window} win the page's global object (`globalThis`, passed in below) */
 (function (win) {
   const native = win.__SudokuAndroidBridge;
   if (!native) return;
@@ -17,6 +18,7 @@
     importPuzzle: () => JSON.parse(native.importPuzzle()),
     exportPuzzle: (base64, suggestedName) => JSON.parse(native.exportPuzzle(text(base64), text(suggestedName))),
     currentSudokuFileName: () => text(native.currentSudokuFileName()),
+    currentBoundKind: () => text(native.currentBoundKind()),
     setSystemBars: (themeName) => native.setSystemBars(String(themeName || "dark")),
     notifyWebBootReady: () => native.notifyWebBootReady(),
     bootFailedText: () => text(native.bootFailedText()),
