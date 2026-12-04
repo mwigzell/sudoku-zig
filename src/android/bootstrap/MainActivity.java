@@ -552,7 +552,7 @@ public final class MainActivity extends Activity {
         final String name = displayNameOf(bound, DEFAULT_SAVE_FILENAME);
         final Uri owned = findOwnedDefaultVisible(name);
         final String kind = isOwnedDefaultEntry(bound, name, owned) ? BOUND_DEFAULT : BOUND_OTHER;
-        Log.i(LOG_IDENTITY, "bound kind " + kind + ": name=" + name + " bound=" + bound + " owned default entry=" + owned);
+        Log.d(LOG_IDENTITY, "bound kind " + kind + ": name=" + name + " bound=" + bound + " owned default entry=" + owned);
         return kind;
     }
 
