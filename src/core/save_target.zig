@@ -39,6 +39,12 @@ pub const SaveTarget = struct {
     pub fn displayName(self: SaveTarget) []const u8 {
         return std.fs.path.basename(self.locator);
     }
+
+    /// The folder kind of the file the player sees: the bound file's when bound, else the
+    /// real file's.
+    pub fn visibleFolder(self: SaveTarget) Folder {
+        return self.bound_folder orelse self.folder;
+    }
 };
 
 test "SaveTarget carries a folder, locator and bound kind" {
@@ -64,4 +70,13 @@ test "other is the safe kind with the locator untouched and no bound file" {
     try std.testing.expectEqual(Folder.other, target.folder);
     try std.testing.expectEqualStrings("/docs/game.sud", target.locator);
     try std.testing.expectEqual(@as(?Folder, null), target.bound_folder);
+}
+
+test "visibleFolder is the bound kind when bound, else the real kind" {
+    const bound_other = SaveTarget.init(.data_dir, "sudoku.sud", .other);
+    const bound_default = SaveTarget.init(.data_dir, "sudoku.sud", .default);
+    const unbound = SaveTarget.init(.default, "sudoku.sud", null);
+    try std.testing.expectEqual(Folder.other, bound_other.visibleFolder());
+    try std.testing.expectEqual(Folder.default, bound_default.visibleFolder());
+    try std.testing.expectEqual(Folder.default, unbound.visibleFolder());
 }
