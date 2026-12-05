@@ -218,6 +218,8 @@ pub const SaveFlow = struct {
             .intent = self.intent,
             .target_exists = true,
             .write_context = self.session.write_context,
+            .is_default_file = false,
+            .always_replace = false,
         });
         return switch (decision) {
             .write => self.write(true),

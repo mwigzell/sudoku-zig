@@ -1,5 +1,7 @@
 const std = @import("std");
 const command = @import("command.zig");
+const save_defaults = @import("save_defaults.zig");
+const SaveTarget = @import("save_target.zig").SaveTarget;
 
 /// Shared write-intent categories for save persistence paths.
 pub const WriteIntent = enum {
@@ -60,7 +62,18 @@ pub const OverwriteInput = struct {
     intent: WriteIntent,
     target_exists: bool,
     write_context: WriteContext,
+    /// The file to replace is the app's own default file (see `isDefaultFile`).
+    is_default_file: bool,
+    /// The always_replace setting: replace the default file without asking.
+    always_replace: bool,
 };
+
+/// True when the file the player sees is the app's own default file: in the default folder
+/// and named `DEFAULT_SAVE_FILE`. `target` is the save target; returns false for any other file.
+pub fn isDefaultFile(target: SaveTarget) bool {
+    if (target.visibleFolder() != .default) return false;
+    return std.mem.eql(u8, target.displayName(), save_defaults.DEFAULT_SAVE_FILE);
+}
 
 /// Central overwrite policy:
 /// - writes to missing targets never prompt
@@ -71,6 +84,7 @@ pub fn evaluateOverwritePolicy(input: OverwriteInput) OverwriteDecision {
     if (!input.target_exists) return .write;
     if (input.intent == .save_as) return .require_replace_confirm;
     if (input.write_context == .continuation) return .write;
+    if (input.is_default_file and input.always_replace) return .write;
     return .require_replace_confirm;
 }
 
@@ -101,6 +115,8 @@ test "overwrite policy requires confirm for every intent when target exists" {
             .intent = intent,
             .target_exists = true,
             .write_context = .detached,
+            .is_default_file = false,
+            .always_replace = false,
         }));
     }
 }
@@ -112,6 +128,8 @@ test "overwrite policy allows write for every intent when target does not exist"
             .intent = intent,
             .target_exists = false,
             .write_context = .detached,
+            .is_default_file = false,
+            .always_replace = false,
         }));
     }
 }
@@ -121,6 +139,8 @@ test "save as onto an existing file always asks, even when continuing it" {
         .intent = .save_as,
         .target_exists = true,
         .write_context = .continuation,
+        .is_default_file = false,
+        .always_replace = false,
     }));
 }
 
@@ -131,6 +151,8 @@ test "save and autosave continue an existing file without asking" {
             .intent = intent,
             .target_exists = true,
             .write_context = .continuation,
+            .is_default_file = false,
+            .always_replace = false,
         }));
     }
 }
@@ -176,4 +198,42 @@ test "file prompts read as sentences that start with words, not the file name" {
     try sentence.expectSentence(try std.fmt.bufPrint(&buf, REPLACE_CONFIRM_FMT, .{"game.sud"}));
     try sentence.expectSentence(try std.fmt.bufPrint(&buf, TAKEN_FMT, .{"sudoku.sud"}));
     try sentence.expectSentence(SAVE_WHILE_AUTO_SAVE_MSG);
+}
+
+test "overwrite policy follows the always-replace table" {
+    const Row = struct {
+        intent: WriteIntent,
+        exists: bool,
+        context: WriteContext,
+        is_default: bool,
+        always: bool,
+        expected: OverwriteDecision,
+    };
+    const rows = [_]Row{
+        .{ .intent = .auto_save, .exists = true, .context = .detached, .is_default = true, .always = true, .expected = .write },
+        .{ .intent = .auto_save, .exists = true, .context = .detached, .is_default = true, .always = false, .expected = .require_replace_confirm },
+        .{ .intent = .auto_save, .exists = true, .context = .detached, .is_default = false, .always = true, .expected = .require_replace_confirm },
+        .{ .intent = .save_as, .exists = true, .context = .detached, .is_default = true, .always = true, .expected = .require_replace_confirm },
+        .{ .intent = .save, .exists = true, .context = .continuation, .is_default = false, .always = false, .expected = .write },
+        .{ .intent = .save, .exists = false, .context = .detached, .is_default = false, .always = false, .expected = .write },
+    };
+    for (rows) |row| {
+        const actual = evaluateOverwritePolicy(.{
+            .intent = row.intent,
+            .target_exists = row.exists,
+            .write_context = row.context,
+            .is_default_file = row.is_default,
+            .always_replace = row.always,
+        });
+        try std.testing.expectEqual(row.expected, actual);
+    }
+}
+
+test "isDefaultFile is true only for the default file name in the default folder" {
+    const name = save_defaults.DEFAULT_SAVE_FILE;
+    try std.testing.expect(isDefaultFile(SaveTarget.init(.default, name, null)));
+    try std.testing.expect(!isDefaultFile(SaveTarget.init(.default, "other.sud", null)));
+    try std.testing.expect(!isDefaultFile(SaveTarget.init(.data_dir, name, null)));
+    try std.testing.expect(isDefaultFile(SaveTarget.init(.data_dir, name, .default)));
+    try std.testing.expect(!isDefaultFile(SaveTarget.init(.default, name, .other)));
 }
