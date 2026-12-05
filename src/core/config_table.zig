@@ -105,6 +105,7 @@ const app_rows = [_]Row{
     .{ .field = "auto_restore", .label = "Auto Restore", .kind = .on_off },
     .{ .field = "auto_new", .label = "Auto New", .kind = .on_off },
     .{ .field = "auto_save", .label = "Auto Save", .kind = .on_off },
+    .{ .field = "always_replace", .label = "Always Replace Default File", .kind = .on_off },
     .{ .field = "auto_pencil", .label = "Auto Pencil", .kind = .on_off },
     .{ .field = "show_region", .label = "Show Region", .kind = .on_off },
     .{ .field = "show_marks", .label = "Show Pencil Marks", .kind = .on_off },
@@ -235,6 +236,17 @@ test "the auto pencil row toggles the setting" {
     var next = cfg;
     try apply(&next, toggle(cfg, r));
     try testing.expect(next.auto_pencil);
+}
+
+test "the always replace row toggles the setting" {
+    const r = comptime row("always_replace");
+    try testing.expectEqualStrings("Always Replace Default File", r.label);
+    try testing.expect(r.kind == .on_off);
+    const cfg = Config.default();
+    try testing.expect(get(cfg, r).on);
+    var next = cfg;
+    try apply(&next, toggle(cfg, r));
+    try testing.expect(!next.always_replace);
 }
 
 test "apply refuses an unknown field, a value of the wrong kind and a choice not offered" {

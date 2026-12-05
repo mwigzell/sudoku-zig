@@ -347,6 +347,7 @@ _Avoid_: "settings" or "prefs" for Config or its fields; folding Config into Leg
 
 **Settings**:
 The menu where the player edits Config (terminal Menu → Settings, web File → Settings). It shows every Config field; other menus may repeat a field as an extra (View → Show Region, File → Auto Save). Terminal: it ends with the Menu's `Enter) Back` row and a bare Enter leaves the menu, as does a bare Enter in a setting's choice list (which changes nothing); the web dialog is a DOM dialog with its own close control.
+`always_replace` ("Always Replace Default File", on by default): a write that would ask "Replace file?" goes straight through when the file the player sees is the app's own default file (`DEFAULT_SAVE_FILE` in the default folder). Any other file, and Save As, still ask; off asks as before.
 _Avoid_: Settings as a name for the data
 
 **Config table**:

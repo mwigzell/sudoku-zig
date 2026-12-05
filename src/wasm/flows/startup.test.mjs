@@ -19,6 +19,7 @@ const PLAYER_CONFIG = {
   auto_restore: false,
   auto_new: false,
   auto_save: false,
+  always_replace: true,
   auto_pencil: false,
   show_marks: false,
 };
