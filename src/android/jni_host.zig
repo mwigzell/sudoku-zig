@@ -82,7 +82,9 @@ fn bootHost(io: std.Io, data_dir: []const u8) void {
         return;
     };
     startup_config.applyLoggerFromStartup(cfg);
-    web_host.runWithHostConfig(io, web_host.bindLoopback, cfg, data_dir, data_dir, recordReady) catch |err| {
+    // Android's bridge writes the player's file through MediaStore: the host has no visible folder.
+    const folders = web_host.HostFolders.dataOnly(data_dir);
+    web_host.runWithHostConfig(io, web_host.bindLoopback, cfg, folders, recordReady) catch |err| {
         log.fatal("web server failed to start: {s}", .{@errorName(err)});
     };
 }

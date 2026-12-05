@@ -22,7 +22,8 @@ pub fn run(io: std.Io, cfg: config.Config, data_dir: []const u8) void {
         break :blk null;
     };
     defer if (visible_save_dir) |dir| gpa.free(dir);
-    web_host.runWithHostConfig(io, web_host.bindLoopback, cfg, data_dir, visible_save_dir orelse data_dir, whenHostReady) catch |err| {
+    const folders = web_host.HostFolders.withVisible(data_dir, visible_save_dir orelse data_dir);
+    web_host.runWithHostConfig(io, web_host.bindLoopback, cfg, folders, whenHostReady) catch |err| {
         if (err == web_host.ServeError.AddressInUse) {
             log.fatal("web server failed to start — port {d} is already in use.", .{web_host.Port});
         } else {
