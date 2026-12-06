@@ -326,6 +326,8 @@ public final class FileBridgeTest {
 
     @Test
     public void backAnswersAnOpenPromptWithItsCancelButtonAndStaysInTheApp() throws IOException {
+        // Always Replace off, so the replace question this test presses Back on is still asked.
+        writeConfig(ALWAYS_REPLACE_OFF_CONFIG);
         launchApp();
         startEasyGame();
         fillAnEmptyCell();
