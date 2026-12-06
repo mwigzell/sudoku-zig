@@ -61,6 +61,7 @@ test "core_e2e: given_auto_pencil_on_when_pencil_toggled_then_candidates_draw_an
         .difficulty = .hard,
         .renderers = .{ .preferred = .ansi, .fallback = .ansi },
         .log_level = .info,
+        .auto_pencil = false,
     };
 
     // menu -> 14 (Settings) -> 9 (Auto Pencil) turns the setting on;
@@ -931,7 +932,8 @@ test "core_e2e: given_a_bookmark_when_rewound_then_board_returns" {
 }
 
 test "core_e2e: given_a_cell_with_auto_pencil_off_when_pencil_mark_toggled_then_mark_flips" {
-    const cfg = config.Config.default();
+    var cfg = config.Config.default();
+    cfg.auto_pencil = false;
 
     // pencil A1 5 → pencil A1 5 → quit; the mark toggles on then off in the empty cell.
     const responses = [_][]const u8{
