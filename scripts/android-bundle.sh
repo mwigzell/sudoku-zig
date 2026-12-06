@@ -62,7 +62,7 @@ cp "$SO_PATH" "$MODULE/lib/arm64-v8a/libsudoku_zig.so"
 "$JAVA" -jar "$BUNDLETOOL_JAR" validate --bundle="$OUT/$AAB_NAME" >/dev/null
 echo "App Bundle ready: $OUT/$AAB_NAME"
 
-# Package the unstripped .so into symbols.zip for Play Console symbolication.
+# Package the unstripped .so into symbols-<version>.zip for Play Console symbolication.
 # The zip keeps the ABI layout Google expects (arm64-v8a/libsudoku_zig.so); it is a
 # side artifact, never bundled into the AAB and never installed on a device.
 SYMBOLS_STAGE="$OUT/symbols"
@@ -70,3 +70,9 @@ mkdir -p "$SYMBOLS_STAGE/arm64-v8a"
 cp "$SYMBOLS_SO_PATH" "$SYMBOLS_STAGE/arm64-v8a/libsudoku_zig.so"
 (cd "$SYMBOLS_STAGE" && zip -qr "$OUT/$SYMBOLS_ZIP_NAME" arm64-v8a/libsudoku_zig.so)
 echo "Debug symbols ready: $OUT/$SYMBOLS_ZIP_NAME"
+
+# Keep a per-version copy of both upload artifacts outside zig-out (.releases/ is untracked).
+RELEASES_DIR="$ROOT/.releases"
+mkdir -p "$RELEASES_DIR"
+cp "$OUT/$AAB_NAME" "$OUT/$SYMBOLS_ZIP_NAME" "$RELEASES_DIR/"
+echo "Release artifacts copied to $RELEASES_DIR"
