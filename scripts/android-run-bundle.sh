@@ -7,7 +7,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-AAB="${1:-zig-out/android-bundle/sudoku-0.1.2.aab}"
+# The app version comes from src/core/version.zig, the one place it is written.
+version_part() { sed -n "s/^pub const $1: u16 = \([0-9]*\);/\1/p" src/core/version.zig; }
+VERSION="$(version_part major).$(version_part minor).$(version_part patch)"
+AAB="${1:-zig-out/android-bundle/sudoku-$VERSION.aab}"
 OUT="zig-out/android-bundle/apk"
 APP_PACKAGE="com.wigzell.sudoku_zig"
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
