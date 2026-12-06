@@ -76,6 +76,11 @@ public final class FileBridgeTest {
     private static final String AUTO_NEW_CONFIG =
         "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"system\",\"show_region\":false,"
             + "\"warn_solvability\":false,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true}}";
+    /** Auto Save on, Always Replace off: the app's own default file asks before it is replaced. */
+    private static final String ALWAYS_REPLACE_OFF_CONFIG =
+        "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"system\",\"show_region\":false,"
+            + "\"warn_solvability\":false,\"auto_restore\":false,\"auto_new\":false,\"auto_save\":true,"
+            + "\"always_replace\":false}}";
     /** Light theme, nothing to restore. */
     private static final String LIGHT_THEME_CONFIG =
         "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"light\",\"show_region\":false,"
@@ -389,7 +394,7 @@ public final class FileBridgeTest {
         final String firstGameHash = fileHash(DEFAULT_PATH);
 
         startEasyGame();
-        replaceWhenAsked(DEFAULT_NAME);
+        // Always Replace is on by default: the new game rewrites the default entry with no question.
         awaitFileHashOtherThan(DEFAULT_PATH, firstGameHash);
         final List<MediaEntry> after = defaultOrRenamedEntries();
         assertEquals("one save entry after the new game: " + after, 1, after.size());
@@ -415,6 +420,8 @@ public final class FileBridgeTest {
 
     @Test
     public void aLostBindingWithItsOwnDefaultFileLeftAsksBeforeReplacingIt() throws IOException {
+        // Always Replace off, so the question this test proves is still asked for the default file.
+        writeConfig(ALWAYS_REPLACE_OFF_CONFIG);
         launchApp();
         startEasyGame();
         fillAnEmptyCell();
@@ -814,8 +821,7 @@ public final class FileBridgeTest {
         // New game (rightmost) generates the next game.
         need(By.res(ASK_OK), UI_WAIT_MS).click();
         continueGeneration();
-        // The new game's first autosave finds the boot game's file; replace it.
-        replaceWhenAsked(DEFAULT_NAME);
+        // Always Replace is on by default: the new game's first autosave replaces the boot game's file silently.
         // The new board has empty cells: it is not the solved board.
         firstEmptyCellCenter();
     }
