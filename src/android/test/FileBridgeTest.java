@@ -484,8 +484,9 @@ public final class FileBridgeTest {
         final String pickedHash = awaitFileHashOtherThan(DEFAULT_PATH, earlierHash);
         assertEquals(DEFAULT_NAME, awaitBoundName());
         assertEquals(DEFAULT_NAME, awaitFileLabel(DEFAULT_NAME));
-        // Chosen through the picker, the earlier install's file is not this install's own MediaStore entry.
-        awaitStoredBoundKind("other");
+        // The file is in the default folder under the default name, so it is the default file even though
+        // this install did not create it: the picker's URI grant, not MediaStore ownership, lets us write it.
+        awaitStoredBoundKind("default");
 
         fillAnEmptyCell();
         awaitFileHashOtherThan(DEFAULT_PATH, pickedHash);
