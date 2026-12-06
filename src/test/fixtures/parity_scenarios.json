@@ -872,8 +872,8 @@
     },
     {
       "name": "startup_new_onto_an_existing_default_file_declined",
-      "summary": "With Auto Save on, declining the replace of the default file leaves it untouched and the new game unbound.",
-      "config": {"auto_new": true, "auto_save": true},
+      "summary": "With Auto Save on and Always Replace off, declining the replace of the default file leaves it untouched and the new game unbound.",
+      "config": {"auto_new": true, "auto_save": true, "always_replace": false},
       "files": [
         {
           "name": "sudoku.sud",
@@ -1057,7 +1057,8 @@
     },
     {
       "name": "save_default_exists_asks",
-      "summary": "An unbound Save names the default file; when it is already there core asks first, and OK replaces it.",
+      "summary": "With Always Replace off, an unbound Save names the default file; when it is already there core asks first, and OK replaces it.",
+      "config": {"always_replace": false},
       "not_on": {
         "web": "An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's.",
         "android": "An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's."
@@ -1075,7 +1076,8 @@
     },
     {
       "name": "save_default_exists_cancel",
-      "summary": "An unbound Save onto an existing default file: Cancel writes nothing.",
+      "summary": "With Always Replace off, an unbound Save onto an existing default file: Cancel writes nothing.",
+      "config": {"always_replace": false},
       "not_on": {
         "web": "An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's.",
         "android": "An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's."
@@ -1153,7 +1155,8 @@
     },
     {
       "name": "autosave_default_exists_asks",
-      "summary": "Turning Auto Save on for a new game whose default file is already there: the next move asks before replacing it.",
+      "summary": "With Always Replace off, turning Auto Save on for a new game whose default file is already there: the next move asks before replacing it.",
+      "config": {"always_replace": false},
       "files": [
         {
           "name": "sudoku.sud",
@@ -1167,7 +1170,8 @@
     },
     {
       "name": "autosave_default_exists_cancel",
-      "summary": "Declining to replace the existing default file: the move stays and nothing is written.",
+      "summary": "With Always Replace off, declining to replace the existing default file: the move stays and nothing is written.",
+      "config": {"always_replace": false},
       "files": [
         {
           "name": "sudoku.sud",

@@ -13,6 +13,7 @@ const startup_config = @import("../startup/config.zig");
 const save_target = @import("../save_target.zig");
 const SaveTarget = save_target.SaveTarget;
 const logger = @import("../logger.zig");
+const SavePolicy = @import("../file_policy.zig").SavePolicy;
 
 const log = logger.Logger(.startup);
 
@@ -175,7 +176,7 @@ pub const StartupFlow = struct {
                 if (self.phase != .showing_new) return self.finish(.done);
                 // A generated game is written when it exists, not when the player first moves.
                 // With Auto Save off the app writes nothing and the load stays detached.
-                if (!self.cfg.auto_save) {
+                if (!SavePolicy.fromConfig(self.cfg).auto_save) {
                     self.session.apply(.startup_new);
                     return self.finish(.done);
                 }
@@ -241,7 +242,7 @@ pub const StartupFlow = struct {
     }
 
     fn beginNewGameWrite(self: *StartupFlow, target: SaveTarget) Step {
-        self.write = save_mod.SaveFlow.newGame(self.session, target);
+        self.write = save_mod.SaveFlow.newGame(self.session, target, SavePolicy.fromConfig(self.cfg));
         self.phase = .saving_new;
         const step = self.write.next(.start);
         return if (step_mod.isTerminal(step)) self.finish(step) else step;

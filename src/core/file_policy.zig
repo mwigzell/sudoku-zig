@@ -1,5 +1,6 @@
 const std = @import("std");
 const command = @import("command.zig");
+const Config = @import("config.zig").Config;
 const save_defaults = @import("save_defaults.zig");
 const SaveTarget = @import("save_target.zig").SaveTarget;
 
@@ -66,6 +67,22 @@ pub const OverwriteInput = struct {
     is_default_file: bool,
     /// The always_replace setting: replace the default file without asking.
     always_replace: bool,
+};
+
+/// The save settings the flows consult, read from `Config` in one place.
+pub const SavePolicy = struct {
+    /// Write successful state-changing commands automatically.
+    auto_save: bool,
+    /// Replace the app's own default file without asking.
+    always_replace: bool,
+
+    /// Both settings off: for writes that never ask and never autosave.
+    pub const off = SavePolicy{ .auto_save = false, .always_replace = false };
+
+    /// The policy `cfg` currently holds; the only place the save fields of Config are read.
+    pub fn fromConfig(cfg: *const Config) SavePolicy {
+        return .{ .auto_save = cfg.auto_save, .always_replace = cfg.always_replace };
+    }
 };
 
 /// True when the file the player sees is the app's own default file: in the default folder
@@ -236,4 +253,13 @@ test "isDefaultFile is true only for the default file name in the default folder
     try std.testing.expect(!isDefaultFile(SaveTarget.init(.data_dir, name, null)));
     try std.testing.expect(isDefaultFile(SaveTarget.init(.data_dir, name, .default)));
     try std.testing.expect(!isDefaultFile(SaveTarget.init(.default, name, .other)));
+}
+
+test "SavePolicy reads both save settings from the config" {
+    var cfg = Config.default();
+    cfg.auto_save = false;
+    cfg.always_replace = true;
+    const policy = SavePolicy.fromConfig(&cfg);
+    try std.testing.expect(!policy.auto_save);
+    try std.testing.expect(policy.always_replace);
 }

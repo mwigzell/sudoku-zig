@@ -1070,6 +1070,7 @@ test "replace confirm: autosave cancel leaves existing target unchanged" {
 
     var cfg = config.Config.default();
     cfg.auto_save = true;
+    cfg.always_replace = false;
 
     var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = MemoryTransport.DIR });
     defer app.deinit();
@@ -1106,6 +1107,7 @@ test "replace confirm: paste detaches and requires replace confirm before autosa
 
     var cfg = config.Config.default();
     cfg.auto_save = true;
+    cfg.always_replace = false;
     var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = MemoryTransport.DIR });
     defer app.deinit();
     app.file_session.write_context = .continuation;
@@ -1142,6 +1144,7 @@ test "replace confirm: undo autosave in detached context requires prompt before 
 
     var cfg = config.Config.default();
     cfg.auto_save = true;
+    cfg.always_replace = false;
     var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = MemoryTransport.DIR });
     defer app.deinit();
     const almost = "483921657967345821251876493548132976729504138136798245372689514814253769695417382";
@@ -1181,6 +1184,7 @@ test "replace confirm: redo autosave in detached context requires prompt before 
 
     var cfg = config.Config.default();
     cfg.auto_save = true;
+    cfg.always_replace = false;
     // The win dialog on the redo re-solve is a single OK here, so it is acknowledged without
     // consuming a scripted answer; the replace prompt below is the one the test drives.
     cfg.auto_new = false;

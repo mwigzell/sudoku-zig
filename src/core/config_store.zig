@@ -86,7 +86,7 @@ fn writeConfigObject(s: *std.json.Stringify, cfg: config.Config) std.Io.Writer.E
 /// Set each saved Config field present in `object`; absent and unknown members are left alone.
 /// Each table row present in `object` goes through the table's check, so the file takes only values Settings offers.
 /// A field this app does not know (written by a newer app) is ignored; a missing one keeps its value.
-fn applyObject(cfg: *config.Config, object: std.json.ObjectMap) Error!void {
+pub fn applyObject(cfg: *config.Config, object: std.json.ObjectMap) Error!void {
     for (config_table.rows) |r| {
         const json = object.get(r.field) orelse continue;
         const value = config_table.valueFromJson(json) orelse return Error.UnsupportedValue;

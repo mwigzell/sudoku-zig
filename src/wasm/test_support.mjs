@@ -46,9 +46,9 @@ export async function loadGame(config = {}) {
   return game;
 }
 
-/** Fresh wasm instance bootstrapped with `autoSave`, for flow exports only. */
-export function loadCoreFlow({ autoSave = false } = {}) {
-  return loadGame({ auto_save: autoSave });
+/** Fresh wasm instance bootstrapped with `autoSave` and any other `config` members, for flow exports only. */
+export function loadCoreFlow({ autoSave = false, config = {} } = {}) {
+  return loadGame({ auto_save: autoSave, ...config });
 }
 
 /**

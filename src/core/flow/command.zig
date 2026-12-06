@@ -18,6 +18,7 @@ const forget_mod = @import("forget.zig");
 const startup_config = @import("../startup/config.zig");
 const startup_policy = @import("../startup/policy.zig");
 const logger = @import("../logger.zig");
+const SavePolicy = @import("../file_policy.zig").SavePolicy;
 
 const log = logger.Logger(.flow);
 
@@ -122,7 +123,7 @@ pub const CommandFlow = struct {
                 if (input != .ack) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
                 // A generated game is written when it exists, not when the player first moves;
                 // with Auto Save off the app writes nothing and the load stays detached.
-                if ((self.cmd == .new or self.after_win_new) and self.cfg.auto_save) {
+                if ((self.cmd == .new or self.after_win_new) and SavePolicy.fromConfig(self.cfg).auto_save) {
                     self.phase = .resolving_new;
                     return self.startNewGameWrite();
                 }
@@ -189,8 +190,8 @@ pub const CommandFlow = struct {
             .open => |data| .{ .open = data.path },
             .import => |data| .{ .import_puzzle = data.path },
             .paste => |data| if (data.line) |line| return self.load(.paste, line) else .paste_puzzle,
-            .save => |data| return self.startWrite(.{ .save = SaveFlow.forCommand(self.session, .save, data.path, self.cfg.auto_save) }),
-            .save_as => |data| return self.startWrite(.{ .save = SaveFlow.forCommand(self.session, .save_as, data.path, self.cfg.auto_save) }),
+            .save => |data| return self.startWrite(.{ .save = SaveFlow.forCommand(self.session, .save, data.path, SavePolicy.fromConfig(self.cfg)) }),
+            .save_as => |data| return self.startWrite(.{ .save = SaveFlow.forCommand(self.session, .save_as, data.path, SavePolicy.fromConfig(self.cfg)) }),
             .@"export" => |data| return self.startWrite(.{ .@"export" = ExportFlow.toFile(data.path) }),
             .copy => return self.startWrite(.{ .@"export" = ExportFlow.toClipboard() }),
             .set_config => |change| return self.setConfig(change),
@@ -324,7 +325,7 @@ pub const CommandFlow = struct {
     }
 
     fn beginNewGameWrite(self: *CommandFlow, target: SaveTarget) Step {
-        self.new_game = SaveFlow.newGame(self.session, target);
+        self.new_game = SaveFlow.newGame(self.session, target, SavePolicy.fromConfig(self.cfg));
         self.phase = .writing_new;
         const step = self.new_game.next(.start);
         return if (step_mod.isTerminal(step)) self.finish(step) else step;
@@ -337,7 +338,7 @@ pub const CommandFlow = struct {
             .show_status, .prompt_message => return self.finish(step),
             else => return step,
         }
-        self.autosave = AutosaveFlow.afterCommand(self.session, self.cfg.auto_save, self.cmd, self.engine.lastExecChanged());
+        self.autosave = AutosaveFlow.afterCommand(self.session, SavePolicy.fromConfig(self.cfg), self.cmd, self.engine.lastExecChanged());
         self.phase = .autosaving;
         return self.continueAutosave(.start);
     }

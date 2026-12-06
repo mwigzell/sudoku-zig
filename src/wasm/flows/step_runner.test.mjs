@@ -200,7 +200,7 @@ const REPLACE_ASK = ["ask", coreText.REPLACE_CONFIRM_TITLE, fillText(coreText.RE
 
 // A move's first autosave with no current file resolves the default target, then asks when that file is there.
 {
-  const core = await loadCoreFlow({ autoSave: true });
+  const core = await loadCoreFlow({ autoSave: true, config: { always_replace: false } });
   const handlers = recordingHandlers({ exists: true, yes: false });
   const outcome = await stepRunner.runCommand(core, FILL, handlers);
   assert.deepEqual(handlers.log, [

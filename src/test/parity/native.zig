@@ -117,12 +117,8 @@ const Step = struct {
     close: ?bool = null,
 };
 
-const ScenarioConfig = struct {
-    auto_restore: bool = false,
-    auto_new: bool = false,
-    auto_save: bool = false,
-    difficulty: ?[]const u8 = null,
-};
+/// A scenario's Config overrides: a JSON object of saved Config members (see `scenarioConfig`).
+const ScenarioConfig = std.json.Value;
 
 const Settings = struct { auto_save: ?bool = null, show_region: ?bool = null, theme: ?[]const u8 = null, show_marks: ?bool = null, auto_pencil: ?bool = null };
 const Legend = struct { undo: ?bool = null, redo: ?bool = null, rewind: ?bool = null };
@@ -160,7 +156,7 @@ const Scenario = struct {
     summary: []const u8,
     not_on: ?std.json.ArrayHashMap([]const u8) = null,
     skip: ?Skip = null,
-    config: ScenarioConfig = .{},
+    config: ?ScenarioConfig = null,
     current_file: ?SavedFile = null,
     files: []const SavedFile = &.{},
     puzzle_line: ?[]const u8 = null,
@@ -395,13 +391,29 @@ const Recorder = struct {
     }
 };
 
-fn scenarioConfig(sc: ScenarioConfig) !config.Config {
+/// A scenario's `config` object is applied over the test defaults by core's own config reader, so a
+/// new Config field needs no change here.
+fn scenarioConfig(overrides: ?std.json.Value) !config.Config {
     var cfg = test_defaults.testConfigDefaults();
-    cfg.auto_restore = sc.auto_restore;
-    cfg.auto_new = sc.auto_new;
-    cfg.auto_save = sc.auto_save;
-    if (sc.difficulty) |name| cfg.difficulty = std.meta.stringToEnum(config.Difficulty, name) orelse return error.UnknownDifficulty;
+    const object = (overrides orelse return cfg).object;
+    try rejectUnknownFields(object);
+    try config_store.applyObject(&cfg, object);
     return cfg;
+}
+
+/// `applyObject` ignores members it does not know (a newer app's), which would let a typo in a
+/// fixture pass silently; a scenario names only real config table rows.
+fn rejectUnknownFields(object: std.json.ObjectMap) !void {
+    for (object.keys()) |key| {
+        if (!isConfigRow(key)) return error.UnknownConfigField;
+    }
+}
+
+fn isConfigRow(key: []const u8) bool {
+    for (config_table.rows) |r| {
+        if (std.mem.eql(u8, r.field, key)) return true;
+    }
+    return false;
 }
 
 /// Bytes of a saved game file, owned by `gpa`.
@@ -788,4 +800,11 @@ test "parity record: a forget's answer is what the step did, not the step it was
     try std.testing.expectEqualStrings("refused:settings_unwritable", refused.?.forgot.?);
     const failed = try recorder.describeAnswer(.{ .forgot = .{ .failed = "connection dropped" } });
     try std.testing.expectEqualStrings("failed", failed.?.forgot.?);
+}
+
+test "a scenario config key that is no config table row is rejected, not ignored" {
+    const gpa = std.testing.allocator;
+    const parsed = try std.json.parseFromSlice(std.json.Value, gpa, "{\"always_replce\": false}", .{});
+    defer parsed.deinit();
+    try std.testing.expectError(error.UnknownConfigField, scenarioConfig(parsed.value));
 }

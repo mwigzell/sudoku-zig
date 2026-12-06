@@ -13,6 +13,7 @@ const config = @import("core/config.zig");
 const startup_config = @import("core/startup/config.zig");
 const flow = @import("core/flow/mod.zig");
 const SaveTarget = @import("core/save_target.zig").SaveTarget;
+const SavePolicy = @import("core/file_policy.zig").SavePolicy;
 
 const log = logger.Logger(.wasm);
 
@@ -299,7 +300,7 @@ export fn flowStart(in_ptr: u32, in_len: u32) callconv(.c) u32 {
     const json = @as([*]const u8, @ptrFromInt(in_ptr))[0..in_len];
     const start = boundary.parseFlowStart(arena.allocator(), json) catch |err| return exportFailure(out, "invalid flow start", err);
     active_flow = switch (start) {
-        .autosave_flush => .{ .autosave = flow.AutosaveFlow.flush(&file_session, cfg.auto_save) },
+        .autosave_flush => .{ .autosave = flow.AutosaveFlow.flush(&file_session, SavePolicy.fromConfig(&cfg)) },
         .startup => |file| blk: {
             const current: ?flow.startup.CurrentFile = if (file) |f| .{
                 .path = f.path,

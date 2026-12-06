@@ -19,7 +19,7 @@ const okFetch = async () => ({ ok: true, status: 204 });
  * @returns {Promise<any>}
  */
 async function autosaveGame() {
-  const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([4, 2]) }) }, { autoSave: true });
+  const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([4, 2]) }) }, { autoSave: true, config: { always_replace: false } });
   const session = { legend: {}, state: { cells: [] }, config: { auto_save: true }, default_save_filename: "sudoku.sud" };
   return { game, session };
 }
