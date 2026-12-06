@@ -50,7 +50,8 @@ names a file today.
 - **Three kinds of place:** the **default folder** (the visible folder the app made for itself),
   the **data dir** (the app's private folder beside `config.json`, not browsed by the player), and
   **other** (anywhere the player chose, or a place the platform cannot classify). `other` is the
-  safe value: a later rule never acts silently on it.
+  safe value: a later rule never acts silently on it, except that web reports a picked file as
+  the default folder when its name is the default name (see below).
 - The locator inside the place stays an opaque string that core never rewrites (a full path on
   native and the web host, a bare name on Android). Core derives the displayed file name from it
   in one helper.
@@ -61,7 +62,14 @@ names a file today.
   and nothing restores from it, but it is the file the player sees, and Android's "Replace file?"
   check asks about it. So the tuple carries an optional kind for it (`bound_folder`: the default
   folder or other; none when nothing is bound). The platform reports it: the Android bridge from
-  its bound entry, web as other for a picker file, native none.
+  its bound entry, web from the picked handle's name, native none.
+- **The adapter decides what makes a bound file the default.** Android: the default folder and the
+  default name, ownership not required. Web: the browser never reveals a picked file's folder, so
+  the name alone decides: the default name reports the default folder, any other name reports
+  other. On web, other therefore means an unknown place, not a known one. Cost accepted: a
+  same-named file picked from another folder reads as the default file there (Android, which knows
+  the folder, keeps it other). Two adapters answering differently is expected: each classifies in
+  its own terms and reports a kind from core's vocabulary.
 - This changes no behaviour. Rules that act on the place (such as replacing silently) are
   separate decisions.
 - **Core trusts the stored kind at startup.** The platform reports the kind when it writes;
