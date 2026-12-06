@@ -63,10 +63,10 @@ test "core_e2e: given_auto_pencil_on_when_pencil_toggled_then_candidates_draw_an
         .log_level = .info,
     };
 
-    // menu -> 14 (Settings) -> 8 (Auto Pencil) turns the setting on;
+    // menu -> 14 (Settings) -> 9 (Auto Pencil) turns the setting on;
     // P toggles the Pencil switch, so candidates draw, then digits only; quit ends the loop.
     const responses = [_][]const u8{
-        "menu", "14", "8",
+        "menu", "14", "9",
         "P",    "P",  "quit",
     };
     var host = Host.createForTest(cfg, &responses);
@@ -81,7 +81,7 @@ test "core_e2e: given_auto_pencil_on_when_pencil_toggled_then_candidates_draw_an
 
     // One turn() consumes the whole Menu -> Settings -> Auto Pencil chain,
     // since the menu and settings sheets read their picks inside getCommandInput.
-    try std.testing.expect(!try sudoku.turn()); // menu -> 14 -> 8
+    try std.testing.expect(!try sudoku.turn()); // menu -> 14 -> 9
     try std.testing.expect(sudoku.cfg.auto_pencil);
 
     // First P: the Pencil switch comes on, so every empty cell draws its candidates.
