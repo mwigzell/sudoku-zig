@@ -851,3 +851,42 @@ test "a load that cannot be remembered says the game is loaded and names its rep
     try testing.expectEqualStrings(LOADED_SETTINGS_REFUSED_MSG, loadedNotRememberedMsg(.settings_unreadable));
     try testing.expectEqualStrings(LOADED_SETTINGS_WRITE_FAILED_MSG, loadedNotRememberedMsg(.settings_unwritable));
 }
+
+/// A session whose current file is the app's own default file, detached as after a load.
+fn detachedOnDefaultFile() FileSession {
+    var session = FileSession{};
+    const name = @import("../save_defaults.zig").DEFAULT_SAVE_FILE;
+    session.setCurrentFile(SaveTarget.init(.default, name, null));
+    return session;
+}
+
+/// Run `cmd` over the default file with autosave on until the first write, then answer that the
+/// file exists; returns the step core takes next.
+fn autosaveOverExistingDefault(cmd: command.Command, input: ?step_mod.Input) !Step {
+    var cfg = config.Config.default();
+    cfg.auto_save = true;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = detachedOnDefaultFile();
+    var flow = CommandFlow.init(&engine, &session, &cfg, cmd);
+    var step = flow.next(.start);
+    if (input) |answer| step = flow.next(answer);
+    step = flow.next(.ack);
+    try testing.expect(!step.autosave.replace);
+    return flow.next(.{ .wrote = .exists });
+}
+
+test "a paste over an existing default file replaces it without asking" {
+    const line = puzzle_gen.PuzzleGen.medium();
+    const step = try autosaveOverExistingDefault(.{ .paste = .{ .line = line } }, null);
+    try testing.expect(step.autosave.replace);
+}
+
+test "an import over an existing default file replaces it without asking" {
+    const picked: step_mod.Read = .{ .file = .{
+        .bytes = puzzle_gen.PuzzleGen.medium(),
+        .target = SaveTarget.other("puzzle.txt"),
+    } };
+    const step = try autosaveOverExistingDefault(.{ .import = .{ .path = null } }, .{ .read = picked });
+    try testing.expect(step.autosave.replace);
+}

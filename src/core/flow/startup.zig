@@ -646,3 +646,19 @@ test "startup prompts read as sentences that start with words, not the file name
     try sentence.expectSentence(try std.fmt.bufPrint(&buf, RESTORE_FAILED_FMT, .{"game.sud"}));
     try sentence.expectSentence(UNEXPECTED_INPUT_MSG);
 }
+
+test "startup new over an existing default file replaces it without asking" {
+    const save_defaults = @import("../save_defaults.zig");
+    var h = try Harness.init();
+    defer h.deinit();
+    const target = SaveTarget.init(.default, save_defaults.DEFAULT_SAVE_FILE, null);
+    const current = CurrentFile{ .path = save_defaults.DEFAULT_SAVE_FILE, .current = target };
+    var f = h.flow(.{ .auto_restore = false, .auto_new = true, .difficulty = .easy }, current);
+    _ = f.next(.start);
+    _ = f.next(.{ .generated = .{ .line = open_line } });
+    const first = f.next(.ack).autosave;
+    try std.testing.expect(!first.replace);
+    const replace = f.next(.{ .wrote = .exists }).autosave;
+    try std.testing.expectEqualStrings(save_defaults.DEFAULT_SAVE_FILE, replace.target.locator);
+    try std.testing.expect(replace.replace);
+}

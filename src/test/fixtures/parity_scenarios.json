@@ -884,6 +884,18 @@
       "expect": {"questions": 1, "written": [], "probes": []}
     },
     {
+      "name": "startup_new_onto_an_existing_default_file_replaces",
+      "summary": "With Auto Save and Always Replace on, a new game at startup replaces the existing default file without asking.",
+      "config": {"auto_new": true, "auto_save": true},
+      "files": [
+        {
+          "name": "sudoku.sud",
+          "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
+        }
+      ],
+      "expect": {"questions": 0, "written": ["sudoku.sud"]}
+    },
+    {
       "name": "startup_generation_failed",
       "summary": "When startup's generation fails, core shows its error and the empty board.",
       "not_on": {"native": "Terminal generation always produces a puzzle and has no cancel."},
@@ -1167,6 +1179,19 @@
       "steps": [{"toggle_auto_save": true}, {"fill": {"row": 0, "col": 0, "digit": 4}}],
       "answers": [true],
       "expect": {"questions": 1, "written": ["sudoku.sud"]}
+    },
+    {
+      "name": "autosave_default_exists_replaces",
+      "summary": "With Always Replace on, turning Auto Save on for a new game whose default file is already there: the next move replaces it without asking.",
+      "files": [
+        {
+          "name": "sudoku.sud",
+          "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
+        }
+      ],
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [{"toggle_auto_save": true}, {"fill": {"row": 0, "col": 0, "digit": 4}}],
+      "expect": {"questions": 0, "written": ["sudoku.sud"]}
     },
     {
       "name": "autosave_default_exists_cancel",

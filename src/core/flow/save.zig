@@ -9,6 +9,7 @@ const file_session_mod = @import("file_session.zig");
 const forget_mod = @import("forget.zig");
 const logger = @import("../logger.zig");
 const save_target = @import("../save_target.zig");
+const save_defaults = @import("../save_defaults.zig");
 const SaveTarget = save_target.SaveTarget;
 const SavePolicy = file_policy.SavePolicy;
 const Folder = save_target.Folder;
@@ -556,4 +557,53 @@ test "a new game's autosave reports where it landed, or that it was not saved" {
     const ended = declined.next(.{ .pressed = step_mod.QUESTION_CANCEL });
     try testing.expectEqualStrings(file_policy.WRITE_CANCELLED_MSG, ended.show_status);
     try testing.expectEqual(file_policy.WriteContext.detached, declined_session.write_context);
+}
+
+const REPLACE_ON = SavePolicy{ .auto_save = true, .always_replace = true };
+
+/// The app's own default file, as a platform reports it in the default folder.
+fn defaultFileTarget() SaveTarget {
+    return SaveTarget.init(.default, save_defaults.DEFAULT_SAVE_FILE, null);
+}
+
+/// True when the flow asks "Replace file?" after the host says the target exists.
+fn asksReplace(flow: *SaveFlow) bool {
+    _ = flow.next(.start);
+    const step = flow.next(.{ .wrote = .exists });
+    return step == .prompt_message and
+        std.mem.eql(u8, step.prompt_message.title, file_policy.REPLACE_CONFIRM_TITLE);
+}
+
+test "a new game onto an existing default file replaces it without asking" {
+    var session = FileSession{};
+    var flow = SaveFlow.newGame(&session, defaultFileTarget(), REPLACE_ON);
+    _ = flow.next(.start);
+    const write = flow.next(.{ .wrote = .exists }).autosave;
+    try testing.expectEqualStrings(save_defaults.DEFAULT_SAVE_FILE, write.target.locator);
+    try testing.expect(write.replace);
+}
+
+test "a new game onto an existing file with another name asks" {
+    var session = FileSession{};
+    var flow = SaveFlow.newGame(&session, SaveTarget.init(.default, "mine.sud", null), REPLACE_ON);
+    try testing.expect(asksReplace(&flow));
+}
+
+test "a new game onto a bound file the player chose asks, even over the default name" {
+    var session = FileSession{};
+    const target = SaveTarget.init(.data_dir, save_defaults.DEFAULT_SAVE_FILE, .other);
+    var flow = SaveFlow.newGame(&session, target, REPLACE_ON);
+    try testing.expect(asksReplace(&flow));
+}
+
+test "save as onto the default file asks even with always replace on" {
+    var session = FileSession{ .write_context = .continuation };
+    var flow = SaveFlow.init(&session, .save_as, defaultFileTarget(), REPLACE_ON);
+    try testing.expect(asksReplace(&flow));
+}
+
+test "a new game onto the default file asks when always replace is off" {
+    var session = FileSession{};
+    var flow = SaveFlow.newGame(&session, defaultFileTarget(), SavePolicy.off);
+    try testing.expect(asksReplace(&flow));
 }
