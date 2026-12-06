@@ -266,7 +266,7 @@ test "host startup JSON reflects Config loaded from config.json on disk" {
     var buf: [1024]u8 = undefined;
     const json = try formatHostStartupJson(loaded, &buf);
     try std.testing.expectEqualStrings(
-        "{\"config\":{\"difficulty\":\"medium\",\"log_level\":\"debug\",\"theme\":\"light\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":true,\"auto_pencil\":false,\"show_marks\":true,\"test_probe\":false},\"default_save_filename\":\"sudoku.sud\",\"startup_save_path\":null,\"startup_target\":null}",
+        "{\"config\":{\"difficulty\":\"medium\",\"log_level\":\"debug\",\"theme\":\"light\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":true,\"auto_pencil\":true,\"show_marks\":true,\"test_probe\":false},\"default_save_filename\":\"sudoku.sud\",\"startup_save_path\":null,\"startup_target\":null}",
         json,
     );
 }

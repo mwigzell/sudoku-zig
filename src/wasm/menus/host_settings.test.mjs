@@ -20,7 +20,7 @@ const DEFAULT_CONFIG = {
   auto_new: false,
   auto_save: false,
   always_replace: true,
-  auto_pencil: false,
+  auto_pencil: true,
   show_marks: true,
 };
 

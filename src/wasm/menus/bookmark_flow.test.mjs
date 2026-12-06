@@ -46,7 +46,7 @@ function makeRenderElement() {
 
 /** A started game and the session the page keeps for it; menu actions and moves run through core's flow. */
 async function bookmarkGame() {
-  const game = await loadGame();
+  const game = await loadGame({ auto_pencil: false });
   startNewGame(game);
   const status = { textContent: coreText.NEW_GAME_STARTED_MSG, className: "" };
   const session = {

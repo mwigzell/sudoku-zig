@@ -79,7 +79,7 @@ function makePadControls() {
 
 // ── wired to a real game: pad and menus run the same commands and always show the same state ──
 {
-  const game = await loadGame();
+  const game = await loadGame({ auto_pencil: false });
   startNewGame(game);
   /** @type {any} */
   const session = { state: game.getState(), legend: game.getLegend(), config: game.getConfig() };
@@ -194,7 +194,7 @@ function makePadControls() {
 
 // ── View → Show Pencil Marks is unavailable while Auto Pencil is on, and free again once it is off ──
 {
-  const game = await loadGame();
+  const game = await loadGame({ auto_pencil: false });
   startNewGame(game);
   /** @type {any} */
   const session = {

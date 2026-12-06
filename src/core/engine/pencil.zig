@@ -113,8 +113,11 @@ const GIVEN_COL: u4 = 0;
 const EMPTY_ROW: u4 = 0;
 const EMPTY_COL: u4 = 2;
 
+/// The manual game: these tests exercise the player's own marks, not Auto Pencil.
 fn testEngine() !game_engine.GameEngine {
-    return game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
+    var cfg = config.Config.default();
+    cfg.auto_pencil = false;
+    return game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), cfg);
 }
 
 test "a mark toggles on and off in an empty cell, one history step each" {
@@ -219,6 +222,7 @@ test "marks are visible with the setting on, in Pencil, or right after a mark, i
     var cfg = config.Config.default();
     try std.testing.expect(cfg.show_marks);
     cfg.show_marks = false;
+    cfg.auto_pencil = false;
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), cfg);
     defer engine.deinit();
     try std.testing.expect(!engine.marksVisible());

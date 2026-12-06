@@ -232,10 +232,10 @@ test "the auto pencil row toggles the setting" {
     try testing.expectEqualStrings("Auto Pencil", r.label);
     try testing.expect(r.kind == .on_off);
     const cfg = Config.default();
-    try testing.expect(!get(cfg, r).on);
+    try testing.expect(get(cfg, r).on);
     var next = cfg;
     try apply(&next, toggle(cfg, r));
-    try testing.expect(next.auto_pencil);
+    try testing.expect(!next.auto_pencil);
 }
 
 test "the always replace row toggles the setting" {

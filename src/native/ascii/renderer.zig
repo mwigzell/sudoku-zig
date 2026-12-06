@@ -608,6 +608,7 @@ const legend = @import("../../core/renderer/legend.zig");
 const test_cfg: config.Config = blk: {
     var cfg = config.Config.default();
     cfg.theme = .dark;
+    cfg.auto_pencil = false;
     break :blk cfg;
 };
 

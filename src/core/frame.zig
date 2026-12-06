@@ -189,7 +189,8 @@ test "drawn marks: a filled cell reports none in every combination" {
 }
 
 test "drawn marks: Auto Pencil off with Pencil on draws an unselected empty cell's marks" {
-    const cfg = config.Config.default();
+    var cfg = config.Config.default();
+    cfg.auto_pencil = false;
     var engine = try playedEngine(cfg);
     defer engine.deinit();
     // Show Pencil Marks is on by default; Pencil alone has to draw the marks.

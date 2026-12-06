@@ -1755,12 +1755,12 @@ test "useConfig gives the engine the solvability warnings, Show Pencil Marks and
     var engine = try GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
     defer engine.deinit();
     try std.testing.expect(!engine.warn_solvability);
-    try std.testing.expect(!engine.auto_pencil);
+    try std.testing.expect(engine.auto_pencil);
 
     var cfg = config.Config.default();
     cfg.warn_solvability = true;
     cfg.show_marks = !cfg.show_marks;
-    cfg.auto_pencil = true;
+    cfg.auto_pencil = false;
     engine.useConfig(cfg);
     try std.testing.expect(engine.warn_solvability);
     try std.testing.expectEqual(cfg.show_marks, engine.show_marks);
@@ -1786,8 +1786,8 @@ test "Auto Pencil on: a digit fills even in Pencil, and toggles no mark" {
 }
 
 test "Auto Pencil off: a digit in Pencil toggles the mark, as the manual game always has" {
-    const cfg = config.Config.default();
-    try std.testing.expect(!cfg.auto_pencil);
+    var cfg = config.Config.default();
+    cfg.auto_pencil = false;
     var engine = try GameEngine.init(puzzle_gen.PuzzleGen.default(), cfg);
     defer engine.deinit();
     _ = engine.exec(.{ .toggle_pencil_mode = {} });
@@ -1801,6 +1801,7 @@ test "Auto Pencil off: a digit in Pencil toggles the mark, as the manual game al
 
 test "a manual mark survives Auto Pencil on and off, pruned and restored by fill Undo and Redo" {
     var cfg = config.Config.default();
+    cfg.auto_pencil = false;
     var engine = try GameEngine.init(puzzle_gen.PuzzleGen.default(), cfg);
     defer engine.deinit();
 

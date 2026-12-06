@@ -81,6 +81,11 @@ public final class FileBridgeTest {
         "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"system\",\"show_region\":false,"
             + "\"warn_solvability\":false,\"auto_restore\":false,\"auto_new\":false,\"auto_save\":true,"
             + "\"always_replace\":false}}";
+    /** Auto Pencil off: the manual game, where Pencil makes a digit toggle the player's own mark. */
+    private static final String AUTO_PENCIL_OFF_CONFIG =
+        "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"system\",\"show_region\":false,"
+            + "\"warn_solvability\":false,\"auto_restore\":false,\"auto_new\":false,\"auto_save\":true,"
+            + "\"auto_pencil\":false}}";
     /** Light theme, nothing to restore. */
     private static final String LIGHT_THEME_CONFIG =
         "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"light\",\"show_region\":false,"
@@ -948,6 +953,7 @@ public final class FileBridgeTest {
 
     @Test
     public void pencilModeMarksACellWithAllNineMarksInsideItAtLeastTheFloorSize() throws IOException {
+        writeConfig(AUTO_PENCIL_OFF_CONFIG);
         launchApp();
         startEasyGame();
         final int[] cell = firstEmptyCellCenter();
