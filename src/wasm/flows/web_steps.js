@@ -58,8 +58,14 @@ export function webSteps(game, session, options = {}) {
     if (saved.handle) session.fileHandle = saved.handle;
     return { ok: true, name: saved.filename };
   };
-  /** The kind of the bound file: a picked handle is `other`; null when nothing is bound. */
-  const bound = () => (session.fileHandle ? FOLDER.OTHER : null);
+  /**
+   * The kind of the bound file; null when nothing is bound. The browser never reveals a picked
+   * file's folder, so the name alone decides: the default name is `default`, any other is `other`.
+   */
+  const bound = () => {
+    if (!session.fileHandle) return null;
+    return session.fileHandle.name === session.default_save_filename ? FOLDER.DEFAULT : FOLDER.OTHER;
+  };
   /** @param {GameWrite} target */
   const saveAs = (target) =>
     steps.writeGame(ctx, (bytes) => writePicked(bytes, target.name), target.name, { folder: FOLDER.DATA_DIR, bound });

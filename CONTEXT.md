@@ -227,7 +227,7 @@ The file the app saves to and restores from. Native: the visible file. Web and A
 On web and Android, the player's own file (a browser file handle or an Android document), written with the same bytes as the real file by the page or bridge. A mirror for the player: nothing restores from it, and core holds only its kind, never its locator.
 
 **Default file / default folder**:
-`sudoku.sud` in the default folder (`Documents/Sudoku` on desktop, `Download/Sudoku` on Android). Autosave writes it when there is no current file. Core owns the file name and the **default folder name** `Sudoku` (`save_defaults.zig`); each platform chooses only the parent folder (Android reads the name through `JniHost.defaultFolderName`).
+`sudoku.sud` in the default folder (`Documents/Sudoku` on desktop, `Download/Sudoku` on Android). Autosave writes it when there is no current file. Core owns the file name and the **default folder name** `Sudoku` (`save_defaults.zig`); each platform chooses only the parent folder (Android reads the name through `JniHost.defaultFolderName`). A picked file counts as the default file by platform: Android by folder and name (ownership not required), web by name alone because the browser never reveals a folder; on web `other` therefore means an unknown place, not a known one.
 
 **Data dir**:
 The app's private folder beside `config.json`, not browsed by the player.
@@ -347,7 +347,7 @@ _Avoid_: "settings" or "prefs" for Config or its fields; folding Config into Leg
 
 **Settings**:
 The menu where the player edits Config (terminal Menu → Settings, web File → Settings). It shows every Config field; other menus may repeat a field as an extra (View → Show Region, File → Auto Save). Terminal: it ends with the Menu's `Enter) Back` row and a bare Enter leaves the menu, as does a bare Enter in a setting's choice list (which changes nothing); the web dialog is a DOM dialog with its own close control.
-`always_replace` ("Always Replace Default File", on by default): a write that would ask "Replace file?" goes straight through when the file the player sees is the app's own default file (`DEFAULT_SAVE_FILE` in the default folder). Any other file, and Save As, still ask; off asks as before.
+`always_replace` ("Always Replace Default File", on by default): a write that would ask "Replace file?" goes straight through when the file the player sees is the app's own default file (`DEFAULT_SAVE_FILE` in the default folder; on web, a file with that name). Any other file, and Save As, still ask; off asks as before.
 _Avoid_: Settings as a name for the data
 
 **Config table**:

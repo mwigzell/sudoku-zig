@@ -87,6 +87,8 @@ pub const SavePolicy = struct {
 
 /// True when the file the player sees is the app's own default file: in the default folder
 /// and named `DEFAULT_SAVE_FILE`. `target` is the save target; returns false for any other file.
+/// The platform decides what "in the default folder" means: Android needs folder and name
+/// (ownership not required); web knows only the name, so the name alone reports `default`.
 pub fn isDefaultFile(target: SaveTarget) bool {
     if (target.visibleFolder() != .default) return false;
     return std.mem.eql(u8, target.displayName(), save_defaults.DEFAULT_SAVE_FILE);

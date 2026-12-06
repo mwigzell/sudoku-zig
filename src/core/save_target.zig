@@ -7,7 +7,8 @@ pub const Folder = enum {
     default,
     /// The app's private data dir, beside `config.json`; the player does not browse it.
     data_dir,
-    /// Anywhere the player chose, or a place the platform cannot classify.
+    /// Anywhere the player chose, or a place the platform cannot classify. On web a picked file
+    /// is `other` unless its name is the default name: the browser never reveals the folder.
     other,
 };
 

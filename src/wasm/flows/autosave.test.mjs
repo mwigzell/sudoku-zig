@@ -273,3 +273,24 @@ function refusingHost(reason, body) {
   const bound = await steps.autosave({ name: "sudoku.sud", replace: true });
   assert.deepEqual(bound.target, saveTarget.init("default", "sudoku.sud", "other"));
 }
+
+{
+  // Web never learns a picked file's folder, so the handle's name alone decides: the default name reads as `default`.
+  const game = { toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }) };
+  const answer = { ok: true, status: 200, json: async () => ({ ok: true, folder: "default" }) };
+  const fetchFn = async () => answer;
+  const handleNamed = (name) => ({
+    name,
+    createWritable: async () => ({ write: async () => {}, close: async () => {} }),
+  });
+  const session = { config: { auto_save: true }, default_save_filename: "sudoku.sud", boundFilename: null };
+  const steps = webSteps.webSteps(game, session, { fetchFn });
+
+  session.fileHandle = handleNamed("sudoku.sud");
+  const named = await steps.autosave({ name: "sudoku.sud", replace: true });
+  assert.deepEqual(named.target, saveTarget.init("default", "sudoku.sud", "default"));
+
+  session.fileHandle = handleNamed("elsewhere.sud");
+  const other = await steps.autosave({ name: "sudoku.sud", replace: true });
+  assert.deepEqual(other.target, saveTarget.init("default", "elsewhere.sud", "other"));
+}

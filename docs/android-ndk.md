@@ -51,12 +51,14 @@ Google Play takes an Android App Bundle, not an APK. This step builds the native
 
 The signed AAB is named `sudoku-<version>.aab` (e.g. `sudoku-0.1.2.aab`). It ships the **stripped** `.so` — that is what users install, unchanged.
 
-The step also builds a second, unstripped `.so` (`ReleaseSafe`) and packages it into `symbols.zip`, laid out by ABI (`arm64-v8a/libsudoku_zig.so`). Upload that zip to Play Console to resolve the "Native code, no debug symbols" warning; it is never bundled into the AAB and never installed on a device.
+The step also builds a second, unstripped `.so` (`ReleaseSafe`) and packages it into `symbols-<version>.zip`, laid out by ABI (`arm64-v8a/libsudoku_zig.so`). Upload that zip to Play Console to resolve the "Native code, no debug symbols" warning; it is never bundled into the AAB and never installed on a device.
 
 ```text
 zig-out/android-bundle/sudoku-0.1.2.aab
-zig-out/android-bundle/symbols.zip
+zig-out/android-bundle/symbols-<version>.zip
 ```
+
+Both files are also copied into `.releases/` (untracked), so each version keeps its own pair.
 
 Signing comes from the environment; the step fails with a clear error when a variable is missing or the keystore does not open with it. Keep the keystore and its passwords out of the repo.
 

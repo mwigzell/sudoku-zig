@@ -534,24 +534,26 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * Whether `bound` is the app's own entry `owned` in the default folder. A picker returns that same file as a
-     * document Uri (`primary:Download/Sudoku/<name>`), never equal to MediaStore's Uri for it, so the id decides.
+     * Whether `bound` is the default file: the app's own entry `owned`, or a picked document in the default folder
+     * under the default name. A picker returns a file as a document Uri (`primary:Download/Sudoku/<name>`), never
+     * equal to MediaStore's Uri for it, so the id decides. The app need not own a picked file to write it: the
+     * picker's grant is enough, so ownership does not gate the kind.
      */
-    private boolean isOwnedDefaultEntry(Uri bound, String name, Uri owned) {
-        if (owned == null) return false;
-        if (bound.equals(owned)) return true;
+    private boolean isDefaultFileEntry(Uri bound, String name, Uri owned) {
+        if (owned != null && bound.equals(owned)) return true;
+        if (!DEFAULT_SAVE_FILENAME.equals(name)) return false;
         if (!DocumentsContract.isDocumentUri(this, bound)) return false;
         final String defaultDocumentId = PRIMARY_VOLUME_DOC_PREFIX + DEFAULT_VISIBLE_SAVE_DIR + "/" + name;
         return defaultDocumentId.equals(DocumentsContract.getDocumentId(bound));
     }
 
-    /** `default` for the app's own entry in the default folder, else `other`; null when nothing is bound. */
+    /** `default` for the default file in the default folder, else `other`; null when nothing is bound. */
     private String boundKind() {
         final Uri bound = currentUri();
         if (bound == null) return null;
         final String name = displayNameOf(bound, DEFAULT_SAVE_FILENAME);
         final Uri owned = findOwnedDefaultVisible(name);
-        final String kind = isOwnedDefaultEntry(bound, name, owned) ? BOUND_DEFAULT : BOUND_OTHER;
+        final String kind = isDefaultFileEntry(bound, name, owned) ? BOUND_DEFAULT : BOUND_OTHER;
         Log.d(LOG_IDENTITY, "bound kind " + kind + ": name=" + name + " bound=" + bound + " owned default entry=" + owned);
         return kind;
     }

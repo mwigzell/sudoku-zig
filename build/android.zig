@@ -251,7 +251,7 @@ pub fn addAndroidStep(b: *std.Build, deps: struct {
         b.fmt("{d}", .{deps.version_code}),
         deps.version_name,
         SoPathSymbols,
-        "symbols.zip",
+        b.fmt("symbols-{s}.zip", .{deps.version_name}),
     });
     package_bundle.has_side_effects = true;
     package_bundle.step.dependOn(&install_release.step);
