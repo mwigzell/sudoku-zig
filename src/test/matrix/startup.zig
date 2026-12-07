@@ -1,13 +1,13 @@
 // Startup matrix: every Auto Restore / Auto New / Auto Save combination at launch, driven
 // through StartupFlow with outcomes written as literals from the spec, not from the code.
 const std = @import("std");
-const game_engine = @import("../core/engine/game_engine.zig");
-const config = @import("../core/config.zig");
-const step_mod = @import("../core/flow/step.zig");
-const file_session_mod = @import("../core/flow/file_session.zig");
-const startup = @import("../core/flow/startup.zig");
-const file_policy = @import("../core/file_policy.zig");
-const SaveTarget = @import("../core/save_target.zig").SaveTarget;
+const game_engine = @import("../../core/engine/game_engine.zig");
+const config = @import("../../core/config.zig");
+const step_mod = @import("../../core/flow/step.zig");
+const file_session_mod = @import("../../core/flow/file_session.zig");
+const startup = @import("../../core/flow/startup.zig");
+const file_policy = @import("../../core/file_policy.zig");
+const SaveTarget = @import("../../core/save_target.zig").SaveTarget;
 
 const Step = step_mod.Step;
 const StartupFlow = startup.StartupFlow;

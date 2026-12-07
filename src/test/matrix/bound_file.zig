@@ -1,15 +1,15 @@
 // Bound-file matrix: Save, Save As, Open and Restore for each kind of file the player sees
 // (`Folder`), with always_replace on and off; outcomes are literals written from the spec.
 const std = @import("std");
-const config = @import("../core/config.zig");
-const game_engine = @import("../core/engine/game_engine.zig");
-const file_policy = @import("../core/file_policy.zig");
-const save_target = @import("../core/save_target.zig");
-const step_mod = @import("../core/flow/step.zig");
-const file_session_mod = @import("../core/flow/file_session.zig");
-const command_mod = @import("../core/flow/command.zig");
-const save_mod = @import("../core/flow/save.zig");
-const startup = @import("../core/flow/startup.zig");
+const config = @import("../../core/config.zig");
+const game_engine = @import("../../core/engine/game_engine.zig");
+const file_policy = @import("../../core/file_policy.zig");
+const save_target = @import("../../core/save_target.zig");
+const step_mod = @import("../../core/flow/step.zig");
+const file_session_mod = @import("../../core/flow/file_session.zig");
+const command_mod = @import("../../core/flow/command.zig");
+const save_mod = @import("../../core/flow/save.zig");
+const startup = @import("../../core/flow/startup.zig");
 
 const Folder = save_target.Folder;
 const SaveTarget = save_target.SaveTarget;

@@ -37,8 +37,8 @@ test {
     // Layering gate: no file-scope import under `src/core/` may reach the native adapters.
     _ = @import("test/layering.zig");
     // Behaviour matrices that span several core modules, so no one module owns their tests.
-    _ = @import("test/startup_matrix.zig");
-    _ = @import("test/bound_file_matrix.zig");
+    _ = @import("test/matrix/startup.zig");
+    _ = @import("test/matrix/bound_file.zig");
     // The device gate is a host tool, so its own suite runs here rather than behind a device.
     _ = @import("android/gate.zig");
 }
