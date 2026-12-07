@@ -77,7 +77,7 @@ test "matrix 2: no file, auto_new on, auto_save off: new game, nothing written, 
         var l = try Launch.init();
         defer l.deinit();
         var f = l.flow(restore, true, false, null);
-        _ = f.next(.start);
+        try std.testing.expect(f.next(.start) == .generate_game);
         _ = f.next(.{ .generated = .{ .line = open_line } });
         try std.testing.expectEqual(Step.done, f.next(.ack));
         try std.testing.expectEqual(file_policy.WriteContext.detached, l.session.write_context);
