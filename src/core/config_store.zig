@@ -465,6 +465,55 @@ test "a missing field keeps its default" {
     try std.testing.expect(cfg.show_region);
 }
 
+/// A saved switch with its default written out by hand (ADR-0018: an older file lacks newer fields).
+const BoolDefault = struct { name: []const u8, default: bool };
+const BOOL_DEFAULTS = [_]BoolDefault{
+    .{ .name = "show_region", .default = false },
+    .{ .name = "warn_solvability", .default = false },
+    .{ .name = "auto_restore", .default = true },
+    .{ .name = "auto_new", .default = true },
+    .{ .name = "auto_save", .default = true },
+    .{ .name = "always_replace", .default = true },
+    .{ .name = "auto_pencil", .default = true },
+    .{ .name = "show_marks", .default = true },
+};
+
+test "a config file with no members gets every field's default" {
+    const cfg = try loadBytes(std.testing.allocator, "{\"config\":{},\"current_file\":null}");
+    try std.testing.expectEqual(@import("puzzle_gen/mod.zig").Difficulty.easy, cfg.difficulty);
+    try std.testing.expectEqual(@import("logger.zig").Severity.info, cfg.log_level);
+    try std.testing.expectEqual(config.ViewTheme.system, cfg.theme);
+    try std.testing.expect(!cfg.show_region);
+    try std.testing.expect(!cfg.warn_solvability);
+    try std.testing.expect(cfg.auto_restore);
+    try std.testing.expect(cfg.auto_new);
+    try std.testing.expect(cfg.auto_save);
+    try std.testing.expect(cfg.always_replace);
+    try std.testing.expect(cfg.auto_pencil);
+    try std.testing.expect(cfg.show_marks);
+}
+
+test "a file lacking one switch gets that switch's default while the others keep their saved value" {
+    for (BOOL_DEFAULTS) |lacking| {
+        var buf: [512]u8 = undefined;
+        var w = std.Io.Writer.fixed(&buf);
+        try w.writeAll("{\"config\":{");
+        for (BOOL_DEFAULTS) |field| {
+            if (std.mem.eql(u8, field.name, lacking.name)) continue;
+            // Every other switch is saved as the opposite of its default.
+            try w.print("\"{s}\":{},", .{ field.name, !field.default });
+        }
+        try w.writeAll("\"theme\":\"dark\"},\"current_file\":null}");
+        const cfg = try loadBytes(std.testing.allocator, w.buffered());
+        inline for (BOOL_DEFAULTS) |field| {
+            const missing = std.mem.eql(u8, lacking.name, field.name);
+            const expected = if (missing) field.default else !field.default;
+            const actual = @field(cfg, field.name);
+            try std.testing.expectEqual(expected, actual);
+        }
+    }
+}
+
 test "unparsable bytes are refused, with one line carrying the reason" {
     const bytes = "{\"config\":{";
 
