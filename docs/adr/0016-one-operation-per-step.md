@@ -16,8 +16,6 @@ Core flows (ADR-0011) drive the platforms through steps. Several steps were fold
 - **One handler per step per platform**, used by every flow: native `Storage` / renderer, web `web_steps.js`, Android `android_steps.js`. Web and Android are separate sets built on shared helpers; no runtime swapping.
 - **A step a platform never receives answers failed with a reason for the log**, documented at its handler; no `unreachable` arms, no missing handlers.
 
-The step list lives in `CONTEXT.md` (Flows and steps).
-
 ## Consequences
 
 - Handlers read as a table: one function per step, no branching on who asked.

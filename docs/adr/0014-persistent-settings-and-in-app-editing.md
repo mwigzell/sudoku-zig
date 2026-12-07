@@ -86,7 +86,7 @@ Single toggle **`warn_solvability`** (default **off**) drives proactive move/loa
 ## Consequences
 
 - New persisted prefs require: `Config` + `settings.json` schema, engine `exec`/command handler, the command in `SettingsFlow`'s persisted list, and **UI on each supported platform**. Renderer choice is not a persisted pref until product explicitly adds it.
-- **`CONTEXT.md`** WireConfig / glossary should stay aligned with fields JS may read/write; renderer kinds stay off the wasm wire.
+- Renderer kinds stay off the wasm wire.
 - Contract tests: `settings_store`, `startup/config.zig`, `web_host` POST merge, `host_settings.test.mjs`, glue host bootstrap — extend when adding fields.
 - ADR-0010 wasm boundary remains JSON `init`/`exec`/`getConfig`; this ADR owns **where config comes from at boot** and **how changes return to disk**, not the REPL-shaped shell.
 - ADR-0011 layer table references this ADR for settings ownership rows.

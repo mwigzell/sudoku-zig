@@ -170,29 +170,6 @@ _Avoid_: naming a flow after one platform's handler
 One operation a flow asks the platform to do, such as "ask this question" or "write the saved game to the current file". Named for what it achieves, not for the platform call that carries it out; a command's own step takes the command's name, and steps about the puzzle say `_puzzle` (ADR-0016). Each platform has one handler per step, used by every flow.
 _Avoid_: generic steps told apart by a flag; a handler set per flow; bare "step" in harness prose (that is an **Issue step**)
 
-| Step | The platform… |
-|---|---|
-| `resolve_default_target` | names the default file |
-| `prompt_message` | shows a typed message (information, warning, error) with its title, text and buttons; answers the index of the button pressed (ADR-0017) |
-| `save` | writes the saved game to the current file (web/Android: the bound file, else a picker), keeps the restore copy |
-| `save_as` | writes the saved game to a file the player picks, suggesting the given name (native: the typed path) |
-| `autosave` | writes the saved game to the bound or default file, never through a picker |
-| `flush` | app closing (web: page hide; Android: the activity stops): writes the saved game to the restore copy only |
-| `export_puzzle` | writes the puzzle to a file; the current file is unchanged |
-| `reclaim_file` | Android: lets the player pick a file this install may not write (an earlier install wrote it, or its permission is gone), and writes the saved game there |
-| `copy_puzzle` | copies the puzzle to the clipboard (native: prints it) |
-| `paste_puzzle` | reads the puzzle from the clipboard |
-| `restore` | startup: reads the saved game to restore |
-| `open` | lets the player choose a saved game (native: reads the typed path) |
-| `import_puzzle` | lets the player choose a puzzle file (native: reads the typed path) |
-| `show_game` | draws the game with a status line |
-| `generate_game` | generates a puzzle at the given difficulty |
-| `forget_current_file` | stops restoring the file at startup, deleting it when told; core clears the pointer before it deletes; answered with `forgot` |
-| `persist_config` | stores the Config in `config.json` |
-| `show_status`, `done` | ends the flow |
-
-`save`, `save_as` and `autosave` carry `replace`: a handler writing a fixed file (native path, host default file, bound file) answers `exists` without writing when the file is there and `replace` is false; core then reissues with `replace` or asks "Replace file?" first, per the **Lane**. A picker never answers `exists`. A step a platform never receives (e.g. `reclaim_file` on native and web) answers failed with a reason for the log.
-
 **Flow step**:
 A **Step** qualified when the context could also mean an **Issue step**; prefer the bare word in core documentation and the qualified one in harness documentation.
 
@@ -288,40 +265,6 @@ _Avoid_: folding `serve` / loopback into `Host`; "session" (that's the terminal 
 **web_host** (`src/web_host/`):
 Loopback static server for the **web app shell** — routes, embedded page/JS/wasm, `host-config.json`, `POST /config.json`, `POST /current-file`. Desktop `-r web` and Android WebView both use this layer; desktop browser open stays in **`native/desktop_web.zig`** (`open_browser`), not inside `web_host`. A pointer write or forget the settings store refuses answers 500 with core's sentence in the body, one per cause: `SETTINGS_REFUSED_MSG` when the settings read was refused, `SETTINGS_WRITE_FAILED_MSG` when the settings write failed (the file is sound; the disk or the permission is not). A refused forget touched nothing, so it answers those as they stand; a refused save has already put the game file on disk, so it answers `WRITTEN_SETTINGS_REFUSED_MSG` / `WRITTEN_SETTINGS_WRITE_FAILED_MSG` (`src/core/flow/save.zig`), which say the game file was written, keep that cause's repair and never call the save the current file. The store's log line keeps the technical reason, and a store error maps to its refusal once (`forget_mod.refusalFor`), only for the two causes core knows (`System`, `WriteFailed`); any other store error is a failure carrying its name — answered with core's generic failure (`SAVE_FAILED_MSG` on a save, `FORGET_FAILED_MSG` on a forget) and no refusal header, since no settings repair is true of it, with its system message in the `X-Sudoku-Failure` header so the page hands core the reason and the one line core's flow (or the save's `writeFailed`) logs carries the cause; the host writes no line of its own for that event. The forget itself runs core's one order (`src/core/flow/forget.zig`): clear the pointer, then delete, so a refused clear leaves the save on disk and the session naming it; the host only supplies the delete. The answer names the refusal kind in the `X-Sudoku-Refusal` header on both arms, so the page hands core that reason and core words the outcome — the page never decides the flow's fate or words the refusal. A delete that fails after the clear answers `204` with core's one log line (the file and the reason), because the requested state was reached. A forget that failed without a refusal kind (a bare 500, a dropped connection) reaches core as `failed`: the startup flow logs the reason once and ends on that generic sentence. A healthy settings file leaves the status line to core's own text.
 _Avoid_: duplicating menubar/DOM in native or Java; calling it `native/host`
-
-### Platform thinness contract (all front-end entries)
-
-Front-end layers are adapters. They do I/O, lifecycle, and presentation; shared seams own behavior.
-
-| Concern | Authority | Front-end role | Never in front-end |
-|---|---|---|---|
-| Domain rules and state semantics | `src/core/engine/`, `src/core/board/`, shared codecs | submit commands, render returned state | reimplementing game behavior |
-| Session semantics (save/open/restore/new, conflict rules) | shared policy modules + host/domain seams | issue intent requests, present user prompts/results | local policy forks in JS/Java/renderer |
-| Startup behavior | `src/core/startup/policy.zig` + `src/core/flow/startup.zig` (`StartupFlow`) | read the current file, draw, ask, generate, forget the file when told | per-platform startup decision trees |
-| Configuration meaning and persistence schema | `src/core/config.zig` + `src/core/config_table.zig` + `src/core/config_store.zig` + host persistence seam | draw Settings from core's config table; send `set_config` | parallel config schemas or defaults that override host contract |
-| Cross-platform command availability semantics | engine/legend + shared contracts | wire controls to existing contracts | feature-specific rule variants per platform |
-| Text the user sees (dialogs, status line, generation progress) | whoever implements the behaviour: core for engine, flows and generation (`src/core/`), the platform only for what it alone does | show core's text as-is; report a failure with a reason for the log | wording, fallback messages or raw error text for behaviour core owns; copies of core's formatters |
-
-Rule: every supported front-end entry must remain transport-thin and behavior-consistent by consuming shared contracts, not redefining them.
-Policy centralization is mandatory: in this shared-core multi-front-end architecture, front ends transport/render only; they do not fork rule decisions (persistence/autosave semantics, startup policy, or log filtering policy).
-Dependency direction: no file-scope import under `src/core/` reaches `src/native/` — core is compiled by every front end, the native adapters by the desktop entry alone. A test that needs a native helper imports it inside its own `test { … }` block (`src/test/layering.zig` enforces the rule).
-Text ownership follows the behaviour: if core implements it, core writes the words and adapters pass their technical reason to core for the log. A platform writes its own text only for something core does not handle (e.g. the web boot dialog when wasm fails to load). Either way, dialog and status text is full sentences. Generation is core behaviour on every platform: progress lines are core's `formatProgressEvent` text, native and web alike, and the web generating dialog's messages and method label come from core through `getGenText`.
-
-### Policy authority map (core vs platform call sites)
-
-Use this as a quick audit table when reviewing changes. Core owns policy; platform entries call into it.
-
-| Policy | Core authority | Platform call sites |
-|---|---|---|
-| Command semantics + `Event` meaning | `src/core/command.zig`, `src/core/engine/game_engine.zig` | Native: `src/native/shell/shell.zig` (`engine.exec`). Web/Android: wasm API in `src/entry_wasm.zig`, called by `src/wasm/board.js`, `src/wasm/menus/{menu,file_menu}.js`. |
-| Startup choreography (restore / new / idle, restore failure, solved restore, generation failure, refused forget) | `src/core/startup/policy.zig` (`evaluate`), `src/core/flow/startup.zig` (`StartupFlow`) | Native: `src/native/shell/shell.zig` (`runStartupFlow` → `runFlow`). Web/Android: `src/wasm/flows/startup.js` (`runStartupFlow`) with the platform's step handlers after `app_boot.js` wires the idle session. Host JSON carries config and `startup_save_path` only; `DELETE /current-file` forgets (optionally deletes) the host's current file, and core's `src/core/flow/forget.zig` owns the two writes' order and the outcome every front end reports. |
-| Autosave trigger set (which commands autosave) | `src/core/file_policy.zig` (`commandTriggersAutoSave`), applied by `src/core/flow/autosave.zig` | Play, edit, settings and load commands: the core command flow (`src/core/flow/command.zig`) runs autosave after the command; native `runCommandFlow`, web `runBoardCommand` / `runSessionCommand` → wasm `commandStart`. |
-| Overwrite/replace lane policy (`detached` vs `continuation`) | `src/core/file_policy.zig`; state in `src/core/flow/file_session.zig` (`FileSession`) | Core records each load inside the command (`FileSession.noteLoad` for New/Open/Import/Paste). Native and web/Android run New/Open/Import/Paste through the core command flow (`open`, `import_puzzle`, `paste_puzzle`, `generate_game` steps); no adapter or host-side context. |
-| Save / Save As / autosave choreography (name the target: typed path, else current file, else the platform default → write without `replace` → on `exists` reissue or ask → status; Save refused while Auto Save is on; Android "Can't save" ask (`taken`) → `reclaim_file` / `save_as`) | `src/core/flow/{step,save,autosave}.zig` (`Step` / `Input`); Save / Save As run inside `CommandFlow` | Native: `src/native/shell/shell.zig` (`runCommandFlow` → `runFlow`), file steps in `src/native/shell/storage.zig` (`Storage`). Web/Android: `src/wasm/flows/step_runner.js` (`runCommand`) with the handlers in `web_steps.js` / `android_steps.js`. Fixed-file writes answer `exists`; pickers own their own overwrite question. |
-| Export / Copy (puzzle to a file or clipboard, default export name, status text) | `src/core/flow/export.zig` (`ExportFlow` → `export_puzzle` / `copy_puzzle`), run inside `CommandFlow` | Native: `src/native/shell/shell.zig` (`runCommandFlow`; Copy prints the puzzle). Web/Android: `file_menu.js` Export and `menu.js` `handleCopyPuzzle` via `runCommand`. |
-| Config fields, labels, values and persistence (`set_config` checked against the config table; which commands persist; the `config.json` body) | `src/core/config.zig`, `src/core/config_table.zig`, `src/core/config_store.zig`, `src/core/flow/config.zig` (`ConfigFlow` → `persist_config`, run as a phase of `src/core/flow/command.zig` `CommandFlow`) | Native: Menu → Settings drawn from the table (`src/native/ascii/renderer.zig`); `src/native/shell/shell.zig` (`runCommandFlow` → `runFlow`) → `src/native/shell/storage.zig` (`Storage.persistConfig` → `config_store.save`). Web/Android: File → Settings generated from `getConfigTable` (`src/wasm/menus/settings.js`); the shared `persistConfig` handler (`src/wasm/flows/steps.js`) posts core's body as-is through `host_api.js`; `src/web_host/mod.zig` saves via `config_store`. |
-| Save format (SUD0 codec) | `src/core/engine/game_engine.zig` (+ wasm export surface in `src/entry_wasm.zig`) | Native: `src/native/shell/storage.zig` (`Storage.saveGame` for Save, Save As and autosave, `open` for Open) via `FileTransport`. Web/Android: wasm `toSaveFormat` out; picked bytes in through `flowRead`. |
-| Log-level filtering policy | `src/core/logger.zig` (`shouldEmit`: `min_level`, and debug only for a debug build — on wasm the host's build mode) + startup/config wiring | Native: CLI/startup + engine config updates. Web/Android: core's wasm lines reach `client_log.js` through the `sudoku_log` import; JS lines ask core (`logEnabled`); both go to the console and `/client-log` (`src/web_host/mod.zig`, terminal or logcat). |
 
 Startup outcomes, the same on every platform: a failed restore shows the idle board, asks "The file {file} could not be restored. Do you want to delete it?" (Delete / Keep) and always forgets the current file; a forget the settings store refuses leaves the save on disk, ends startup on core's sentence (`SETTINGS_REFUSED_MSG` or `SETTINGS_WRITE_FAILED_MSG`) and shows it as a status line on the terminal; a restored solved game asks "Puzzle solved" (New game / Keep), and New game generates at the saved difficulty; a generated game (from New game or Auto New) is written through the autosave lane as soon as its board is acknowledged when Auto Save is on — the restored file silently, a detached remembered or default file after its replace question — and the write's outcome is core's sentence (`SAVED_TO_FMT`, or `WRITE_CANCELLED_MSG` when the player declines), so the next launch restores the new game; with Auto Save off nothing is written and the new game stays detached; a failed generation shows the idle board then the error; a cancelled one goes straight to idle.
 

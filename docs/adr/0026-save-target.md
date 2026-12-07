@@ -36,11 +36,6 @@ What the code does today, per front end:
   it, and the host's `current_file` points at the data-dir copy once such a write lands, so
   "current file" can mean either file.
 
-`CONTEXT.md` used to call the bound file "the player's real file" and describe the restore copy
-as read only "when the player's file is elsewhere", the reverse of the code. Its glossary now
-defines **Real file**, **Bound file**, **Data dir**, **Restore copy** and **Save target** to match
-this ADR.
-
 ## Decision
 
 Core models the file it saves to and restores from — the real file — as a **save target**: the
