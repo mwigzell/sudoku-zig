@@ -20,6 +20,8 @@ const config_store = @import("../../core/config_store.zig");
 const SaveTarget = @import("../../core/save_target.zig").SaveTarget;
 const test_defaults = @import("../config_defaults.zig");
 const MemoryTransport = @import("../support/memory_transport.zig").MemoryTransport;
+const save_defaults = @import("../../core/save_defaults.zig");
+const storage = @import("../../native/shell/storage.zig");
 
 const SCENARIOS_PATH = "src/test/fixtures/parity_scenarios.json";
 const TRANSCRIPTS_DIR = ".zig-cache/parity";
@@ -429,13 +431,19 @@ fn savedGame(gpa: std.mem.Allocator, cfg: config.Config, file: SavedFile) ![]u8 
     return engine.toSaveFormat(gpa);
 }
 
-fn putFile(gpa: std.mem.Allocator, cfg: config.Config, transport: *MemoryTransport, file: SavedFile) !void {
+/// Stores a scenario file where the shell finds it by name. Native keeps the default file in the
+/// data dir, so a file with the default name is stored there too.
+fn putFile(gpa: std.mem.Allocator, cfg: config.Config, transport: *MemoryTransport, data_dir: []const u8, file: SavedFile) !void {
     if (file.missing) return;
     const bytes = try savedGame(gpa, cfg, file);
     defer gpa.free(bytes);
     const path = try std.fmt.allocPrint(gpa, FOLDER_PREFIX ++ "{s}", .{file.name});
     defer gpa.free(path);
     try transport.put(path, bytes);
+    if (!std.mem.eql(u8, file.name, save_defaults.DEFAULT_SAVE_FILE)) return;
+    const default_path = try std.fmt.allocPrint(gpa, "{s}/{s}", .{ data_dir, file.name });
+    defer gpa.free(default_path);
+    try transport.put(default_path, bytes);
 }
 
 /// First empty cell and the lowest digit that does not repeat in its row, column or box.
@@ -519,11 +527,8 @@ const Rig = struct {
     out: *std.Io.Writer,
 
     fn launch(self: Rig, cfg: config.Config) !shell.Sudoku {
-        var app = try shell.Sudoku.init(cfg, self.recorder.asFacade(), self.transport.asTransport(), self.out, .{
-            .io = self.io,
-            .data_dir = self.data_dir,
-            .visible_save_dir = MemoryTransport.DIR,
-        });
+        const persist = storage.ConfigPersist.init(self.io, self.data_dir);
+        var app = try shell.Sudoku.init(cfg, self.recorder.asFacade(), self.transport.asTransport(), self.out, persist);
         app.step_observer = self.recorder.observer();
         return app;
     }
@@ -602,8 +607,8 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
     const settings_dir = if (scenario.world.settings_fail) UNWRITABLE_DATA_DIR else data_dir;
     const rig = Rig{ .io = io, .data_dir = settings_dir, .recorder = &recorder, .transport = &transport, .out = &out.writer };
 
-    for (scenario.files) |file| try putFile(gpa, cfg, &transport, file);
-    if (scenario.current_file) |file| try putFile(gpa, cfg, &transport, file);
+    for (scenario.files) |file| try putFile(gpa, cfg, &transport, settings_dir, file);
+    if (scenario.current_file) |file| try putFile(gpa, cfg, &transport, settings_dir, file);
 
     var app = try rig.launch(cfg);
     defer app.deinit();
@@ -623,7 +628,7 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
         if (step.relaunch != null) {
             const written = transport.written.items;
             if (written.len == 0) return error.NothingToRelaunch;
-            const path = try gpa.dupe(u8, std.fs.path.basename(written[written.len - 1]));
+            const path = try gpa.dupe(u8, written[written.len - 1]);
             defer gpa.free(path);
             const next = try rig.launch(app.cfg);
             app.deinit();
@@ -632,7 +637,7 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
             continue;
         }
         if (step.close != null) return error.CloseIsNotANativeStep;
-        if (step.open) |file| try putFile(gpa, cfg, &transport, file);
+        if (step.open) |file| try putFile(gpa, cfg, &transport, settings_dir, file);
         if (step.import) |text| try transport.put(FOLDER_PREFIX ++ IMPORT_NAME, text);
         try Rig.run(&app, &recorder, try stepCommand(step, app.engine.eventBoard(), app.cfg));
     }

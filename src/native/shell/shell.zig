@@ -573,7 +573,7 @@ test "startup: an accepted new game is written and shows core's saved-to line be
     var facade_impl = DeterministicFacade{ .steps = &[_]command.ParseCommandResult{}, .replace_answers = &[_]bool{true} };
     var out = std.Io.Writer.Allocating.init(std.testing.allocator);
     defer out.deinit();
-    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport.asTransport(), &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = MemoryTransport.DIR });
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport.asTransport(), &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
 
     try app.runStartupFlow(SaveTarget.other("startup.sud"));
@@ -611,7 +611,7 @@ test "startup restores the game and follows the kinds stored in config.json" {
     var facade_impl = DeterministicFacade{ .steps = &[_]command.ParseCommandResult{} };
     var out = std.Io.Writer.Allocating.init(gpa);
     defer out.deinit();
-    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport.asTransport(), &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = MemoryTransport.DIR });
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport.asTransport(), &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
 
     const remembered = app.storage.loadSaveTarget(gpa);
@@ -728,7 +728,7 @@ fn restoreFailureScenario(delete: bool) !void {
     };
     var out = std.Io.Writer.Allocating.init(std.testing.allocator);
     defer out.deinit();
-    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport, &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = data_path });
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport, &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
     const before = app.engine.toPuzzle();
 
@@ -789,7 +789,7 @@ test "startup: a refused forget leaves the save, shows core's sentence and ends"
     };
     var out = std.Io.Writer.Allocating.init(std.testing.allocator);
     defer out.deinit();
-    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport, &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = data_path });
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport, &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
 
     try app.runStartupFlow(SaveTarget.other(broken_path));
@@ -830,7 +830,7 @@ test "startup: a forget the adapter could not complete shows core's generic fail
     };
     var out = std.Io.Writer.Allocating.init(std.testing.allocator);
     defer out.deinit();
-    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport, &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = data_path });
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport, &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
     // A store that fails inside its own path work: neither an unreadable nor an unwritable
     // settings file, so no repair sentence is true of it.
@@ -874,7 +874,7 @@ test "save: a refused pointer write shows core's sentence and leaves the game fi
     defer out.deinit();
     var cfg = test_defaults.testConfigDefaults();
     cfg.auto_save = false;
-    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport, &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = save_dir });
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport, &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
 
     try app.showGame();
@@ -924,7 +924,7 @@ test "open: a refused pointer write draws the loaded game and shows core's sente
     var facade_impl = DeterministicFacade{ .steps = &steps };
     var out = std.Io.Writer.Allocating.init(std.testing.allocator);
     defer out.deinit();
-    var app = try Sudoku.init(cfg, facade_impl.asFacade(), file_transport.NativeTransport.make(io), &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = save_dir });
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), file_transport.NativeTransport.make(io), &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
     try app.showGame();
     try std.testing.expect(!try app.turn());
@@ -946,8 +946,6 @@ test "autosave: first autosave with no current file writes the visible save fold
     const tmp_abs = tmp_abs_z;
     const data_path = try std.fmt.allocPrint(std.testing.allocator, "{s}/data", .{tmp_abs});
     defer std.testing.allocator.free(data_path);
-    const visible_dir = try std.fmt.allocPrint(std.testing.allocator, "{s}/Documents/Sudoku", .{tmp_abs});
-    defer std.testing.allocator.free(visible_dir);
     try std.Io.Dir.cwd().createDirPath(io, data_path);
 
     var cfg = test_defaults.testConfigDefaults();
@@ -959,12 +957,12 @@ test "autosave: first autosave with no current file writes the visible save fold
     var facade = try host.facade();
     defer facade.deinit();
 
-    var app = try Sudoku.init(cfg, facade, file_transport.NativeTransport.make(io), host.writer(), .{ .io = io, .data_dir = data_path, .visible_save_dir = visible_dir });
+    var app = try Sudoku.init(cfg, facade, file_transport.NativeTransport.make(io), host.writer(), storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
     try app.showGame();
     while (true) if (try app.turn()) break;
 
-    const expected = try std.fmt.allocPrint(std.testing.allocator, "{s}/Documents/Sudoku/sudoku.sud", .{tmp_abs});
+    const expected = try std.fmt.allocPrint(std.testing.allocator, "{s}/{s}", .{ data_path, save_defaults.DEFAULT_SAVE_FILE });
     defer std.testing.allocator.free(expected);
     const current = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
     defer if (current) |p| std.testing.allocator.free(p);
@@ -1004,7 +1002,7 @@ test "autosave: successful open updates current_file pointer" {
     var facade = try host.facade();
     defer facade.deinit();
 
-    var app = try Sudoku.init(cfg, facade, file_transport.NativeTransport.make(io), host.writer(), .{ .io = io, .data_dir = data_path, .visible_save_dir = data_path });
+    var app = try Sudoku.init(cfg, facade, file_transport.NativeTransport.make(io), host.writer(), storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
     try app.showGame();
     while (true) if (try app.turn()) break;
@@ -1033,7 +1031,7 @@ test "autosave: save failure surfaces error and keeps existing current_file poin
     var facade = try host.facade();
     defer facade.deinit();
 
-    var app = try Sudoku.init(cfg, facade, file_transport.NativeTransport.make(io), host.writer(), .{ .io = io, .data_dir = data_path, .visible_save_dir = data_path });
+    var app = try Sudoku.init(cfg, facade, file_transport.NativeTransport.make(io), host.writer(), storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
     try app.showGame();
     while (true) if (try app.turn()) break;
@@ -1047,11 +1045,24 @@ test "autosave: save failure surfaces error and keeps existing current_file poin
     try std.testing.expect(std.mem.indexOf(u8, output, "System") == null);
 }
 
+/// Absolute path of a tmpDir's folder: the in-memory transport keeps absolute paths as given, so
+/// the default file's path is the same string the test puts and reads. Owned; caller frees.
+fn absoluteTmpPath(io: std.Io, sub_path: []const u8) ![:0]u8 {
+    const relative = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{sub_path});
+    defer std.testing.allocator.free(relative);
+    return std.Io.Dir.cwd().realPathFileAlloc(io, relative, std.testing.allocator);
+}
+
+/// The default file inside `data_path`. Owned; caller frees.
+fn memoryDefaultFile(data_path: []const u8) ![]u8 {
+    return std.fmt.allocPrint(std.testing.allocator, "{s}/{s}", .{ data_path, save_defaults.DEFAULT_SAVE_FILE });
+}
+
 test "replace confirm: autosave cancel leaves existing target unchanged" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    const data_path = try absoluteTmpPath(io, &tmp.sub_path);
     defer std.testing.allocator.free(data_path);
 
     const steps = [_]command.ParseCommandResult{
@@ -1062,7 +1073,7 @@ test "replace confirm: autosave cancel leaves existing target unchanged" {
     var facade_impl = DeterministicFacade{ .steps = &steps, .replace_answers = &replace_answers };
     var transport_impl = MemoryTransport.init(std.testing.allocator);
     defer transport_impl.deinit();
-    const default_virtual = try std.fmt.allocPrint(std.testing.allocator, "/virtual/{s}", .{save_defaults.DEFAULT_SAVE_FILE});
+    const default_virtual = try memoryDefaultFile(data_path);
     defer std.testing.allocator.free(default_virtual);
     try transport_impl.put(default_virtual, "OLD");
     var out = std.Io.Writer.Allocating.init(std.testing.allocator);
@@ -1072,7 +1083,7 @@ test "replace confirm: autosave cancel leaves existing target unchanged" {
     cfg.auto_save = true;
     cfg.always_replace = false;
 
-    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = MemoryTransport.DIR });
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
 
     try app.showGame();
@@ -1087,7 +1098,7 @@ test "replace confirm: paste detaches and requires replace confirm before autosa
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    const data_path = try absoluteTmpPath(io, &tmp.sub_path);
     defer std.testing.allocator.free(data_path);
 
     const steps = [_]command.ParseCommandResult{
@@ -1098,7 +1109,7 @@ test "replace confirm: paste detaches and requires replace confirm before autosa
     var facade_impl = DeterministicFacade{ .steps = &steps, .replace_answers = &replace_answers };
     var transport_impl = MemoryTransport.init(std.testing.allocator);
     defer transport_impl.deinit();
-    const default_virtual = try std.fmt.allocPrint(std.testing.allocator, "/virtual/{s}", .{save_defaults.DEFAULT_SAVE_FILE});
+    const default_virtual = try memoryDefaultFile(data_path);
     defer std.testing.allocator.free(default_virtual);
     try transport_impl.put(default_virtual, "OLD");
     try config_store.setCurrentFile(std.testing.allocator, io, data_path, default_virtual);
@@ -1108,7 +1119,7 @@ test "replace confirm: paste detaches and requires replace confirm before autosa
     var cfg = config.Config.default();
     cfg.auto_save = true;
     cfg.always_replace = false;
-    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = MemoryTransport.DIR });
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
     app.file_session.write_context = .continuation;
 
@@ -1124,7 +1135,7 @@ test "replace confirm: undo autosave in detached context requires prompt before 
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    const data_path = try absoluteTmpPath(io, &tmp.sub_path);
     defer std.testing.allocator.free(data_path);
 
     const steps = [_]command.ParseCommandResult{
@@ -1135,7 +1146,7 @@ test "replace confirm: undo autosave in detached context requires prompt before 
     var facade_impl = DeterministicFacade{ .steps = &steps, .replace_answers = &replace_answers };
     var transport_impl = MemoryTransport.init(std.testing.allocator);
     defer transport_impl.deinit();
-    const default_virtual = try std.fmt.allocPrint(std.testing.allocator, "/virtual/{s}", .{save_defaults.DEFAULT_SAVE_FILE});
+    const default_virtual = try memoryDefaultFile(data_path);
     defer std.testing.allocator.free(default_virtual);
     try transport_impl.put(default_virtual, "OLD");
     try config_store.setCurrentFile(std.testing.allocator, io, data_path, default_virtual);
@@ -1145,7 +1156,7 @@ test "replace confirm: undo autosave in detached context requires prompt before 
     var cfg = config.Config.default();
     cfg.auto_save = true;
     cfg.always_replace = false;
-    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = MemoryTransport.DIR });
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
     const almost = "483921657967345821251876493548132976729504138136798245372689514814253769695417382";
     _ = app.engine.newFromOneLinePuzzle(almost);
@@ -1164,7 +1175,7 @@ test "replace confirm: redo autosave in detached context requires prompt before 
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    const data_path = try absoluteTmpPath(io, &tmp.sub_path);
     defer std.testing.allocator.free(data_path);
 
     const steps = [_]command.ParseCommandResult{
@@ -1175,7 +1186,7 @@ test "replace confirm: redo autosave in detached context requires prompt before 
     var facade_impl = DeterministicFacade{ .steps = &steps, .replace_answers = &replace_answers };
     var transport_impl = MemoryTransport.init(std.testing.allocator);
     defer transport_impl.deinit();
-    const default_virtual = try std.fmt.allocPrint(std.testing.allocator, "/virtual/{s}", .{save_defaults.DEFAULT_SAVE_FILE});
+    const default_virtual = try memoryDefaultFile(data_path);
     defer std.testing.allocator.free(default_virtual);
     try transport_impl.put(default_virtual, "OLD");
     try config_store.setCurrentFile(std.testing.allocator, io, data_path, default_virtual);
@@ -1188,7 +1199,7 @@ test "replace confirm: redo autosave in detached context requires prompt before 
     // The win dialog on the redo re-solve is a single OK here, so it is acknowledged without
     // consuming a scripted answer; the replace prompt below is the one the test drives.
     cfg.auto_new = false;
-    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, .{ .io = io, .data_dir = data_path, .visible_save_dir = MemoryTransport.DIR });
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
     const almost = "483921657967345821251876493548132976729504138136798245372689514814253769695417382";
     _ = app.engine.newFromOneLinePuzzle(almost);
