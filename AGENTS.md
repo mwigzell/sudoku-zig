@@ -275,6 +275,9 @@ Every claim about current behaviour is established by a command, not recalled. T
   followed.
 - **Corrections and rules are claims too.** Reading a handoff or a rule back to the owner as though it were
   working is the same unverified assertion one layer up.
+- **Absence claims need a probe that reads bodies.** Before writing "not covered", "no test", "not done"
+  or "doesn't exist", run a probe that reads the code or test bodies; a name-only search proves nothing.
+  A hedge ("as far as I checked") is not a substitute: run the probe or say *unverified*.
 - **Durable rules live in this file.** A rule kept only in a `/tmp` handoff is read once and cleared on
   reboot; if it must bind a future session, write it here.
 
