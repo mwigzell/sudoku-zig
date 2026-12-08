@@ -139,6 +139,7 @@ fn writeFileJson(gpa: std.mem.Allocator, cfg: config.Config, target: ?SaveTarget
             try s.objectField(BOUND_FILE_FOLDER_KEY);
             try s.write(@tagName(bound));
         }
+        try t.writeSchemeMembers(&s);
     }
     try s.endObject();
     try aw.writer.writeAll("\n");
@@ -206,7 +207,10 @@ fn loadSaveTargetBytes(gpa: std.mem.Allocator, bytes: []const u8, unusable: Unus
     // A file with no kind member is an older file: its real file reads as `other`.
     const folder = readFolder(parsed.value.object, CURRENT_FILE_FOLDER_KEY) orelse .other;
     const bound_folder = readFolder(parsed.value.object, BOUND_FILE_FOLDER_KEY);
-    return SaveTarget.init(folder, locator, bound_folder);
+    var target = SaveTarget.init(folder, locator, bound_folder);
+    // A file with no scheme member is an older file: a path target.
+    target.scheme = try SaveTarget.readScheme(gpa, parsed.value.object);
+    return target;
 }
 
 /// Read the config file's bytes for a caller that must have a Config.
@@ -841,4 +845,41 @@ test "save keeps the stored kinds beside the current_file pointer" {
     try std.testing.expectEqual(save_target.Folder.data_dir, target.folder);
     try std.testing.expectEqualStrings("/games/a.sud", target.locator);
     try std.testing.expectEqual(@as(?save_target.Folder, null), target.bound_folder);
+}
+
+test "a media store target round-trips its uri and a path target reads as path scheme" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+
+    const uri = "content://media/external/file/42";
+    try setSaveTarget(std.testing.allocator, io, data_path, SaveTarget.mediaStore("a.sud", uri));
+
+    const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    defer std.testing.allocator.free(target.locator);
+    defer std.testing.allocator.free(target.scheme.media_store);
+    try std.testing.expectEqualStrings("a.sud", target.locator);
+    try std.testing.expectEqualStrings(uri, target.scheme.media_store);
+
+    try setSaveTarget(std.testing.allocator, io, data_path, SaveTarget.other("/games/b.sud"));
+    const path_target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    defer std.testing.allocator.free(path_target.locator);
+    try std.testing.expectEqual(save_target.Scheme.path, path_target.scheme);
+}
+
+test "an older file with no scheme member reads as a path target" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+
+    // Written by hand as an older app wrote it: no kind, no scheme members.
+    try tmp.dir.writeFile(io, .{ .sub_path = file_name, .data = "{\"config\":{\"theme\":\"light\"},\"current_file\":\"/games/a.sud\"}" });
+
+    const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    defer std.testing.allocator.free(target.locator);
+    try std.testing.expectEqual(save_target.Scheme.path, target.scheme);
 }

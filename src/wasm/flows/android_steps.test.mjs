@@ -209,3 +209,46 @@ for (const bound of ["", "sudoku.sud"]) {
 }
 
 console.log("android_steps.test.mjs OK");
+
+{
+  // A bridge answer that names the file's Uri sends it to the host with the write, and an open keeps it on the target.
+  const { game, session } = await autosaveGame();
+  const uri = "content://media/external/file/42";
+  const hostUris = [];
+  const bridge = {
+    autosave: (_b64, suggestedName) => ({ ok: true, name: suggestedName, uri }),
+    open: () => ({ ok: true, name: "bridge.sud", base64: Buffer.from([2]).toString("base64"), uri }),
+    currentSudokuFileName: () => "",
+    defaultFileExists: () => false,
+  };
+  const fetchFn = async (url, init) => {
+    if (url === "./current-file") hostUris.push(init.headers["X-Sudoku-Uri"]);
+    return { ok: true, status: 204 };
+  };
+  const steps = androidSteps.androidSteps(game, session, bridge, { fetchFn });
+  await moveWithAutosave(game, session, { steps });
+  assert.deepEqual(hostUris, [uri]);
+  const picked = await steps.open(null);
+  assert.deepEqual(picked.target, saveTarget.init("data_dir", "bridge.sud", null, uri));
+  assert.equal(picked.target.scheme, "media_store");
+  assert.equal(picked.target.uri, uri);
+}
+
+{
+  // The close-time flush has no bridge write behind it, so it asks the bridge for the current file's Uri
+  // and keeps the stored target a media store target.
+  const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([3]) }) }, { autoSave: true, opened: "bound.sud" });
+  const session = { config: { auto_save: true }, boundFilename: "bound.sud", default_save_filename: "sudoku.sud" };
+  const uri = "content://media/external/file/42";
+  const sent = [];
+  const fetchFn = async (url, init) => {
+    if (url === "./current-file") sent.push(init.headers["X-Sudoku-Uri"]);
+    return { ok: true, status: 204 };
+  };
+  const win = { addEventListener() {} };
+  const bridge = { currentFileUri: () => uri };
+  autosave.wireFlushOnClose(game, androidSteps.androidSteps(game, session, bridge, { fetchFn }), { win });
+  win[autosave.FLUSH_ON_CLOSE_HOOK]();
+  await settleFlow();
+  assert.deepEqual(sent, [uri]);
+}

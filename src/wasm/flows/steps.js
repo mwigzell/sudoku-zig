@@ -73,22 +73,27 @@ function showRefusal(ctx, refused) {
  * @param {StepContext} ctx
  * @param {((bytes: Uint8Array) => Promise<WriteResult>) | null} writeUserFile
  * @param {string} name the file core named, kept when the platform names none
- * @param {{ folder: import("../types").Folder, bound?: () => import("../types").Folder | null, fetchFn?: typeof fetch }} options
+ * @param {{ folder: import("../types").Folder, bound?: () => import("../types").Folder | null, currentUri?: () => string | null, fetchFn?: typeof fetch }} options
  *   `folder` is the Folder asked of the host; `bound` reads the kind of the page's bound file once the
- *   player's file is written (a picker-bound file is `other`); the result carries the one SaveTarget
+ *   player's file is written (a picker-bound file is `other`); `currentUri` names the media store file
+ *   when the write itself did not (the close-time flush); the result carries the one SaveTarget
  * @returns {Promise<WriteResult>}
  */
-export async function writeGame(ctx, writeUserFile, name, { folder, bound = () => null, fetchFn = ctx.fetchFn }) {
+export async function writeGame(ctx, writeUserFile, name, { folder, bound = () => null, currentUri = () => null, fetchFn = ctx.fetchFn }) {
   const serialized = ctx.game.toSaveFormat();
   if (!serialized.ok) return serialized;
   let written = name;
+  /** @type {string | null} */
+  let uri = null;
   if (writeUserFile) {
     const saved = await writeUserFile(serialized.bytes);
     if (!saved?.ok) return saved ?? { ok: false };
     if (typeof saved.name === "string" && saved.name.length > 0) written = saved.name;
+    if (typeof saved.uri === "string" && saved.uri.length > 0) uri = saved.uri;
   }
+  uri ??= currentUri();
   const boundFolder = bound();
-  const hosted = await hostApi.persistCurrentFileBytes(serialized.bytes, fetchFn, written, { folder, boundFolder });
+  const hosted = await hostApi.persistCurrentFileBytes(serialized.bytes, fetchFn, written, { folder, boundFolder, uri });
   if (hosted.ok === false) {
     // A refuse the host named is core's to word: the answer carries the kind and no text of the
     // page's own. Any other failure shows the host's words, and the reason still travels to core.
@@ -98,7 +103,7 @@ export async function writeGame(ctx, writeUserFile, name, { folder, bound = () =
   }
   ctx.session.boundFilename = written;
   sessionMod.syncCurrentFileLabels(ctx.session);
-  const target = saveTarget.init(hosted.folder ?? folder, written, boundFolder);
+  const target = saveTarget.init(hosted.folder ?? folder, written, boundFolder, uri);
   return { ok: true, name: written, target };
 }
 

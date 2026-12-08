@@ -49,7 +49,11 @@ function base64ToBytes(base64) {
  * @returns {WriteResult}
  */
 function bridgeWrote(out, name) {
-  if (out?.ok === true) return typeof out.name === "string" && out.name.length > 0 ? { ok: true, name: out.name } : { ok: true };
+  if (out?.ok === true) {
+    const named = typeof out.name === "string" && out.name.length > 0 ? { name: out.name } : {};
+    const hosted = typeof out.uri === "string" && out.uri.length > 0 ? { uri: out.uri } : {};
+    return { ok: true, ...named, ...hosted };
+  }
   if (out?.reason === BRIDGE_TAKEN) return { ok: false, taken: { name: out.name ?? name } };
   if (out?.cancelled === true || out?.reason === BRIDGE_CANCELLED) return { ok: false, cancelled: true };
   return { ok: false, error: out?.error };
@@ -71,6 +75,8 @@ export function androidSteps(game, session, bridge, options = {}) {
   };
   /** The bridge's bound file kind now, null when nothing is bound. */
   const currentBoundKind = () => bridge.currentBoundKind?.() || null;
+  /** The bridge's current file Uri now, null when there is none. */
+  const currentFileUri = () => bridge.currentFileUri?.() || null;
   /**
    * Write the saved game through `call` and keep the restore copy.
    * @param {(base64: string) => AndroidBridgeResult | Promise<AndroidBridgeResult>} call
@@ -98,7 +104,7 @@ export function androidSteps(game, session, bridge, options = {}) {
       return { ok: false, error: out?.error };
     }
     if (typeof out.base64 !== "string" || typeof out.name !== "string") return { ok: false, error: INVALID_PAYLOAD_REASON };
-    const target = saveTarget.init(FOLDER.DATA_DIR, out.name, out.bound ?? null);
+    const target = saveTarget.init(FOLDER.DATA_DIR, out.name, out.bound ?? null, out.uri ?? null);
     return { ok: true, bytes: base64ToBytes(out.base64), name: out.name, target };
   };
 
@@ -119,7 +125,7 @@ export function androidSteps(game, session, bridge, options = {}) {
     /** The host copy only: a closing app cannot wait for the bridge. */
     flush: (name) => {
       const fetchFn = steps.keepaliveFetch(ctx.fetchFn);
-      return steps.writeGame(ctx, null, name, { folder: FOLDER.DATA_DIR, bound: currentBoundKind, fetchFn });
+      return steps.writeGame(ctx, null, name, { folder: FOLDER.DATA_DIR, bound: currentBoundKind, currentUri: currentFileUri, fetchFn });
     },
     reclaimFile: () => writeThroughBridge((b64) => bridge.reclaimFile(b64), session.default_save_filename),
     /** @param {string} name */

@@ -15,8 +15,10 @@ export const FOLDER = Object.freeze({
  * @param {Folder} folder where the real file lives
  * @param {string} locator the file's opaque locator: a bare name, or a full path on a host that reports one
  * @param {Folder | null} [boundFolder] where the player's bound file lives; null when none is bound
+ * @param {string | null} [uri] the media store Uri of the file; null for a path file
  * @returns {SaveTarget}
  */
-export function init(folder, locator, boundFolder = null) {
-  return { folder, locator, bound_folder: boundFolder };
+export function init(folder, locator, boundFolder = null, uri = null) {
+  if (uri) return { folder, locator, bound_folder: boundFolder, scheme: "media_store", uri };
+  return { folder, locator, bound_folder: boundFolder, scheme: "path" };
 }

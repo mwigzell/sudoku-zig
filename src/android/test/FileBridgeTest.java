@@ -60,7 +60,8 @@ public final class FileBridgeTest {
     private static final String OTHER_FOLDER = "/storage/emulated/0/Download";
     private static final String SAVE_FOLDER_NAME = "Sudoku";
     private static final String SAVE_DIR = "/sdcard/Download/" + SAVE_FOLDER_NAME;
-    private static final String BINDING_PREFS = "shared_prefs/sudoku_file_binding.xml";
+    /** Preferences file an older app kept the bound file in; a newer app must start fine over it. */
+    private static final String OLD_BINDING_PREFS = "shared_prefs/sudoku_file_binding.xml";
     private static final String SAVE_RELATIVE_PATH = "Download/Sudoku/";
     private static final String DEFAULT_NAME = "sudoku.sud";
     private static final String DEFAULT_PATH = SAVE_DIR + "/" + DEFAULT_NAME;
@@ -111,7 +112,8 @@ public final class FileBridgeTest {
     private static final Pattern MEDIA_ROW =
         Pattern.compile("_id=(\\d+), _display_name=(.*), owner_package_name=(.*)$");
     private static final Pattern MEDIA_PATH = Pattern.compile("_data=(.*)$");
-    private static final Pattern BOUND_NAME = Pattern.compile("name=\"current_name\">([^<]*)<");
+    /** The current file's name in `config.json`: the last path segment of its `current_file` member. */
+    private static final Pattern CURRENT_FILE_NAME = Pattern.compile("\"current_file\"\\s*:\\s*\"(?:[^\"]*/)?([^\"/]+)\"");
     /** The host's log line for a write of the hidden restore copy. */
     private static final Pattern RESTORE_COPY_WRITE = Pattern.compile("current-file write: .*folder=data_dir");
     private static final Pattern CORE_FLOW_LOG = Pattern.compile("client-log \\[flow\\] write of \\S+: this install may not write it");
@@ -382,6 +384,31 @@ public final class FileBridgeTest {
     }
 
     @Test
+    public void theBoundFilesUriIsStoredInConfigJsonAsAMediaStoreTarget() throws IOException {
+        launchApp();
+        startEasyGame();
+
+        fillAnEmptyCell();
+        awaitDefaultEntry();
+        awaitStoredMediaStoreUri();
+    }
+
+    @Test
+    public void anOlderAppsBindingPrefsAreIgnoredAndTheGameStillSavesToTheDefaultFile() throws IOException {
+        final String oldPrefs = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>"
+            + "<string name=\"current_uri\">content://media/external/file/999999</string>"
+            + "<string name=\"current_name\">old.sud</string></map>";
+        sh("run-as " + APP + " mkdir -p shared_prefs\n"
+            + "echo '" + oldPrefs + "' | run-as " + APP + " sh -c 'cat > " + OLD_BINDING_PREFS + "'\n");
+        launchApp();
+        startEasyGame();
+
+        fillAnEmptyCell();
+        awaitDefaultEntry();
+        assertEquals(DEFAULT_NAME, awaitBoundName());
+    }
+
+    @Test
     public void aPickedFileIsStoredAsTheBoundKindOther() throws IOException {
         reachTakenAskAfterReinstall();
 
@@ -436,8 +463,9 @@ public final class FileBridgeTest {
         awaitBoundName();
         final String earlierHash = fileHash(DEFAULT_PATH);
 
-        // Only the binding is lost: the file is still this install's own, so writing it needs no reclaim.
-        sh("am force-stop " + APP + "\n" + "run-as " + APP + " rm -f " + BINDING_PREFS + "\n");
+        // Only the stored file is lost: the file is still this install's own, so writing it needs no reclaim.
+        sh("am force-stop " + APP + "\n");
+        writeConfig(ALWAYS_REPLACE_OFF_CONFIG);
         tappedCells.clear();
         launchApp();
         startEasyGame();
@@ -629,7 +657,8 @@ public final class FileBridgeTest {
         assertEquals("saved in the folder above the default folder", OTHER_FOLDER + "/" + CHOSEN_NAME, chosenPath);
         awaitStoredBoundKind("other");
 
-        sh("am force-stop " + APP + "\n" + "run-as " + APP + " rm -f " + BINDING_PREFS + "\n");
+        sh("am force-stop " + APP + "\n");
+        writeAutoSaveConfig(false);
         launchApp();
         startEasyGame();
         need(By.text("File"), UI_WAIT_MS).click();
@@ -1207,7 +1236,7 @@ public final class FileBridgeTest {
     }
 
     private String boundNameNow() throws IOException {
-        final Matcher m = BOUND_NAME.matcher(sh("run-as " + APP + " cat " + BINDING_PREFS + " 2>/dev/null\n"));
+        final Matcher m = CURRENT_FILE_NAME.matcher(sh("run-as " + APP + " cat files/config.json 2>/dev/null\n"));
         return m.find() ? m.group(1) : "";
     }
 
@@ -1222,6 +1251,20 @@ public final class FileBridgeTest {
             SystemClock.sleep(POLL_MS);
         }
         fail("config.json does not store bound kind " + kind + ": " + config);
+    }
+
+    /** Wait until `config.json` stores the current file as a media store target with a content Uri. */
+    private void awaitStoredMediaStoreUri() throws IOException {
+        final Pattern scheme = Pattern.compile("\"scheme\"\\s*:\\s*\"media_store\"");
+        final Pattern uri = Pattern.compile("\"uri\"\\s*:\\s*\"content://");
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        String config = "";
+        while (SystemClock.uptimeMillis() <= deadline) {
+            config = sh("run-as " + APP + " cat files/config.json 2>/dev/null\n");
+            if (scheme.matcher(config).find() && uri.matcher(config).find()) return;
+            SystemClock.sleep(POLL_MS);
+        }
+        fail("config.json does not store a media store target: " + config);
     }
 
     private String awaitBoundName() throws IOException {

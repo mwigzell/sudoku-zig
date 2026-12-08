@@ -16,6 +16,8 @@ const FILENAME_HEADER = "X-Sudoku-Filename";
 const FOLDER_HEADER = "X-Sudoku-Folder";
 /** Request header: the kind of the file the page has bound; absent when nothing is bound. */
 const BOUND_FOLDER_HEADER = "X-Sudoku-Bound-Folder";
+/** Request header: the Uri of a media store file the page wrote; absent for a path file. */
+const URI_HEADER = "X-Sudoku-Uri";
 const DELETE_FILE_HEADER = "X-Sudoku-Delete-File";
 /** Response header naming which refusal stopped a pointer write, so core words it for the player. */
 const REFUSAL_HEADER = "X-Sudoku-Refusal";
@@ -141,20 +143,22 @@ async function wroteFolder(res, asked) {
  * @param {Uint8Array} bytes
  * @param {typeof fetch} [fetchFn]
  * @param {string | null} [saveName]
- * @param {{ folder?: import("./types").Folder, boundFolder?: import("./types").Folder | null }} [where]
+ * @param {{ folder?: import("./types").Folder, boundFolder?: import("./types").Folder | null, uri?: string | null }} [where]
+ *   `uri` is the media store Uri of the file written; null or absent means a path file.
  * @returns {Promise<import("./types").PointerWriteResult>}
  */
 export async function persistCurrentFileBytes(
   bytes,
   fetchFn = globalThis.fetch,
   saveName = null,
-  { folder = saveTarget.FOLDER.DEFAULT, boundFolder = null } = {},
+  { folder = saveTarget.FOLDER.DEFAULT, boundFolder = null, uri = null } = {},
 ) {
   /** @type {Record<string, string>} */
   const headers = { "Content-Type": "application/octet-stream" };
   if (typeof saveName === "string" && saveName.length > 0) headers[FILENAME_HEADER] = saveName;
   headers[FOLDER_HEADER] = folder;
   if (boundFolder) headers[BOUND_FOLDER_HEADER] = boundFolder;
+  if (uri) headers[URI_HEADER] = uri;
   const res = await fetchFn(CURRENT_FILE_PATH, {
     method: "POST",
     headers,

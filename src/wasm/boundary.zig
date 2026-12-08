@@ -305,9 +305,12 @@ const JsonSaveTarget = struct {
     folder: save_target.Folder,
     locator: []const u8,
     bound_folder: ?save_target.Folder = null,
+    scheme: ?[]const u8 = null,
+    uri: ?[]const u8 = null,
 
     fn toTarget(self: JsonSaveTarget) SaveTarget {
-        return SaveTarget.init(self.folder, self.locator, self.bound_folder);
+        const scheme = SaveTarget.fromWire(self.scheme, self.uri);
+        return SaveTarget.init(self.folder, self.locator, self.bound_folder).withScheme(scheme);
     }
 };
 
@@ -1215,4 +1218,17 @@ test "step JSON carries the tag and its payload" {
     try std.testing.expect(std.mem.startsWith(u8, json, "{\"step\":\"persist_config\",\"config\":{\"difficulty\":"));
     try std.testing.expect(std.mem.indexOf(u8, json, "\"theme\":\"light\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "current_file") == null);
+}
+
+test "a target on the wire carries its scheme and a media store uri" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const media = "{\"flow\":\"startup\",\"path\":\"/current-file\",\"target\":{\"folder\":\"data_dir\",\"locator\":\"g.sud\",\"bound_folder\":null,\"scheme\":\"media_store\",\"uri\":\"content://media/external/file/42\"}}";
+    const startup = (try parseFlowStart(a, media)).startup.?;
+    try std.testing.expectEqualStrings("content://media/external/file/42", startup.target.scheme.media_store);
+
+    const path = "{\"flow\":\"startup\",\"path\":\"/current-file\",\"target\":{\"folder\":\"data_dir\",\"locator\":\"g.sud\",\"bound_folder\":null,\"scheme\":\"path\"}}";
+    const path_startup = (try parseFlowStart(a, path)).startup.?;
+    try std.testing.expectEqual(save_target.Scheme.path, path_startup.target.scheme);
 }

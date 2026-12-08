@@ -281,7 +281,7 @@ test "host startup JSON points at the current file when the host has one" {
     const json = try formatHostStartupJsonWithCurrentFile(cfg, current, save_defaults.DEFAULT_SAVE_FILE, &buf);
     try std.testing.expect(std.mem.indexOf(u8, json, "startup_action") == null);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"startup_save_path\":\"/current-file\"") != null);
-    const target_json = "\"startup_target\":{\"folder\":\"data_dir\",\"locator\":\"sudoku.sud\",\"bound_folder\":\"other\"}";
+    const target_json = "\"startup_target\":{\"folder\":\"data_dir\",\"locator\":\"sudoku.sud\",\"bound_folder\":\"other\",\"scheme\":\"path\"}";
     try std.testing.expect(std.mem.indexOf(u8, json, target_json) != null);
 }
 

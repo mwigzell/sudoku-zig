@@ -367,3 +367,17 @@ for (const [what, options] of FORGET_FAILURES) {
   assert.notEqual(run.outcome.text, coreText.SETTINGS_REFUSED_MSG, `no repair sentence for ${what}`);
   assert.notEqual(run.outcome.text, coreText.SETTINGS_WRITE_FAILED_MSG, `no repair sentence for ${what}`);
 }
+
+// A media store file the host remembers is made the bridge's current file, whether or not Auto Restore reads it.
+{
+  const calls = [];
+  const bridge = asFake(/** @type {unknown} */ ({ setCurrentFile: (/** @type {string} */ uri, /** @type {string} */ name) => calls.push([uri, name]) }));
+  const uri = "content://media/external/file/42";
+  startupMod.rememberStartupFile(bridge, saveTarget.init("data_dir", "game.sud", null, uri));
+  assert.deepEqual(calls, [[uri, "game.sud"]]);
+
+  startupMod.rememberStartupFile(bridge, saveTarget.init("data_dir", "game.sud"));
+  startupMod.rememberStartupFile(bridge, null);
+  startupMod.rememberStartupFile(undefined, saveTarget.init("data_dir", "game.sud", null, uri));
+  assert.equal(calls.length, 1, "a path target, no target, or no bridge tells the bridge nothing");
+}

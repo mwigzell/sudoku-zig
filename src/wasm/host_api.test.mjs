@@ -142,3 +142,14 @@ const hostApi = hostApiMod;
   );
   assert.equal(failedWrite.error, "current-file persist failed: 500 (OutOfMemory)", "the write arm carries it the same way");
 }
+
+// A media store file's Uri travels with the write; a path file sends no Uri header.
+{
+  const calls = [];
+  const record = async (url, init) => (calls.push(init), { ok: true, status: 204 });
+  const uri = "content://media/external/file/42";
+  await hostApi.persistCurrentFileBytes(new Uint8Array([3]), record, "a.sud", { folder: "data_dir", uri });
+  await hostApi.persistCurrentFileBytes(new Uint8Array([3]), record, "a.sud", { folder: "data_dir" });
+  assert.equal(calls[0].headers["X-Sudoku-Uri"], uri);
+  assert.equal(calls[1].headers["X-Sudoku-Uri"], undefined);
+}

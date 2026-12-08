@@ -87,3 +87,14 @@ export function runStartupFlow(game, boot, steps, onShown) {
     : { flow: stepRunner.FLOW_STARTUP };
   return stepRunner.runFlow(game, start, steps, onShown);
 }
+
+/**
+ * Tell the Android bridge which file the host remembers, so its next save goes there. Only a media store
+ * target names such a file; any other target, or no bridge, leaves the bridge alone.
+ * @param {import("../types").AndroidFileBridge | undefined} bridge
+ * @param {import("../types").SaveTarget | null | undefined} target
+ */
+export function rememberStartupFile(bridge, target) {
+  if (!bridge || target?.scheme !== "media_store") return;
+  bridge.setCurrentFile(target.uri, target.locator);
+}

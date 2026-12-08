@@ -202,14 +202,17 @@ export type ShowGameStep = Extract<FlowStep, { step: "show_game" }>;
 /** Core's kind of place a file lives in, as the host names it (core's `Folder`). */
 export type Folder = "default" | "data_dir" | "other";
 
-/** Core's `SaveTarget` on the wire: the real file's folder and locator, and the bound file's kind (null: none). */
-export type SaveTarget = { folder: Folder; locator: string; bound_folder: Folder | null };
+/** Core's `SaveTarget` on the wire: the real file's folder and locator, the bound file's kind (null: none), and
+ * the scheme that reaches the file (`media_store` carries the Uri). */
+export type SaveTarget =
+  | { folder: Folder; locator: string; bound_folder: Folder | null; scheme: "path" }
+  | { folder: Folder; locator: string; bound_folder: Folder | null; scheme: "media_store"; uri: string };
 
 /** Platform result of a write step; `exists` means a fixed file is there and was left alone,
  * `taken` that this install may not write the file, `writtenNotCurrent` that the bytes landed but
  * the settings store refused to name them the current file (core words that outcome). */
 export type WriteResult =
-  | { ok: true; name?: string; target?: SaveTarget }
+  | { ok: true; name?: string; uri?: string; target?: SaveTarget }
   | {
       ok: false;
       exists?: boolean;
@@ -285,7 +288,7 @@ export type FlowOutcome = { kind: "show_status"; text: string } | { kind: "done"
 /** What an Android bridge save or open reports; `taken` means this install may not write the file (an earlier
  * install created it, or its permission is gone). */
 export type AndroidBridgeResult =
-  | { ok: true; name?: string; base64?: string; bound?: Folder }
+  | { ok: true; name?: string; base64?: string; bound?: Folder; uri?: string }
   | { ok: false; cancelled?: boolean; reason?: "cancelled" | "taken"; name?: string; error?: string };
 
 /** Android WebView file bridge (`android_bridge.js` over the Java `__SudokuAndroidBridge`); absent elsewhere. */
@@ -306,8 +309,12 @@ export type AndroidFileBridge = {
   importPuzzle: () => AndroidBridgeResult;
   /** Write the puzzle to a new text file the player names; the bound file is unchanged. */
   exportPuzzle: (base64: string, suggestedName: string) => AndroidBridgeResult;
+  /** Make the file at media store `uri`, named `name`, the file the next save goes to. */
+  setCurrentFile: (uri: string, name: string) => void;
   /** Bound file name, or "" when none. */
   currentSudokuFileName: () => string;
+  /** Media store Uri of the current file, or "" when none. */
+  currentFileUri?: () => string;
   /** Bound file's kind (`default` or `other`), or "" when none. */
   currentBoundKind?: () => Folder | "";
   setSystemBars: (themeName: string) => void;

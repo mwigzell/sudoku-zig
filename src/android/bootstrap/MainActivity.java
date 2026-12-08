@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -89,6 +88,7 @@ public final class MainActivity extends Activity {
     private static final String KEY_REASON = "reason";
     private static final String KEY_NAME = "name";
     private static final String KEY_BOUND = "bound";
+    private static final String KEY_URI = "uri";
     private static final String BOUND_DEFAULT = "default";
     private static final String BOUND_OTHER = "other";
     private static final String KEY_BASE64 = "base64";
@@ -102,9 +102,6 @@ public final class MainActivity extends Activity {
     private static final String FAILED_PAYLOAD = "invalid_payload";
     private static final String EXTERNAL_STORAGE_DOCUMENTS_AUTHORITY = "com.android.externalstorage.documents";
     private static final String PRIMARY_VOLUME_DOC_PREFIX = "primary:";
-    private static final String FILE_BIND_PREFS = "sudoku_file_binding";
-    private static final String FILE_BIND_URI_KEY = "current_uri";
-    private static final String FILE_BIND_NAME_KEY = "current_name";
     private static final String THEME_LIGHT = "light";
     private static final String THEME_DARK = "dark";
     private static final int CHROME_LIGHT = Color.parseColor("#eef0f4");
@@ -128,8 +125,8 @@ public final class MainActivity extends Activity {
     private final Object pickerLock = new Object();
     private ActivityResultWaiter openWaiter;
     private ActivityResultWaiter saveWaiter;
-    private Uri currentFileUri;
-    private String currentFileName;
+    /** The current file, guarded by `pickerLock`; null when there is none. */
+    private SaveHandle currentFile;
     private String pendingSystemBarsTheme;
     private boolean webBootReady;
     /** While a prompt is open Back dismisses it instead of leaving the app. */
@@ -149,7 +146,6 @@ public final class MainActivity extends Activity {
             finish();
             return;
         }
-        restoreCurrentFileBinding();
         logStartupIdentity();
 
         webView = new WebView(this);
@@ -525,12 +521,19 @@ public final class MainActivity extends Activity {
 
     /** A save succeeded; `bound` is the bound file's kind, left out when nothing is bound. */
     private String jsonSaveOk(String name) {
-        return jsonResult(KEY_OK, true, KEY_NAME, name, KEY_BOUND, boundKind());
+        return jsonResult(KEY_OK, true, KEY_NAME, name, KEY_BOUND, boundKind(), KEY_URI, currentUriText());
     }
 
     /** An open succeeded; `bound` is the bound file's kind, left out when nothing is bound. */
     private String jsonOpenOk(String name, String base64) {
-        return jsonResult(KEY_OK, true, KEY_NAME, name, KEY_BASE64, base64, KEY_BOUND, boundKind());
+        return jsonResult(KEY_OK, true, KEY_NAME, name, KEY_BASE64, base64, KEY_BOUND, boundKind(), KEY_URI, currentUriText());
+    }
+
+    /** The bound file's Uri as text for the page, null (left out of the answer) when nothing is bound. */
+    private String currentUriText() {
+        synchronized (pickerLock) {
+            return currentFile == null ? null : currentFile.uri.toString();
+        }
     }
 
     /**
@@ -569,43 +572,32 @@ public final class MainActivity extends Activity {
         return save.apply(bytes);
     }
 
+    /** Make `uri` the current file, named as the provider names it, else `fallbackName`. */
     private void rememberCurrentFile(Uri uri, String fallbackName) {
         if (uri == null) return;
-        final String resolvedName = displayNameOf(uri, fallbackName);
+        final SaveHandle handle = new SaveHandle(uri, displayNameOf(uri, fallbackName));
         synchronized (pickerLock) {
-            currentFileUri = uri;
-            currentFileName = resolvedName;
+            currentFile = handle;
         }
-        persistCurrentFileBinding(uri, resolvedName);
     }
 
-    private SharedPreferences fileBindingPrefs() {
-        return getSharedPreferences(FILE_BIND_PREFS, MODE_PRIVATE);
-    }
+    /**
+     * The file the app saves to: where it is (`uri`) and the name the player sees. The one place this pair lives;
+     * `config.json` keeps it between runs and the page hands it back at startup.
+     */
+    private static final class SaveHandle {
+        final Uri uri;
+        final String name;
 
-    private void persistCurrentFileBinding(Uri uri, String name) {
-        if (uri == null) return;
-        fileBindingPrefs()
-            .edit()
-            .putString(FILE_BIND_URI_KEY, uri.toString())
-            .putString(FILE_BIND_NAME_KEY, name)
-            .apply();
-    }
-
-    private void restoreCurrentFileBinding() {
-        final String uriText = fileBindingPrefs().getString(FILE_BIND_URI_KEY, null);
-        if (uriText == null || uriText.isEmpty()) return;
-        final Uri uri = Uri.parse(uriText);
-        final String name = fileBindingPrefs().getString(FILE_BIND_NAME_KEY, DEFAULT_SAVE_FILENAME);
-        synchronized (pickerLock) {
-            currentFileUri = uri;
-            currentFileName = name;
+        SaveHandle(Uri uri, String name) {
+            this.uri = uri;
+            this.name = name;
         }
     }
 
     private String currentNameOr(String fallback) {
         synchronized (pickerLock) {
-            if (currentFileName != null && !currentFileName.isEmpty()) return currentFileName;
+            if (currentFile != null && !currentFile.name.isEmpty()) return currentFile.name;
         }
         return fallback;
     }
@@ -614,7 +606,7 @@ public final class MainActivity extends Activity {
     private Uri currentUri() {
         final Uri uri;
         synchronized (pickerLock) {
-            uri = currentFileUri;
+            uri = currentFile == null ? null : currentFile.uri;
         }
         if (uri == null || !isGone(uri)) return uri;
         Log.i(LOG_IDENTITY, "bound file " + uri + " is gone; unbinding it");
@@ -636,11 +628,9 @@ public final class MainActivity extends Activity {
     /** Drop the binding to `uri`, unless another file was bound meanwhile. */
     private void forgetCurrentFileBinding(Uri uri) {
         synchronized (pickerLock) {
-            if (!uri.equals(currentFileUri)) return;
-            currentFileUri = null;
-            currentFileName = null;
+            if (currentFile == null || !uri.equals(currentFile.uri)) return;
+            currentFile = null;
         }
-        fileBindingPrefs().edit().remove(FILE_BIND_URI_KEY).remove(FILE_BIND_NAME_KEY).apply();
     }
 
     private ActivityResultWaiter beginWaiterFor(int requestCode) {
@@ -977,9 +967,23 @@ public final class MainActivity extends Activity {
             return withPayload(base64, bytes -> writeViaCreatePicker(bytes, suggestedName, MIME_TEXT_PLAIN, false));
         }
 
+        /** The page hands back the file the host remembers (`config.json`), so the next save goes there. */
+        @JavascriptInterface
+        public void setCurrentFile(String uri, String name) {
+            if (uri == null || uri.isEmpty()) return;
+            rememberCurrentFile(Uri.parse(uri), name);
+        }
+
         @JavascriptInterface
         public String currentSudokuFileName() {
             return currentNameOr("");
+        }
+
+        /** The current file's Uri as text, or "" when there is none. */
+        @JavascriptInterface
+        public String currentFileUri() {
+            final String uri = currentUriText();
+            return uri == null ? "" : uri;
         }
 
         @JavascriptInterface
