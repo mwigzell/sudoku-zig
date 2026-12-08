@@ -54,6 +54,7 @@ pub const FileSession = struct {
                 if (target) |t| self.setCurrentFile(t);
                 self.apply(.open_success);
             },
+            .open_unbound => {},
             .import => self.apply(.import_success),
             .paste => self.apply(.paste_success),
         }
@@ -64,6 +65,8 @@ pub const FileSession = struct {
 pub const Load = union(enum) {
     new_game,
     open: ?SaveTarget,
+    /// A file the platform keeps off the session: its name labels the game, the current file stays.
+    open_unbound: []const u8,
     import,
     paste,
 };

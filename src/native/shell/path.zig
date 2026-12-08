@@ -13,7 +13,7 @@ const data_dir_suffix = switch (builtin.os.tag) {
     else => @compileError("computeDataDir: unsupported OS — add platform convention"),
 };
 
-const visible_save_dir_suffix = "/Documents/" ++ save_defaults.DEFAULT_FOLDER_NAME;
+const web_data_dir_suffix = "/Documents/" ++ save_defaults.DEFAULT_FOLDER_NAME;
 
 // POSIX: walks the C environ array to find $HOME.
 fn getHomeDir(gpa: std.mem.Allocator) ![]u8 {
@@ -44,11 +44,12 @@ pub fn computeDataDir(gpa: std.mem.Allocator) ![]u8 {
     return data_dir;
 }
 
-/// User-visible folder for the default autosave file: `~/Documents/Sudoku` (path math only). Owned; caller frees.
-pub fn computeVisibleSaveDir(gpa: std.mem.Allocator) ![]u8 {
+/// Web's data dir: its settings and saved game live together in `~/Documents/Sudoku` (path math only).
+/// Owned; caller frees.
+pub fn computeWebDataDir(gpa: std.mem.Allocator) ![]u8 {
     const home = try getHomeDir(gpa);
     defer gpa.free(home);
-    return std.fmt.allocPrint(gpa, "{s}{s}", .{ home, visible_save_dir_suffix });
+    return std.fmt.allocPrint(gpa, "{s}{s}", .{ home, web_data_dir_suffix });
 }
 
 test "getHomeDir returns HOME" {
@@ -75,17 +76,17 @@ test "computeDataDir returns platform data dir" {
     try std.testing.expect(data_dir[0] == '/');
 }
 
-test "computeVisibleSaveDir is the Sudoku folder in the user's Documents" {
+test "computeWebDataDir is the Sudoku folder in the user's Documents" {
     const gpa = std.testing.allocator;
 
     const home = try getHomeDir(gpa);
     defer gpa.free(home);
-    const visible = try computeVisibleSaveDir(gpa);
-    defer gpa.free(visible);
+    const web_dir = try computeWebDataDir(gpa);
+    defer gpa.free(web_dir);
 
     const expected = try std.fmt.allocPrint(gpa, "{s}/Documents/Sudoku", .{home});
     defer gpa.free(expected);
-    try std.testing.expectEqualStrings(expected, visible);
+    try std.testing.expectEqualStrings(expected, web_dir);
 }
 
 test "best-effort createDirPath leaves the data dir on disk" {

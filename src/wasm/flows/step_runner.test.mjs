@@ -32,7 +32,7 @@ const STARTUP_START = /** @type {import("../types").FlowStart} */ ({
  * @param {any} [options]
  * @returns {any}
  */
-function recordingHandlers({ exists = false, yes = false, write = (name) => ({ ok: true, name }), defaultName = "sudoku.sud" } = {}) {
+function recordingHandlers({ exists = false, yes = false, write = (name) => ({ ok: true, name, target: saveTarget.init("other", name) }), defaultName = "sudoku.sud" } = {}) {
   const log = [];
   const writeStep = (step) => ({ name, replace }) => {
     log.push([step, name, replace]);
@@ -126,12 +126,32 @@ const REPLACE_ASK = ["ask", coreText.REPLACE_CONFIRM_TITLE, fillText(coreText.RE
 // The name the platform actually wrote becomes the status and the current file.
 {
   const core = await loadCoreFlow({ autoSave: true });
-  const handlers = saveHandlers({ write: () => ({ ok: true, name: "picked.sud" }) });
+  const handlers = saveHandlers({ write: () => ({ ok: true, name: "picked.sud", target: saveTarget.init("other", "picked.sud") }) });
   await stepRunner.runCommand(core, SAVE_AS, handlers);
   assert.deepEqual(handlers.log.at(-1), ["status", fillText(coreText.SAVED_TO_FMT, "picked.sud")]);
   const autosave = recordingHandlers({ exists: true });
   await stepRunner.runCommand(core, FILL, autosave);
   assert.deepEqual(autosave.log, [["autosave", "picked.sud", false], ["autosave", "picked.sud", true]], "autosave continues the saved file");
+}
+
+// A write answered with a name and no target is shown by that name; the current file is not replaced.
+{
+  const core = await loadCoreFlow({ autoSave: true });
+  await stepRunner.runCommand(core, SAVE_AS, saveHandlers());
+  const named = saveHandlers({ write: () => ({ ok: true, name: "picked.sud" }) });
+  await stepRunner.runCommand(core, SAVE_AS, named);
+  assert.deepEqual(named.log.at(-1), ["status", fillText(coreText.SAVED_TO_FMT, "picked.sud")]);
+  const autosave = recordingHandlers();
+  await stepRunner.runCommand(core, FILL, autosave);
+  assert.deepEqual(autosave.log, [["autosave", "game.sud", false]], "autosave still follows the file it had");
+}
+
+// An export answered with a name and no target is shown by that name.
+{
+  const core = await loadCoreFlow();
+  const exported = saveHandlers({ write: () => ({ ok: true, name: "puzzle.txt" }) });
+  await stepRunner.runCommand(core, { action: "export" }, exported);
+  assert.deepEqual(exported.log.at(-1), ["status", fillText(coreText.EXPORTED_TO_FMT, "puzzle.txt")]);
 }
 
 // Each command issues its own step, so the platform needs no knowledge of the command.
@@ -435,13 +455,23 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
 
   const opened = await stepRunner.runCommand(game, { action: "open" }, handlers((path) => {
     picks.push(path);
-    return { ok: true, bytes, name: "game.sud" };
+    return { ok: true, bytes, name: "game.sud", target: saveTarget.init("other", "game.sud") };
   }));
   assert.deepEqual(opened, { kind: "done" });
   assert.deepEqual(picks, [null]);
   assert.equal(shown[0].loaded, true);
   assert.equal(shown[0].file, "game.sud");
   assert.equal(shown[0].text, fillText(coreText.OPENED_FMT, "game.sud"));
+
+  // A pick answered with a name and no target labels the game by that name and adopts no file.
+  const named = [];
+  await stepRunner.runCommand(await loadGame(), { action: "open" }, {
+    open: () => ({ ok: true, bytes, name: "picked.sud" }),
+    showGame: (step) => named.push(step),
+    ...prompts,
+  });
+  assert.equal(named[0].file, null);
+  assert.equal(named[0].text, fillText(coreText.OPENED_FMT, "picked.sud"));
 
   const loadEnded = { kind: stepRunner.STEP_SHOW_STATUS, text: coreText.LOAD_ENDED_STATUS };
   assert.deepEqual(await stepRunner.runCommand(game, { action: "import" }, handlers(() => ({ ok: false, cancelled: true }))), loadEnded);

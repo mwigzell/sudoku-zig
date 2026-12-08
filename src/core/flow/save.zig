@@ -167,6 +167,7 @@ pub const SaveFlow = struct {
                 };
                 return switch (wrote) {
                     .ok => |written| self.succeeded(written),
+                    .unbound => |name| self.storedElsewhere(name),
                     .written_not_current => |reason| self.writtenNotCurrent(reason),
                     .exists => self.replaceOrAsk(),
                     .cancelled => self.finish(.done),
@@ -199,6 +200,7 @@ pub const SaveFlow = struct {
                 };
                 return switch (wrote) {
                     .ok => |written| self.succeeded(written),
+                    .unbound => |name| self.storedElsewhere(name),
                     .written_not_current => |reason| self.writtenNotCurrent(reason),
                     .exists => self.replaceOrAsk(),
                     .cancelled, .taken => self.repeatTakenAsk(),
@@ -280,6 +282,13 @@ pub const SaveFlow = struct {
         if (self.intent == .auto_save and !self.report) return self.finish(.done);
         const text = std.fmt.bufPrint(&self.text_buf, file_policy.SAVED_TO_FMT, .{written.locator}) catch
             return self.finish(.{ .show_status = written.locator });
+        return self.finish(.{ .show_status = text });
+    }
+
+    /// The player's own file was written and the current file stays as it is: only the status names it.
+    fn storedElsewhere(self: *SaveFlow, name: []const u8) Step {
+        const text = std.fmt.bufPrint(&self.text_buf, file_policy.SAVED_TO_FMT, .{name}) catch
+            return self.finish(.{ .show_status = name });
         return self.finish(.{ .show_status = text });
     }
 
@@ -383,6 +392,18 @@ test "a save with no path writes the current file, else asks for the default tar
     session.setCurrentFile(SaveTarget.other("game.sud"));
     var continued = SaveFlow.forCommand(&session, .save_as, null, SavePolicy.off);
     try testing.expectEqualStrings("game.sud", continued.next(.start).save_as.target.locator);
+}
+
+test "a write the platform keeps off the session names the file in the status and leaves the current file" {
+    var session = FileSession{ .write_context = .continuation };
+    session.setCurrentFile(SaveTarget.other("sudoku.sud"));
+    var flow = SaveFlow.forCommand(&session, .save_as, "puzzle1.sud", SavePolicy.off);
+    _ = flow.next(.start);
+    const end = flow.next(.{ .wrote = .{ .unbound = "puzzle1.sud" } });
+    const expected = std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{"puzzle1.sud"});
+    try testing.expectEqualStrings(expected, end.show_status);
+    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
+    try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
 test "a refused save does not ask for a target" {

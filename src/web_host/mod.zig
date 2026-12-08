@@ -863,6 +863,7 @@ test "web_host: embedded JS transitive imports resolve to embedded routes" {
         .{ .name = "board.js", .body = embed.board_js },
         .{ .name = "menus/menu.js", .body = embed.menu_js },
         .{ .name = "menus/file_menu.js", .body = embed.file_menu_js },
+        .{ .name = "menus/web_file_menu.js", .body = embed.web_file_menu_js },
         .{ .name = "flows/step_runner.js", .body = embed.step_runner_js },
         .{ .name = "gen_worker.js", .body = embed.gen_worker_js },
         .{ .name = "dialogs/generating.js", .body = embed.generating_js },
@@ -1010,6 +1011,7 @@ test "web_host: route map resolves every served path" {
         .{ .path = "/menus/menu_bar.js", .expected = .menu_bar },
         .{ .path = "/menus/theme.js", .expected = .theme },
         .{ .path = "/menus/file_menu.js", .expected = .file_menu },
+        .{ .path = "/menus/web_file_menu.js", .expected = .web_file_menu },
         .{ .path = "/flows/step_runner.js", .expected = .step_runner },
         .{ .path = "/android_bridge.js", .expected = .android_bridge },
         .{ .path = "/dialogs/generating.js", .expected = .generating },
@@ -1776,6 +1778,30 @@ test "current-file POST keeps writing a visible current file in place" {
     try std.testing.expectEqualSlices(u8, "SUD0 second", bytes);
 }
 
+test "with one web dir the first autosave and config.json land together in it" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/Documents/Sudoku", .{tmp.sub_path});
+    defer std.testing.allocator.free(dir_path);
+    try std.Io.Dir.cwd().createDirPath(io, dir_path);
+
+    var session = testSession(dir_path, dir_path);
+    defer if (session.currentPath()) |p| std.heap.page_allocator.free(p);
+
+    try applyFilePostLanded(io, &session, "SUD0 first autosave", save_defaults.DEFAULT_SAVE_FILE);
+
+    const saved = try std.fmt.allocPrint(std.testing.allocator, "{s}/{s}", .{ dir_path, save_defaults.DEFAULT_SAVE_FILE });
+    defer std.testing.allocator.free(saved);
+    const settings = try std.fmt.allocPrint(std.testing.allocator, "{s}/{s}", .{ dir_path, config_store.file_name });
+    defer std.testing.allocator.free(settings);
+    try std.testing.expectEqualStrings(saved, session.currentPath() orelse return error.TestFailed);
+    const saved_bytes = std.Io.Dir.readFileAlloc(std.Io.Dir.cwd(), io, saved, std.testing.allocator, std.Io.Limit.unlimited) catch return error.TestFailed;
+    defer std.testing.allocator.free(saved_bytes);
+    const settings_bytes = std.Io.Dir.readFileAlloc(std.Io.Dir.cwd(), io, settings, std.testing.allocator, std.Io.Limit.unlimited) catch return error.TestFailed;
+    defer std.testing.allocator.free(settings_bytes);
+}
+
 test "current-file POST with a new name keeps the restore copy in the hidden data dir" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
@@ -2274,6 +2300,9 @@ test "web_host: allDelivered false until each route marked, true after; re-marki
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.file_menu);
+    try std.testing.expect(!r.allDelivered());
+
+    r.markDelivered(.web_file_menu);
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.step_runner);

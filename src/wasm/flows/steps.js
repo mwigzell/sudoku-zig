@@ -40,7 +40,7 @@ export function stepContext(game, session, options = {}) {
     genWorker: options.genWorker,
     clipboard: options.clipboard ?? win.navigator?.clipboard,
     download: options.download ?? ((bytes, name) => files.downloadBytes(bytes, name, doc)),
-    pick: options.pick ?? ((s, opts) => files.pickBytes(doc, s, opts)),
+    pick: options.pick ?? ((opts) => files.pickBytes(doc, opts)),
     exportText: options.exportText ?? files.persistPuzzleText,
   };
 }
@@ -115,7 +115,7 @@ export function sharedSteps(ctx) {
     exportPuzzle: async (name) => {
       const exported = game.toPuzzle();
       if (!exported.ok) return exported;
-      const saved = await exportText(exported.bytes, session, name, { win, download });
+      const saved = await exportText(exported.bytes, name, { win, download });
       return saved.ok ? { ok: true, name: saved.filename } : saved;
     },
     copyPuzzle: () => clipboardMod.startCopyPuzzleOnClick(game, { clipboard, doc }),

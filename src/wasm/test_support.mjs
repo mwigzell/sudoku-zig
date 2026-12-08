@@ -98,7 +98,7 @@ export function startNewGame(game, line = PUZZLE_LINE, difficulty = "easy") {
 
 /** Open saved-game `bytes` picked as `name` on a real wasm game; returns the `show_game` step. */
 export function openBytes(game, bytes, name = null) {
-  return loadNow(game, { action: "open" }, () => game.flowRead(bytes, name ? saveTarget.init("other", name) : null));
+  return loadNow(game, { action: "open" }, () => game.flowRead(bytes, name ? { target: saveTarget.init("other", name) } : null));
 }
 
 /** Open the game's own bytes under `name` on a real wasm game, as File -> Open does. */

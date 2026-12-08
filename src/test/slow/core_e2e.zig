@@ -468,7 +468,8 @@ test "core_e2e: given_open_when_ok_status_then_non_blocking_next_line_is_command
     try sudoku.showGame();
     while (true) if (try sudoku.turn()) break;
     const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
-    const opened_status = " is open.";
+    // The open status up to its file name, which this test does not pin.
+    const opened_status = std.mem.sliceTo(game_engine.OPENED_FMT, '{');
     // 1. Status message is displayed ...
     try std.testing.expect(std.mem.indexOf(u8, contents, opened_status) != null);
     // 2. ... without the interactive ack prompt ...

@@ -34,6 +34,7 @@ pub const RouteResult = enum {
     menu_bar,
     theme,
     file_menu,
+    web_file_menu,
     step_runner,
     android_bridge,
     generating,
@@ -100,6 +101,7 @@ pub const Router = struct {
         if (std.mem.eql(u8, path, "/menus/menu_bar.js")) return .menu_bar;
         if (std.mem.eql(u8, path, "/menus/theme.js")) return .theme;
         if (std.mem.eql(u8, path, "/menus/file_menu.js")) return .file_menu;
+        if (std.mem.eql(u8, path, "/menus/web_file_menu.js")) return .web_file_menu;
         if (std.mem.eql(u8, path, "/flows/step_runner.js")) return .step_runner;
         if (std.mem.eql(u8, path, "/android_bridge.js")) return .android_bridge;
         if (std.mem.eql(u8, path, "/dialogs/generating.js")) return .generating;
@@ -165,6 +167,7 @@ pub const Router = struct {
             .menu_bar => embed.menu_bar_js,
             .theme => embed.theme_js,
             .file_menu => embed.file_menu_js,
+            .web_file_menu => embed.web_file_menu_js,
             .step_runner => embed.step_runner_js,
             .android_bridge => embed.android_bridge_js,
             .generating => embed.generating_js,
@@ -196,7 +199,7 @@ pub const Router = struct {
             .build_info, .host_config => "application/json",
             .site_webmanifest => "application/manifest+json",
             .brand_favicon_16, .brand_favicon_32, .brand_apple_touch_icon, .brand_android_chrome_192, .brand_android_chrome_512, .brand_splash_mark_256, .brand_about_variant_96 => "image/png",
-            .glue, .gen_client, .gen_worker, .app_boot, .app_wire, .status_bar, .play_pad, .prompt_dialog, .client_log, .session, .save_target, .host_api, .generate, .clipboard, .autosave, .files, .steps, .web_steps, .android_steps, .startup, .board, .menu, .menu_bar, .theme, .file_menu, .step_runner, .android_bridge, .generating, .gen_progress_rows, .region, .marks, .shortcuts, .help, .settings => "text/javascript",
+            .glue, .gen_client, .gen_worker, .app_boot, .app_wire, .status_bar, .play_pad, .prompt_dialog, .client_log, .session, .save_target, .host_api, .generate, .clipboard, .autosave, .files, .steps, .web_steps, .android_steps, .startup, .board, .menu, .menu_bar, .theme, .file_menu, .web_file_menu, .step_runner, .android_bridge, .generating, .gen_progress_rows, .region, .marks, .shortcuts, .help, .settings => "text/javascript",
         };
     }
 };

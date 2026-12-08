@@ -130,15 +130,15 @@ function outcomeInput(input, result) {
 }
 
 /**
- * The target a read reports: the handler's own, else a chosen file's name in an unclassified place
- * (`other`, the kind core holds until a platform reports one); null when the read names no file.
+ * The file a read reports: the handler's target (the session adopts it), else only the chosen
+ * file's name (core labels the game with it and the current file stays); null when it names no file.
  * @param {import("../types").PickResult & { ok: true }} result
- * @returns {import("../types").SaveTarget | null}
+ * @returns {{ target: import("../types").SaveTarget } | { name: string } | null}
  */
-function readTarget(result) {
-  if (result.target) return result.target;
+function readFile(result) {
+  if (result.target) return { target: result.target };
   if (typeof result.name !== "string" || result.name.length === 0) return null;
-  return saveTarget.init(saveTarget.FOLDER.OTHER, result.name);
+  return { name: result.name };
 }
 
 /**
@@ -148,7 +148,7 @@ function readTarget(result) {
  * @returns {FlowStep}
  */
 function readAnswer(game, result) {
-  if (result?.ok === true) return game.flowRead(result.bytes, readTarget(result));
+  if (result?.ok === true) return game.flowRead(result.bytes, readFile(result));
   if (result?.cancelled === true) return game.flowNext({ input: INPUT_READ, ok: false, cancelled: true });
   return game.flowNext(failedInput(INPUT_READ, result));
 }

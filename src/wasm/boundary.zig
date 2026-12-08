@@ -311,10 +311,23 @@ const JsonSaveTarget = struct {
     }
 };
 
-/// Parse a wire `SaveTarget` (`flowRead`'s payload); slices live in `arena`.
-pub fn parseSaveTarget(arena: std.mem.Allocator, json_text: []const u8) !SaveTarget {
-    const v = try std.json.parseFromSliceLeaky(JsonSaveTarget, arena, json_text, .{});
-    return v.toTarget();
+/// The file a read reports, as `flowRead` receives it: a `target` the session adopts, or only a
+/// `name` for a file the page keeps off the session.
+pub const ReadFileNames = struct {
+    target: ?SaveTarget,
+    name: ?[]const u8,
+};
+
+const JsonReadFile = struct {
+    target: ?JsonSaveTarget = null,
+    name: ?[]const u8 = null,
+};
+
+/// Parse `flowRead`'s payload `{target?, name?}`; slices live in `arena`.
+pub fn parseReadFile(arena: std.mem.Allocator, json_text: []const u8) !ReadFileNames {
+    const v = try std.json.parseFromSliceLeaky(JsonReadFile, arena, json_text, .{});
+    const target: ?SaveTarget = if (v.target) |t| t.toTarget() else null;
+    return .{ .target = target, .name = v.name };
 }
 
 const JsonFlowInput = struct {
@@ -350,7 +363,7 @@ pub fn parseFlowInput(arena: std.mem.Allocator, json_text: []const u8) !flow.Inp
         },
         .pressed => .{ .pressed = v.index orelse return error.MissingField },
         .wrote => .{ .wrote = if (v.ok == true)
-            .{ .ok = try wroteTarget(v) }
+            try wroteFile(v)
         else if (v.exists == true)
             .exists
         else if (v.cancelled == true)
@@ -386,11 +399,11 @@ pub fn parseFlowInput(arena: std.mem.Allocator, json_text: []const u8) !flow.Inp
     };
 }
 
-/// The file a landed write reports: its `target`, else (an export, which has no host copy) the
-/// bare `name` in an unclassified place.
-fn wroteTarget(v: JsonFlowInput) !SaveTarget {
-    if (v.target) |target| return target.toTarget();
-    return SaveTarget.other(v.name orelse return error.MissingField);
+/// A landed write: with a `target` the session adopts it; with only a `name` (an export, or a file
+/// the page keeps off the session) the name is for the status line alone.
+fn wroteFile(v: JsonFlowInput) !flow.step.Wrote {
+    if (v.target) |target| return .{ .ok = target.toTarget() };
+    return .{ .unbound = v.name orelse return error.MissingField };
 }
 
 fn parseOutcome(v: JsonFlowInput) !flow.step.Outcome {
@@ -1115,7 +1128,12 @@ test "flow input parses every step result" {
     const bad_folder = "{\"input\":\"default_target\",\"target\":{\"folder\":\"nope\",\"locator\":\"x\"}}";
     try std.testing.expectError(error.InvalidEnumTag, parseFlowInput(a, bad_folder));
     const written = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":true,\"name\":\"w.sud\"}")).wrote;
-    try std.testing.expectEqualStrings("w.sud", written.ok.locator);
+    try std.testing.expectEqualStrings("w.sud", written.unbound);
+    const read_target = try parseReadFile(a, "{\"target\":{\"folder\":\"data_dir\",\"locator\":\"r.sud\"}}");
+    try std.testing.expectEqualStrings("r.sud", read_target.target.?.locator);
+    const read_name = try parseReadFile(a, "{\"name\":\"r.sud\"}");
+    try std.testing.expect(read_name.target == null);
+    try std.testing.expectEqualStrings("r.sud", read_name.name.?);
     const not_current = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":false,\"written_not_current\":true,\"reason\":\"settings_unwritable\"}")).wrote.written_not_current;
     try std.testing.expectEqual(flow_forget.Refusal.settings_unwritable, not_current);
     try std.testing.expectError(error.UnknownInput, parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":false,\"written_not_current\":true,\"reason\":\"no_such_cause\"}"));

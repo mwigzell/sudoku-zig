@@ -98,25 +98,15 @@ function makePageHideWin() {
   assert.equal(host.calls.length, 0);
 }
 
-/** Session continuing `bound.sud` through a file handle that records into `writes`; `failure` makes the write throw. */
-async function boundAutosaveSetup(writes, failure = null) {
-  const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([4, 2]) }) }, { autoSave: true, opened: "bound.sud" });
-  const fileHandle = {
-    name: "bound.sud",
-    async createWritable() {
-      if (failure) throw failure;
-      return {
-        async write(bytes) {
-          writes.push({ lane: "bound", bytes: [...bytes] });
-        },
-        async close() {},
-      };
-    },
-  };
-  const session = { config: { auto_save: true }, boundFilename: "bound.sud", fileHandle };
+/** Session continuing `handle.sud` through the host, which records each write into `writes`. */
+async function hostAutosaveSetup(writes) {
+  const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([4, 2]) }) }, { autoSave: true, opened: "handle.sud" });
+  const session = { config: { auto_save: true }, boundFilename: "handle.sud" };
   const fetchFn = async (url, init) => {
+    // The handle's file is already there: core's continuation rule then replaces it without asking.
+    if (url === "./current-file-exists") return { ok: true, status: 200, json: async () => ({ exists: true }) };
     if (url === "./current-file") {
-      writes.push({ lane: "host", bytes: [...new Uint8Array(init.body)], folder: init.headers["X-Sudoku-Folder"], bound: init.headers["X-Sudoku-Bound-Folder"], keepalive: init.keepalive === true });
+      writes.push({ bytes: [...new Uint8Array(init.body)], folder: init.headers["X-Sudoku-Folder"], keepalive: init.keepalive === true });
       return { ok: true, status: 204 };
     }
     throw new Error(`unexpected fetch url: ${url}`);
@@ -125,37 +115,22 @@ async function boundAutosaveSetup(writes, failure = null) {
 }
 
 {
-  // Continuing a bound file: write it first, then the host restore copy; nobody is asked.
+  // Continuing the handle's file: one host write, no second copy; nobody is asked.
   const writes = [];
-  const { game, session, fetchFn } = await boundAutosaveSetup(writes);
+  const { game, session, fetchFn } = await hostAutosaveSetup(writes);
   await moveWithAutosave(game, session, { fetchFn, promptDialog: noPromptDialog("continuation must not ask") });
-  assert.deepEqual(writes, [
-    { lane: "bound", bytes: [4, 2] },
-    { lane: "host", bytes: [4, 2], folder: "data_dir", bound: "other", keepalive: false },
-  ]);
+  assert.deepEqual(writes, [{ bytes: [4, 2], folder: "default", keepalive: false }]);
 }
 
 {
-  // The page-hide flush on a bound file writes only the host restore copy, kept alive past the page.
+  // The page-hide flush writes the host file once, kept alive past the page.
   const writes = [];
-  const { game, session, fetchFn } = await boundAutosaveSetup(writes);
+  const { game, session, fetchFn } = await hostAutosaveSetup(writes);
   const win = makePageHideWin();
   autosave.wireFlushOnClose(game, webSteps.webSteps(game, session, { fetchFn }), { win });
   win.listeners.get("pagehide")?.();
   await settleFlow();
-  assert.deepEqual(writes, [{ lane: "host", bytes: [4, 2], folder: "data_dir", bound: "other", keepalive: true }]);
-}
-
-{
-  // A failed bound write skips the host copy and shows core's sentence, not the write's reason.
-  const writes = [];
-  const { game, session, fetchFn } = await boundAutosaveSetup(writes, new Error("bound write failed"));
-  const prompts = promptDialogStub();
-  const outcome = await moveWithAutosave(game, session, { fetchFn, promptDialog: prompts });
-  assert.equal(outcome.kind, "done");
-  assert.deepEqual(writes, [], "host copy must not run when bound autosave fails");
-  assert.equal(prompts.lastText, coreText.SAVE_FAILED_MSG);
-  assert.equal(session.fileHandle, null, "the failing handle is dropped");
+  assert.deepEqual(writes, [{ bytes: [4, 2], folder: "default", keepalive: true }]);
 }
 
 /** A status element that counts writes, so a test can tell one sentence from two. */
@@ -260,7 +235,7 @@ function refusingHost(reason, body) {
 }
 
 {
-  // The write answers one SaveTarget: the host's Folder, the name written and the page's bound kind.
+  // The write answers one SaveTarget: the host's Folder and the name written.
   const game = { toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }) };
   const answer = { ok: true, status: 200, json: async () => ({ ok: true, folder: "default" }) };
   const fetchFn = async () => answer;
@@ -268,29 +243,4 @@ function refusingHost(reason, body) {
   const steps = webSteps.webSteps(game, session, { fetchFn });
   const wrote = await steps.autosave({ name: "sudoku.sud", replace: true });
   assert.deepEqual(wrote.target, saveTarget.init("default", "sudoku.sud"));
-
-  session.fileHandle = { createWritable: async () => ({ write: async () => {}, close: async () => {} }) };
-  const bound = await steps.autosave({ name: "sudoku.sud", replace: true });
-  assert.deepEqual(bound.target, saveTarget.init("default", "sudoku.sud", "other"));
-}
-
-{
-  // Web never learns a picked file's folder, so the handle's name alone decides: the default name reads as `default`.
-  const game = { toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }) };
-  const answer = { ok: true, status: 200, json: async () => ({ ok: true, folder: "default" }) };
-  const fetchFn = async () => answer;
-  const handleNamed = (name) => ({
-    name,
-    createWritable: async () => ({ write: async () => {}, close: async () => {} }),
-  });
-  const session = { config: { auto_save: true }, default_save_filename: "sudoku.sud", boundFilename: null };
-  const steps = webSteps.webSteps(game, session, { fetchFn });
-
-  session.fileHandle = handleNamed("sudoku.sud");
-  const named = await steps.autosave({ name: "sudoku.sud", replace: true });
-  assert.deepEqual(named.target, saveTarget.init("default", "sudoku.sud", "default"));
-
-  session.fileHandle = handleNamed("elsewhere.sud");
-  const other = await steps.autosave({ name: "sudoku.sud", replace: true });
-  assert.deepEqual(other.target, saveTarget.init("default", "elsewhere.sud", "other"));
 }

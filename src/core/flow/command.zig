@@ -217,7 +217,7 @@ pub const CommandFlow = struct {
                 if (input != .read) return self.finish(unexpected);
                 return switch (input.read) {
                     .file => |file| switch (self.cmd) {
-                        .open => self.load(.{ .open = file.target }, file.bytes),
+                        .open => self.load(openedLoad(file), file.bytes),
                         .import => self.load(.import, file.bytes),
                         else => self.load(.paste, file.bytes),
                     },
@@ -250,6 +250,14 @@ pub const CommandFlow = struct {
         return self.show(self.engine.unchanged());
     }
 
+    /// An opened file is the current file when the platform reports a target; a bare name only labels it.
+    fn openedLoad(file: step_mod.ReadFile) file_session_mod.Load {
+        if (file.target == null) {
+            if (file.name) |name| return .{ .open_unbound = name };
+        }
+        return .{ .open = file.target };
+    }
+
     /// Replace the game from `data` and record the load, so later writes know whose file this is.
     fn load(self: *CommandFlow, loaded: file_session_mod.Load, data: []const u8) Step {
         const ev = switch (loaded) {
@@ -258,6 +266,7 @@ pub const CommandFlow = struct {
                 const locator = if (target) |t| t.locator else null;
                 break :opened self.engine.openFromSave(data, locator);
             },
+            .open_unbound => |name| self.engine.openFromSave(data, name),
             .import => self.engine.fromPuzzle(data),
             .paste => self.engine.pasteFromLine(data),
         };
@@ -573,6 +582,26 @@ test "open asks for a game file, loads the pick and makes it the current file" {
     try testing.expect(!shown.legend.undo);
     try testing.expectEqualStrings("game.sud", session.currentFile().?.locator);
     try testing.expect(flow.next(.ack) == .done);
+}
+
+test "open of a file the platform keeps off the session names it in the status and leaves the current file" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    session.setCurrentFile(SaveTarget.other("sudoku.sud"));
+    const saved = try engine.toSaveFormat(testing.allocator);
+    defer testing.allocator.free(saved);
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
+    _ = flow.next(.start);
+    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .name = "puzzle1.sud" } };
+    const shown = flow.next(.{ .read = picked }).show_game;
+    const opened = std.fmt.comptimePrint(game_engine.OPENED_FMT, .{"puzzle1.sud"});
+    try testing.expect(std.mem.indexOf(u8, shown.frame.status.?, opened) != null);
+    try testing.expectEqualStrings("sudoku.sud", shown.file.?.locator);
+    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
 }
 
 test "open labels the game with the whole locator the platform reported" {

@@ -345,10 +345,10 @@ export fn flowFail(reason_ptr: u32, reason_len: u32) callconv(.c) u32 {
     return returnUnexpected(outBuffer());
 }
 
-/// The target a read reports: null when the platform names none (a paste), else its wire JSON.
-fn parseReadTarget(arena: std.mem.Allocator, json: ?[]const u8) !?SaveTarget {
-    const text = json orelse return null;
-    return try boundary.parseSaveTarget(arena, text);
+/// The file a read reports: nothing when the platform names none (a paste), else its wire JSON.
+fn parseReadFile(arena: std.mem.Allocator, json: ?[]const u8) !boundary.ReadFileNames {
+    const text = json orelse return .{ .target = null, .name = null };
+    return try boundary.parseReadFile(arena, text);
 }
 
 /// Answer a reading step (`open`, `import_puzzle`, `restore`, `paste_puzzle`) with what was
@@ -364,11 +364,11 @@ export fn flowRead(in_ptr: u32, in_len: u32, target_ptr: u32, target_len: u32) c
         const target_bytes: [*]const u8 = @ptrFromInt(target_ptr);
         target_json = target_bytes[0..target_len];
     }
-    const target = parseReadTarget(arena.allocator(), target_json) catch |err| {
+    const named = parseReadFile(arena.allocator(), target_json) catch |err| {
         log.err("unreadable read target ({s}): {s}", .{ @errorName(err), target_json.? });
         return returnUnexpected(out);
     };
-    const file: flow.step.ReadFile = .{ .bytes = bytes, .target = target };
+    const file: flow.step.ReadFile = .{ .bytes = bytes, .target = named.target, .name = named.name };
     return returnStep(out, active_flow.next(.{ .read = .{ .file = file } }));
 }
 

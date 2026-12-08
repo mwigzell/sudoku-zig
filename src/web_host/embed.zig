@@ -55,6 +55,8 @@ pub const menu_bar_js: []const u8 = @embedFile("../wasm/menus/menu_bar.js");
 pub const theme_js: []const u8 = @embedFile("../wasm/menus/theme.js");
 /// File menu (`/file_menu.js`).
 pub const file_menu_js: []const u8 = @embedFile("../wasm/menus/file_menu.js");
+/// Browser File menu grouping (`/menus/web_file_menu.js`).
+pub const web_file_menu_js: []const u8 = @embedFile("../wasm/menus/web_file_menu.js");
 /// Android WebView bridge wrapper, loaded in the page head (`/android_bridge.js`).
 pub const android_bridge_js: []const u8 = @embedFile("../wasm/android_bridge.js");
 /// Core flow step runner (`/step_runner.js`).
@@ -176,6 +178,10 @@ test "embedded theme.js is non-empty" {
 
 test "embedded file_menu.js is non-empty" {
     try std.testing.expect(file_menu_js.len > 0);
+}
+
+test "embedded web_file_menu.js is non-empty" {
+    try std.testing.expect(web_file_menu_js.len > 0);
 }
 
 test "embedded android_bridge.js is non-empty" {

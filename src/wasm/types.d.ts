@@ -68,7 +68,7 @@ export type StepsOptions = {
   genWorker?: GenWorker;
   clipboard?: ClipboardLike;
   download?: (bytes: Uint8Array, filename: string) => unknown;
-  pick?: (session: WebSession, options?: Parameters<typeof import("./files.js").pickBytes>[2]) => Promise<PickResult>;
+  pick?: (options?: Parameters<typeof import("./files.js").pickBytes>[1]) => Promise<PickResult>;
   exportText?: typeof import("./files.js").persistPuzzleText;
 };
 /** `StepsOptions` with every hook resolved, as the handlers use it. */
@@ -219,10 +219,9 @@ export type WriteResult =
       error?: string;
     };
 
-/** Platform result of a reading step (`restore`, `open`, `import_puzzle`, `paste_puzzle`); a browser
- * pick also carries the file's handle so a saved game can be bound. */
+/** Platform result of a reading step (`restore`, `open`, `import_puzzle`, `paste_puzzle`). */
 export type PickResult =
-  | { ok: true; bytes: Uint8Array; name?: string; target?: SaveTarget; handle?: FileSystemFileHandle }
+  | { ok: true; bytes: Uint8Array; name?: string; target?: SaveTarget }
   | { ok: false; cancelled?: boolean; error?: string };
 
 /** Platform result of a `persist_config` or `copy_puzzle` step. */

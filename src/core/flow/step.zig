@@ -167,9 +167,12 @@ pub const Read = union(enum) {
 };
 
 /// What was read; `target` labels the game when it is a saved game, else null.
+/// `name` is for a file the platform keeps off the session: it names the file in the status
+/// and the current file stays as it is. It is read only when `target` is null.
 pub const ReadFile = struct {
     bytes: []const u8,
     target: ?SaveTarget = null,
+    name: ?[]const u8 = null,
 };
 
 /// The current file to forget, and whether to delete it from disk too.
@@ -208,6 +211,9 @@ pub const Outcome = union(enum) {
 pub const Wrote = union(enum) {
     /// The target actually written (the platform may rename it).
     ok: SaveTarget,
+    /// The player's own file was written, and the platform keeps the current file where it is: the
+    /// name is for the status line only, and core adopts nothing.
+    unbound: []const u8,
     /// The bytes landed, but the settings store refused to make them the current file. The cause
     /// is the refusal whose sentence core shows; the session keeps the file it had.
     written_not_current: forget_mod.Refusal,

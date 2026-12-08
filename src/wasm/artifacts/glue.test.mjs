@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import * as glue from "./glue.js";
-import { coreText, openBytes, runConfigCommand, startNewGame } from "../test_support.mjs";
+import { coreText, fillText, openBytes, runConfigCommand, startNewGame } from "../test_support.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wasmBytes = readFileSync(join(here, "artifact.wasm"));
@@ -315,7 +315,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.equal(named.init().ok, true);
   runConfigCommand(named, { action: "set_config", field: "warn_solvability", value: true });
   const opened = openBytes(named, saved.bytes, "dead.sud");
-  assert.match(opened.text ?? "", /The file dead\.sud is open\./);
+  assert.ok((opened.text ?? "").includes(fillText(coreText.OPENED_FMT, "dead.sud")));
   assert.match(opened.text ?? "", /no solution/i);
   assert.equal(opened.file, "dead.sud");
 }

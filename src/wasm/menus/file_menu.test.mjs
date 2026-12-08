@@ -80,7 +80,7 @@ function easyDialog() {
 }
 
 {
-  // New then Save: the generated game downloads under the host default name and keeps a host copy.
+  // New then Save: the generated game goes through the host to the handle's file; no picker, one write.
   const game = await loadGame();
   const session = { legend: { new: true, save: true }, state: { cells: [] }, default_save_filename: "host-default.sud" };
   let downloaded = null;
@@ -104,12 +104,13 @@ function easyDialog() {
   globalThis.fetch = asFake(host.fetchFn);
   await controls.save.click();
   globalThis.fetch = asFake(prevFetch);
-  assert.deepEqual([...downloaded.bytes], [...game.toSaveFormat().bytes]);
-  assert.equal(downloaded.name, "host-default.sud");
+  assert.equal(downloaded, null, "Save never opens a picker or downloads");
+  const hosted = postedCurrentFile(host.calls);
+  assert.deepEqual([...hosted.init.body], [...game.toSaveFormat().bytes], "one write of the game through the host");
+  assert.equal(hosted.init.headers["X-Sudoku-Filename"], "host-default.sud");
+  assert.equal(host.calls.filter((call) => call.url === "./current-file").length, 1, "no second copy");
   assert.equal(session.boundFilename, "host-default.sud");
   assert.equal(statusEl.textContent, fillText(coreText.SAVED_TO_FMT, "host-default.sud"), "core composes the save status");
-  const hosted = postedCurrentFile(host.calls);
-  assert.equal(hosted?.init?.headers?.["X-Sudoku-Folder"], "data_dir", "downloaded save keeps a hidden host copy");
 }
 
 {
@@ -134,7 +135,7 @@ function easyDialog() {
 }
 
 {
-  // Save As with no current file suggests the host default; the host copy is filed under it.
+  // Export ▸ Saved game writes the player's file once and never the host's: no host post, the handle is unchanged.
   const game = await loadGame();
   const session = { legend: { save_as: true }, state: { cells: [] }, default_save_filename: "host-default.sud" };
   const controls = { saveAs: makeBtn() };
@@ -144,30 +145,37 @@ function easyDialog() {
     fetchCalls.push({ url, init });
     return { ok: true, status: 204 };
   });
-  wireFile(controls, game, session);
-  await controls.saveAs.click();
-  globalThis.fetch = asFake(prevFetch);
-  const currentFilePost = fetchCalls.find((c) => c.url === "./current-file");
-  assert.equal(currentFilePost?.init?.headers?.["X-Sudoku-Filename"], "host-default.sud");
-}
-
-{
-  // Save after Open suggests the opened file, not the host default.
-  const game = await loadGame();
-  openAs(game, "opened.sud");
-  const session = { legend: { save: true }, state: { cells: [] }, default_save_filename: "host-default.sud" };
   let downloaded = null;
-  const controls = { save: makeBtn() };
   wireFile(controls, game, session, {
     download(bytes, name) {
       downloaded = { bytes, name };
     },
   });
-  const prevFetch = globalThis.fetch;
-  globalThis.fetch = asFake(hostFetch().fetchFn);
-  await controls.save.click();
+  await controls.saveAs.click();
   globalThis.fetch = asFake(prevFetch);
-  assert.equal(downloaded?.name, "opened.sud");
+  assert.equal(downloaded?.name, "host-default.sud");
+  assert.equal(postedCurrentFile(fetchCalls), undefined, "export writes no host copy");
+  assert.equal(session.boundFilename, undefined, "export leaves the label alone");
+}
+
+{
+  // Save after Open writes the opened file through the host, not the default name.
+  const game = await loadGame();
+  openAs(game, "opened.sud");
+  const session = { legend: { save: true }, state: { cells: [] }, default_save_filename: "host-default.sud" };
+  let downloaded = null;
+  const controls = { save: makeBtn() };
+  const host = hostFetch();
+  wireFile(controls, game, session, {
+    fetchFn: host.fetchFn,
+    download(bytes, name) {
+      downloaded = { bytes, name };
+    },
+  });
+  await controls.save.click();
+  assert.equal(downloaded, null, "Save never downloads");
+  const hosted = postedCurrentFile(host.calls);
+  assert.equal(hosted.init.headers["X-Sudoku-Filename"], "opened.sud");
 }
 
 {
@@ -200,13 +208,12 @@ function easyDialog() {
 }
 
 {
-  // New drops the picked save handle; the file label follows the game core shows.
+  // The file label follows the game core shows.
   const game = await loadGame();
-  const session = { state: { cells: [] }, legend: { new: true }, fileHandle: { name: "bound.sud" }, boundFilename: "bound.sud" };
+  const session = { state: { cells: [] }, legend: { new: true }, boundFilename: "bound.sud" };
   const difficultyDialog = easyDialog();
   wireFile({ new: makeBtn() }, game, session, { difficultyDialog });
   await difficultyDialog.buttons[2].el.click();
-  assert.equal(session.fileHandle, null, "save target unbound after New");
   assert.equal(session.boundFilename, null, "a new game has no file");
 }
 
@@ -251,39 +258,35 @@ function easyDialog() {
   assert.equal(chosen, null);
 }
 
-// Import loads a valid one-line puzzle file, resets the board, and unbinds the save target
+// Import loads a valid one-line puzzle file and resets the board
 {
   const game = await loadGame();
   const session = {
     legend: { import: true },
     state: { cells: [] },
-    fileHandle: { name: "game.sud" },
     boundFilename: "game.sud",
   };
   const prompts = promptDialogStub();
   const importBtn = makeBtn();
   wireFile({ import: importBtn }, game, session, {
     promptDialog: prompts,
-    pick: async (sessionArg, opts) => {
+    pick: async (opts) => {
       assert.equal(opts.accept, ".txt,text/plain", "puzzle picker targets text files");
-      assert.equal(sessionArg, session);
       return { ok: true, name: "puzzle.txt", bytes: new TextEncoder().encode(PUZZLE_LINE) };
     },
   });
   await importBtn.click();
   assert.equal(session.state.cells[0].value, 5, "board resets from the imported puzzle");
-  assert.equal(session.fileHandle, null, "save target unbound after import");
   assert.equal(session.boundFilename, null, "bound filename cleared after import");
   assert.equal(prompts.shown.length, 0, "no error modal on success");
 }
 
-// Import with an invalid file surfaces core's error; board and save target stay intact
+// Import with an invalid file surfaces core's error; the board stays intact
 {
   const game = await loadGame();
   const session = {
     legend: { import: true },
     state: { cells: [{ value: 2, given: true, conflict: false }] },
-    fileHandle: { name: "game.sud" },
     boundFilename: "game.sud",
   };
   const prompts = promptDialogStub();
@@ -297,25 +300,22 @@ function easyDialog() {
   assert.equal(prompts.shown.length, 1, "error modal opens on invalid import");
   assert.match(prompts.lastText, /81/);
   assert.equal(JSON.stringify(session.state), before, "board untouched after failed import");
-  assert.equal(session.fileHandle.name, "game.sud", "save target kept after failed import");
   assert.equal(session.boundFilename, "game.sud", "bound filename kept after failed import");
 }
 
-// Open binds the picked file: its handle becomes the save target and its name the label
+// Import ▸ Saved game reads the picked file once: nothing is bound to it
 {
   const game = await loadGame();
   const source = await loadGame();
   startNewGame(source);
-  const handle = { name: "picked.sud" };
-  const session = { legend: { open: true }, state: { cells: [] } };
+  const session = { legend: { open: true }, state: { cells: [] }, default_save_filename: "sudoku.sud" };
   const openBtn = makeBtn();
   wireFile({ open: openBtn }, game, session, {
-    pick: async () => ({ ok: true, name: "picked.sud", handle, bytes: source.toSaveFormat().bytes }),
+    pick: async () => ({ ok: true, name: "picked.sud", bytes: source.toSaveFormat().bytes }),
   });
   await openBtn.click();
   assert.equal(session.state.cells[0].value, 5);
-  assert.equal(session.fileHandle, handle);
-  assert.equal(session.boundFilename, "picked.sud");
+  assert.equal(session.boundFilename ?? null, null);
 }
 
 // Import is a no-op when the legend does not offer it
@@ -334,13 +334,12 @@ function easyDialog() {
 }
 
 
-// Export writes bytes from toPuzzle via the text save path; save target stays bound
+// Export writes bytes from toPuzzle via the text save path
 {
   const lineBytes = new TextEncoder().encode("003020600900305001001806400008102900700000008006708200002609500800203009005010300");
   const session = {
     legend: { [menuBar.LEGEND_WIRE_EXPORT]: true },
     state: { cells: [{ value: 1, given: true, conflict: false }] },
-    fileHandle: { name: "game.sud" },
     boundFilename: "game.sud",
   };
   let saved = null;
@@ -354,8 +353,7 @@ function easyDialog() {
   await withCoreFlow(game);
   wireFile({ export: exportBtn }, game, session, {
     statusEl,
-    exportText: async (bytes, sessionArg, name) => {
-      assert.equal(sessionArg, session);
+    exportText: async (bytes, name) => {
       assert.equal(name, "puzzle.txt");
       saved = bytes;
       return { ok: true, filename: "puzzle.txt" };
@@ -364,16 +362,14 @@ function easyDialog() {
   await exportBtn.click();
   assert.deepEqual([...saved], [...lineBytes], "save receives toPuzzle bytes");
   assert.equal(statusEl.textContent, fillText(coreText.EXPORTED_TO_FMT, "puzzle.txt"), "core owns the export status");
-  assert.equal(session.fileHandle.name, "game.sud", "export must not bind SUD0 file handle");
   assert.equal(session.boundFilename, "game.sud");
 }
 
-// Export failure surfaces error; board and save target unchanged
+// Export failure surfaces error; the board is unchanged
 {
   const session = {
     legend: { [menuBar.LEGEND_WIRE_EXPORT]: true },
     state: { cells: [{ value: 2, given: true, conflict: false }] },
-    fileHandle: { name: "game.sud" },
     boundFilename: "game.sud",
   };
   const game = {
@@ -393,7 +389,6 @@ function easyDialog() {
   assert.equal(prompts.shown.length, 1);
   assert.equal(prompts.lastText, coreText.EXPORT_FAILED_MSG);
   assert.equal(JSON.stringify(session.state), before);
-  assert.equal(session.fileHandle.name, "game.sud");
 }
 
 // Export is a no-op when the legend does not offer it
@@ -441,31 +436,25 @@ function easyDialog() {
   assert.deepEqual(hostWrites, [[4, 2]]);
 }
 
-// Save on a bound handle writes it again without a picker or a question; the host keeps the restore copy.
+// Save writes the handle's file through the host without a picker or a question: one write.
 {
   const game = await loadGame();
   openAs(game, "bound.sud");
-  const written = [];
-  const fileHandle = {
-    name: "bound.sud",
-    async createWritable() {
-      return { async write(bytes) { written.push([...bytes]); }, async close() {} };
-    },
-  };
-  const session = { legend: { save: true }, state: { cells: [] }, fileHandle, boundFilename: "bound.sud" };
+  const session = { legend: { save: true }, state: { cells: [] }, boundFilename: "bound.sud" };
   const host = hostFetch();
   const statusEl = makeStatus();
   const controls = { save: makeBtn() };
   wireFile(controls, game, session, {
     statusEl,
     fetchFn: host.fetchFn,
-    promptDialog: noPromptDialog("continuing the bound file must not ask"),
-    pick: async () => assert.fail("no picker for a bound file"),
-    download: () => assert.fail("no download for a bound file"),
+    promptDialog: noPromptDialog("continuing the handle's file must not ask"),
+    pick: async () => assert.fail("no picker for Save"),
+    download: () => assert.fail("no download for Save"),
   });
   await controls.save.click();
-  assert.deepEqual(written, [[...game.toSaveFormat().bytes]]);
-  assert.equal(postedCurrentFile(host.calls)?.init?.headers?.["X-Sudoku-Folder"], "data_dir");
+  const writes = host.calls.filter((call) => call.url === "./current-file");
+  assert.equal(writes.length, 1, "one write, no second copy");
+  assert.deepEqual([...writes[0].init.body], [...game.toSaveFormat().bytes]);
   assert.equal(statusEl.textContent, fillText(coreText.SAVED_TO_FMT, "bound.sud"));
 }
 
@@ -474,8 +463,7 @@ function easyDialog() {
 {
   const game = await loadGame();
   openAs(game, "refused.sud");
-  const fileHandle = { name: "refused.sud", async createWritable() { return { async write() {}, async close() {} }; } };
-  const session = { legend: { save: true }, state: { cells: [] }, fileHandle, boundFilename: "refused.sud" };
+  const session = { legend: { save: true }, state: { cells: [] }, boundFilename: "refused.sud" };
   const hostSaid = "refusal line from the host";
   const fetchFn = async (url) => {
     if (url === "./current-file") return { ok: false, status: 500, text: async () => hostSaid };
@@ -501,9 +489,8 @@ function easyDialog() {
 {
   const game = await loadGame();
   openAs(game, "accepted.sud");
-  const fileHandle = { name: "accepted.sud", async createWritable() { return { async write() {}, async close() {} }; } };
-  const session = { legend: { save: true }, state: { cells: [] }, fileHandle, boundFilename: "accepted.sud" };
-  const fetchFn = async () => ({ ok: true, status: 204, text: async () => "refusal line from the host" });
+  const session = { legend: { save: true }, state: { cells: [] }, boundFilename: "accepted.sud" };
+  const fetchFn = async () => ({ ok: true, status: 204, json: async () => ({}), text: async () => "refusal line from the host" });
   const prompts = promptDialogStub();
   const statusEl = makeStatus();
   const controls = { save: makeBtn() };

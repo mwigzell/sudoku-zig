@@ -61,7 +61,8 @@ pub const ExportFlow = struct {
             .exporting => switch (self.target) {
                 .file => switch (input) {
                     .wrote => |wrote| return switch (wrote) {
-                        .ok => |written| self.exported(written),
+                        .ok => |written| self.exported(written.locator),
+                        .unbound => |name| self.exported(name),
                         .cancelled => self.finish(.done),
                         .failed => |reason| self.failedWith(EXPORT_FAILED_MSG, reason),
                         // An export writes no pointer, so a save-only answer is an input no export sent.
@@ -81,9 +82,9 @@ pub const ExportFlow = struct {
         }
     }
 
-    fn exported(self: *ExportFlow, written: SaveTarget) Step {
-        const text = std.fmt.bufPrint(&self.text_buf, EXPORTED_TO_FMT, .{written.locator}) catch
-            return self.finish(.{ .show_status = written.locator });
+    fn exported(self: *ExportFlow, name: []const u8) Step {
+        const text = std.fmt.bufPrint(&self.text_buf, EXPORTED_TO_FMT, .{name}) catch
+            return self.finish(.{ .show_status = name });
         return self.finish(.{ .show_status = text });
     }
 

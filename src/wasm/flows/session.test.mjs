@@ -16,7 +16,6 @@ const sessionMod = /** @type {any} */ (sessionModule);
   const session = sessionMod.createWebSessionFromStartup(ready);
   assert.equal(session.default_save_filename, "sudoku.sud");
   assert.equal(session.boundFilename, null);
-  assert.equal(session.fileHandle, null);
 }
 
 {
