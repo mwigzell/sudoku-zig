@@ -311,6 +311,8 @@ export type AndroidFileBridge = {
   exportPuzzle: (base64: string, suggestedName: string) => AndroidBridgeResult;
   /** Make the file at media store `uri`, named `name`, the file the next save goes to. */
   setCurrentFile: (uri: string, name: string) => void;
+  /** Read the file the bridge holds as current, for restore; `ok: false` when there is none or it cannot be read. */
+  readCurrentFile?: () => AndroidBridgeResult | Promise<AndroidBridgeResult>;
   /** Bound file name, or "" when none. */
   currentSudokuFileName: () => string;
   /** Media store Uri of the current file, or "" when none. */

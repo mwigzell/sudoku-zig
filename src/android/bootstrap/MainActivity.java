@@ -98,6 +98,7 @@ public final class MainActivity extends Activity {
     /** Internal sentinel: the bound file's backing is gone, so the caller unbinds and falls back to a fresh file. */
     private static final String FAILED_GONE = "gone";
     private static final String FAILED_OPEN = "open_failed";
+    private static final String FAILED_NO_CURRENT_FILE = "no_current_file";
     private static final String FAILED_INTERRUPTED = "interrupted";
     private static final String FAILED_PAYLOAD = "invalid_payload";
     private static final String EXTERNAL_STORAGE_DOCUMENTS_AUTHORITY = "com.android.externalstorage.documents";
@@ -744,16 +745,40 @@ public final class MainActivity extends Activity {
         final Uri uri = result.getData();
         final String name = displayNameOf(uri, fallbackName);
 
+        try {
+            final byte[] bytes = readAllBytes(uri);
+            if (bytes == null) return jsonFailed(FAILED_OPEN);
+            if (bindsFile) rememberCurrentFile(uri, name);
+            final String base64 = Base64.encodeToString(bytes, Base64.NO_WRAP);
+            return jsonOpenOk(name, base64);
+        } catch (IOException err) {
+            return jsonFailed(FAILED_OPEN, err);
+        }
+    }
+
+    /** All the bytes of `uri`; null when the provider has no stream for it. */
+    private byte[] readAllBytes(Uri uri) throws IOException {
         try (InputStream in = getContentResolver().openInputStream(uri)) {
-            if (in == null) return jsonFailed(FAILED_OPEN);
+            if (in == null) return null;
             final ByteArrayOutputStream out = new ByteArrayOutputStream();
             final byte[] buf = new byte[8192];
             int read;
             while ((read = in.read(buf)) != -1) out.write(buf, 0, read);
-            if (bindsFile) rememberCurrentFile(uri, name);
-            final String base64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
-            return jsonOpenOk(name, base64);
-        } catch (IOException err) {
+            return out.toByteArray();
+        }
+    }
+
+    /** Read the current file for restore; a failure says why, and the page then restores from the host's copy. */
+    private String readCurrentFile() {
+        final Uri uri = currentUri();
+        if (uri == null) return jsonFailed(FAILED_NO_CURRENT_FILE);
+        try {
+            final byte[] bytes = readAllBytes(uri);
+            if (bytes == null) return jsonFailed(FAILED_OPEN);
+            Log.i(LOG_IDENTITY, "restore read the current file " + uri);
+            return jsonOpenOk(currentNameOr(""), Base64.encodeToString(bytes, Base64.NO_WRAP));
+        } catch (IOException | SecurityException err) {
+            Log.w(LOG_IDENTITY, "restore could not read the current file " + uri + ": " + err);
             return jsonFailed(FAILED_OPEN, err);
         }
     }
@@ -972,6 +997,12 @@ public final class MainActivity extends Activity {
         public void setCurrentFile(String uri, String name) {
             if (uri == null || uri.isEmpty()) return;
             rememberCurrentFile(Uri.parse(uri), name);
+        }
+
+        /** The current file's bytes for restore, or why there are none. */
+        @JavascriptInterface
+        public String readCurrentFile() {
+            return MainActivity.this.readCurrentFile();
         }
 
         @JavascriptInterface

@@ -108,8 +108,20 @@ export function androidSteps(game, session, bridge, options = {}) {
     return { ok: true, bytes: base64ToBytes(out.base64), name: out.name, target };
   };
 
+  const shared = steps.sharedSteps(ctx);
+
   return {
-    ...steps.sharedSteps(ctx),
+    ...shared,
+    /**
+     * Restore from the file the bridge holds as current; the host's copy is read only when the bridge has none.
+     * @param {string} path
+     * @returns {Promise<PickResult>}
+     */
+    restore: async (path) => {
+      const out = await bridge.readCurrentFile?.();
+      if (out?.ok === true && typeof out.base64 === "string") return { ok: true, bytes: base64ToBytes(out.base64) };
+      return shared.restore(path);
+    },
     /** @param {GameWrite} target */
     save: (target) => {
       if (!target.replace && bound()) return steps.EXISTS;

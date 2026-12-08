@@ -41,6 +41,7 @@ function runInWindow(win) {
     importPuzzle: () => JSON.stringify({ ok: true, name: "p.txt", base64: "QQ==" }),
     exportPuzzle: wrote("exportPuzzle"),
     setCurrentFile: (uri, name) => calls.push(["setCurrentFile", uri, name]),
+    readCurrentFile: () => JSON.stringify({ ok: true, name: "g.sud", base64: "QQ==" }),
     currentSudokuFileName: () => null,
     defaultFileExists: (name) => name === "sudoku.sud",
     notifyWebBootReady: () => calls.push(["ready"]),
@@ -58,6 +59,7 @@ function runInWindow(win) {
   assert.deepEqual(bridge.open(), { ok: false, cancelled: true });
   assert.deepEqual(bridge.importPuzzle(), { ok: true, name: "p.txt", base64: "QQ==" });
   assert.deepEqual(bridge.exportPuzzle("QQ==", "sudoku.txt"), { ok: true, name: "sudoku.txt" });
+  assert.deepEqual(bridge.readCurrentFile(), { ok: true, name: "g.sud", base64: "QQ==" });
   assert.equal(bridge.currentSudokuFileName(), "");
   assert.equal(bridge.defaultFileExists("sudoku.sud"), true);
   assert.equal(bridge.defaultFileExists(undefined), false);

@@ -252,3 +252,20 @@ console.log("android_steps.test.mjs OK");
   await settleFlow();
   assert.deepEqual(sent, [uri]);
 }
+
+{
+  // Restore reads the current file through the bridge, so the host's copy is never fetched.
+  const game = await withCoreFlow({});
+  const session = { config: {}, default_save_filename: "sudoku.sud" };
+  const hostFetches = [];
+  const fetchFn = async (url) => {
+    hostFetches.push(url);
+    return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array([9]).buffer };
+  };
+  const stored = Buffer.from([4, 2]).toString("base64");
+  const bridge = { readCurrentFile: () => ({ ok: true, name: "bound.sud", base64: stored }) };
+  const steps = androidSteps.androidSteps(game, session, bridge, { fetchFn });
+  const read = await steps.restore("./current-file");
+  assert.deepEqual(read, { ok: true, bytes: new Uint8Array([4, 2]) });
+  assert.deepEqual(hostFetches, []);
+}

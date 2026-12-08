@@ -21,6 +21,7 @@
     importPuzzle: () => JSON.parse(native.importPuzzle()),
     exportPuzzle: (base64, suggestedName) => JSON.parse(native.exportPuzzle(text(base64), text(suggestedName))),
     setCurrentFile: (uri, name) => native.setCurrentFile(text(uri), text(name)),
+    readCurrentFile: () => JSON.parse(native.readCurrentFile()),
     currentSudokuFileName: () => text(native.currentSudokuFileName()),
     currentFileUri: () => text(native.currentFileUri()),
     currentBoundKind: () => /** @type {import("./types").Folder | ""} */ (text(native.currentBoundKind())),

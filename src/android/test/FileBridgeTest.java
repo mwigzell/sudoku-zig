@@ -116,6 +116,8 @@ public final class FileBridgeTest {
     private static final Pattern CURRENT_FILE_NAME = Pattern.compile("\"current_file\"\\s*:\\s*\"(?:[^\"]*/)?([^\"/]+)\"");
     /** The host's log line for a write of the hidden restore copy. */
     private static final Pattern RESTORE_COPY_WRITE = Pattern.compile("current-file write: .*folder=data_dir");
+    /** The bridge's log line for a restore that read the current file itself. */
+    private static final Pattern RESTORE_FROM_CURRENT_FILE = Pattern.compile("restore read the current file");
     private static final Pattern CORE_FLOW_LOG = Pattern.compile("client-log \\[flow\\] write of \\S+: this install may not write it");
     private static final Pattern JS_READY_LOG = Pattern.compile("client-log \\[startup\\] ready");
     private static final Pattern CONSOLE_COPY_LOG = Pattern.compile("JS console: .*client_log\\.js");
@@ -598,8 +600,10 @@ public final class FileBridgeTest {
         sh("rm -f " + DEFAULT_PATH + "\n");
 
         sh("am force-stop " + APP + "\n");
+        sh("logcat -c\n");
         launchApp();
         assertEquals("the restored game is labelled with its file", chosenName, awaitFileLabel(chosenName));
+        awaitLog(RESTORE_FROM_CURRENT_FILE);
         awaitStoredBoundKind("other");
         tappedCells.clear();
         fillAnEmptyCell();
