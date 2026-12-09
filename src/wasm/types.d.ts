@@ -114,7 +114,7 @@ export type GenWorker =
 
 /** `flowStart` payload: which core flow to run. */
 export type FlowStart =
-  | { flow: "startup"; path?: string; target?: SaveTarget | null };
+  | { flow: "startup"; path?: string; target?: SaveHandle | null };
 
 /** Generating dialog text from core (`getGenText`): title, overall state and the carving method's label. */
 export type GenText = { title: string; busy: string; done: string; cancelling: string; fast_strip: string; dig_hole: string };
@@ -168,7 +168,7 @@ export type HostBuildInfo = {
 };
 
 /** A game write step: the file to write as core holds it, and whether a file already there may be replaced. */
-export type GameWrite = { target: SaveTarget; replace: boolean };
+export type GameWrite = { target: SaveHandle; replace: boolean };
 
 /** One core step (wasm `flowStart` / `flowNext` result). */
 export type FlowStep =
@@ -201,9 +201,9 @@ export type ShowGameStep = Extract<FlowStep, { step: "show_game" }>;
 /** The folder the page asks the host to write a file into: the visible `default` folder, or the hidden `data_dir`. */
 export type Folder = "default" | "data_dir";
 
-/** Core's `SaveTarget` on the wire: the file's locator, whether the platform built it as its own default file,
+/** Core's `SaveHandle` on the wire: the file's locator, whether the platform built it as its own default file,
  * and the scheme that reaches the file (`media_store` carries the Uri). */
-export type SaveTarget =
+export type SaveHandle =
   | { locator: string; is_default: boolean; scheme: "path" }
   | { locator: string; is_default: boolean; scheme: "media_store"; uri: string };
 
@@ -211,7 +211,7 @@ export type SaveTarget =
  * `taken` that this install may not write the file, `writtenNotCurrent` that the bytes landed but
  * the settings store refused to name them the current file (core words that outcome). */
 export type WriteResult =
-  | { ok: true; name?: string; uri?: string; target?: SaveTarget }
+  | { ok: true; name?: string; uri?: string; target?: SaveHandle }
   | {
       ok: false;
       exists?: boolean;
@@ -223,7 +223,7 @@ export type WriteResult =
 
 /** Platform result of a reading step (`restore`, `open`, `import_puzzle`, `paste_puzzle`). */
 export type PickResult =
-  | { ok: true; bytes: Uint8Array; name?: string; target?: SaveTarget }
+  | { ok: true; bytes: Uint8Array; name?: string; target?: SaveHandle }
   | { ok: false; cancelled?: boolean; error?: string };
 
 /** Platform result of a `persist_config` or `copy_puzzle` step. */
@@ -261,7 +261,7 @@ export type SharedHandlers = Pick<
 
 /** The platform's handler for each step, used by every flow; handlers report facts and never decide what happens next. */
 export type FlowHandlers = {
-  resolveDefaultTarget: () => SaveTarget | Promise<SaveTarget>;
+  resolveDefaultTarget: () => SaveHandle | Promise<SaveHandle>;
   promptMessage: (step: PromptStep) => number | Promise<number>;
   save: (target: GameWrite) => WriteResult | Promise<WriteResult>;
   saveAs: (target: GameWrite) => WriteResult | Promise<WriteResult>;
@@ -292,25 +292,25 @@ export type AndroidBridgeResult =
 /** Android WebView file bridge (`android_bridge.js` over the Java `__SudokuAndroidBridge`); absent elsewhere. */
 export type AndroidFileBridge = {
   /** Write the file `target` (core's) names, else a new file the player names. */
-  save: (base64: string, suggestedName: string, target: SaveTarget | null) => AndroidBridgeResult;
+  save: (base64: string, suggestedName: string, target: SaveHandle | null) => AndroidBridgeResult;
   /** Write a new file the player names; the picker starts beside `target`'s file. */
-  saveAs: (base64: string, suggestedName: string, target: SaveTarget | null) => AndroidBridgeResult;
+  saveAs: (base64: string, suggestedName: string, target: SaveHandle | null) => AndroidBridgeResult;
   /** Write the file `target` names, or the default visible file when it names none. */
-  autosave: (base64: string, suggestedName: string, target: SaveTarget | null) => AndroidBridgeResult;
+  autosave: (base64: string, suggestedName: string, target: SaveHandle | null) => AndroidBridgeResult;
   /** Whether the file `target` names is still there; false when it names none or it was deleted. */
-  targetFileExists: (target: SaveTarget) => boolean;
+  targetFileExists: (target: SaveHandle) => boolean;
   /** Whether this install's default visible file is there (another install's file answers taken on write instead). */
   defaultFileExists: (suggestedName: string) => boolean;
   /** Pick an existing file and write to it. */
   reclaimFile: (base64: string) => AndroidBridgeResult;
   /** Pick a saved game and read it; the picker starts beside `target`'s file. */
-  open: (target: SaveTarget | null) => AndroidBridgeResult;
+  open: (target: SaveHandle | null) => AndroidBridgeResult;
   /** Pick a puzzle text file and read it; the bound file is unchanged. */
   importPuzzle: () => AndroidBridgeResult;
   /** Write the puzzle to a new text file the player names; the bound file is unchanged. */
   exportPuzzle: (base64: string, suggestedName: string) => AndroidBridgeResult;
   /** Read the file `target` names, for restore; `ok: false` when it names none or it cannot be read. */
-  readCurrentFile?: (target: SaveTarget | null) => AndroidBridgeResult | Promise<AndroidBridgeResult>;
+  readCurrentFile?: (target: SaveHandle | null) => AndroidBridgeResult | Promise<AndroidBridgeResult>;
   setSystemBars: (themeName: string) => void;
   notifyWebBootReady: () => void;
   /** The app's boot failure sentence; the page shows it instead of the browser's. */

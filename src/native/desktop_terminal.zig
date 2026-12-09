@@ -37,7 +37,7 @@ pub fn run(io: std.Io, gpa: std.mem.Allocator, cfg: config.Config, data_dir: []c
     var game = try sudoku.Sudoku.init(cfg, facade_f, file_transport.NativeTransport.make(host.io), host.writer(), config_persist);
     defer game.deinit();
 
-    const remembered = game.storage.loadSaveTarget(gpa);
+    const remembered = game.storage.loadSaveHandle(gpa);
     defer if (remembered) |target| target.deinit(gpa);
 
     try game.runStartupFlow(remembered);

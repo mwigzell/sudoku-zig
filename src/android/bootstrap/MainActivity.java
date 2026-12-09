@@ -635,7 +635,7 @@ public final class MainActivity extends Activity {
     }
 
     /** Read the current file for restore; a failure says why, and the page then restores from the host's copy. */
-    private BridgeResult readCurrentFile(SaveTarget target) {
+    private BridgeResult readCurrentFile(SaveHandle target) {
         final Uri uri = target.existingUri(getContentResolver());
         if (uri == null) return BridgeResult.failed(BridgeFailure.NO_CURRENT_FILE);
         try {
@@ -806,9 +806,9 @@ public final class MainActivity extends Activity {
 
     /** One method per file step (`flows/android_steps.js`), plus the page's boot, theme, prompt and error signals. */
     private final class AndroidFileBridge {
-        /** The file the page's SaveTarget JSON names while it is still there; null when it names none. */
+        /** The file the page's SaveHandle JSON names while it is still there; null when it names none. */
         private Uri existingFileOf(String targetJson) {
-            return SaveTarget.fromJson(targetJson).existingUri(getContentResolver());
+            return SaveHandle.fromJson(targetJson).existingUri(getContentResolver());
         }
 
         /** The file `targetJson` names, else a new file the player names. */
@@ -877,7 +877,7 @@ public final class MainActivity extends Activity {
         /** The bytes of the file `targetJson` names for restore, or why there are none. */
         @JavascriptInterface
         public String readCurrentFile(String targetJson) {
-            return MainActivity.this.readCurrentFile(SaveTarget.fromJson(targetJson)).toJson();
+            return MainActivity.this.readCurrentFile(SaveHandle.fromJson(targetJson)).toJson();
         }
 
         @JavascriptInterface

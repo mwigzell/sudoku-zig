@@ -3,7 +3,7 @@
 const std = @import("std");
 const step_mod = @import("step.zig");
 const file_session_mod = @import("file_session.zig");
-const SaveTarget = @import("../save_target.zig").SaveTarget;
+const SaveHandle = @import("../save_handle.zig").SaveHandle;
 const logger = @import("../logger.zig");
 
 const log = logger.Logger(.flow);
@@ -109,7 +109,7 @@ test "export writes the named file and reports where" {
     var flow = ExportFlow.toFile("puzzle.txt");
     try testing.expectEqualStrings("puzzle.txt", flow.next(.start).export_puzzle);
     const expected = std.fmt.comptimePrint(EXPORTED_TO_FMT, .{"/docs/puzzle.txt"});
-    const wrote: step_mod.Wrote = .{ .ok = SaveTarget.other("/docs/puzzle.txt") };
+    const wrote: step_mod.Wrote = .{ .ok = SaveHandle.other("/docs/puzzle.txt") };
     try testing.expectEqualStrings(expected, flow.next(.{ .wrote = wrote }).show_status);
     try testing.expect(flow.next(.start) == .done);
 }

@@ -1,7 +1,7 @@
 // step_runner.js — carries out core flow steps on the web: core (wasm) decides
 // what happens next; handlers only do the platform work and report back.
 
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 
 /** @typedef {import("../types").GameApi} GameApi */
 /** @typedef {import("../types").FlowStart} FlowStart */
@@ -131,7 +131,7 @@ function outcomeInput(input, result) {
  * The file a read reports: the handler's target (the session adopts it), else only the chosen
  * file's name (core labels the game with it and the current file stays); null when it names no file.
  * @param {import("../types").PickResult & { ok: true }} result
- * @returns {{ target: import("../types").SaveTarget } | { name: string } | null}
+ * @returns {{ target: import("../types").SaveHandle } | { name: string } | null}
  */
 function readFile(result) {
   if (result.target) return { target: result.target };

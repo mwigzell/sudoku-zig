@@ -61,7 +61,7 @@ pub const OverwriteInput = struct {
     intent: WriteIntent,
     target_exists: bool,
     write_context: WriteContext,
-    /// The file to replace is the platform's own default file (`SaveTarget.is_default`).
+    /// The file to replace is the platform's own default file (`SaveHandle.is_default`).
     is_default_file: bool,
     /// The always_replace setting: replace the default file without asking.
     always_replace: bool,

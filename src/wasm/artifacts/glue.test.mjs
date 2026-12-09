@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import * as glue from "./glue.js";
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 import { coreText, fillText, openBytes, runConfigCommand, startNewGame } from "../test_support.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -286,7 +286,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.equal(fresh.getCurrentTarget(), null, "a fresh session has no current file");
 
   const loaded = openBytes(fresh, saved.bytes, "round_trip.sud");
-  assert.deepEqual(fresh.getCurrentTarget(), saveTarget.init("round_trip.sud", false), "core hands back the file it opened");
+  assert.deepEqual(fresh.getCurrentTarget(), saveHandle.init("round_trip.sud", false), "core hands back the file it opened");
   // The open says it opened the file and appends no warning: a solvable load has nothing to add.
   assert.equal(loaded.text, coreText.OPENED_FMT.replace("{s}", "round_trip.sud"), "a solvable open warns about nothing");
   const opened = fresh.getState();

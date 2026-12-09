@@ -10,8 +10,8 @@ const file_session_mod = @import("file_session.zig");
 const save_mod = @import("save.zig");
 const forget_mod = @import("forget.zig");
 const startup_config = @import("../startup/config.zig");
-const save_target = @import("../save_target.zig");
-const SaveTarget = save_target.SaveTarget;
+const save_handle = @import("../save_handle.zig");
+const SaveHandle = save_handle.SaveHandle;
 const logger = @import("../logger.zig");
 const SavePolicy = @import("../file_policy.zig").SavePolicy;
 
@@ -35,7 +35,7 @@ const RESTORE_CANCELLED_REASON = "the restore read was cancelled";
 /// target. `current` is only borrowed for `init`, which hands it to the session to copy.
 pub const CurrentFile = struct {
     path: []const u8,
-    current: SaveTarget,
+    current: SaveHandle,
 };
 
 /// Fixed-size copy of a string the flow hands out in later steps.
@@ -242,7 +242,7 @@ pub const StartupFlow = struct {
         return .resolve_default_target;
     }
 
-    fn beginNewGameWrite(self: *StartupFlow, target: SaveTarget) Step {
+    fn beginNewGameWrite(self: *StartupFlow, target: SaveHandle) Step {
         self.write = save_mod.SaveFlow.newGame(self.session, target, SavePolicy.fromConfig(self.cfg));
         self.phase = .saving_new;
         const step = self.write.next(.start);
@@ -255,7 +255,7 @@ pub const StartupFlow = struct {
             self.text.set(s);
             break :blk self.text.get();
         } else null;
-        const label: ?SaveTarget = if (self.restored) self.session.currentFile() else null;
+        const label: ?SaveHandle = if (self.restored) self.session.currentFile() else null;
         return step_mod.showGame(self.engine, self.cfg.*, shown, label);
     }
 
@@ -269,7 +269,7 @@ pub const StartupFlow = struct {
 
     fn restoreFailed(self: *StartupFlow, reason: []const u8) Step {
         // Read the name before `showIdle` clears the session's file.
-        const followed = self.session.currentFile() orelse SaveTarget.other("");
+        const followed = self.session.currentFile() orelse SaveHandle.other("");
         const name = followed.displayName();
         log.err("restore of {s} failed: {s}", .{ name, reason });
         const text = std.fmt.bufPrint(&self.text.buf, RESTORE_FAILED_FMT, .{name}) catch RESTORE_FAILED_TITLE;
@@ -338,7 +338,7 @@ const Harness = struct {
 const restore_opts = Options{ .auto_restore = true, .auto_new = false, .difficulty = .easy };
 const test_file = CurrentFile{
     .path = "/data/game.sud",
-    .current = SaveTarget.other("/data/game.sud"),
+    .current = SaveHandle.other("/data/game.sud"),
 };
 
 test "startup with nothing to restore and no auto new shows the idle board" {
@@ -372,7 +372,7 @@ test "startup restore keeps the default flag the platform remembered for the fil
     defer std.testing.allocator.free(bytes);
     const remembered = CurrentFile{
         .path = "/current-file",
-        .current = SaveTarget.defaultFile("game.sud"),
+        .current = SaveHandle.defaultFile("game.sud"),
     };
     var f = h.flow(restore_opts, remembered);
     // The remembered file is the lane autosave follows, even before the read.
@@ -432,7 +432,7 @@ test "startup restore of a solved game asks, and New game writes the new game" {
     try std.testing.expect(!first.replace);
     const replace = f.next(.{ .wrote = .exists }).autosave;
     try std.testing.expect(replace.replace);
-    const wrote = f.next(.{ .wrote = .{ .ok = SaveTarget.other("/data/game.sud") } });
+    const wrote = f.next(.{ .wrote = .{ .ok = SaveHandle.other("/data/game.sud") } });
     try std.testing.expectEqualStrings(std.fmt.comptimePrint(policy.SAVED_TO_FMT, .{"/data/game.sud"}), wrote.show_status);
     try std.testing.expect(!h.engine.state.board.isSolved());
     try std.testing.expectEqual(policy.WriteContext.continuation, h.session.write_context);
@@ -596,10 +596,10 @@ test "startup new generates at the saved difficulty, shows the game and writes i
     const shown = f.next(.{ .generated = .{ .line = open_line } });
     try std.testing.expect(shown.show_game.file == null);
     try std.testing.expect(f.next(.ack) == .resolve_default_target);
-    const write = f.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).autosave;
+    const write = f.next(.{ .default_target = SaveHandle.other("sudoku.sud") }).autosave;
     try std.testing.expectEqualStrings("sudoku.sud", write.target.locator);
     try std.testing.expect(!write.replace);
-    const wrote = f.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } });
+    const wrote = f.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } });
     try std.testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"}), wrote.show_status);
 }
 
@@ -650,7 +650,7 @@ test "startup new over an existing default file replaces it without asking" {
     const save_defaults = @import("../save_defaults.zig");
     var h = try Harness.init();
     defer h.deinit();
-    const target = SaveTarget.defaultFile(save_defaults.DEFAULT_SAVE_FILE);
+    const target = SaveHandle.defaultFile(save_defaults.DEFAULT_SAVE_FILE);
     const current = CurrentFile{ .path = save_defaults.DEFAULT_SAVE_FILE, .current = target };
     var f = h.flow(.{ .auto_restore = false, .auto_new = true, .difficulty = .easy }, current);
     _ = f.next(.start);

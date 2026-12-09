@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import * as stepRunnerMod from "./step_runner.js";
 import * as clientLog from "../client_log.js";
 import * as hostApi from "../host_api.js";
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 import { asFake, loadCoreFlow, loadGame, openAs, PUZZLE_LINE, startNewGame, coreText, fillText } from "../test_support.mjs";
 
 /**
@@ -24,7 +24,7 @@ function recordPrompt(log, step, yes) {
 const STARTUP_START = /** @type {import("../types").FlowStart} */ ({
   flow: stepRunnerMod.FLOW_STARTUP,
   path: "/current-file",
-  target: saveTarget.init("game.sud", false),
+  target: saveHandle.init("game.sud", false),
 });
 
 /**
@@ -32,7 +32,7 @@ const STARTUP_START = /** @type {import("../types").FlowStart} */ ({
  * @param {any} [options]
  * @returns {any}
  */
-function recordingHandlers({ exists = false, yes = false, write = (name) => ({ ok: true, name, target: saveTarget.init(name, false) }), defaultName = "sudoku.sud", defaultIsDefault = true } = {}) {
+function recordingHandlers({ exists = false, yes = false, write = (name) => ({ ok: true, name, target: saveHandle.init(name, false) }), defaultName = "sudoku.sud", defaultIsDefault = true } = {}) {
   const log = [];
   const writeStep = (step) => ({ target, replace }) => {
     const name = target.locator;
@@ -44,7 +44,7 @@ function recordingHandlers({ exists = false, yes = false, write = (name) => ({ o
     log,
     resolveDefaultTarget: () => {
       log.push(["default"]);
-      return saveTarget.init(defaultName, defaultIsDefault);
+      return saveHandle.init(defaultName, defaultIsDefault);
     },
     promptMessage: (step) => recordPrompt(log, step, yes),
     save: writeStep(stepRunner.STEP_SAVE),
@@ -127,7 +127,7 @@ const REPLACE_ASK = ["ask", coreText.REPLACE_CONFIRM_TITLE, fillText(coreText.RE
 // The name the platform actually wrote becomes the status and the current file.
 {
   const core = await loadCoreFlow({ autoSave: true });
-  const handlers = saveHandlers({ write: () => ({ ok: true, name: "picked.sud", target: saveTarget.init("picked.sud", false) }) });
+  const handlers = saveHandlers({ write: () => ({ ok: true, name: "picked.sud", target: saveHandle.init("picked.sud", false) }) });
   await stepRunner.runCommand(core, SAVE_AS, handlers);
   assert.deepEqual(handlers.log.at(-1), ["status", fillText(coreText.SAVED_TO_FMT, "picked.sud")]);
   const autosave = recordingHandlers({ exists: true });
@@ -456,7 +456,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
 
   const opened = await stepRunner.runCommand(game, { action: "open" }, handlers((path) => {
     picks.push(path);
-    return { ok: true, bytes, name: "game.sud", target: saveTarget.init("game.sud", false) };
+    return { ok: true, bytes, name: "game.sud", target: saveHandle.init("game.sud", false) };
   }));
   assert.deepEqual(opened, { kind: "done" });
   assert.deepEqual(picks, [null]);

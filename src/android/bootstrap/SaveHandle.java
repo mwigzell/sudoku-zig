@@ -9,11 +9,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Core's SaveTarget as the page hands it over the bridge: one JSON string per call (`save_target.zig`).
+ * Core's SaveHandle as the page hands it over the bridge: one JSON string per call (`save_handle.zig`).
  * Java never builds one; it reads the file a target names and reports results as plain fields.
  */
-final class SaveTarget {
-    private static final String LOG_IDENTITY = "SudokuSaveTarget";
+final class SaveHandle {
+    private static final String LOG_IDENTITY = "SudokuSaveHandle";
     private static final String KEY_LOCATOR = "locator";
     private static final String KEY_IS_DEFAULT = "is_default";
     private static final String KEY_SCHEME = "scheme";
@@ -22,7 +22,7 @@ final class SaveTarget {
     private static final String SCHEME_MEDIA_STORE = "media_store";
 
     /** The page holds no file: it names none, so nothing exists to replace or read. */
-    static final SaveTarget NONE = new SaveTarget("", false, "", "");
+    static final SaveHandle NONE = new SaveHandle("", false, "", "");
 
     /** Where the file goes or went: a bare name or a path; for a media store target, its display name. */
     final String locator;
@@ -33,7 +33,7 @@ final class SaveTarget {
     /** The media store Uri text of a made file; empty for any other scheme. */
     final String uri;
 
-    private SaveTarget(String locator, boolean isDefault, String scheme, String uri) {
+    private SaveHandle(String locator, boolean isDefault, String scheme, String uri) {
         this.locator = locator;
         this.isDefault = isDefault;
         this.scheme = scheme;
@@ -43,14 +43,14 @@ final class SaveTarget {
     /**
      * Read the target the page sent.
      *
-     * @param json core's SaveTarget JSON; null or empty when the page holds no file
+     * @param json core's SaveHandle JSON; null or empty when the page holds no file
      * @return the target, or {@link #NONE} when there is none or the page sent text that is not a target
      */
-    static SaveTarget fromJson(String json) {
+    static SaveHandle fromJson(String json) {
         if (json == null || json.isEmpty()) return NONE;
         try {
             final JSONObject wire = new JSONObject(json);
-            return new SaveTarget(
+            return new SaveHandle(
                 wire.optString(KEY_LOCATOR, ""),
                 wire.optBoolean(KEY_IS_DEFAULT, false),
                 wire.optString(KEY_SCHEME, ""),

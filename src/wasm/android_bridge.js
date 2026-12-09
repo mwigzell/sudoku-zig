@@ -9,7 +9,7 @@
   const native = /** @type {Record<string, (...args: string[]) => any>} */ (bridge);
   /** @param {unknown} value */
   const text = (value) => String(value || "");
-  /** The SaveTarget core holds, as the JSON the Java side reads its Uri from; "" when there is none. */
+  /** The SaveHandle core holds, as the JSON the Java side reads its Uri from; "" when there is none. */
   const targetText = (/** @type {unknown} */ target) => (target ? JSON.stringify(target) : "");
 
   /** @type {import("./types").AndroidFileBridge} */

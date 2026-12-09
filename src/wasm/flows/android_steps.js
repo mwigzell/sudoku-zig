@@ -1,10 +1,10 @@
 // android_steps.js — the Android WebView's handler for every core step: saved games and puzzle files
 // go through the Java file bridge, which holds the bound file; the host keeps the restore copy.
 
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 import * as steps from "./steps.js";
 
-const { FOLDER } = saveTarget;
+const { FOLDER } = saveHandle;
 
 /** @typedef {import("../types").GameApi} GameApi */
 /** @typedef {import("../types").WebSession} WebSession */
@@ -94,7 +94,7 @@ export function androidSteps(game, session, bridge, options = {}) {
       return { ok: false, error: out?.error };
     }
     if (typeof out.base64 !== "string" || typeof out.name !== "string") return { ok: false, error: INVALID_PAYLOAD_REASON };
-    const target = saveTarget.init(out.name, out.is_default === true, out.uri ?? null);
+    const target = saveHandle.init(out.name, out.is_default === true, out.uri ?? null);
     return { ok: true, bytes: base64ToBytes(out.base64), name: out.name, target };
   };
 

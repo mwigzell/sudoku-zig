@@ -4,10 +4,10 @@
 import * as clientLog from "../client_log.js";
 import * as files from "../files.js";
 import * as hostApi from "../host_api.js";
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 import * as steps from "./steps.js";
 
-const { FOLDER } = saveTarget;
+const { FOLDER } = saveHandle;
 
 /** Scope of the lines this handler logs for the player's own file (the host logs its own writes). */
 const LOG_SCOPE = "file";
@@ -43,7 +43,7 @@ export function webSteps(game, session, options = {}) {
     const saved = await files.persistBytes(serialized.bytes, write.target.locator, { win: ctx.win, download: ctx.download });
     if (!saved.ok) return saved;
     clientLog.clientLog(LOG_SCOPE, "info", "saved_game_exported", { name: saved.filename, bytes: serialized.bytes.length });
-    return { ok: true, name: saved.filename, target: saveTarget.init(saved.filename, false) };
+    return { ok: true, name: saved.filename, target: saveHandle.init(saved.filename, false) };
   };
 
   /**
@@ -69,7 +69,7 @@ export function webSteps(game, session, options = {}) {
       if (!picked.ok) return picked;
       clientLog.clientLog(LOG_SCOPE, "info", "saved_game_imported", { name: picked.name ?? null, bytes: picked.bytes.length });
       if (typeof picked.name !== "string" || picked.name.length === 0) return picked;
-      return { ...picked, target: saveTarget.init(picked.name, false) };
+      return { ...picked, target: saveHandle.init(picked.name, false) };
     },
     importPuzzle: () => ctx.pick({ types: files.puzzleTextPickerTypes, accept: files.PUZZLE_TEXT_ACCEPT }),
   };

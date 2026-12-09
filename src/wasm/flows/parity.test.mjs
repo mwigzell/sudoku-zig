@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import * as androidStepsMod from "./android_steps.js";
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 import * as sessionMod from "./session.js";
 import * as startupMod from "./startup.js";
 import * as stepRunnerMod from "./step_runner.js";
@@ -209,7 +209,7 @@ async function savedGame(file) {
   await stepRunner.runCommand(game, { action: "new", difficulty: "easy" }, {
     generateGame: async () => ({ ok: true, line: file.puzzle_line }),
     showGame() {},
-    resolveDefaultTarget: () => saveTarget.init(DEFAULT_SAVE_NAME, true),
+    resolveDefaultTarget: () => saveHandle.init(DEFAULT_SAVE_NAME, true),
     autosave: async () => ({ ok: true }),
   });
   for (const m of file.moves ?? []) assert.equal(game.exec({ action: "fill", row: m.row, col: m.col, digit: m.digit }).ok, true);
@@ -502,7 +502,7 @@ async function launch(platform, cfg, world, ui) {
     config: game.getConfig(),
     config_table: game.getConfigTable(),
     startup_save_path: world.current ? CURRENT_FILE : null,
-    startup_target: world.current ? saveTarget.init(world.current, false, world.bound === world.current ? mediaUri(world.current) : null) : null,
+    startup_target: world.current ? saveHandle.init(world.current, false, world.bound === world.current ? mediaUri(world.current) : null) : null,
   };
   const session = sessionMod.createWebSessionFromStartup(boot);
   const win = browserWindow(world);

@@ -4,8 +4,8 @@ const config = @import("config.zig");
 const config_table = @import("config_table.zig");
 const logger = @import("logger.zig");
 const path = @import("path.zig");
-const save_target = @import("save_target.zig");
-const SaveTarget = save_target.SaveTarget;
+const save_handle = @import("save_handle.zig");
+const SaveHandle = save_handle.SaveHandle;
 
 const log = logger.Logger(.sudoku);
 
@@ -120,7 +120,7 @@ pub fn applyConfigJson(gpa: std.mem.Allocator, cfg: *config.Config, bytes: []con
 
 /// The whole file: `{"config": {…}, "current_file": …}` plus, when there is a current file, its
 /// default flag and scheme members, newline-terminated.
-fn writeFileJson(gpa: std.mem.Allocator, cfg: config.Config, target: ?SaveTarget) Error![]u8 {
+fn writeFileJson(gpa: std.mem.Allocator, cfg: config.Config, target: ?SaveHandle) Error![]u8 {
     var aw = std.Io.Writer.Allocating.init(gpa);
     defer aw.deinit();
     var s: std.json.Stringify = .{ .writer = &aw.writer };
@@ -131,7 +131,7 @@ fn writeFileJson(gpa: std.mem.Allocator, cfg: config.Config, target: ?SaveTarget
     const locator = if (target) |t| t.locator else null;
     try s.write(locator);
     if (target) |t| {
-        try s.objectField(save_target.IS_DEFAULT_KEY);
+        try s.objectField(save_handle.IS_DEFAULT_KEY);
         try s.write(t.is_default);
         try t.writeSchemeMembers(&s);
     }
@@ -179,16 +179,16 @@ fn loadBytes(gpa: std.mem.Allocator, bytes: []const u8) Error!config.Config {
 /// Whether the object's `is_default` member is true; false when it is absent or not a boolean,
 /// as in a file written before the member existed.
 fn readIsDefault(object: std.json.ObjectMap) bool {
-    const json = object.get(save_target.IS_DEFAULT_KEY) orelse return false;
+    const json = object.get(save_handle.IS_DEFAULT_KEY) orelse return false;
     if (json != .bool) return false;
     return json.bool;
 }
 
-/// The file's save target, or null when the file or the `current_file` member is unusable.
+/// The file's save handle, or null when the file or the `current_file` member is unusable.
 /// Lenient by design: the caller holds the Config already and repairs such a file on its next write,
 /// so a file this cannot parse is null here rather than a refusal. `unusable` words the one line
 /// for this lane: a save repairs the file, a pointer-only read leaves it.
-fn loadSaveTargetBytes(gpa: std.mem.Allocator, bytes: []const u8, unusable: Unusable) Error!?SaveTarget {
+fn loadSaveHandleBytes(gpa: std.mem.Allocator, bytes: []const u8, unusable: Unusable) Error!?SaveHandle {
     // `System` is the only way `parseFile` fails, and here it means "no pointer", not "refuse".
     const parsed = parseFile(gpa, bytes, unusable) catch |err| switch (err) {
         error.System => return null,
@@ -198,8 +198,8 @@ fn loadSaveTargetBytes(gpa: std.mem.Allocator, bytes: []const u8, unusable: Unus
     if (stored != .string) return null;
     // An older file's folder members are ignored; with no `is_default` member the file is not the default.
     // A file with no scheme member is an older file: a path target.
-    const scheme = SaveTarget.readScheme(parsed.value.object);
-    const borrowed = SaveTarget.init(stored.string, readIsDefault(parsed.value.object)).withScheme(scheme);
+    const scheme = SaveHandle.readScheme(parsed.value.object);
+    const borrowed = SaveHandle.init(stored.string, readIsDefault(parsed.value.object)).withScheme(scheme);
     // The parse is freed on return, so the caller's target gets its own bytes.
     return try borrowed.dupe(gpa);
 }
@@ -240,8 +240,8 @@ pub fn loadOrDefault(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) E
     return loadBytes(gpa, bytes);
 }
 
-/// Loads the optional save target used by startup restore; null when unset/missing/unreadable.
-pub fn loadSaveTarget(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) Error!?SaveTarget {
+/// Loads the optional save handle used by startup restore; null when unset/missing/unreadable.
+pub fn loadSaveHandle(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) Error!?SaveHandle {
     const file_path = try configPath(gpa, data_dir);
     defer gpa.free(file_path);
 
@@ -250,12 +250,12 @@ pub fn loadSaveTarget(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) 
         return null;
     };
     defer gpa.free(bytes);
-    return loadSaveTargetBytes(gpa, bytes, .ignore);
+    return loadSaveHandleBytes(gpa, bytes, .ignore);
 }
 
 /// Loads the optional current-file pointer used by startup restore; null when unset/missing/unreadable.
 pub fn loadCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) Error!?[]u8 {
-    const target = (try loadSaveTarget(gpa, io, data_dir)) orelse return null;
+    const target = (try loadSaveHandle(gpa, io, data_dir)) orelse return null;
     defer target.deinit(gpa);
     return gpa.dupe(u8, target.locator) catch return Error.OutOfMemory;
 }
@@ -263,16 +263,16 @@ pub fn loadCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8)
 /// Updates only the current-file pointer, keeping the stored Config; a stored Config the read refuses
 /// is refused too, not replaced by defaults. The pointer is written as a file that is not the default.
 pub fn setCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, current_file: ?[]const u8) Error!void {
-    const target: ?SaveTarget = if (current_file) |loc|
-        SaveTarget.other(loc)
+    const target: ?SaveHandle = if (current_file) |loc|
+        SaveHandle.other(loc)
     else
         null;
-    return setSaveTarget(gpa, io, data_dir, target);
+    return setSaveHandle(gpa, io, data_dir, target);
 }
 
-/// Persists the save target (the pointer, its default flag and scheme), keeping the stored Config; a stored
+/// Persists the save handle (the pointer, its default flag and scheme), keeping the stored Config; a stored
 /// Config the read refuses is refused too, not replaced by defaults.
-pub fn setSaveTarget(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, target: ?SaveTarget) Error!void {
+pub fn setSaveHandle(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, target: ?SaveHandle) Error!void {
     const cfg = try loadOrDefault(gpa, io, data_dir);
 
     const file_path = try configPath(gpa, data_dir);
@@ -301,7 +301,7 @@ pub fn saveInDir(gpa: std.mem.Allocator, io: std.Io, dir: std.Io.Dir, cfg: confi
         break :blk null;
     };
     defer if (bytes) |b| gpa.free(b);
-    const target = if (bytes) |b| try loadSaveTargetBytes(gpa, b, .repair) else null;
+    const target = if (bytes) |b| try loadSaveHandleBytes(gpa, b, .repair) else null;
     defer if (target) |t| t.deinit(gpa);
 
     const text = try writeFileJson(gpa, cfg, target);
@@ -324,7 +324,7 @@ pub fn save(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, cfg: confi
         break :blk null;
     };
     defer if (existing) |b| gpa.free(b);
-    const target = if (existing) |b| try loadSaveTargetBytes(gpa, b, .repair) else null;
+    const target = if (existing) |b| try loadSaveHandleBytes(gpa, b, .repair) else null;
     defer if (target) |t| t.deinit(gpa);
 
     const text = try writeFileJson(gpa, cfg, target);
@@ -441,7 +441,7 @@ test "a field this app does not know is ignored; the known fields and the curren
     ;
     try expectSavedFieldsEqual(nonDefaultConfig(), try loadBytes(std.testing.allocator, newer));
 
-    const target = (try loadSaveTargetBytes(std.testing.allocator, newer, .ignore)) orelse return error.TestFailed;
+    const target = (try loadSaveHandleBytes(std.testing.allocator, newer, .ignore)) orelse return error.TestFailed;
     defer target.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("/games/a.sud", target.locator);
 }
@@ -762,7 +762,7 @@ test "save keeps the stored current_file pointer" {
     try std.testing.expectEqualStrings("/tmp/sudoku_restore_preserve.sud", current.?);
 }
 
-test "setSaveTarget round-trips the default flag" {
+test "setSaveHandle round-trips the default flag" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -770,9 +770,9 @@ test "setSaveTarget round-trips the default flag" {
     defer std.testing.allocator.free(data_path);
 
     try save(std.testing.allocator, io, data_path, nonDefaultConfig());
-    try setSaveTarget(std.testing.allocator, io, data_path, SaveTarget.defaultFile("/games/a.sud"));
+    try setSaveHandle(std.testing.allocator, io, data_path, SaveHandle.defaultFile("/games/a.sud"));
 
-    const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    const target = (try loadSaveHandle(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
     defer target.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("/games/a.sud", target.locator);
     try std.testing.expect(target.is_default);
@@ -792,7 +792,7 @@ test "an older file with folder members and no is_default reads as a file that i
     ;
     try tmp.dir.writeFile(io, .{ .sub_path = file_name, .data = older_file });
 
-    const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    const target = (try loadSaveHandle(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
     defer target.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("/games/a.sud", target.locator);
     try std.testing.expect(!target.is_default);
@@ -812,7 +812,7 @@ test "a file with members this app does not know still yields its current file" 
     ;
     try tmp.dir.writeFile(io, .{ .sub_path = file_name, .data = newer_file });
 
-    const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    const target = (try loadSaveHandle(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
     defer target.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("/games/a.sud", target.locator);
     try std.testing.expect(target.is_default);
@@ -825,12 +825,12 @@ test "save keeps the stored default flag beside the current_file pointer" {
     const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
     defer std.testing.allocator.free(data_path);
 
-    try setSaveTarget(std.testing.allocator, io, data_path, SaveTarget.defaultFile("/games/a.sud"));
+    try setSaveHandle(std.testing.allocator, io, data_path, SaveHandle.defaultFile("/games/a.sud"));
     var cfg = config.Config.default();
     cfg.theme = .light;
     try save(std.testing.allocator, io, data_path, cfg);
 
-    const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    const target = (try loadSaveHandle(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
     defer target.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("/games/a.sud", target.locator);
     try std.testing.expect(target.is_default);
@@ -844,17 +844,17 @@ test "a media store target round-trips its uri and a path target reads as path s
     defer std.testing.allocator.free(data_path);
 
     const uri = "content://media/external/file/42";
-    try setSaveTarget(std.testing.allocator, io, data_path, SaveTarget.mediaStore("a.sud", uri));
+    try setSaveHandle(std.testing.allocator, io, data_path, SaveHandle.mediaStore("a.sud", uri));
 
-    const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    const target = (try loadSaveHandle(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
     defer target.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("a.sud", target.locator);
     try std.testing.expectEqualStrings(uri, target.scheme.media_store);
 
-    try setSaveTarget(std.testing.allocator, io, data_path, SaveTarget.other("/games/b.sud"));
-    const path_target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    try setSaveHandle(std.testing.allocator, io, data_path, SaveHandle.other("/games/b.sud"));
+    const path_target = (try loadSaveHandle(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
     defer path_target.deinit(std.testing.allocator);
-    try std.testing.expectEqual(save_target.Scheme.path, path_target.scheme);
+    try std.testing.expectEqual(save_handle.Scheme.path, path_target.scheme);
 }
 
 test "an older file with no scheme member reads as a path target" {
@@ -867,7 +867,7 @@ test "an older file with no scheme member reads as a path target" {
     // Written by hand as an older app wrote it: no kind, no scheme members.
     try tmp.dir.writeFile(io, .{ .sub_path = file_name, .data = "{\"config\":{\"theme\":\"light\"},\"current_file\":\"/games/a.sud\"}" });
 
-    const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    const target = (try loadSaveHandle(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
     defer target.deinit(std.testing.allocator);
-    try std.testing.expectEqual(save_target.Scheme.path, target.scheme);
+    try std.testing.expectEqual(save_handle.Scheme.path, target.scheme);
 }

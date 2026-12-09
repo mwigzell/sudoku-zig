@@ -16,9 +16,9 @@ const wire = @import("wire.zig");
 const flow = @import("../core/flow/mod.zig");
 const config_store = @import("../core/config_store.zig");
 const file_policy = @import("../core/file_policy.zig");
-const save_target = @import("../core/save_target.zig");
+const save_handle = @import("../core/save_handle.zig");
 const save_defaults = @import("../core/save_defaults.zig");
-const SaveTarget = save_target.SaveTarget;
+const SaveHandle = save_handle.SaveHandle;
 const startup_policy = @import("../core/startup/policy.zig");
 const flow_command = @import("../core/flow/command.zig");
 const flow_config = @import("../core/flow/config.zig");
@@ -276,13 +276,13 @@ pub const FlowStart = union(enum) {
 /// the session restores it as.
 pub const StartupFile = struct {
     path: []const u8,
-    target: SaveTarget,
+    target: SaveHandle,
 };
 
 const JsonFlowStart = struct {
     flow: []const u8,
     path: ?[]const u8 = null,
-    target: ?JsonSaveTarget = null,
+    target: ?JsonSaveHandle = null,
 };
 
 /// Parse `{flow, path?, target?}`; slices live in `arena`.
@@ -299,35 +299,35 @@ pub fn parseFlowStart(arena: std.mem.Allocator, json_text: []const u8) !FlowStar
     };
 }
 
-/// A `SaveTarget` on the wire: `{locator, is_default, scheme?, uri?}`.
-const JsonSaveTarget = struct {
+/// A `SaveHandle` on the wire: `{locator, is_default, scheme?, uri?}`.
+const JsonSaveHandle = struct {
     locator: []const u8,
     is_default: bool = false,
     scheme: ?[]const u8 = null,
     uri: ?[]const u8 = null,
 
-    fn toTarget(self: JsonSaveTarget) SaveTarget {
-        const scheme = SaveTarget.fromWire(self.scheme, self.uri);
-        return SaveTarget.init(self.locator, self.is_default).withScheme(scheme);
+    fn toTarget(self: JsonSaveHandle) SaveHandle {
+        const scheme = SaveHandle.fromWire(self.scheme, self.uri);
+        return SaveHandle.init(self.locator, self.is_default).withScheme(scheme);
     }
 };
 
 /// The file a read reports, as `flowRead` receives it: a `target` the session adopts, or only a
 /// `name` for a file the page keeps off the session.
 pub const ReadFileNames = struct {
-    target: ?SaveTarget,
+    target: ?SaveHandle,
     name: ?[]const u8,
 };
 
 const JsonReadFile = struct {
-    target: ?JsonSaveTarget = null,
+    target: ?JsonSaveHandle = null,
     name: ?[]const u8 = null,
 };
 
 /// Parse `flowRead`'s payload `{target?, name?}`; slices live in `arena`.
 pub fn parseReadFile(arena: std.mem.Allocator, json_text: []const u8) !ReadFileNames {
     const v = try std.json.parseFromSliceLeaky(JsonReadFile, arena, json_text, .{});
-    const target: ?SaveTarget = if (v.target) |t| t.toTarget() else null;
+    const target: ?SaveHandle = if (v.target) |t| t.toTarget() else null;
     return .{ .target = target, .name = v.name };
 }
 
@@ -335,7 +335,7 @@ const JsonFlowInput = struct {
     input: []const u8,
     name: ?[]const u8 = null,
     /// The file a step reports, with the kinds it lives in; a write that names only `name` is `other`.
-    target: ?JsonSaveTarget = null,
+    target: ?JsonSaveHandle = null,
     exists: ?bool = null,
     index: ?usize = null,
     ok: ?bool = null,
@@ -715,9 +715,9 @@ pub fn writeStateJson(out: OutBuffer, frame: frame_mod.Frame) !void {
     try std.Io.Writer.flush(&jw.writer);
 }
 
-/// The session's current file as JSON (`getCurrentTarget`): the `SaveTarget` in its wire shape
+/// The session's current file as JSON (`getCurrentTarget`): the `SaveHandle` in its wire shape
 /// (`{locator, is_default, scheme[, uri]}`), or `null` when the session has no current file.
-pub fn writeCurrentTargetJson(out: OutBuffer, target: ?SaveTarget) !void {
+pub fn writeCurrentTargetJson(out: OutBuffer, target: ?SaveHandle) !void {
     var mutable = out;
     out.reset();
     var jw: JsonWriter = undefined;
@@ -892,7 +892,7 @@ test "writeCurrentTargetJson writes the session's target as the wire carries it,
     try std.testing.expectEqualStrings("null", out.finishJson());
 
     len = 0;
-    const picked = SaveTarget.other("picked.sud");
+    const picked = SaveHandle.other("picked.sud");
     try writeCurrentTargetJson(out, picked);
     const expected = "{\"locator\":\"picked.sud\",\"is_default\":false,\"scheme\":\"path\"}";
     try std.testing.expectEqualStrings(expected, out.finishJson());
@@ -1211,7 +1211,7 @@ test "step JSON carries the tag and its payload" {
     var shown_engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer shown_engine.deinit();
     shown_engine.setSelected(.{ .row = 1, .col = 2 });
-    var shown = flow.step.showGame(&shown_engine, config.Config.default(), null, SaveTarget.other("g.sud"));
+    var shown = flow.step.showGame(&shown_engine, config.Config.default(), null, SaveHandle.other("g.sud"));
     try writeStepJson(out, shown);
     const shown_json = out.finishJson();
     try std.testing.expect(std.mem.startsWith(u8, shown_json, "{\"step\":\"show_game\",\"text\":null,\"file\":\"g.sud\",\"state\":{"));
@@ -1250,5 +1250,5 @@ test "a target on the wire carries its scheme and a media store uri" {
 
     const path = "{\"flow\":\"startup\",\"path\":\"/current-file\",\"target\":{\"locator\":\"g.sud\",\"is_default\":false,\"scheme\":\"path\"}}";
     const path_startup = (try parseFlowStart(a, path)).startup.?;
-    try std.testing.expectEqual(save_target.Scheme.path, path_startup.target.scheme);
+    try std.testing.expectEqual(save_handle.Scheme.path, path_startup.target.scheme);
 }

@@ -5,8 +5,8 @@ const game_engine = @import("../../core/engine/game_engine.zig");
 const config = @import("../../core/config.zig");
 const config_store = @import("../../core/config_store.zig");
 const flow_mod = @import("../../core/flow/mod.zig");
-const save_target = @import("../../core/save_target.zig");
-const SaveTarget = save_target.SaveTarget;
+const save_handle = @import("../../core/save_handle.zig");
+const SaveHandle = save_handle.SaveHandle;
 const file_transport = @import("file_transport.zig");
 const path_mod = @import("../../core/path.zig");
 const save_defaults = @import("../../core/save_defaults.zig");
@@ -68,9 +68,9 @@ pub const Storage = struct {
 
     /// The target the last run saved (pointer and both kinds), its locator owned by `gpa`; null
     /// when there is none.
-    pub fn loadSaveTarget(self: *const @This(), gpa: std.mem.Allocator) ?SaveTarget {
+    pub fn loadSaveHandle(self: *const @This(), gpa: std.mem.Allocator) ?SaveHandle {
         const sp = self.config_persist orelse return null;
-        return config_store.loadSaveTarget(gpa, sp.io, sp.data_dir) catch |err| {
+        return config_store.loadSaveHandle(gpa, sp.io, sp.data_dir) catch |err| {
             log.warn("current file setting unreadable: {s}", .{@errorName(err)});
             return null;
         };
@@ -110,7 +110,7 @@ pub const Storage = struct {
 
     /// Carry out a `resolve_default_target` step: `<data_dir>/DEFAULT_SAVE_FILE` (the default file),
     /// or the bare default name without config persistence (not the default).
-    pub fn resolveDefaultTarget(self: *const @This(), scratch: []u8) SaveTarget {
+    pub fn resolveDefaultTarget(self: *const @This(), scratch: []u8) SaveHandle {
         const bare_default = copyInto(scratch, save_defaults.DEFAULT_SAVE_FILE);
         const sp = self.config_persist orelse return self.classify(bare_default);
         const path = path_mod.resolveSavePath(std.heap.page_allocator, sp.data_dir, save_defaults.DEFAULT_SAVE_FILE) catch |err| {
@@ -125,9 +125,9 @@ pub const Storage = struct {
     /// Remember `target` (pointer and both kinds) as the file the next launch restores. A refusal says which
     /// settings repair applies, so the caller shows core's words; any other store error carries its
     /// name, because no repair sentence is true of it.
-    pub fn persistCurrentFile(self: *const @This(), target: SaveTarget) PointerWrite {
+    pub fn persistCurrentFile(self: *const @This(), target: SaveHandle) PointerWrite {
         const sp = self.config_persist orelse return .ok;
-        config_store.setSaveTarget(self.gpa, sp.io, sp.data_dir, target) catch |err|
+        config_store.setSaveHandle(self.gpa, sp.io, sp.data_dir, target) catch |err|
             return pointerWriteFor(err);
         return .ok;
     }
@@ -201,13 +201,13 @@ pub const Storage = struct {
     /// The target for a resolved path: the default file when it is `DEFAULT_SAVE_FILE` in the data
     /// dir (compared as strings, trailing `/` ignored, links not followed), else any other file.
     /// Without config persistence (tests) every path is `other`.
-    fn classify(self: *const @This(), path: []const u8) SaveTarget {
-        const sp = self.config_persist orelse return SaveTarget.other(path);
-        const dir = std.fs.path.dirname(path) orelse return SaveTarget.other(path);
+    fn classify(self: *const @This(), path: []const u8) SaveHandle {
+        const sp = self.config_persist orelse return SaveHandle.other(path);
+        const dir = std.fs.path.dirname(path) orelse return SaveHandle.other(path);
         const data_dir = std.mem.trimEnd(u8, sp.data_dir, "/");
         const in_data_dir = std.mem.eql(u8, dir, data_dir);
         const is_default = in_data_dir and std.mem.eql(u8, std.fs.path.basename(path), save_defaults.DEFAULT_SAVE_FILE);
-        return SaveTarget.init(path, is_default);
+        return SaveHandle.init(path, is_default);
     }
 
     /// Carry out a `forget_current_file` step: core orders the two writes (clear the pointer, then
@@ -373,7 +373,7 @@ test "saveGame makes the target the current file; exportPuzzle leaves it alone" 
 
     const line = try root.path("puzzle.txt");
     defer std.testing.allocator.free(line);
-    _ = store.persistCurrentFile(SaveTarget.other(game));
+    _ = store.persistCurrentFile(SaveHandle.other(game));
     try std.testing.expectEqualStrings(line, store.exportPuzzle(&engine, line, &scratch).ok.locator);
     const bytes = try store.transport.readAll(store.transport.context, line);
     defer store.transport.free(store.transport.context, bytes);
@@ -445,7 +445,7 @@ test "saveGame stores the default flag beside the pointer, so the next launch fi
     const game = try root.path(save_defaults.DEFAULT_SAVE_FILE);
     defer std.testing.allocator.free(game);
     _ = store.saveGame(&engine, GameWrite.named(game, false), &scratch);
-    const stored = (try config_store.loadSaveTarget(std.testing.allocator, std.testing.io, root.dir)) orelse
+    const stored = (try config_store.loadSaveHandle(std.testing.allocator, std.testing.io, root.dir)) orelse
         return error.TestFailed;
     defer stored.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings(game, stored.locator);
@@ -515,7 +515,7 @@ test "a failed write reports why and keeps the current file" {
     var scratch: [flow_mod.file_session.MAX_NAME_LEN]u8 = undefined;
     const kept = try root.path("kept.sud");
     defer std.testing.allocator.free(kept);
-    _ = store.persistCurrentFile(SaveTarget.other(kept));
+    _ = store.persistCurrentFile(SaveHandle.other(kept));
     const unwritable = try root.path("no-such-folder/game.sud");
     defer std.testing.allocator.free(unwritable);
 
@@ -536,7 +536,7 @@ test "forgetCurrentFile: deletes the file only when asked, and forgets it either
 
     for ([_]bool{ false, true }) |delete| {
         try store.transport.write(store.transport.context, file, "x");
-        _ = store.persistCurrentFile(SaveTarget.other(file));
+        _ = store.persistCurrentFile(SaveHandle.other(file));
         try std.testing.expect(store.forgetCurrentFile(.{ .path = file, .delete = delete }) == .forgotten);
         try std.testing.expectEqual(!delete, store.exists(file));
         try std.testing.expect((try root.currentFile()) == null);

@@ -7,7 +7,7 @@ const legend_mod = @import("../renderer/legend.zig");
 const game_engine = @import("../engine/game_engine.zig");
 const frame_mod = @import("../frame.zig");
 const forget_mod = @import("forget.zig");
-const SaveTarget = @import("../save_target.zig").SaveTarget;
+const SaveHandle = @import("../save_handle.zig").SaveHandle;
 
 /// What a prompt is about; front ends mark it with its icon.
 pub const MessageType = enum { information, warning, @"error" };
@@ -71,7 +71,7 @@ pub fn makeQuestion(
 
 /// One thing for the adapter to do, named for the operation. `show_status` and `done` end the flow.
 pub const Step = union(enum) {
-    /// Report the platform's default save target name.
+    /// Report the platform's default save handle name.
     resolve_default_target,
     /// Show this message and report the button the player pressed; answered with `pressed`.
     prompt_message: PromptMessage,
@@ -111,18 +111,18 @@ pub const Step = union(enum) {
 /// answers `exists` and writes nothing; core then decides whether to replace it.
 pub const GameWrite = struct {
     /// The file to write.
-    target: SaveTarget,
+    target: SaveHandle,
     /// Whether a file already there may be overwritten.
     replace: bool,
 
     /// The one place a write is built: `target`, replacing a file already there or not.
-    pub fn init(target: SaveTarget, replace: bool) GameWrite {
+    pub fn init(target: SaveHandle, replace: bool) GameWrite {
         return .{ .target = target, .replace = replace };
     }
 
     /// A write to a name core cannot classify (typed, suggested or kept), so its target is `other`.
     pub fn named(name: []const u8, replace: bool) GameWrite {
-        return init(SaveTarget.other(name), replace);
+        return init(SaveHandle.other(name), replace);
     }
 };
 
@@ -139,7 +139,7 @@ pub const ShowGame = struct {
     /// The board, status line, selection and mark display to draw.
     frame: frame_mod.Frame,
     /// The current file to label the game with; null for an unsaved game.
-    file: ?SaveTarget,
+    file: ?SaveHandle,
     legend: legend_mod.Legend,
     config: config.Config,
     /// The game was replaced (new, open, import, paste): rebind to `file`.
@@ -147,7 +147,7 @@ pub const ShowGame = struct {
 };
 
 /// The `show_game` step for the engine's current game under the player's Config.
-pub fn showGame(engine: *game_engine.GameEngine, cfg: config.Config, status: ?[]const u8, file: ?SaveTarget) Step {
+pub fn showGame(engine: *game_engine.GameEngine, cfg: config.Config, status: ?[]const u8, file: ?SaveHandle) Step {
     return .{ .show_game = .{
         .frame = frame_mod.build(engine, cfg, status),
         .file = file,
@@ -169,7 +169,7 @@ pub const Read = union(enum) {
 /// and the current file stays as it is. It is read only when `target` is null.
 pub const ReadFile = struct {
     bytes: []const u8,
-    target: ?SaveTarget = null,
+    target: ?SaveHandle = null,
     name: ?[]const u8 = null,
 };
 
@@ -208,7 +208,7 @@ pub const Outcome = union(enum) {
 /// Outcome of a write step (`save`, `save_as`, `autosave`, `export_puzzle`, `reclaim_file`).
 pub const Wrote = union(enum) {
     /// The target actually written (the platform may rename it).
-    ok: SaveTarget,
+    ok: SaveHandle,
     /// The player's own file was written, and the platform keeps the current file where it is: the
     /// name is for the status line only, and core adopts nothing.
     unbound: []const u8,
@@ -232,7 +232,7 @@ pub const Taken = struct {
 /// Adapter report for the step it just carried out.
 pub const Input = union(enum) {
     start,
-    default_target: SaveTarget,
+    default_target: SaveHandle,
     /// Index of the button the player pressed on a `prompt_message`.
     pressed: usize,
     wrote: Wrote,

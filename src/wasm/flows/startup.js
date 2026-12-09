@@ -24,7 +24,7 @@ export function assertWebBootConfig(config, table, label = "boot.config") {
 
 /**
  * Required keys from `/host-config.json` before engine bootstrap: the config object and the host's file facts.
- * @param {{ config?: unknown, startup_save_path?: string | null, startup_target?: import("../types").SaveTarget | null }} hostCfg
+ * @param {{ config?: unknown, startup_save_path?: string | null, startup_target?: import("../types").SaveHandle | null }} hostCfg
  * @param {string} [label]
  */
 export function assertHostStartupConfig(hostCfg, label = "host-config") {
@@ -72,7 +72,7 @@ export async function initializeWebSession(game, { fetchFn } = {}) {
 /**
  * Run the core startup flow on the host's current file (if any); `onShown` redraws the view.
  * @param {GameApi} game
- * @param {{ startup_save_path?: string | null, startup_target?: import("../types").SaveTarget | null }} boot
+ * @param {{ startup_save_path?: string | null, startup_target?: import("../types").SaveHandle | null }} boot
  * @param {import("../types").FlowHandlers} steps the platform's step handlers
  * @param {(step: import("../types").ShowGameStep) => void} [onShown]
  */

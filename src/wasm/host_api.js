@@ -1,6 +1,6 @@
 // host_api.js — HTTP calls to the serving host: startup config, build facts, the Config and the current file.
 
-import * as saveTarget from "./save_target.js";
+import * as saveHandle from "./save_handle.js";
 
 /** @typedef {import("./types").Config} Config */
 /** @typedef {import("./types").PersistResult} PersistResult */
@@ -145,7 +145,7 @@ async function wroteDefault(res) {
  * @param {CurrentFileWhere} where
  * @returns {Promise<import("./types").PointerWriteResult>}
  */
-async function postCurrentFile(body, fetchFn, saveName, { folder = saveTarget.FOLDER.DEFAULT, isDefault = false, uri = null }) {
+async function postCurrentFile(body, fetchFn, saveName, { folder = saveHandle.FOLDER.DEFAULT, isDefault = false, uri = null }) {
   /** @type {Record<string, string>} */
   const headers = { "Content-Type": "application/octet-stream" };
   if (typeof saveName === "string" && saveName.length > 0) headers[FILENAME_HEADER] = saveName;

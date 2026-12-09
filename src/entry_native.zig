@@ -33,7 +33,7 @@ fn armFor(overrides: startup_config.CliOverrides) EntryArm {
 
 test {
     _ = .{ shell, desktop_web, desktop_terminal, web_host, open_browser, android_jni_host, wasm_wire, wasm_boundary, startup_config, config_store, cli };
-    _ = @import("core/save_target.zig");
+    _ = @import("core/save_handle.zig");
     // Layering gate: no file-scope import under `src/core/` may reach the native adapters.
     _ = @import("test/layering.zig");
     // The device gate is a host tool, so its own suite runs here rather than behind a device.

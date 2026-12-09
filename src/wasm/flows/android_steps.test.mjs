@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import * as androidStepsMod from "./android_steps.js";
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 import * as stepRunner from "./step_runner.js";
 import * as support from "../test_support.mjs";
 
@@ -179,7 +179,7 @@ for (const bound of ["", "sudoku.sud"]) {
   assert.equal(picked.ok, true);
   assert.equal(picked.name, "bridge.sud");
   assert.deepEqual([...picked.bytes], [...bytes]);
-  assert.deepEqual(picked.target, saveTarget.init("bridge.sud", true), "the bridge's default flag rides on the read");
+  assert.deepEqual(picked.target, saveHandle.init("bridge.sud", true), "the bridge's default flag rides on the read");
   assert.deepEqual(await steps.open(null), { ok: false, cancelled: true });
 }
 
@@ -200,7 +200,7 @@ for (const bound of ["", "sudoku.sud"]) {
   const picked = await steps.importPuzzle(null);
   assert.equal(new TextDecoder().decode(picked.bytes), puzzle);
   assert.equal(picked.name, "picked.txt");
-  assert.deepEqual(picked.target, saveTarget.init("picked.txt", false));
+  assert.deepEqual(picked.target, saveHandle.init("picked.txt", false));
   assert.deepEqual(await steps.exportPuzzle("sudoku.txt"), { ok: true, name: "written.txt" });
   assert.deepEqual(exported, [[puzzle, "sudoku.txt"]]);
 }
@@ -231,7 +231,7 @@ console.log("android_steps.test.mjs OK");
   assert.deepEqual(hostUris, [uri]);
   assert.deepEqual(hostBodies, [undefined], "the player's file is the only copy: the host is sent no bytes");
   const picked = await steps.open(null);
-  assert.deepEqual(picked.target, saveTarget.init("bridge.sud", false, uri));
+  assert.deepEqual(picked.target, saveHandle.init("bridge.sud", false, uri));
   assert.equal(picked.target.scheme, "media_store");
   assert.equal(picked.target.uri, uri);
 }

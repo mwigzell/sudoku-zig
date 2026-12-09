@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as glue from "./artifacts/glue.js";
-import * as saveTarget from "./save_target.js";
+import * as saveHandle from "./save_handle.js";
 import * as webSteps from "./flows/web_steps.js";
 import * as generating from "./dialogs/generating.js";
 import * as stepRunner from "./flows/step_runner.js";
@@ -84,7 +84,7 @@ function loadNow(game, action, answer) {
     if (step.step === "show_game") shown = step;
     const input = {
       show_game: { input: "ack" },
-      resolve_default_target: { input: "default_target", target: saveTarget.init("sudoku.sud", true) },
+      resolve_default_target: { input: "default_target", target: saveHandle.init("sudoku.sud", true) },
       autosave: { input: "wrote", ok: true, name: step.target?.locator, target: step.target },
     }[step.step];
     if (!input) break;
@@ -101,7 +101,7 @@ export function startNewGame(game, line = PUZZLE_LINE, difficulty = "easy") {
 
 /** Open saved-game `bytes` picked as `name` on a real wasm game; returns the `show_game` step. */
 export function openBytes(game, bytes, name = null, uri = null) {
-  return loadNow(game, { action: "open" }, () => game.flowRead(bytes, name ? { target: saveTarget.init(name, false, uri) } : null));
+  return loadNow(game, { action: "open" }, () => game.flowRead(bytes, name ? { target: saveHandle.init(name, false, uri) } : null));
 }
 
 /** Open the game's own bytes under `name` on a real wasm game, as File -> Open does. */

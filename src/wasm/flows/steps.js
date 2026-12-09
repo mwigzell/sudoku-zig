@@ -4,7 +4,7 @@ import * as clipboardMod from "../clipboard.js";
 import * as files from "../files.js";
 import * as generate from "../gen/generate.js";
 import * as hostApi from "../host_api.js";
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 import * as sessionMod from "./session.js";
 import * as statusBar from "../status_bar.js";
 
@@ -67,7 +67,7 @@ function showRefusal(ctx, refused) {
  * @param {string} name the file core named, kept when the platform names none
  * @param {{ folder: import("../types").Folder, isDefault?: () => boolean }} options
  *   `folder` is the Folder asked of the host; `isDefault` reads whether the platform says the player's file
- *   is its default, once that file is written; the result carries the one SaveTarget
+ *   is its default, once that file is written; the result carries the one SaveHandle
  * @returns {Promise<WriteResult>}
  */
 export async function writeGame(ctx, writeUserFile, name, { folder, isDefault = () => false }) {
@@ -94,7 +94,7 @@ export async function writeGame(ctx, writeUserFile, name, { folder, isDefault = 
     return { ok: false, error: hosted.error };
   }
   sessionMod.showCurrentFileLabel(written);
-  const target = saveTarget.init(written, hosted.is_default === true, uri);
+  const target = saveHandle.init(written, hosted.is_default === true, uri);
   return { ok: true, name: written, target };
 }
 
@@ -107,7 +107,7 @@ export function sharedSteps(ctx) {
   const { game, session, win, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, download, exportText } = ctx;
   return {
     // The default file's name is core's constant, never the current file's name.
-    resolveDefaultTarget: () => saveTarget.init(game.getCoreText().DEFAULT_SAVE_FILE, true),
+    resolveDefaultTarget: () => saveHandle.init(game.getCoreText().DEFAULT_SAVE_FILE, true),
     promptMessage: (step) => (promptDialog ? promptDialog.show(step) : step.dismiss ?? step.default),
     exportPuzzle: async (name) => {
       const exported = game.toPuzzle();

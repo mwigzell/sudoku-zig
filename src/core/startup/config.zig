@@ -5,7 +5,7 @@ const config = @import("../config.zig");
 const logger = @import("../logger.zig");
 const config_store = @import("../config_store.zig");
 const save_defaults = @import("../save_defaults.zig");
-const SaveTarget = @import("../save_target.zig").SaveTarget;
+const SaveHandle = @import("../save_handle.zig").SaveHandle;
 
 const log = logger.Logger(.startup);
 
@@ -85,7 +85,7 @@ pub fn writeHostStartupJson(w: *std.Io.Writer, startup: config.Config) !void {
 pub fn writeHostStartupJsonWithCurrentFile(
     w: *std.Io.Writer,
     startup: config.Config,
-    current: ?SaveTarget,
+    current: ?SaveHandle,
 ) !void {
     const startup_save_path = if (current != null) "/current-file" else null;
     try w.writeAll("{\"config\":");
@@ -105,7 +105,7 @@ pub fn formatHostStartupJson(startup: config.Config, buf: []u8) ![]const u8 {
 /// Formats host startup JSON with the host's current-file facts for platform adapters.
 pub fn formatHostStartupJsonWithCurrentFile(
     startup: config.Config,
-    current: ?SaveTarget,
+    current: ?SaveHandle,
     buf: []u8,
 ) ![]const u8 {
     var w = std.Io.Writer.fixed(buf);
@@ -273,7 +273,7 @@ test "host startup JSON points at the current file when the host has one" {
     cfg.auto_restore = true;
     cfg.auto_new = false;
     var buf: [1024]u8 = undefined;
-    const current = SaveTarget.defaultFile(save_defaults.DEFAULT_SAVE_FILE);
+    const current = SaveHandle.defaultFile(save_defaults.DEFAULT_SAVE_FILE);
     const json = try formatHostStartupJsonWithCurrentFile(cfg, current, &buf);
     try std.testing.expect(std.mem.indexOf(u8, json, "startup_action") == null);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"startup_save_path\":\"/current-file\"") != null);

@@ -12,7 +12,7 @@ const config_store = @import("core/config_store.zig");
 const config = @import("core/config.zig");
 const startup_config = @import("core/startup/config.zig");
 const flow = @import("core/flow/mod.zig");
-const SaveTarget = @import("core/save_target.zig").SaveTarget;
+const SaveHandle = @import("core/save_handle.zig").SaveHandle;
 
 const log = logger.Logger(.wasm);
 
@@ -245,7 +245,7 @@ export fn getState() callconv(.c) u32 {
     return returnJson(out);
 }
 
-/// The session's current file as a `SaveTarget` on the wire, or `null` when there is none: the one
+/// The session's current file as a `SaveHandle` on the wire, or `null` when there is none: the one
 /// value the page reads back instead of keeping its own copy.
 export fn getCurrentTarget() callconv(.c) u32 {
     const out = outBuffer();

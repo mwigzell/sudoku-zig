@@ -1,7 +1,7 @@
 // autosave.test.mjs — autosave platform work: host copy, bound files and ordering.
 
 import assert from "node:assert/strict";
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 import * as stepRunner from "./step_runner.js";
 import * as webStepsMod from "./web_steps.js";
 import * as support from "../test_support.mjs";
@@ -166,12 +166,12 @@ function refusingHost(reason, body) {
 }
 
 {
-  // The write answers one SaveTarget: the name written and whether the host says it is the default file.
+  // The write answers one SaveHandle: the name written and whether the host says it is the default file.
   const game = { toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }) };
   const answer = { ok: true, status: 200, json: async () => ({ ok: true, is_default: true }) };
   const fetchFn = async () => answer;
   const session = { config: { auto_save: true } };
   const steps = webSteps.webSteps(game, session, { fetchFn });
-  const wrote = await steps.autosave({ target: saveTarget.init("sudoku.sud", false), replace: true });
-  assert.deepEqual(wrote.target, saveTarget.init("sudoku.sud", true));
+  const wrote = await steps.autosave({ target: saveHandle.init("sudoku.sud", false), replace: true });
+  assert.deepEqual(wrote.target, saveHandle.init("sudoku.sud", true));
 }

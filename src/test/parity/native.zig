@@ -17,7 +17,7 @@ const cell = @import("../../core/board/cell.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const game_engine = @import("../../core/engine/game_engine.zig");
 const config_store = @import("../../core/config_store.zig");
-const SaveTarget = @import("../../core/save_target.zig").SaveTarget;
+const SaveHandle = @import("../../core/save_handle.zig").SaveHandle;
 const test_defaults = @import("../config_defaults.zig");
 const MemoryTransport = @import("../support/memory_transport.zig").MemoryTransport;
 const save_defaults = @import("../../core/save_defaults.zig");
@@ -611,7 +611,7 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
 
     var app = try rig.launch(cfg);
     defer app.deinit();
-    const remembered: ?SaveTarget = if (scenario.current_file) |f| SaveTarget.other(f.name) else null;
+    const remembered: ?SaveHandle = if (scenario.current_file) |f| SaveHandle.other(f.name) else null;
     try app.runStartupFlow(remembered);
     if (scenario.expect.solved_after_startup) |solved| {
         try std.testing.expectEqual(solved, app.engine.state.board.isSolved());
@@ -632,7 +632,7 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
             const next = try rig.launch(app.cfg);
             app.deinit();
             app = next;
-            try app.runStartupFlow(SaveTarget.other(path));
+            try app.runStartupFlow(SaveHandle.other(path));
             continue;
         }
         if (step.open) |file| try putFile(gpa, cfg, &transport, settings_dir, file);

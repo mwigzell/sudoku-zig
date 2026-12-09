@@ -197,7 +197,7 @@ export async function loadArtifact(wasmBytes) {
       return readJson(exports.getState());
     },
 
-    /** @returns {import("../types").SaveTarget | null} core's current file, null when there is none */
+    /** @returns {import("../types").SaveHandle | null} core's current file, null when there is none */
     getCurrentTarget() {
       return readJson(exports.getCurrentTarget());
     },
@@ -255,7 +255,7 @@ export async function loadArtifact(wasmBytes) {
     /**
      * Answer a reading step with what was read and the file it came from; returns the next step.
      * @param {Uint8Array} bytes the file's bytes
-     * @param {{ target: import("../types").SaveTarget } | { name: string } | null} file `target` for a file the
+     * @param {{ target: import("../types").SaveHandle } | { name: string } | null} file `target` for a file the
      *   session adopts, `name` for one it only names, null when the read names none
      * @returns {import("../types").FlowStep}
      */

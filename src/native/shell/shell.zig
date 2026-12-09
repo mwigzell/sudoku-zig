@@ -14,8 +14,8 @@ const startup_engine = @import("../../core/startup/engine.zig");
 const startup_config = @import("../../core/startup/config.zig");
 const file_policy = @import("../../core/file_policy.zig");
 const flow_mod = @import("../../core/flow/mod.zig");
-const save_target = @import("../../core/save_target.zig");
-const SaveTarget = save_target.SaveTarget;
+const save_handle = @import("../../core/save_handle.zig");
+const SaveHandle = save_handle.SaveHandle;
 const legend = @import("../../core/renderer/legend.zig");
 
 const host_mod = @import("../host.zig");
@@ -70,7 +70,7 @@ pub const Sudoku = struct {
             .out = out,
             .engine = try startup_engine.initEngineFromStartup(cfg),
         };
-        const current = sudoku.storage.loadSaveTarget(std.heap.page_allocator);
+        const current = sudoku.storage.loadSaveHandle(std.heap.page_allocator);
         defer if (current) |t| t.deinit(std.heap.page_allocator);
         sudoku.file_session.setCurrentFile(current);
         return sudoku;
@@ -228,7 +228,7 @@ pub const Sudoku = struct {
     }
 
     /// Run the shared startup flow: restore `current_file`, start a new game, or show the idle board.
-    pub fn runStartupFlow(self: *@This(), remembered: ?SaveTarget) Error!void {
+    pub fn runStartupFlow(self: *@This(), remembered: ?SaveHandle) Error!void {
         const current: ?flow_mod.startup.CurrentFile = if (remembered) |target| .{
             .path = target.locator,
             .current = target,
@@ -573,7 +573,7 @@ test "startup: an accepted new game is written and shows core's saved-to line be
     var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport.asTransport(), &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
 
-    try app.runStartupFlow(SaveTarget.other("startup.sud"));
+    try app.runStartupFlow(SaveHandle.other("startup.sud"));
 
     // One question (the solved prompt); the write itself is a continuation and does not ask.
     try std.testing.expectEqual(@as(usize, 1), facade_impl.replace_prompts);
@@ -599,8 +599,8 @@ test "startup restores the game and follows the kinds stored in config.json" {
     defer gpa.free(bytes);
     const locator = MemoryTransport.DIR ++ "/startup.sud";
     try transport.put(locator, bytes);
-    const stored = SaveTarget.other(locator);
-    try config_store.setSaveTarget(gpa, io, data_path, stored);
+    const stored = SaveHandle.other(locator);
+    try config_store.setSaveHandle(gpa, io, data_path, stored);
 
     var cfg = test_defaults.testConfigDefaults();
     cfg.auto_restore = true;
@@ -611,7 +611,7 @@ test "startup restores the game and follows the kinds stored in config.json" {
     var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport.asTransport(), &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
 
-    const remembered = app.storage.loadSaveTarget(gpa);
+    const remembered = app.storage.loadSaveHandle(gpa);
     defer if (remembered) |t| t.deinit(gpa);
     try app.runStartupFlow(remembered);
 
@@ -728,7 +728,7 @@ fn restoreFailureScenario(delete: bool) !void {
     defer app.deinit();
     const before = app.engine.toPuzzle();
 
-    try app.runStartupFlow(SaveTarget.other(broken_path));
+    try app.runStartupFlow(SaveHandle.other(broken_path));
 
     const after = app.engine.toPuzzle();
     try std.testing.expectEqualSlices(u8, &before, &after);
@@ -788,7 +788,7 @@ test "startup: a refused forget leaves the save, shows core's sentence and ends"
     var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport, &out.writer, storage_mod.ConfigPersist.init(io, data_path));
     defer app.deinit();
 
-    try app.runStartupFlow(SaveTarget.other(broken_path));
+    try app.runStartupFlow(SaveHandle.other(broken_path));
 
     // The clear was refused before the file was touched, so Delete left it in place.
     _ = try std.Io.Dir.cwd().statFile(io, broken_path, .{});
@@ -833,7 +833,7 @@ test "startup: a forget the adapter could not complete shows core's generic fail
     var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 2 });
     app.storage.gpa = failing.allocator();
 
-    try app.runStartupFlow(SaveTarget.other(broken_path));
+    try app.runStartupFlow(SaveHandle.other(broken_path));
 
     // The clear failed before the delete, so the file Delete asked for is still on disk.
     _ = try std.Io.Dir.cwd().statFile(io, broken_path, .{});
