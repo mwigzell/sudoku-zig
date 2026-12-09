@@ -48,7 +48,7 @@ fi
 # Untimed: a cold cache must not read as a suite slowdown.
 warmup_status=0
 TIMEFORMAT='%R'
-{ time { zig build verify-build "${parity_args[@]}" || warmup_status=$?; }; } 2> >(tee "$WARMUP_LOG" >&2)
+{ time { zig build verify-build ${parity_args[@]+"${parity_args[@]}"} || warmup_status=$?; }; } 2> >(tee "$WARMUP_LOG" >&2)
 warmup_elapsed="$(tail -1 "$WARMUP_LOG" | awk '{ printf "%.2f", $1 }')"
 if [[ "$warmup_status" -ne 0 ]]; then
   echo "verify timing: warm-up build failed" >&2
@@ -57,7 +57,7 @@ fi
 
 verify_status=0
 TIMEFORMAT='%R'
-{ time { zig build verify-run "${parity_args[@]}" || verify_status=$?; }; } 2> >(tee "$TIME_LOG" >&2)
+{ time { zig build verify-run ${parity_args[@]+"${parity_args[@]}"} || verify_status=$?; }; } 2> >(tee "$TIME_LOG" >&2)
 elapsed="$(tail -1 "$TIME_LOG" | awk '{ printf "%.2f", $1 }')"
 
 if [[ -z "$elapsed" ]]; then
