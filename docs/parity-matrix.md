@@ -24,7 +24,7 @@ Each event is one step core issued, with the fields that matter for it, and the 
 | `show_game` | status text, the file core names, `loaded` |
 | `generate_game` | difficulty; `generated` (`line`, `cancelled`, `failed`) |
 | `open`, `import_puzzle`, `paste_puzzle`, `restore` | `read` (`file`, `cancelled`, `failed`) |
-| `forget_current_file` | `delete` |
+| `forget_locator` | `delete` |
 | `show_status` | `text` |
 
 The final state is the board's cells and givens, whether Undo, Redo and Rewind are offered, the session's file, the status bar, the selected cell and the shaded region the board is drawn with, and every setting. Native reads the selection and region from the last frame the terminal drew; web and Android from the snapshot the page draws.

@@ -195,26 +195,18 @@ A puzzle as 81 characters, one per cell, row by row: the digits 1 to 9 for fille
 **Current file**:
 The file the current game belongs to (`FileSession`), set by Open, Save and Save As, and written by autosave. It is the one source of truth: front ends read it through core and mirror it, never keep their own.
 
-**Real file**:
-The file the app saves to and restores from. Native: the visible file. Web and Android: the host's copy in the **data dir** whenever a bound file is in play (always on Android). Core names it by a **Save target**.
-
-**Bound file**:
-On web and Android, the player's own file (a browser file handle or an Android document), written with the same bytes as the real file by the page or bridge. A mirror for the player: nothing restores from it, and core holds only its kind, never its locator.
-
 **Default file / default folder**:
-`sudoku.sud` in the default folder (`Documents/Sudoku` on desktop, `Download/Sudoku` on Android). Autosave writes it when there is no current file. Core owns the file name and the **default folder name** `Sudoku` (`save_defaults.zig`); each platform chooses only the parent folder (Android reads the name through `JniHost.defaultFolderName`). A picked file counts as the default file by platform: Android by folder and name (ownership not required), web by name alone because the browser never reveals a folder; on web `other` therefore means an unknown place, not a known one.
+`sudoku.sud` in the default folder (`Documents/Sudoku` on desktop, `Download/Sudoku` on Android). Autosave writes it when there is no current file. Core owns the file name and the **default folder name** `Sudoku` (`save_defaults.zig`); each platform chooses only the parent folder (Android reads the name through `JniHost.defaultFolderName`). Each platform decides whether a file it reports is its default file, in its own terms, and reports that as the handle's `is_default`; core only reads it.
 
 **Data dir**:
 The app's private folder beside `config.json`, not browsed by the player.
 
-**Restore copy**:
-The real file when it sits in the data dir: the host's private copy of the game, which Auto Restore reads at startup.
-
-**Save target**:
-Where the real file lives: a kind of place (the default folder, the data dir, or other) and an opaque locator in it. The platform reports the kind and core never rewrites the locator. Core does no I/O, so it cannot learn a file's folder from its path: the platform classifies and reports, and core holds the kind and applies the rules. Other is the safe value for a place a platform cannot classify. The bound file's kind rides along with it; its locator does not.
+**Save handle**:
+The file the app saves to and restores from, as one value (`SaveHandle`): an opaque `locator`, an `is_default` flag and a `scheme`. The one handle is held in the **Current file**; there is no second copy of the game (no mirror, no restore copy), so autosave makes one write and Auto Restore reads the same file. The scheme says how the platform reaches the file: `path` (native and web: a path or a name) or `media_store` (Android: the document's Uri, opaque to core). Core does no I/O and never rewrites the locator: the platform builds the handle and says whether it is its default file, and core carries it and applies the rules.
+_Avoid_: save target, real file, bound file, restore copy
 
 **Picker**:
-The platform's own file chooser (browser or Android). It asks its own replace question. On Android every picker starts in the bound file's folder, else in the default folder; the player can still browse away.
+The platform's own file chooser (browser or Android). It asks its own replace question. On Android every picker starts in the current file's folder, else in the default folder; the player can still browse away.
 
 **Lane**:
 Whether the next write continues the current file (continuation: no question) or starts fresh (detached: "Replace file?" when the file exists). Save As always starts a new lane.
@@ -366,8 +358,8 @@ The run host's edit that flips one checkbox in the issue body (an issue step or 
 _Avoid_: marking done, closing (closing is accept)
 
 **Parity**:
-The check that compares the front ends against each other on the same scenarios. It observes shared contracts: a `CommandTag`, a flow `Step` kind, a fixture `expect` field, a runner step. It does not observe adapter classification: each adapter decides the `SaveTarget` and its `Folder` in its own terms (native path compare, web `folderOf`, Android `boundKind`), so `Folder` is not a parity-checked value. Each adapter's classification is proved in that adapter's own tests (Zig, JS fakes, Android scenarios); core proves what it does with each `Folder`.
-_Avoid_: expecting parity to prove `Folder` or `SaveTarget` classification
+The check that compares the front ends against each other on the same scenarios. It observes shared contracts: a `CommandTag`, a flow `Step` kind, a fixture `expect` field, a runner step. It does not observe adapter classification: each adapter decides a `SaveHandle`'s `is_default` in its own terms, so `is_default` is not a parity-checked value. Each adapter's answer is proved in that adapter's own tests (Zig, JS fakes, Android scenarios); core proves what it does with each answer.
+_Avoid_: expecting parity to prove a `SaveHandle`'s `is_default`
 
 **Parity window**:
 A step-scoped, issue-declared period in which `verify` runs with `-Dparity=off`, because the first arm of a change to a parity-observed contract is red even when correct, so a cross-arm change cannot be green arm by arm. A windowed step is handed `zig build verify -Dparity=off -Dparity-off-issue=<N>`; every later step and the whole-branch review run plain `zig build verify`, the proof parity is back on. See `docs/agents/sandcastle.md` ("The parity window"). It names an open issue, ends at the first post-window issue step (plain verify), and the whole-branch review runs plain verify too and must prove parity restored — it is recorded in ADR-0022.

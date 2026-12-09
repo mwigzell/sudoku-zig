@@ -6,7 +6,7 @@ The operations a core flow asks a platform to do. The rules for steps are ADR-00
 |---|---|
 | `resolve_default_target` | names the default file |
 | `prompt_message` | shows a typed message (information, warning, error) with its title, text and buttons; answers the index of the button pressed (ADR-0017) |
-| `save` | writes the saved game to the current file (web/Android: the bound file, else a picker), keeps the restore copy |
+| `save` | writes the saved game to the current file's handle once (web/Android: else a picker) |
 | `save_as` | writes the saved game to a file the player picks, suggesting the given name (native: the typed path) |
 | `autosave` | writes the saved game to the bound or default file, never through a picker |
 | `export_puzzle` | writes the puzzle to a file; the current file is unchanged |
@@ -18,8 +18,8 @@ The operations a core flow asks a platform to do. The rules for steps are ADR-00
 | `import_puzzle` | lets the player choose a puzzle file (native: reads the typed path) |
 | `show_game` | draws the game with a status line |
 | `generate_game` | generates a puzzle at the given difficulty |
-| `forget_current_file` | stops restoring the file at startup, deleting it when told; core clears the pointer before it deletes; answered with `forgot` |
+| `forget_locator` | stops restoring the file at startup, deleting it when told; core clears the pointer before it deletes; answered with `forgot` |
 | `persist_config` | stores the Config in `config.json` |
 | `show_status`, `done` | ends the flow |
 
-`save`, `save_as` and `autosave` carry `replace`: a handler writing a fixed file (native path, host default file, bound file) answers `exists` without writing when the file is there and `replace` is false; core then reissues with `replace` or asks "Replace file?" first, per the **Lane**. A picker never answers `exists`. A step a platform never receives (e.g. `reclaim_file` on native and web) answers failed with a reason for the log.
+`save`, `save_as` and `autosave` carry `replace`: a handler writing a fixed file (native path, host default file, the handle's file) answers `exists` without writing when the file is there and `replace` is false; core then reissues with `replace` or asks "Replace file?" first, per the **Lane**. A picker never answers `exists`. A step a platform never receives (e.g. `reclaim_file` on native and web) answers failed with a reason for the log.

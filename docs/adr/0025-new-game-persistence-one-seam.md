@@ -33,7 +33,7 @@ The shared operation honors this contract:
   stays detached (as today).
 - **The new-game write reports where it landed; autosave stays silent.** `SaveFlow.newGame` sets `.report = true`, so a new game reports `SAVED_TO_FMT` ("The game was saved to {s}.") after the write — the player's explicit action. A move's autosave uses the silent path (`.report = false`) and reports nothing. The `.report` flag is scoped to the new-game write only; it never leaks onto autosave.
 - **Where the new game lands decides whether anything is asked:**
-  - the app's own autosave target (hidden restore copy) — write silently;
+  - the app's own autosave target (the handle's file) — write silently;
   - a file the player named or picked — the existing replace confirmation, once, and act
     on the answer;
   - no target yet — write it, no question.

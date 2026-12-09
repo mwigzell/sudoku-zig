@@ -1,6 +1,7 @@
-# ADR-0026 — A save target is where the app's own file lives
+# ADR-0026 — A save handle is where the app's own file lives
 
-Status: accepted (amended: see "Amendment: one current file")
+Status: accepted. The Decision below is the first shape (three kinds of place, a real file and a
+bound file); "Amendment: one current file" and "Amendment: the save handle" hold the current one.
 Date: 2026-12-02
 
 ## Context
@@ -38,8 +39,8 @@ What the code does today, per front end:
 
 ## Decision
 
-Core models the file it saves to and restores from — the real file — as a **save target**: the
-kind of place it lives in, and where in it, as one value (`SaveTarget`), carried wherever core
+Core models the file it saves to and restores from — the real file — as a **save target** (now the **save handle**): the
+kind of place it lives in, and where in it, as one value (`SaveHandle`), carried wherever core
 names a file today.
 
 - **Three kinds of place:** the **default folder** (the visible folder the app made for itself),
@@ -96,7 +97,7 @@ names a file today.
 
 ## Amendment: one current file
 
-The three kinds above are replaced by one value, `SaveTarget { locator, is_default, scheme }`; the
+The three kinds above are replaced by one value, `SaveHandle { locator, is_default, scheme }`; the
 platform's classifier answers only `is_default`. The rest holds regardless of that shape:
 
 - **`FileSession.current` is the only current file.** Core holds it; JS and Java read it through
@@ -108,3 +109,26 @@ platform's classifier answers only `is_default`. The rest holds regardless of th
 - **The default target is a locator the platform names, never the current file's name.** Its name
   is `DEFAULT_SAVE_FILE`; the platform adds its own parent folder and reports `is_default`.
 - **`showIdle` clears `current`.** The current target is cleared. New asks nothing and writes the default.
+
+## Amendment: the save handle
+
+The first shape above is gone. Context and Decision describe the code before this amendment, not
+the code now.
+
+- **One file, one write.** The real file, the bound file and the restore copy are replaced by the
+  one file a `SaveHandle` names. Autosave writes it once and Auto Restore reads the same file: on
+  native through its path, on web through the host to the default folder, on Android through the
+  bridge to the document the handle's Uri names. There is no mirror to keep in step, so the
+  two-write atomicity gap under "Open" no longer exists.
+- **The kinds are gone.** Core holds no folder kind: not the three kinds of place, not the bound
+  file's kind. The platform answers only `is_default`, and the replace policy reads it.
+- **Schemes say how the platform reaches the file**, and core never looks inside: `path` (native
+  and web: the locator is a path or a name) or `media_store` (Android: the locator is the display
+  name and the payload is the document's Uri, opaque to core). The wire is
+  `{"locator", "is_default", "scheme"[, "uri"]}`, the same in `config.json` and on the host wire.
+- **`config.json` stores the handle as `locator`**, beside `is_default`, `scheme` and `uri`. The
+  member was `current_file`; the reader still reads an older file's `current_file` when there is
+  no `locator`, and the next write replaces it. A test pins that. The step that stops restoring
+  the file is `forget_locator`.
+- **The handle owns its bytes.** `dupe` and `deinit` take the allocator, so a stored copy (the web
+  host's session, a config read) is freed in one call and a leak shows in a test.
