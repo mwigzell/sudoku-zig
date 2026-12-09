@@ -297,10 +297,10 @@ pub const CommandFlow = struct {
                     // Draw the solved board first, then show the win dialog over it: the
                     // `.won_showing` phase turns the board's ack into the dialog step.
                     self.phase = .won_showing;
-                    return step_mod.showGame(self.engine, self.cfg.*, ok.msg, self.session.currentFile());
+                    return step_mod.showGame(self.engine, self.cfg.*, ok.msg, self.session.saveHandle());
                 }
                 self.phase = .showing;
-                return step_mod.showGame(self.engine, self.cfg.*, ok.msg, self.session.currentFile());
+                return step_mod.showGame(self.engine, self.cfg.*, ok.msg, self.session.saveHandle());
             },
         }
     }
@@ -310,7 +310,7 @@ pub const CommandFlow = struct {
     /// with the win status line, so the reward and the durable record stay together.
     fn showWonBoard(self: *CommandFlow) Step {
         self.phase = .showing;
-        return step_mod.showGame(self.engine, self.cfg.*, self.won_msg, self.session.currentFile());
+        return step_mod.showGame(self.engine, self.cfg.*, self.won_msg, self.session.saveHandle());
     }
 
     fn startWrite(self: *CommandFlow, write: Write) Step {
@@ -329,7 +329,7 @@ pub const CommandFlow = struct {
 
     /// The new game's first write: its current file, else the platform's default target.
     fn startNewGameWrite(self: *CommandFlow) Step {
-        if (self.session.currentFile()) |current| return self.beginNewGameWrite(current);
+        if (self.session.saveHandle()) |current| return self.beginNewGameWrite(current);
         return .resolve_default_target;
     }
 
@@ -431,7 +431,7 @@ test "a no-op rewind writes nothing even when a file is already bound" {
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
-    session.setCurrentFile(SaveHandle.other("game.sud"));
+    session.setSaveHandle(SaveHandle.other("game.sud"));
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .rewind = {} });
 
     _ = flow.next(.start).show_game;
@@ -580,7 +580,7 @@ test "open asks for a game file, loads the pick and makes it the current file" {
     try testing.expect(shown.loaded);
     try testing.expectEqualStrings("game.sud", shown.file.?.locator);
     try testing.expect(!shown.legend.undo);
-    try testing.expectEqualStrings("game.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("game.sud", session.saveHandle().?.locator);
     try testing.expect(flow.next(.ack) == .done);
 }
 
@@ -590,7 +590,7 @@ test "open of a file the platform keeps off the session names it in the status a
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
-    session.setCurrentFile(SaveHandle.other("sudoku.sud"));
+    session.setSaveHandle(SaveHandle.other("sudoku.sud"));
     const saved = try engine.toSaveFormat(testing.allocator);
     defer testing.allocator.free(saved);
 
@@ -601,7 +601,7 @@ test "open of a file the platform keeps off the session names it in the status a
     const opened = std.fmt.comptimePrint(game_engine.OPENED_FMT, .{"puzzle1.sud"});
     try testing.expect(std.mem.indexOf(u8, shown.frame.status.?, opened) != null);
     try testing.expectEqualStrings("sudoku.sud", shown.file.?.locator);
-    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
 }
 
 test "open labels the game with the whole locator the platform reported" {
@@ -637,7 +637,7 @@ test "open makes the file the current file with the kinds the platform reported"
     const reported = SaveHandle.defaultFile("game.sud");
     const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .target = reported } };
     _ = flow.next(.{ .read = picked });
-    const current = session.currentFile().?;
+    const current = session.saveHandle().?;
     try testing.expectEqualStrings("game.sud", current.locator);
     try testing.expect(current.is_default);
 }
@@ -704,7 +704,7 @@ test "new generates at the chosen difficulty, which the game then keeps" {
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
-    session.setCurrentFile(SaveHandle.other("game.sud"));
+    session.setSaveHandle(SaveHandle.other("game.sud"));
     session.apply(.open_success);
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
@@ -720,7 +720,7 @@ test "new with autosave on writes the new game immediately and reports where" {
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
-    session.setCurrentFile(SaveHandle.other("game.sud"));
+    session.setSaveHandle(SaveHandle.other("game.sud"));
     session.apply(.open_success);
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
@@ -760,7 +760,7 @@ test "new with autosave off writes nothing and stays detached" {
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
-    session.setCurrentFile(SaveHandle.other("game.sud"));
+    session.setSaveHandle(SaveHandle.other("game.sud"));
     session.apply(.open_success);
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
@@ -780,7 +780,7 @@ test "the win dialog's New game writes the next game like a New command, not a m
     var engine = try game_engine.GameEngine.init(nearly_solved, cfg);
     defer engine.deinit();
     var session = FileSession{};
-    session.setCurrentFile(SaveHandle.other("game.sud"));
+    session.setSaveHandle(SaveHandle.other("game.sud"));
     session.apply(.open_success);
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .fill = .{ .row = 4, .col = 4, .digit = .six } });
@@ -813,7 +813,7 @@ test "save with no current file asks for the default target, writes it and repor
     const wrote: step_mod.Wrote = .{ .ok = SaveHandle.other("sudoku.sud") };
     try testing.expectEqualStrings(expected, flow.next(.{ .wrote = wrote }).show_status);
     try testing.expect(flow.next(.ack) == .done);
-    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
 }
 
 test "save as suggests the current file; export and copy hand over the puzzle" {
@@ -821,7 +821,7 @@ test "save as suggests the current file; export and copy hand over the puzzle" {
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
-    session.setCurrentFile(SaveHandle.other("game.sud"));
+    session.setSaveHandle(SaveHandle.other("game.sud"));
     var save_as = CommandFlow.init(&engine, &session, &cfg, .{ .save_as = .{ .path = null } });
     try testing.expectEqualStrings("game.sud", save_as.next(.start).save_as.target.locator);
 
@@ -834,7 +834,7 @@ test "save as suggests the current file; export and copy hand over the puzzle" {
     var copied = CommandFlow.init(&engine, &session, &cfg, .{ .copy = {} });
     try testing.expect(copied.next(.start) == .copy_puzzle);
     try testing.expectEqualStrings(export_mod.COPIED_MSG, copied.next(.{ .copied = .ok }).show_status);
-    try testing.expectEqualStrings("game.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("game.sud", session.saveHandle().?.locator);
 }
 
 test "stopping generation ends New by clearing the status; a wrong answer is an error" {
@@ -885,7 +885,7 @@ test "a load that cannot be remembered says the game is loaded and names its rep
 fn detachedOnDefaultFile() FileSession {
     var session = FileSession{};
     const name = @import("../save_defaults.zig").DEFAULT_SAVE_FILE;
-    session.setCurrentFile(SaveHandle.defaultFile(name));
+    session.setSaveHandle(SaveHandle.defaultFile(name));
     return session;
 }
 

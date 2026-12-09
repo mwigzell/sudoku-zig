@@ -56,12 +56,12 @@ pub const FileSession = struct {
     pending: Slot = .{},
 
     /// The file autosave follows; null until something is opened, restored or written.
-    pub fn currentFile(self: *const FileSession) ?SaveHandle {
+    pub fn saveHandle(self: *const FileSession) ?SaveHandle {
         return self.current.view();
     }
 
     /// Replace the current file; a name too long to keep clears it.
-    pub fn setCurrentFile(self: *FileSession, target: ?SaveHandle) void {
+    pub fn setSaveHandle(self: *FileSession, target: ?SaveHandle) void {
         self.current.keep(target);
     }
 
@@ -86,7 +86,7 @@ pub const FileSession = struct {
         switch (load) {
             .new_game => self.apply(.new_game_success),
             .open => |target| {
-                if (target) |t| self.setCurrentFile(t);
+                if (target) |t| self.setSaveHandle(t);
                 self.apply(.open_success);
             },
             .open_unbound => {},
@@ -109,24 +109,24 @@ pub const Load = union(enum) {
 test "file session starts detached with no current file" {
     const session = FileSession{};
     try std.testing.expectEqual(file_policy.WriteContext.detached, session.write_context);
-    try std.testing.expect(session.currentFile() == null);
+    try std.testing.expect(session.saveHandle() == null);
 }
 
 test "file session keeps and clears the current file" {
     var session = FileSession{};
-    session.setCurrentFile(SaveHandle.other("game.sud"));
-    try std.testing.expectEqualStrings("game.sud", session.currentFile().?.locator);
-    session.setCurrentFile(null);
-    try std.testing.expect(session.currentFile() == null);
+    session.setSaveHandle(SaveHandle.other("game.sud"));
+    try std.testing.expectEqualStrings("game.sud", session.saveHandle().?.locator);
+    session.setSaveHandle(null);
+    try std.testing.expect(session.saveHandle() == null);
 }
 
 test "file session keeps a media store uri beside the locator" {
     var session = FileSession{};
     var uri_text = [_]u8{ 'c', 'o', 'n', 't', 'e', 'n', 't', ':', '/', '/', '4', '2' };
-    session.setCurrentFile(SaveHandle.mediaStore("game.sud", &uri_text));
+    session.setSaveHandle(SaveHandle.mediaStore("game.sud", &uri_text));
     // The caller's bytes are gone or reused; the session's copy stays.
     @memset(&uri_text, 'x');
-    const current = session.currentFile().?;
+    const current = session.saveHandle().?;
     try std.testing.expectEqualStrings("game.sud", current.locator);
     try std.testing.expectEqualStrings("content://42", current.scheme.media_store);
 }
@@ -134,15 +134,15 @@ test "file session keeps a media store uri beside the locator" {
 test "opening a file makes it the current file and continues it" {
     var session = FileSession{};
     session.noteLoad(.{ .open = SaveHandle.other("game.sud") });
-    try std.testing.expectEqualStrings("game.sud", session.currentFile().?.locator);
+    try std.testing.expectEqualStrings("game.sud", session.saveHandle().?.locator);
     try std.testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
 test "an unnamed open keeps the current file and still continues it" {
     var session = FileSession{};
-    session.setCurrentFile(SaveHandle.other("old.sud"));
+    session.setSaveHandle(SaveHandle.other("old.sud"));
     session.noteLoad(.{ .open = null });
-    try std.testing.expectEqualStrings("old.sud", session.currentFile().?.locator);
+    try std.testing.expectEqualStrings("old.sud", session.saveHandle().?.locator);
     try std.testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
@@ -151,7 +151,7 @@ test "new, import and paste keep the current file but detach from it" {
         var session = FileSession{};
         session.noteLoad(.{ .open = SaveHandle.other("game.sud") });
         session.noteLoad(load);
-        try std.testing.expectEqualStrings("game.sud", session.currentFile().?.locator);
+        try std.testing.expectEqualStrings("game.sud", session.saveHandle().?.locator);
         try std.testing.expectEqual(file_policy.WriteContext.detached, session.write_context);
     }
 }

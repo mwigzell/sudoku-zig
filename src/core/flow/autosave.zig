@@ -57,7 +57,7 @@ pub const AutosaveFlow = struct {
     fn startAfterCommand(self: *AutosaveFlow, tag: command.CommandTag) Step {
         if (!self.changed) return self.finish(.done);
         if (!file_policy.commandTriggersAutoSave(tag)) return self.finish(.done);
-        if (self.session.currentFile()) |current| return self.saveTo(current);
+        if (self.session.saveHandle()) |current| return self.saveTo(current);
         self.phase = .resolving;
         return .resolve_default_target;
     }
@@ -97,13 +97,13 @@ test "with no current file autosave asks the platform for its default target" {
     const written = flow.next(default_answer).autosave;
     try testing.expectEqualStrings("sudoku.sud", written.target.locator);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
-    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
 test "autosave follows the current file" {
     var session = FileSession{ .write_context = .continuation };
-    session.setCurrentFile(SaveHandle.other("/docs/game.sud"));
+    session.setSaveHandle(SaveHandle.other("/docs/game.sud"));
     var flow = AutosaveFlow.afterCommand(&session, AUTO_ON, .undo, true);
     const first = flow.next(.start).autosave;
     try testing.expectEqualStrings("/docs/game.sud", first.target.locator);
@@ -115,7 +115,7 @@ test "autosave follows the current file" {
 
 test "autosave onto an existing file after New asks first and keeps it when declined" {
     var session = FileSession{};
-    session.setCurrentFile(SaveHandle.other("game.sud"));
+    session.setSaveHandle(SaveHandle.other("game.sud"));
     session.apply(.new_game_success);
     var flow = AutosaveFlow.afterCommand(&session, AUTO_ON, .paste, true);
     _ = flow.next(.start);
@@ -126,7 +126,7 @@ test "autosave onto an existing file after New asks first and keeps it when decl
 
 test "autosave write failure is shown" {
     var session = FileSession{};
-    session.setCurrentFile(SaveHandle.other("game.sud"));
+    session.setSaveHandle(SaveHandle.other("game.sud"));
     var flow = AutosaveFlow.afterCommand(&session, AUTO_ON, .fill, true);
     _ = flow.next(.start);
     try testing.expectEqualStrings(save_mod.SAVE_FAILED_MSG, flow.next(.{ .wrote = .{ .failed = "AccessDenied" } }).prompt_message.text);

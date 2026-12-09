@@ -72,7 +72,7 @@ pub const Sudoku = struct {
         };
         const current = sudoku.storage.loadSaveHandle(std.heap.page_allocator);
         defer if (current) |t| t.deinit(std.heap.page_allocator);
-        sudoku.file_session.setCurrentFile(current);
+        sudoku.file_session.setSaveHandle(current);
         return sudoku;
     }
 
@@ -615,7 +615,7 @@ test "startup restores the game and follows the kinds stored in config.json" {
     defer if (remembered) |t| t.deinit(gpa);
     try app.runStartupFlow(remembered);
 
-    const followed = app.file_session.currentFile().?;
+    const followed = app.file_session.saveHandle().?;
     try std.testing.expect(!followed.is_default);
     try std.testing.expectEqualStrings(locator, followed.locator);
 }
@@ -734,7 +734,7 @@ fn restoreFailureScenario(delete: bool) !void {
     try std.testing.expectEqualSlices(u8, &before, &after);
     try std.testing.expectEqualStrings(startup_policy.IDLE_STARTUP_STATUS, facade_impl.last_render_msg.?);
     try std.testing.expectEqual(@as(usize, 1), facade_impl.replace_prompts);
-    try std.testing.expect(app.file_session.currentFile() == null);
+    try std.testing.expect(app.file_session.saveHandle() == null);
     const pointer = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
     defer if (pointer) |p| std.testing.allocator.free(p);
     try std.testing.expect(pointer == null);

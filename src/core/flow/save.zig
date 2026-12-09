@@ -92,7 +92,7 @@ pub const SaveFlow = struct {
         };
         if (path) |typed| {
             flow.setTarget(SaveHandle.other(typed));
-        } else if (session.currentFile()) |current| {
+        } else if (session.saveHandle()) |current| {
             flow.setTarget(current);
         } else {
             flow.phase = .naming;
@@ -259,7 +259,7 @@ pub const SaveFlow = struct {
     }
 
     fn succeeded(self: *SaveFlow, written: SaveHandle) Step {
-        self.session.setCurrentFile(written);
+        self.session.setSaveHandle(written);
         self.session.apply(switch (self.intent) {
             .save => .save_success,
             .save_as => .save_as_success,
@@ -321,13 +321,13 @@ const AUTO_ON = SavePolicy{ .auto_save = true, .always_replace = false };
 
 test "a refused pointer write keeps the session's file and shows the sentence that says the bytes landed" {
     var session = FileSession{};
-    session.setCurrentFile(SaveHandle.other("kept.sud"));
+    session.setSaveHandle(SaveHandle.other("kept.sud"));
     var flow = SaveFlow.init(&session, .save, SaveHandle.other("written.sud"), SavePolicy.off);
     _ = flow.next(.start);
     const end = flow.next(.{ .wrote = .{ .written_not_current = .settings_unwritable } });
     try testing.expectEqualStrings(WRITTEN_SETTINGS_WRITE_FAILED_MSG, end.show_status);
     // The pointer write was refused, so the save never became the session's file.
-    try testing.expectEqualStrings("kept.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("kept.sud", session.saveHandle().?.locator);
 }
 
 test "save to a new file writes without replacing and reports where it saved" {
@@ -338,7 +338,7 @@ test "save to a new file writes without replacing and reports where it saved" {
     try testing.expect(!write.replace);
     const end = flow.next(.{ .wrote = .{ .ok = SaveHandle.other("/docs/game.sud") } });
     try testing.expectEqualStrings(std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{"/docs/game.sud"}), end.show_status);
-    try testing.expectEqualStrings("/docs/game.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("/docs/game.sud", session.saveHandle().?.locator);
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
@@ -354,7 +354,7 @@ test "a manual save while autosave is on writes nothing and says why" {
     var session = FileSession{};
     var flow = SaveFlow.forCommand(&session, .save, "game.sud", AUTO_ON);
     try testing.expectEqualStrings(file_policy.SAVE_WHILE_AUTO_SAVE_MSG, flow.next(.start).show_status);
-    try testing.expect(session.currentFile() == null);
+    try testing.expect(session.saveHandle() == null);
 }
 
 test "save as while autosave is on still writes" {
@@ -372,20 +372,20 @@ test "a save with no path writes the current file, else asks for the default tar
     try testing.expectEqualStrings("sudoku.sud", write.target.locator);
     try testing.expect(write.target.is_default);
 
-    session.setCurrentFile(SaveHandle.other("game.sud"));
+    session.setSaveHandle(SaveHandle.other("game.sud"));
     var continued = SaveFlow.forCommand(&session, .save_as, null, SavePolicy.off);
     try testing.expectEqualStrings("game.sud", continued.next(.start).save_as.target.locator);
 }
 
 test "a write the platform keeps off the session names the file in the status and leaves the current file" {
     var session = FileSession{ .write_context = .continuation };
-    session.setCurrentFile(SaveHandle.other("sudoku.sud"));
+    session.setSaveHandle(SaveHandle.other("sudoku.sud"));
     var flow = SaveFlow.forCommand(&session, .save_as, "puzzle1.sud", SavePolicy.off);
     _ = flow.next(.start);
     const end = flow.next(.{ .wrote = .{ .unbound = "puzzle1.sud" } });
     const expected = std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{"puzzle1.sud"});
     try testing.expectEqualStrings(expected, end.show_status);
-    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
@@ -413,19 +413,19 @@ test "a file this install may not write asks, and Choose file reclaims the file"
     try takenAsk(&flow);
     try testing.expect(flow.next(.{ .pressed = step_mod.QUESTION_OK }) == .reclaim_file);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
-    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
 test "a Save to a file this install may not write asks the same, and Choose file saves there" {
     var session = FileSession{ .write_context = .continuation };
-    session.setCurrentFile(SaveHandle.other("sudoku.sud"));
+    session.setSaveHandle(SaveHandle.other("sudoku.sud"));
     var flow = SaveFlow.forCommand(&session, .save, null, SavePolicy.off);
     try takenAsk(&flow);
     try testing.expect(flow.next(.{ .pressed = step_mod.QUESTION_OK }) == .reclaim_file);
     const end = flow.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } });
     try testing.expectEqualStrings(std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{"sudoku.sud"}), end.show_status);
-    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
 }
 
 test "New name saves as the taken file's name, and the new file becomes the current file" {
@@ -436,7 +436,7 @@ test "New name saves as the taken file's name, and the new file becomes the curr
     try testing.expectEqualStrings("sudoku.sud", save_as.target.locator);
     try testing.expect(!save_as.replace);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveHandle.other("mine.sud") } }) == .done);
-    try testing.expectEqualStrings("mine.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("mine.sud", session.saveHandle().?.locator);
 }
 
 test "closing the picker asks again, since there is nowhere else to autosave" {
@@ -448,7 +448,7 @@ test "closing the picker asks again, since there is nowhere else to autosave" {
     const cancelled = flow.next(.{ .pressed = step_mod.QUESTION_CANCEL }).save_as;
     try testing.expectEqualStrings("sudoku.sud", cancelled.target.locator);
     try testing.expectEqualStrings(SAVE_FAILED_MSG, flow.next(.{ .wrote = .{ .failed = "disk full" } }).prompt_message.text);
-    try testing.expect(session.currentFile() == null);
+    try testing.expect(session.saveHandle() == null);
 }
 
 test "save onto an existing file while detached asks, then replaces it" {
@@ -472,7 +472,7 @@ test "declining the replace question cancels the save without writing" {
     _ = flow.next(.start);
     _ = flow.next(.{ .wrote = .exists });
     try testing.expectEqualStrings(file_policy.WRITE_CANCELLED_MSG, flow.next(.{ .pressed = step_mod.QUESTION_CANCEL }).show_status);
-    try testing.expect(session.currentFile() == null);
+    try testing.expect(session.saveHandle() == null);
     try testing.expectEqual(file_policy.WriteContext.detached, session.write_context);
 }
 
@@ -490,7 +490,7 @@ test "write failure shows the error and leaves the session alone" {
     var flow = SaveFlow.init(&session, .save, SaveHandle.other("game.sud"), SavePolicy.off);
     _ = flow.next(.start);
     try testing.expectEqualStrings(SAVE_FAILED_MSG, flow.next(.{ .wrote = .{ .failed = "disk full" } }).prompt_message.text);
-    try testing.expect(session.currentFile() == null);
+    try testing.expect(session.saveHandle() == null);
     try testing.expectEqual(file_policy.WriteContext.detached, session.write_context);
 }
 
@@ -508,7 +508,7 @@ test "the platform's written name becomes the current file" {
     const expected = std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{"game (1).sud"});
     const wrote: step_mod.Wrote = .{ .ok = SaveHandle.other("game (1).sud") };
     try testing.expectEqualStrings(expected, flow.next(.{ .wrote = wrote }).show_status);
-    try testing.expectEqualStrings("game (1).sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("game (1).sud", session.saveHandle().?.locator);
 }
 
 test "the default flag the platform reported for the written file becomes the session's" {
@@ -517,7 +517,7 @@ test "the default flag the platform reported for the written file becomes the se
     _ = flow.next(.start);
     const reported = SaveHandle.defaultFile("game.sud");
     _ = flow.next(.{ .wrote = .{ .ok = reported } });
-    const current = session.currentFile().?;
+    const current = session.saveHandle().?;
     try testing.expect(current.is_default);
 }
 
@@ -533,7 +533,7 @@ test "save and save as record their own success events" {
     _ = save_as.next(.start);
     _ = save_as.next(.{ .wrote = .{ .ok = SaveHandle.other("b.sud") } });
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
-    try testing.expectEqualStrings("b.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("b.sud", session.saveHandle().?.locator);
 }
 
 test "an unexpected input ends the flow with an error" {

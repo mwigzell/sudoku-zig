@@ -249,7 +249,7 @@ export fn getState() callconv(.c) u32 {
 /// value the page reads back instead of keeping its own copy.
 export fn getCurrentTarget() callconv(.c) u32 {
     const out = outBuffer();
-    boundary.writeCurrentTargetJson(out, file_session.currentFile()) catch |err| return exportWriteFailed(out, err);
+    boundary.writeCurrentTargetJson(out, file_session.saveHandle()) catch |err| return exportWriteFailed(out, err);
     return returnJson(out);
 }
 

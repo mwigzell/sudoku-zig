@@ -92,7 +92,7 @@ pub const StartupFlow = struct {
             flow.has_current = true;
             flow.path.set(file.path);
             // The remembered file is the lane autosave follows, even when Auto Restore skips the read.
-            flow.session.setCurrentFile(file.current);
+            flow.session.setSaveHandle(file.current);
             log.debug("remembered file: {s} is_default={}", .{ file.current.locator, file.current.is_default });
         }
         return flow;
@@ -238,7 +238,7 @@ pub const StartupFlow = struct {
 
     /// The new game's first write: its current file, else the platform's default target.
     fn startNewGameWrite(self: *StartupFlow) Step {
-        if (self.session.currentFile()) |current| return self.beginNewGameWrite(current);
+        if (self.session.saveHandle()) |current| return self.beginNewGameWrite(current);
         return .resolve_default_target;
     }
 
@@ -255,13 +255,13 @@ pub const StartupFlow = struct {
             self.text.set(s);
             break :blk self.text.get();
         } else null;
-        const label: ?SaveHandle = if (self.restored) self.session.currentFile() else null;
+        const label: ?SaveHandle = if (self.restored) self.session.saveHandle() else null;
         return step_mod.showGame(self.engine, self.cfg.*, shown, label);
     }
 
     /// Idle board with the welcome line; `phase` says what follows once it is drawn.
     fn showIdle(self: *StartupFlow, phase: Phase) Step {
-        self.session.setCurrentFile(null);
+        self.session.setSaveHandle(null);
         self.session.apply(.startup_idle);
         self.phase = phase;
         return step_mod.showGame(self.engine, self.cfg.*, startup_policy.IDLE_STARTUP_STATUS, null);
@@ -269,7 +269,7 @@ pub const StartupFlow = struct {
 
     fn restoreFailed(self: *StartupFlow, reason: []const u8) Step {
         // Read the name before `showIdle` clears the session's file.
-        const followed = self.session.currentFile() orelse SaveHandle.other("");
+        const followed = self.session.saveHandle() orelse SaveHandle.other("");
         const name = followed.displayName();
         log.err("restore of {s} failed: {s}", .{ name, reason });
         const text = std.fmt.bufPrint(&self.text.buf, RESTORE_FAILED_FMT, .{name}) catch RESTORE_FAILED_TITLE;
@@ -361,7 +361,7 @@ test "startup restore reads the file, shows the game and continues it" {
     const shown = f.next(.{ .read = .{ .file = .{ .bytes = bytes } } });
     try std.testing.expectEqualStrings("/data/game.sud", shown.show_game.file.?.locator);
     try std.testing.expectEqual(Step.done, f.next(.ack));
-    try std.testing.expectEqualStrings("/data/game.sud", h.session.currentFile().?.locator);
+    try std.testing.expectEqualStrings("/data/game.sud", h.session.saveHandle().?.locator);
     try std.testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, h.session.write_context);
 }
 
@@ -376,11 +376,11 @@ test "startup restore keeps the default flag the platform remembered for the fil
     };
     var f = h.flow(restore_opts, remembered);
     // The remembered file is the lane autosave follows, even before the read.
-    try std.testing.expect(h.session.currentFile().?.is_default);
+    try std.testing.expect(h.session.saveHandle().?.is_default);
     _ = f.next(.start);
     const shown = f.next(.{ .read = .{ .file = .{ .bytes = bytes } } }).show_game;
     try std.testing.expect(shown.file.?.is_default);
-    const current = h.session.currentFile().?;
+    const current = h.session.saveHandle().?;
     try std.testing.expect(current.is_default);
     try std.testing.expectEqualStrings("game.sud", current.locator);
 }
@@ -445,7 +445,7 @@ test "startup new with auto save off writes nothing and leaves the load detached
     _ = f.next(.start);
     _ = f.next(.{ .generated = .{ .line = open_line } });
     try std.testing.expectEqual(Step.done, f.next(.ack));
-    try std.testing.expectEqualStrings("/data/game.sud", h.session.currentFile().?.locator);
+    try std.testing.expectEqualStrings("/data/game.sud", h.session.saveHandle().?.locator);
     try std.testing.expectEqual(@import("../file_policy.zig").WriteContext.detached, h.session.write_context);
 }
 
@@ -480,7 +480,7 @@ test "a generated game onto a remembered file asks before replacing, and Keep st
     try std.testing.expect(f.next(.{ .wrote = .exists }) == .prompt_message);
     const ended = f.next(.{ .pressed = step_mod.QUESTION_CANCEL });
     try std.testing.expectEqualStrings(policy.WRITE_CANCELLED_MSG, ended.show_status);
-    try std.testing.expectEqualStrings("/data/game.sud", h.session.currentFile().?.locator);
+    try std.testing.expectEqualStrings("/data/game.sud", h.session.saveHandle().?.locator);
     try std.testing.expectEqual(policy.WriteContext.detached, h.session.write_context);
 }
 
@@ -525,7 +525,7 @@ test "startup restore failure shows idle, asks to delete, then forgets the file"
         try std.testing.expectEqualStrings("/data/game.sud", forget.forget_locator.path);
         try std.testing.expectEqual(delete, forget.forget_locator.delete);
         try std.testing.expectEqual(Step.done, f.next(.{ .forgot = .forgotten }));
-        try std.testing.expect(h.session.currentFile() == null);
+        try std.testing.expect(h.session.saveHandle() == null);
     }
 }
 
