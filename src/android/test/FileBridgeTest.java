@@ -113,8 +113,8 @@ public final class FileBridgeTest {
     private static final Pattern MEDIA_PATH = Pattern.compile("_data=(.*)$");
     /** The current file's name in `config.json`: the last path segment of its `current_file` member. */
     private static final Pattern CURRENT_FILE_NAME = Pattern.compile("\"current_file\"\\s*:\\s*\"(?:[^\"]*/)?([^\"/]+)\"");
-    /** The host's log line for a write of the hidden restore copy. */
-    private static final Pattern RESTORE_COPY_WRITE = Pattern.compile("current-file write: .*folder=data_dir");
+    /** The host's log line for a write of the current file's pointer. */
+    private static final Pattern CURRENT_FILE_WRITE = Pattern.compile("current-file write: ");
     /** The bridge's log line for a restore that read the current file itself. */
     private static final Pattern RESTORE_FROM_CURRENT_FILE = Pattern.compile("restore read the current file");
     private static final Pattern CORE_FLOW_LOG = Pattern.compile("client-log \\[flow\\] write of \\S+: this install may not write it");
@@ -361,7 +361,7 @@ public final class FileBridgeTest {
         final MediaEntry created = awaitDefaultEntry();
         assertEquals(APP, created.owner);
         assertEquals(DEFAULT_NAME, awaitBoundName());
-        awaitStoredBoundKind("default");
+        awaitStoredIsDefault(true);
         assertEquals(DEFAULT_NAME, awaitFileLabel(DEFAULT_NAME));
         final String firstHash = fileHash(DEFAULT_PATH);
 
@@ -373,13 +373,13 @@ public final class FileBridgeTest {
     }
 
     @Test
-    public void theDefaultEntryIsStoredAsTheBoundKindDefault() throws IOException {
+    public void theDefaultEntryIsStoredAsTheDefaultFile() throws IOException {
         launchApp();
         startEasyGame();
 
         fillAnEmptyCell();
         awaitDefaultEntry();
-        awaitStoredBoundKind("default");
+        awaitStoredIsDefault(true);
     }
 
     @Test
@@ -408,13 +408,13 @@ public final class FileBridgeTest {
     }
 
     @Test
-    public void aPickedFileIsStoredAsTheBoundKindOther() throws IOException {
+    public void aPickedFileIsStoredAsNotTheDefaultFile() throws IOException {
         reachTakenAskAfterReinstall();
 
         need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
         awaitChosenNamePath();
-        awaitStoredBoundKind("other");
+        awaitStoredIsDefault(false);
     }
 
     @Test
@@ -433,7 +433,7 @@ public final class FileBridgeTest {
         assertEquals("one save entry after the new game: " + after, 1, after.size());
         assertEquals("the new game is written to the same entry", created.id, after.get(0).id);
         assertEquals(DEFAULT_NAME, awaitFileLabel(DEFAULT_NAME));
-        awaitStoredBoundKind("default");
+        awaitStoredIsDefault(true);
     }
 
     @Test
@@ -479,6 +479,31 @@ public final class FileBridgeTest {
     }
 
     @Test
+    public void aBoundFileDeletedOutsideTheAppIsNotAskedAboutWhenANewGameWritesOverIt() throws IOException {
+        // Always Replace off, so a file that is there is asked about; this test proves a gone one is not.
+        writeConfig(ALWAYS_REPLACE_OFF_CONFIG);
+        launchApp();
+        startEasyGame();
+        fillAnEmptyCell();
+        final MediaEntry deleted = awaitDefaultEntry();
+        awaitBoundName();
+
+        sh("rm -f " + DEFAULT_PATH + "\n");
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        while (!defaultOrRenamedEntries().isEmpty()) {
+            if (SystemClock.uptimeMillis() > deadline) fail("the deleted file is still listed");
+            SystemClock.sleep(POLL_MS);
+        }
+        // A new game is a detached write: core asks before replacing a file that is there, not one that is gone.
+        startEasyGame();
+
+        final MediaEntry created = awaitDefaultEntry();
+        assertNotEquals("a new entry replaces the deleted one", deleted.id, created.id);
+        assertFalse("nothing asks to replace a file that is gone", device.hasObject(By.res(ASK_TEXT)));
+        assertEquals(DEFAULT_NAME, awaitBoundName());
+    }
+
+    @Test
     public void aBoundFileDeletedOutsideTheAppIsUnboundAndTheNextMoveWritesANewDefaultFile() throws IOException {
         launchApp();
         startEasyGame();
@@ -498,7 +523,7 @@ public final class FileBridgeTest {
         assertNotEquals("a new entry replaces the deleted one", deleted.id, created.id);
         assertFalse("nothing asks to replace a file that is gone", device.hasObject(By.res(ASK_TEXT)));
         assertEquals(DEFAULT_NAME, awaitBoundName());
-        awaitStoredBoundKind("default");
+        awaitStoredIsDefault(true);
         assertEquals(DEFAULT_NAME, awaitFileLabel(DEFAULT_NAME));
     }
 
@@ -513,7 +538,7 @@ public final class FileBridgeTest {
         assertEquals(DEFAULT_NAME, awaitFileLabel(DEFAULT_NAME));
         // The file is in the default folder under the default name, so it is the default file even though
         // this install did not create it: the picker's URI grant, not MediaStore ownership, lets us write it.
-        awaitStoredBoundKind("default");
+        awaitStoredIsDefault(true);
 
         fillAnEmptyCell();
         awaitFileHashOtherThan(DEFAULT_PATH, pickedHash);
@@ -530,7 +555,7 @@ public final class FileBridgeTest {
         final String chosenName = chosenPath.substring(chosenPath.lastIndexOf('/') + 1);
         assertEquals(chosenName, awaitBoundName());
         assertEquals(chosenName, awaitFileLabel(chosenName));
-        awaitStoredBoundKind("other");
+        awaitStoredIsDefault(false);
         final String chosenHash = fileHash(chosenPath);
 
         fillAnEmptyCell();
@@ -556,7 +581,7 @@ public final class FileBridgeTest {
     }
 
     @Test
-    public void bindingSurvivesAnAppRestart() throws IOException {
+    public void anIdleStartupForgetsTheBoundFileSoNewWritesTheDefault() throws IOException {
         launchApp();
         startEasyGame();
         need(By.text("File"), UI_WAIT_MS).click();
@@ -567,17 +592,16 @@ public final class FileBridgeTest {
         assertEquals(chosenName, awaitBoundName());
         final String savedHash = fileHash(chosenPath);
         // New wrote the default file before save-as re-bound; drop it so the assertion below
-        // still means "the restart + move wrote the chosen file, not a fresh default".
+        // still means "the restart + New wrote the default file".
         sh("rm -f " + DEFAULT_PATH + "\n");
 
+        // Auto Restore is off, so the idle startup forgets the bound file: New writes the default.
         sh("am force-stop " + APP + "\n");
         launchApp();
         startEasyGame();
-        replaceWhenAsked(chosenName);
-        awaitFileHashOtherThan(chosenPath, savedHash);
-        assertEquals(chosenName, awaitFileLabel(chosenName));
-        awaitStoredBoundKind("other");
-        assertEquals("no default file after the restart: " + defaultOrRenamedEntries(), 0, defaultOrRenamedEntries().size());
+        assertEquals(DEFAULT_NAME, awaitFileLabel(DEFAULT_NAME));
+        awaitStoredIsDefault(true);
+        assertEquals("the chosen file is untouched", savedHash, fileHash(chosenPath));
     }
 
     @Test
@@ -601,7 +625,7 @@ public final class FileBridgeTest {
         launchApp();
         assertEquals("the restored game is labelled with its file", chosenName, awaitFileLabel(chosenName));
         awaitLog(RESTORE_FROM_CURRENT_FILE);
-        awaitStoredBoundKind("other");
+        awaitStoredIsDefault(false);
         tappedCells.clear();
         fillAnEmptyCell();
         awaitFileHashOtherThan(chosenPath, savedHash);
@@ -659,7 +683,7 @@ public final class FileBridgeTest {
         saveInCreatePicker(CHOSEN_NAME);
         final String chosenPath = awaitChosenNamePath();
         assertEquals("saved in the folder above the default folder", OTHER_FOLDER + "/" + CHOSEN_NAME, chosenPath);
-        awaitStoredBoundKind("other");
+        awaitStoredIsDefault(false);
 
         sh("am force-stop " + APP + "\n");
         writeAutoSaveConfig(false);
@@ -693,7 +717,7 @@ public final class FileBridgeTest {
         assertEquals("a slow Save As binds the file", chosenName, awaitBoundName());
         assertNotEquals("a slow Save As writes the game", EMPTY_FILE_HASH, fileHash(chosenPath));
         assertEquals("the label follows the bound file", chosenName, awaitFileLabel(chosenName));
-        awaitStoredBoundKind("other");
+        awaitStoredIsDefault(false);
 
         need(By.text("File"), UI_WAIT_MS).click();
         need(By.res("file-open"), UI_WAIT_MS).click();
@@ -703,11 +727,11 @@ public final class FileBridgeTest {
         assertEquals("a slow Open loads the picked file", DEFAULT_NAME, awaitFileLabel(DEFAULT_NAME));
         need(By.text("Edit"), UI_WAIT_MS).click();
         need(By.res("edit-solve"), UI_WAIT_MS).click();
-        awaitStoredBoundKind("default");
+        awaitStoredIsDefault(true);
     }
 
     @Test
-    public void openingTheDefaultFileStoresItsBoundKindInPlaceOfThePickedFilesKind() throws IOException {
+    public void openingTheDefaultFileStoresItAsTheDefaultFileInPlaceOfThePickedFile() throws IOException {
         launchApp();
         startEasyGame();
         fillAnEmptyCell();
@@ -716,7 +740,7 @@ public final class FileBridgeTest {
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
         awaitChosenNamePath();
-        awaitStoredBoundKind("other");
+        awaitStoredIsDefault(false);
 
         need(By.text("File"), UI_WAIT_MS).click();
         need(By.res("file-open"), UI_WAIT_MS).click();
@@ -725,7 +749,7 @@ public final class FileBridgeTest {
         // Solve fills the board with correct digits and autosaves it: a real move, not a guessed digit.
         need(By.text("Edit"), UI_WAIT_MS).click();
         need(By.res("edit-solve"), UI_WAIT_MS).click();
-        awaitStoredBoundKind("default");
+        awaitStoredIsDefault(true);
     }
 
     @Test
@@ -761,9 +785,9 @@ public final class FileBridgeTest {
         assertFalse("the WebView does not copy the client log's lines too", CONSOLE_COPY_LOG.matcher(sh("logcat -d\n")).find());
     }
 
-    /** A file named like the owned default entry but in the folder above it is the player's own: kind other. */
+    /** A file named like the owned default entry but in the folder above it is the player's own: not the default file. */
     @Test
-    public void aSameNamedFileInAnotherFolderIsStoredAsTheBoundKindOther() throws IOException {
+    public void aSameNamedFileInAnotherFolderIsStoredAsNotTheDefaultFile() throws IOException {
         launchApp();
         startEasyGame();
         fillAnEmptyCell();
@@ -781,7 +805,7 @@ public final class FileBridgeTest {
             awaitFileLabel(DEFAULT_NAME);
             need(By.text("Edit"), UI_WAIT_MS).click();
             need(By.res("edit-solve"), UI_WAIT_MS).click();
-            awaitStoredBoundKind("other");
+            awaitStoredIsDefault(false);
         } finally {
             sh("rm -f " + sameNamePath + "\n");
         }
@@ -806,7 +830,7 @@ public final class FileBridgeTest {
         clearAndRefillCell(cell);
         // The win dialog offers Keep / New game; Keep stays on the solved board and autosaves it.
         need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
-        awaitLog(RESTORE_COPY_WRITE);
+        awaitLog(CURRENT_FILE_WRITE);
 
         sh("am force-stop " + APP + "\n");
         launchApp();
@@ -1215,9 +1239,9 @@ public final class FileBridgeTest {
         return m.find() ? m.group(1) : "";
     }
 
-    /** Wait until `config.json` stores `kind` as the bound file's kind. */
-    private void awaitStoredBoundKind(String kind) throws IOException {
-        final Pattern stored = Pattern.compile("\"bound_file_folder\"\\s*:\\s*\"" + kind + "\"");
+    /** Wait until `config.json` stores the current file's default flag as `isDefault`. */
+    private void awaitStoredIsDefault(boolean isDefault) throws IOException {
+        final Pattern stored = Pattern.compile("\"is_default\"\\s*:\\s*" + isDefault);
         final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
         String config = "";
         while (SystemClock.uptimeMillis() <= deadline) {
@@ -1225,7 +1249,7 @@ public final class FileBridgeTest {
             if (stored.matcher(config).find()) return;
             SystemClock.sleep(POLL_MS);
         }
-        fail("config.json does not store bound kind " + kind + ": " + config);
+        fail("config.json does not store is_default " + isDefault + ": " + config);
     }
 
     /** Wait until `config.json` stores the current file as a media store target with a content Uri. */

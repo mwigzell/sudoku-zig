@@ -76,23 +76,20 @@ pub fn applyLoggerFromStartup(startup: config.Config) void {
 
 /// JSON body for `/host-config.json`: `{"config": …}` in `config.json`'s shape, plus the host's file facts.
 pub fn writeHostStartupJson(w: *std.Io.Writer, startup: config.Config) !void {
-    return writeHostStartupJsonWithCurrentFile(w, startup, null, save_defaults.DEFAULT_SAVE_FILE);
+    return writeHostStartupJsonWithCurrentFile(w, startup, null);
 }
 
 /// Host bootstrap JSON for web clients: player config plus where the host serves its
 /// current file (`startup_save_path`, null without one), the stored target the page restores it as
-/// (`startup_target`: folder, locator, bound kind; null without one) and the name to save under.
+/// (`startup_target`: locator, default flag, scheme; null without one).
 pub fn writeHostStartupJsonWithCurrentFile(
     w: *std.Io.Writer,
     startup: config.Config,
     current: ?SaveTarget,
-    default_save_filename: []const u8,
 ) !void {
     const startup_save_path = if (current != null) "/current-file" else null;
     try w.writeAll("{\"config\":");
     try config_store.writeConfigJson(w, startup);
-    try w.writeAll(",\"default_save_filename\":");
-    try std.json.Stringify.value(default_save_filename, .{}, w);
     try w.print(",\"startup_save_path\":{f}", .{std.json.fmt(startup_save_path, .{})});
     try w.print(",\"startup_target\":{f}}}", .{std.json.fmt(current, .{})});
 }
@@ -109,11 +106,10 @@ pub fn formatHostStartupJson(startup: config.Config, buf: []u8) ![]const u8 {
 pub fn formatHostStartupJsonWithCurrentFile(
     startup: config.Config,
     current: ?SaveTarget,
-    default_save_filename: []const u8,
     buf: []u8,
 ) ![]const u8 {
     var w = std.Io.Writer.fixed(buf);
-    try writeHostStartupJsonWithCurrentFile(&w, startup, current, default_save_filename);
+    try writeHostStartupJsonWithCurrentFile(&w, startup, current);
     try std.Io.Writer.flush(&w);
     return w.buffered();
 }
@@ -266,7 +262,7 @@ test "host startup JSON reflects Config loaded from config.json on disk" {
     var buf: [1024]u8 = undefined;
     const json = try formatHostStartupJson(loaded, &buf);
     try std.testing.expectEqualStrings(
-        "{\"config\":{\"difficulty\":\"medium\",\"log_level\":\"debug\",\"theme\":\"light\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":true,\"auto_pencil\":true,\"show_marks\":true,\"test_probe\":false},\"default_save_filename\":\"sudoku.sud\",\"startup_save_path\":null,\"startup_target\":null}",
+        "{\"config\":{\"difficulty\":\"medium\",\"log_level\":\"debug\",\"theme\":\"light\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":true,\"auto_pencil\":true,\"show_marks\":true,\"test_probe\":false},\"startup_save_path\":null,\"startup_target\":null}",
         json,
     );
 }
@@ -277,11 +273,11 @@ test "host startup JSON points at the current file when the host has one" {
     cfg.auto_restore = true;
     cfg.auto_new = false;
     var buf: [1024]u8 = undefined;
-    const current = SaveTarget.init(.data_dir, save_defaults.DEFAULT_SAVE_FILE, .other);
-    const json = try formatHostStartupJsonWithCurrentFile(cfg, current, save_defaults.DEFAULT_SAVE_FILE, &buf);
+    const current = SaveTarget.defaultFile(save_defaults.DEFAULT_SAVE_FILE);
+    const json = try formatHostStartupJsonWithCurrentFile(cfg, current, &buf);
     try std.testing.expect(std.mem.indexOf(u8, json, "startup_action") == null);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"startup_save_path\":\"/current-file\"") != null);
-    const target_json = "\"startup_target\":{\"folder\":\"data_dir\",\"locator\":\"sudoku.sud\",\"bound_folder\":\"other\",\"scheme\":\"path\"}";
+    const target_json = "\"startup_target\":{\"locator\":\"sudoku.sud\",\"is_default\":true,\"scheme\":\"path\"}";
     try std.testing.expect(std.mem.indexOf(u8, json, target_json) != null);
 }
 

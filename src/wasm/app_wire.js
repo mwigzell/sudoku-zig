@@ -98,7 +98,7 @@ function difficultyDialogFromDom(root, table) {
 
 /**
  * @typedef {Object} WiredSudokuApp
- * @property {(step: { text: string | null }) => void} showGame Redraw board, menus and status from the session.
+ * @property {(step: { text: string | null, file: string | null }) => void} showGame Redraw board, menus, status and file label from the session.
  * @property {FlowHandlers} steps The platform's step handlers every flow runs with.
  */
 
@@ -241,7 +241,7 @@ export function wireSudokuApp({
       regionMenu.sync();
       marksMenu.sync();
       statusBarMod.showStatusText(statusBar, step.text);
-      sessionMod.syncCurrentFileLabels(session, root);
+      sessionMod.showCurrentFileLabel(step.file, root);
     },
   };
 }

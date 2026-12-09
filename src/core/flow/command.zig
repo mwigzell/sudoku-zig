@@ -634,12 +634,12 @@ test "open makes the file the current file with the kinds the platform reported"
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
     _ = flow.next(.start);
-    const reported = SaveTarget.init(.data_dir, "game.sud", .other);
+    const reported = SaveTarget.defaultFile("game.sud");
     const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .target = reported } };
     _ = flow.next(.{ .read = picked });
     const current = session.currentFile().?;
-    try testing.expectEqual(save_target.Folder.data_dir, current.folder);
-    try testing.expectEqual(@as(?save_target.Folder, .other), current.bound_folder);
+    try testing.expectEqualStrings("game.sud", current.locator);
+    try testing.expect(current.is_default);
 }
 
 test "a typed path rides the import step; backing out of the picker clears the status" {
@@ -885,7 +885,7 @@ test "a load that cannot be remembered says the game is loaded and names its rep
 fn detachedOnDefaultFile() FileSession {
     var session = FileSession{};
     const name = @import("../save_defaults.zig").DEFAULT_SAVE_FILE;
-    session.setCurrentFile(SaveTarget.init(.default, name, null));
+    session.setCurrentFile(SaveTarget.defaultFile(name));
     return session;
 }
 

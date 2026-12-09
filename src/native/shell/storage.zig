@@ -108,8 +108,8 @@ pub const Storage = struct {
         return true;
     }
 
-    /// Carry out a `resolve_default_target` step: `<data_dir>/DEFAULT_SAVE_FILE` (kind `default`),
-    /// or the bare default name without config persistence (kind `other`).
+    /// Carry out a `resolve_default_target` step: `<data_dir>/DEFAULT_SAVE_FILE` (the default file),
+    /// or the bare default name without config persistence (not the default).
     pub fn resolveDefaultTarget(self: *const @This(), scratch: []u8) SaveTarget {
         const bare_default = copyInto(scratch, save_defaults.DEFAULT_SAVE_FILE);
         const sp = self.config_persist orelse return self.classify(bare_default);
@@ -198,15 +198,16 @@ pub const Storage = struct {
         return .{ .ok = self.classify(written) };
     }
 
-    /// The target for a resolved path: `default` when its directory is the data dir
-    /// (compared as strings, trailing `/` ignored, links not followed), else `other`. Native has
-    /// no bound file, and without config persistence (tests) every path is `other`.
+    /// The target for a resolved path: the default file when it is `DEFAULT_SAVE_FILE` in the data
+    /// dir (compared as strings, trailing `/` ignored, links not followed), else any other file.
+    /// Without config persistence (tests) every path is `other`.
     fn classify(self: *const @This(), path: []const u8) SaveTarget {
         const sp = self.config_persist orelse return SaveTarget.other(path);
         const dir = std.fs.path.dirname(path) orelse return SaveTarget.other(path);
         const data_dir = std.mem.trimEnd(u8, sp.data_dir, "/");
-        const folder: save_target.Folder = if (std.mem.eql(u8, dir, data_dir)) .default else .other;
-        return SaveTarget.init(folder, path, null);
+        const in_data_dir = std.mem.eql(u8, dir, data_dir);
+        const is_default = in_data_dir and std.mem.eql(u8, std.fs.path.basename(path), save_defaults.DEFAULT_SAVE_FILE);
+        return SaveTarget.init(path, is_default);
     }
 
     /// Carry out a `forget_current_file` step: core orders the two writes (clear the pointer, then
@@ -339,12 +340,12 @@ test "resolveDefaultTarget: the default file in the data dir; the bare name with
     const expected = try root.path(save_defaults.DEFAULT_SAVE_FILE);
     defer std.testing.allocator.free(expected);
     try std.testing.expectEqualStrings(expected, target.locator);
-    try std.testing.expectEqual(save_target.Folder.default, target.folder);
+    try std.testing.expect(target.is_default);
 
     const bare: Storage = .{ .transport = file_transport.NativeTransport.make(std.testing.io) };
     const bare_target = bare.resolveDefaultTarget(&scratch);
     try std.testing.expectEqualStrings(save_defaults.DEFAULT_SAVE_FILE, bare_target.locator);
-    try std.testing.expectEqual(save_target.Folder.other, bare_target.folder);
+    try std.testing.expect(!bare_target.is_default);
 }
 
 test "saveGame makes the target the current file; exportPuzzle leaves it alone" {
@@ -393,19 +394,18 @@ test "a written file is reported default in the data dir and other anywhere else
     defer std.testing.allocator.free(elsewhere_dir);
     try std.Io.Dir.cwd().createDirPath(std.testing.io, elsewhere_dir);
 
-    const in_data_dir = try root.path("game.sud");
+    const in_data_dir = try root.path(save_defaults.DEFAULT_SAVE_FILE);
     defer std.testing.allocator.free(in_data_dir);
     const default_wrote = store.saveGame(&engine, GameWrite.named(in_data_dir, false), &scratch);
-    try std.testing.expectEqual(save_target.Folder.default, default_wrote.ok.folder);
-    try std.testing.expectEqual(@as(?save_target.Folder, null), default_wrote.ok.bound_folder);
+    try std.testing.expect(default_wrote.ok.is_default);
 
     const elsewhere = try root.path("Documents/Sudoku/game.sud");
     defer std.testing.allocator.free(elsewhere);
     const other_wrote = store.saveGame(&engine, GameWrite.named(elsewhere, false), &scratch);
-    try std.testing.expectEqual(save_target.Folder.other, other_wrote.ok.folder);
+    try std.testing.expect(!other_wrote.ok.is_default);
 }
 
-test "a file read from the data dir is reported default, one elsewhere other" {
+test "the default file read from the data dir is reported default, one elsewhere is not" {
     var root = try TestRoot.init();
     defer root.deinit();
     const store = root.storage();
@@ -419,11 +419,11 @@ test "a file read from the data dir is reported default, one elsewhere other" {
     defer std.testing.allocator.free(elsewhere_dir);
     try std.Io.Dir.cwd().createDirPath(std.testing.io, elsewhere_dir);
 
-    const in_data_dir = try root.path("game.sud");
+    const in_data_dir = try root.path(save_defaults.DEFAULT_SAVE_FILE);
     defer std.testing.allocator.free(in_data_dir);
     try store.transport.write(store.transport.context, in_data_dir, "x");
     const default_read = store.open(in_data_dir, &scratch, &read).file;
-    try std.testing.expectEqual(save_target.Folder.default, default_read.target.?.folder);
+    try std.testing.expect(default_read.target.?.is_default);
 
     store.transport.free(store.transport.context, read.?.resolved);
     store.transport.free(store.transport.context, read.?.bytes);
@@ -432,24 +432,24 @@ test "a file read from the data dir is reported default, one elsewhere other" {
     defer std.testing.allocator.free(elsewhere);
     try store.transport.write(store.transport.context, elsewhere, "x");
     const other_read = store.importPuzzle(elsewhere, &scratch, &read).file;
-    try std.testing.expectEqual(save_target.Folder.other, other_read.target.?.folder);
+    try std.testing.expect(!other_read.target.?.is_default);
 }
 
-test "saveGame stores the file's kind beside the pointer, so the next launch finds both" {
+test "saveGame stores the default flag beside the pointer, so the next launch finds both" {
     var root = try TestRoot.init();
     defer root.deinit();
     const store = root.storage();
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
     defer engine.deinit();
     var scratch: [flow_mod.file_session.MAX_NAME_LEN]u8 = undefined;
-    const game = try root.path("game.sud");
+    const game = try root.path(save_defaults.DEFAULT_SAVE_FILE);
     defer std.testing.allocator.free(game);
     _ = store.saveGame(&engine, GameWrite.named(game, false), &scratch);
     const stored = (try config_store.loadSaveTarget(std.testing.allocator, std.testing.io, root.dir)) orelse
         return error.TestFailed;
     defer std.testing.allocator.free(stored.locator);
     try std.testing.expectEqualStrings(game, stored.locator);
-    try std.testing.expectEqual(save_target.Folder.default, stored.folder);
+    try std.testing.expect(stored.is_default);
 }
 
 test "saveGame: a file already there answers exists unless replacing is allowed" {

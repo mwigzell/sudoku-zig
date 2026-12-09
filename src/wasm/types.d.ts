@@ -167,8 +167,8 @@ export type HostBuildInfo = {
   debug_build: boolean;
 };
 
-/** A game write step's target: the file, and whether a file already there may be replaced. */
-export type GameWrite = { name: string; replace: boolean };
+/** A game write step: the file to write as core holds it, and whether a file already there may be replaced. */
+export type GameWrite = { target: SaveTarget; replace: boolean };
 
 /** One core step (wasm `flowStart` / `flowNext` result). */
 export type FlowStep =
@@ -198,14 +198,14 @@ export type FlowStep =
 /** The step core sends when it shows a game: the snapshot every redraw (`onShown`) reads. */
 export type ShowGameStep = Extract<FlowStep, { step: "show_game" }>;
 
-/** Core's kind of place a file lives in, as the host names it (core's `Folder`). */
-export type Folder = "default" | "data_dir" | "other";
+/** The folder the page asks the host to write a file into: the visible `default` folder, or the hidden `data_dir`. */
+export type Folder = "default" | "data_dir";
 
-/** Core's `SaveTarget` on the wire: the real file's folder and locator, the bound file's kind (null: none), and
- * the scheme that reaches the file (`media_store` carries the Uri). */
+/** Core's `SaveTarget` on the wire: the file's locator, whether the platform built it as its own default file,
+ * and the scheme that reaches the file (`media_store` carries the Uri). */
 export type SaveTarget =
-  | { folder: Folder; locator: string; bound_folder: Folder | null; scheme: "path" }
-  | { folder: Folder; locator: string; bound_folder: Folder | null; scheme: "media_store"; uri: string };
+  | { locator: string; is_default: boolean; scheme: "path" }
+  | { locator: string; is_default: boolean; scheme: "media_store"; uri: string };
 
 /** Platform result of a write step; `exists` means a fixed file is there and was left alone,
  * `taken` that this install may not write the file, `writtenNotCurrent` that the bytes landed but
@@ -237,7 +237,7 @@ export type RefusalKind = string;
  * sentence, in the body of a refused write, so the page can show what the host said instead of wording it;
  * `reason` is the refusal kind the host named, handed back to core for either arm. */
 export type PointerWriteResult =
-  | { ok: true; folder?: Folder }
+  | { ok: true; is_default?: boolean }
   | { ok: false; error: string; hostSaid?: string; reason?: RefusalKind | null };
 
 /** Platform result of a `generate_game` step. */
@@ -286,33 +286,31 @@ export type FlowOutcome = { kind: "show_status"; text: string } | { kind: "done"
 /** What an Android bridge save or open reports; `taken` means this install may not write the file (an earlier
  * install created it, or its permission is gone). */
 export type AndroidBridgeResult =
-  | { ok: true; name?: string; base64?: string; bound?: Folder; uri?: string }
+  | { ok: true; name?: string; base64?: string; is_default?: boolean; uri?: string }
   | { ok: false; cancelled?: boolean; reason?: "cancelled" | "taken"; name?: string; error?: string };
 
 /** Android WebView file bridge (`android_bridge.js` over the Java `__SudokuAndroidBridge`); absent elsewhere. */
 export type AndroidFileBridge = {
-  /** Write the bound file, else a new file the player names. */
-  save: (base64: string, suggestedName: string) => AndroidBridgeResult;
-  /** Write a new file the player names. */
-  saveAs: (base64: string, suggestedName: string) => AndroidBridgeResult;
-  /** Write the bound file, or the default visible file when none is bound. */
-  autosave: (base64: string, suggestedName: string) => AndroidBridgeResult;
+  /** Write the file `target` (core's) names, else a new file the player names. */
+  save: (base64: string, suggestedName: string, target: SaveTarget | null) => AndroidBridgeResult;
+  /** Write a new file the player names; the picker starts beside `target`'s file. */
+  saveAs: (base64: string, suggestedName: string, target: SaveTarget | null) => AndroidBridgeResult;
+  /** Write the file `target` names, or the default visible file when it names none. */
+  autosave: (base64: string, suggestedName: string, target: SaveTarget | null) => AndroidBridgeResult;
+  /** Whether the file `target` names is still there; false when it names none or it was deleted. */
+  targetFileExists: (target: SaveTarget) => boolean;
   /** Whether this install's default visible file is there (another install's file answers taken on write instead). */
   defaultFileExists: (suggestedName: string) => boolean;
   /** Pick an existing file and write to it. */
   reclaimFile: (base64: string) => AndroidBridgeResult;
-  /** Pick a saved game and read it; the picked file becomes the bound file. */
-  open: () => AndroidBridgeResult;
+  /** Pick a saved game and read it; the picker starts beside `target`'s file. */
+  open: (target: SaveTarget | null) => AndroidBridgeResult;
   /** Pick a puzzle text file and read it; the bound file is unchanged. */
   importPuzzle: () => AndroidBridgeResult;
   /** Write the puzzle to a new text file the player names; the bound file is unchanged. */
   exportPuzzle: (base64: string, suggestedName: string) => AndroidBridgeResult;
-  /** Make the file at media store `uri`, named `name`, the file the next save goes to. */
-  setCurrentFile: (uri: string, name: string) => void;
-  /** Read the file the bridge holds as current, for restore; `ok: false` when there is none or it cannot be read. */
-  readCurrentFile?: () => AndroidBridgeResult | Promise<AndroidBridgeResult>;
-  /** Bound file name, or "" when none. */
-  currentSudokuFileName: () => string;
+  /** Read the file `target` names, for restore; `ok: false` when it names none or it cannot be read. */
+  readCurrentFile?: (target: SaveTarget | null) => AndroidBridgeResult | Promise<AndroidBridgeResult>;
   setSystemBars: (themeName: string) => void;
   notifyWebBootReady: () => void;
   /** The app's boot failure sentence; the page shows it instead of the browser's. */

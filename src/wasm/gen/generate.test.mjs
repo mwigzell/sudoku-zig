@@ -191,7 +191,7 @@ for (const [platform, makeSteps] of PLATFORMS) {
   modal.waitForContinue = async () => {
     shownRows = progressRowsEl._children.filter((c) => c.classList?._set?.has("gen-progress-row") && !c.hidden).map((c) => c.textContent);
   };
-  const session = { legend: { new: true }, state: game.getState(), default_save_filename: "sudoku.sud" };
+  const session = { legend: { new: true }, state: game.getState() };
   const outcome = await stepRunner.runCommand(game, { action: "new", difficulty: "easy" }, makeSteps(game, session, { generatingModal: modal }));
   assert.equal(outcome.kind, stepRunner.STEP_DONE, `${platform}: New finishes`);
   assert.ok(reported.length > 0, `${platform}: core reported progress`);

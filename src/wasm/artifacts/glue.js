@@ -197,6 +197,11 @@ export async function loadArtifact(wasmBytes) {
       return readJson(exports.getState());
     },
 
+    /** @returns {import("../types").SaveTarget | null} core's current file, null when there is none */
+    getCurrentTarget() {
+      return readJson(exports.getCurrentTarget());
+    },
+
     // SUD0 snapshot path: either JSON error (pointer unchanged) or raw bytes.
     toSaveFormat() {
       const ret = exports.toSaveFormat();

@@ -14,8 +14,8 @@ const CURRENT_FILE_EXISTS_PATH = "./current-file-exists";
 const FILENAME_HEADER = "X-Sudoku-Filename";
 /** Request header: the Folder the page asks the host to write (`data_dir` or `default`). */
 const FOLDER_HEADER = "X-Sudoku-Folder";
-/** Request header: the kind of the file the page has bound; absent when nothing is bound. */
-const BOUND_FOLDER_HEADER = "X-Sudoku-Bound-Folder";
+/** Request header: `true` when the media store file the page names is the platform's default file. */
+const DEFAULT_HEADER = "X-Sudoku-Default";
 /** Request header: the Uri of a media store file the page wrote; absent for a path file. */
 const URI_HEADER = "X-Sudoku-Uri";
 const DELETE_FILE_HEADER = "X-Sudoku-Delete-File";
@@ -123,22 +123,21 @@ async function refusalText(res) {
 }
 
 /**
- * The Folder the host's answer names; the Folder asked for when the answer has no body (a fake host).
- * @param {{ json?: () => Promise<{ folder?: unknown } | null> }} res
- * @param {import("./types").Folder} asked
- * @returns {Promise<import("./types").Folder>}
+ * Whether the host's answer says it wrote the default file; false when the answer has no body (a fake host).
+ * @param {{ json?: () => Promise<{ is_default?: unknown } | null> }} res
+ * @returns {Promise<boolean>}
  */
-async function wroteFolder(res, asked) {
-  if (typeof res.json !== "function") return asked;
+async function wroteDefault(res) {
+  if (typeof res.json !== "function") return false;
   const payload = await res.json();
-  return typeof payload?.folder === "string" ? /** @type {import("./types").Folder} */ (payload.folder) : asked;
+  return payload?.is_default === true;
 }
 
-/** @typedef {{ folder?: import("./types").Folder, boundFolder?: import("./types").Folder | null, uri?: string | null }} CurrentFileWhere */
+/** @typedef {{ folder?: import("./types").Folder, isDefault?: boolean, uri?: string | null }} CurrentFileWhere */
 
 /**
- * POST to `/current-file`, naming the file by `saveName` in the headers; the host answers the Folder it
- * recorded. A refused write names which settings repair applies in `reason` (the host's header) and keeps
+ * POST to `/current-file`, naming the file by `saveName` in the headers; the host answers whether the file it
+ * recorded is the default file. A refused write names which settings repair applies in `reason` (the host's header) and keeps
  * the host's own sentence in `hostSaid`; the technical status stays in `error`, which is what core's log takes.
  * @param {BodyInit | undefined} body the bytes for the host to write; undefined for a pointer only
  * @param {typeof fetch} fetchFn
@@ -146,21 +145,21 @@ async function wroteFolder(res, asked) {
  * @param {CurrentFileWhere} where
  * @returns {Promise<import("./types").PointerWriteResult>}
  */
-async function postCurrentFile(body, fetchFn, saveName, { folder = saveTarget.FOLDER.DEFAULT, boundFolder = null, uri = null }) {
+async function postCurrentFile(body, fetchFn, saveName, { folder = saveTarget.FOLDER.DEFAULT, isDefault = false, uri = null }) {
   /** @type {Record<string, string>} */
   const headers = { "Content-Type": "application/octet-stream" };
   if (typeof saveName === "string" && saveName.length > 0) headers[FILENAME_HEADER] = saveName;
   headers[FOLDER_HEADER] = folder;
-  if (boundFolder) headers[BOUND_FOLDER_HEADER] = boundFolder;
+  if (isDefault) headers[DEFAULT_HEADER] = "true";
   if (uri) headers[URI_HEADER] = uri;
   const res = await fetchFn(CURRENT_FILE_PATH, { method: "POST", headers, body });
   if (!res.ok) return { ok: false, error: pointerErrorText(res, `current-file persist failed: ${res.status}`), hostSaid: await refusalText(res), reason: refusalReason(res) };
-  return { ok: true, folder: await wroteFolder(res, folder) };
+  return { ok: true, is_default: await wroteDefault(res) };
 }
 
 /**
  * Write SUD0 bytes as the host copy (`/current-file`). `folder` is the Folder asked for (`data_dir` keeps
- * it out of the visible folder), `boundFolder` the kind of the page's bound file (null when none).
+ * it out of the visible folder), `isDefault` whether the platform says the file is its default.
  * @param {Uint8Array} bytes
  * @param {typeof fetch} [fetchFn]
  * @param {string | null} [saveName]

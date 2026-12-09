@@ -68,7 +68,7 @@ export async function bootSudokuWebApp(root = document) {
 
     // Boot phase 5: wire the UI around the idle session.
     const session = sessionMod.createWebSessionFromStartup(boot);
-    sessionMod.syncCurrentFileLabels(session, root);
+    sessionMod.showCurrentFileLabel(null, root);
     board.renderBoard(boardEl, session.state);
     const app = appWire.wireSudokuApp({
       game: loaded,
@@ -84,7 +84,6 @@ export async function bootSudokuWebApp(root = document) {
     clientLog.clientLog("startup", "info", "ready");
 
     // Boot phase 6: core startup flow decides restore / new / idle; its dialogs need the splash gone.
-    startupMod.rememberStartupFile(globalThis.AndroidFileBridge, boot.startup_target);
     const outcome = await startupMod.runStartupFlow(loaded, boot, app.steps, app.showGame);
     clientLog.clientLog("startup", "info", "startup_flow_complete", { kind: outcome.kind });
   } catch (err) {

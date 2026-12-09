@@ -15,8 +15,6 @@ pub const file_name = "config.json";
 /// Keys of the file's top-level object: `{"config": {…}, "current_file": …}`.
 const CONFIG_KEY = "config";
 const CURRENT_FILE_KEY = "current_file";
-const CURRENT_FILE_FOLDER_KEY = "current_file_folder";
-const BOUND_FILE_FOLDER_KEY = "bound_file_folder";
 
 /// Errors from load/save/path resolution. A file the store will not use answers `System` and a write
 /// the system refused answers `WriteFailed`, each with its own log line naming the reason, so a
@@ -120,8 +118,8 @@ pub fn applyConfigJson(gpa: std.mem.Allocator, cfg: *config.Config, bytes: []con
     cfg.* = patched;
 }
 
-/// The whole file: `{"config": {…}, "current_file": …}` plus the real file's kind and, when
-/// there is one, the bound file's kind, newline-terminated.
+/// The whole file: `{"config": {…}, "current_file": …}` plus, when there is a current file, its
+/// default flag and scheme members, newline-terminated.
 fn writeFileJson(gpa: std.mem.Allocator, cfg: config.Config, target: ?SaveTarget) Error![]u8 {
     var aw = std.Io.Writer.Allocating.init(gpa);
     defer aw.deinit();
@@ -133,12 +131,8 @@ fn writeFileJson(gpa: std.mem.Allocator, cfg: config.Config, target: ?SaveTarget
     const locator = if (target) |t| t.locator else null;
     try s.write(locator);
     if (target) |t| {
-        try s.objectField(CURRENT_FILE_FOLDER_KEY);
-        try s.write(@tagName(t.folder));
-        if (t.bound_folder) |bound| {
-            try s.objectField(BOUND_FILE_FOLDER_KEY);
-            try s.write(@tagName(bound));
-        }
+        try s.objectField(save_target.IS_DEFAULT_KEY);
+        try s.write(t.is_default);
         try t.writeSchemeMembers(&s);
     }
     try s.endObject();
@@ -182,13 +176,12 @@ fn loadBytes(gpa: std.mem.Allocator, bytes: []const u8) Error!config.Config {
     return cfg;
 }
 
-/// The kind of place a JSON string member names; null when the member is absent or not a known
-/// folder name. The real file's kind reads `.other` for an absent or unknown member; the bound
-/// file's kind reads null.
-fn readFolder(object: std.json.ObjectMap, key: []const u8) ?save_target.Folder {
-    const json = object.get(key) orelse return null;
-    if (json != .string) return null;
-    return std.meta.stringToEnum(save_target.Folder, json.string);
+/// Whether the object's `is_default` member is true; false when it is absent or not a boolean,
+/// as in a file written before the member existed.
+fn readIsDefault(object: std.json.ObjectMap) bool {
+    const json = object.get(save_target.IS_DEFAULT_KEY) orelse return false;
+    if (json != .bool) return false;
+    return json.bool;
 }
 
 /// The file's save target, or null when the file or the `current_file` member is unusable.
@@ -204,10 +197,8 @@ fn loadSaveTargetBytes(gpa: std.mem.Allocator, bytes: []const u8, unusable: Unus
     const stored = parsed.value.object.get(CURRENT_FILE_KEY) orelse return null;
     if (stored != .string) return null;
     const locator = gpa.dupe(u8, stored.string) catch return Error.OutOfMemory;
-    // A file with no kind member is an older file: its real file reads as `other`.
-    const folder = readFolder(parsed.value.object, CURRENT_FILE_FOLDER_KEY) orelse .other;
-    const bound_folder = readFolder(parsed.value.object, BOUND_FILE_FOLDER_KEY);
-    var target = SaveTarget.init(folder, locator, bound_folder);
+    // An older file's folder members are ignored; with no `is_default` member the file is not the default.
+    var target = SaveTarget.init(locator, readIsDefault(parsed.value.object));
     // A file with no scheme member is an older file: a path target.
     target.scheme = try SaveTarget.readScheme(gpa, parsed.value.object);
     return target;
@@ -270,7 +261,7 @@ pub fn loadCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8)
 }
 
 /// Updates only the current-file pointer, keeping the stored Config; a stored Config the read refuses
-/// is refused too, not replaced by defaults. The pointer is written with the safe `other` kind.
+/// is refused too, not replaced by defaults. The pointer is written as a file that is not the default.
 pub fn setCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, current_file: ?[]const u8) Error!void {
     const target: ?SaveTarget = if (current_file) |loc|
         SaveTarget.other(loc)
@@ -279,7 +270,7 @@ pub fn setCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, 
     return setSaveTarget(gpa, io, data_dir, target);
 }
 
-/// Persists the save target (the pointer and both kinds), keeping the stored Config; a stored
+/// Persists the save target (the pointer, its default flag and scheme), keeping the stored Config; a stored
 /// Config the read refuses is refused too, not replaced by defaults.
 pub fn setSaveTarget(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, target: ?SaveTarget) Error!void {
     const cfg = try loadOrDefault(gpa, io, data_dir);
@@ -771,7 +762,7 @@ test "save keeps the stored current_file pointer" {
     try std.testing.expectEqualStrings("/tmp/sudoku_restore_preserve.sud", current.?);
 }
 
-test "setSaveTarget round-trips the real file's kind and the bound file's kind" {
+test "setSaveTarget round-trips the default flag" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -779,34 +770,35 @@ test "setSaveTarget round-trips the real file's kind and the bound file's kind" 
     defer std.testing.allocator.free(data_path);
 
     try save(std.testing.allocator, io, data_path, nonDefaultConfig());
-    const stored = SaveTarget.init(.other, "/games/a.sud", .default);
-    try setSaveTarget(std.testing.allocator, io, data_path, stored);
+    try setSaveTarget(std.testing.allocator, io, data_path, SaveTarget.defaultFile("/games/a.sud"));
 
     const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
     defer std.testing.allocator.free(target.locator);
-    try std.testing.expectEqual(save_target.Folder.other, target.folder);
     try std.testing.expectEqualStrings("/games/a.sud", target.locator);
-    try std.testing.expectEqual(save_target.Folder.default, target.bound_folder.?);
+    try std.testing.expect(target.is_default);
 }
 
-test "an older file with no kind member reads the real file as other and the bound file as none" {
+test "an older file with folder members and no is_default reads as a file that is not the default" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
     defer std.testing.allocator.free(data_path);
 
-    // An older app wrote only current_file, no kind members.
-    try tmp.dir.writeFile(io, .{ .sub_path = file_name, .data = "{\"config\":{\"theme\":\"light\"},\"current_file\":\"/games/a.sud\"}" });
+    // An older app wrote folder kind members; they are ignored.
+    const older_file =
+        \\{"config":{"theme":"light"},"current_file":"/games/a.sud",
+        \\"current_file_folder":"default","bound_file_folder":"default"}
+    ;
+    try tmp.dir.writeFile(io, .{ .sub_path = file_name, .data = older_file });
 
     const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
     defer std.testing.allocator.free(target.locator);
-    try std.testing.expectEqual(save_target.Folder.other, target.folder);
     try std.testing.expectEqualStrings("/games/a.sud", target.locator);
-    try std.testing.expectEqual(@as(?save_target.Folder, null), target.bound_folder);
+    try std.testing.expect(!target.is_default);
 }
 
-test "a file with members this app does not know still yields its current file and kinds" {
+test "a file with members this app does not know still yields its current file" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -816,35 +808,32 @@ test "a file with members this app does not know still yields its current file a
     // A newer app may add members at the top level; a reader that does not know them must skip them.
     const newer_file =
         \\{"config":{"theme":"light"},"current_file":"/games/a.sud",
-        \\"current_file_folder":"data_dir","bound_file_folder":"default","future_member":{"x":1}}
+        \\"is_default":true,"future_member":{"x":1}}
     ;
     try tmp.dir.writeFile(io, .{ .sub_path = file_name, .data = newer_file });
 
     const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
     defer std.testing.allocator.free(target.locator);
-    try std.testing.expectEqual(save_target.Folder.data_dir, target.folder);
     try std.testing.expectEqualStrings("/games/a.sud", target.locator);
-    try std.testing.expectEqual(@as(?save_target.Folder, .default), target.bound_folder);
+    try std.testing.expect(target.is_default);
 }
 
-test "save keeps the stored kinds beside the current_file pointer" {
+test "save keeps the stored default flag beside the current_file pointer" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
     defer std.testing.allocator.free(data_path);
 
-    const stored = SaveTarget.init(.data_dir, "/games/a.sud", null);
-    try setSaveTarget(std.testing.allocator, io, data_path, stored);
+    try setSaveTarget(std.testing.allocator, io, data_path, SaveTarget.defaultFile("/games/a.sud"));
     var cfg = config.Config.default();
     cfg.theme = .light;
     try save(std.testing.allocator, io, data_path, cfg);
 
     const target = (try loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
     defer std.testing.allocator.free(target.locator);
-    try std.testing.expectEqual(save_target.Folder.data_dir, target.folder);
     try std.testing.expectEqualStrings("/games/a.sud", target.locator);
-    try std.testing.expectEqual(@as(?save_target.Folder, null), target.bound_folder);
+    try std.testing.expect(target.is_default);
 }
 
 test "a media store target round-trips its uri and a path target reads as path scheme" {

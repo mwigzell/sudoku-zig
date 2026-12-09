@@ -1,7 +1,6 @@
 // file_menu.js — File menu: each item runs its command through core with the platform's step handlers.
 
 import * as statusBar from "../status_bar.js";
-import * as sessionMod from "../flows/session.js";
 import * as settings from "./settings.js";
 import * as board from "../board.js";
 import * as menuBarMod from "./menu_bar.js";
@@ -211,5 +210,4 @@ export function wireFileMenu(
   wireAutoSave(controls.autoSave, wiring);
   wireExport(controls.export, wiring);
 
-  sessionMod.syncCurrentFileLabels(session);
 }

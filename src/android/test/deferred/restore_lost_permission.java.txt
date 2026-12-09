@@ -32,7 +32,7 @@
         needPickerItem(chosenName).click();
         final String pickedHash = awaitFileHashOtherThan(chosenPath, savedHash);
         assertEquals("the binding stays", chosenName, awaitBoundName());
-        awaitStoredBoundKind("other");
+        awaitStoredIsDefault(false);
 
         fillAnEmptyCell();
         awaitFileHashOtherThan(chosenPath, pickedHash);

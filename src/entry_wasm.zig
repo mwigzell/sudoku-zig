@@ -245,6 +245,14 @@ export fn getState() callconv(.c) u32 {
     return returnJson(out);
 }
 
+/// The session's current file as a `SaveTarget` on the wire, or `null` when there is none: the one
+/// value the page reads back instead of keeping its own copy.
+export fn getCurrentTarget() callconv(.c) u32 {
+    const out = outBuffer();
+    boundary.writeCurrentTargetJson(out, file_session.currentFile()) catch |err| return exportWriteFailed(out, err);
+    return returnJson(out);
+}
+
 /// Serialize full game state to SUD0 bytes in the shared out buffer.
 /// Success: byte length. Failure: JSON status ptr (same convention as other exports).
 export fn toSaveFormat() callconv(.c) u32 {

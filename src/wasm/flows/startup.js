@@ -24,15 +24,12 @@ export function assertWebBootConfig(config, table, label = "boot.config") {
 
 /**
  * Required keys from `/host-config.json` before engine bootstrap: the config object and the host's file facts.
- * @param {{ config?: unknown, default_save_filename?: string, startup_save_path?: string | null, startup_target?: import("../types").SaveTarget | null }} hostCfg
+ * @param {{ config?: unknown, startup_save_path?: string | null, startup_target?: import("../types").SaveTarget | null }} hostCfg
  * @param {string} [label]
  */
 export function assertHostStartupConfig(hostCfg, label = "host-config") {
   if (!hostCfg?.config || typeof hostCfg.config !== "object") {
     throw new Error(`${label}: missing config object`);
-  }
-  if (hostCfg.default_save_filename === undefined) {
-    throw new Error(`${label}: missing default_save_filename`);
   }
   if (hostCfg.startup_save_path === undefined) {
     throw new Error(`${label}: missing startup_save_path`);
@@ -67,7 +64,6 @@ export async function initializeWebSession(game, { fetchFn } = {}) {
     config: game.getConfig(),
     config_table: game.getConfigTable(),
     msg: boot.msg ?? null,
-    default_save_filename: hostCfg.default_save_filename,
     startup_save_path: hostCfg.startup_save_path ?? null,
     startup_target: hostCfg.startup_target ?? null,
   };
@@ -86,15 +82,4 @@ export function runStartupFlow(game, boot, steps, onShown) {
     ? { flow: stepRunner.FLOW_STARTUP, path: boot.startup_save_path, target: boot.startup_target }
     : { flow: stepRunner.FLOW_STARTUP };
   return stepRunner.runFlow(game, start, steps, onShown);
-}
-
-/**
- * Tell the Android bridge which file the host remembers, so its next save goes there. Only a media store
- * target names such a file; any other target, or no bridge, leaves the bridge alone.
- * @param {import("../types").AndroidFileBridge | undefined} bridge
- * @param {import("../types").SaveTarget | null | undefined} target
- */
-export function rememberStartupFile(bridge, target) {
-  if (!bridge || target?.scheme !== "media_store") return;
-  bridge.setCurrentFile(target.uri, target.locator);
 }

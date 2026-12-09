@@ -13,11 +13,11 @@ const { noPromptDialog, promptDialogStub, hostFetch, moveWithAutosave, postedCur
 {
   // First autosave with nothing on disk writes the host default file and binds its name.
   const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1, 2, 3]) }) }, { autoSave: true });
-  const session = { config: { auto_save: true }, default_save_filename: "sudoku.sud", boundFilename: null };
+  const session = { config: { auto_save: true } };
   const host = hostFetch({ exists: false });
   const outcome = await moveWithAutosave(game, session, { fetchFn: host.fetchFn });
   assert.equal(outcome.kind, "done");
-  assert.equal(session.boundFilename, "sudoku.sud");
+  assert.equal(game.getCurrentTarget()?.locator, "sudoku.sud");
   assert.equal(postedCurrentFile(host.calls)?.init?.headers?.["X-Sudoku-Folder"], "default", "host file is the user's file");
 }
 
@@ -25,7 +25,7 @@ const { noPromptDialog, promptDialogStub, hostFetch, moveWithAutosave, postedCur
   // Commands outside the core trigger list write nothing.
   const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }) }, { autoSave: true });
   const host = hostFetch();
-  const session = { default_save_filename: "sudoku.sud" };
+  const session = {};
   const persisted = [];
   const outcome = await stepRunner.runCommand(game, { action: "set_config", field: "show_region", value: true }, {
     ...webSteps.webSteps(game, session, { fetchFn: host.fetchFn }),
@@ -43,7 +43,7 @@ const { noPromptDialog, promptDialogStub, hostFetch, moveWithAutosave, postedCur
 /** Session continuing `handle.sud` through the host, which records each write into `writes`. */
 async function hostAutosaveSetup(writes) {
   const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([4, 2]) }) }, { autoSave: true, opened: "handle.sud" });
-  const session = { config: { auto_save: true }, boundFilename: "handle.sud" };
+  const session = { config: { auto_save: true } };
   const fetchFn = async (url, init) => {
     // The handle's file is already there: core's continuation rule then replaces it without asking.
     if (url === "./current-file-exists") return { ok: true, status: 200, json: async () => ({ exists: true }) };
@@ -93,7 +93,7 @@ function refusingHost(reason, body) {
   const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([3]) }) }, { autoSave: true, newGame: true });
   const status = countingStatus();
   const prompts = promptDialogStub();
-  const session = { config: { auto_save: true }, default_save_filename: "sudoku.sud", boundFilename: null };
+  const session = { config: { auto_save: true } };
   const outcome = await moveWithAutosave(game, session, {
     fetchFn: refusingHost("settings_unwritable", coreText.WRITTEN_SETTINGS_WRITE_FAILED_MSG),
     statusEl: status,
@@ -113,7 +113,7 @@ function refusingHost(reason, body) {
   const status = countingStatus();
   const prompts = promptDialogStub();
   const hostSaid = "The host wrote this and named no refusal.";
-  const session = { config: { auto_save: true }, default_save_filename: "sudoku.sud", boundFilename: null };
+  const session = { config: { auto_save: true } };
   const outcome = await moveWithAutosave(game, session, { fetchFn: refusingHost(null, hostSaid), statusEl: status, promptDialog: prompts });
 
   assert.equal(status.textContent, hostSaid, "the host's own words are still shown");
@@ -125,7 +125,7 @@ function refusingHost(reason, body) {
   // An opened game continues its file: the first autosave writes without a replace question.
   const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([9]) }) }, { autoSave: true, opened: "autosave.sud" });
   const host = hostFetch({ exists: true });
-  await moveWithAutosave(game, { config: { auto_save: true }, boundFilename: "autosave.sud" }, { fetchFn: host.fetchFn, promptDialog: noPromptDialog("continued file must not ask") });
+  await moveWithAutosave(game, { config: { auto_save: true } }, { fetchFn: host.fetchFn, promptDialog: noPromptDialog("continued file must not ask") });
   assert.equal(postedCurrentFile(host.calls)?.init?.headers?.["X-Sudoku-Filename"], "autosave.sud");
 }
 
@@ -135,7 +135,7 @@ function refusingHost(reason, body) {
   let firstWriteResolve = null;
   let currentSnapshot = new Uint8Array([1]);
   const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: currentSnapshot }) }, { autoSave: true, opened: "autosave.sud" });
-  const session = { config: { auto_save: true }, boundFilename: "autosave.sud" };
+  const session = { config: { auto_save: true } };
   const fetchFn = async (url, init) => {
     if (url === "./current-file-exists") return { ok: true, json: async () => ({ exists: true }) };
     if (url === "./current-file") {
@@ -166,12 +166,12 @@ function refusingHost(reason, body) {
 }
 
 {
-  // The write answers one SaveTarget: the host's Folder and the name written.
+  // The write answers one SaveTarget: the name written and whether the host says it is the default file.
   const game = { toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }) };
-  const answer = { ok: true, status: 200, json: async () => ({ ok: true, folder: "default" }) };
+  const answer = { ok: true, status: 200, json: async () => ({ ok: true, is_default: true }) };
   const fetchFn = async () => answer;
-  const session = { config: { auto_save: true }, default_save_filename: "sudoku.sud", boundFilename: null };
+  const session = { config: { auto_save: true } };
   const steps = webSteps.webSteps(game, session, { fetchFn });
-  const wrote = await steps.autosave({ name: "sudoku.sud", replace: true });
-  assert.deepEqual(wrote.target, saveTarget.init("default", "sudoku.sud"));
+  const wrote = await steps.autosave({ target: saveTarget.init("sudoku.sud", false), replace: true });
+  assert.deepEqual(wrote.target, saveTarget.init("sudoku.sud", true));
 }

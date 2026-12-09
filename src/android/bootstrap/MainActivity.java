@@ -46,8 +46,6 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import android.window.SplashScreenView;
 
-import org.json.JSONException;
-import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -76,29 +74,7 @@ public final class MainActivity extends Activity {
     private static final String OPENED_FALLBACK_NAME = "opened.sud";
     private static final String DISMISS_PROMPT_JS = "window.__sudokuDismissPrompt && window.__sudokuDismissPrompt();";
     private static final String DEFAULT_VISIBLE_SAVE_DIR = Environment.DIRECTORY_DOWNLOADS + "/" + JniHost.defaultFolderName();
-    /** Bridge reason: this install may not write the file (an earlier install created it, or its permission is gone). */
     private static final String CLIENT_LOG_SCRIPT = "/client_log.js";
-    private static final String REASON_TAKEN = "taken";
-    /** Bridge result keys, read by `flows/android_steps.js`. */
-    private static final String KEY_OK = "ok";
-    private static final String KEY_CANCELLED = "cancelled";
-    private static final String KEY_ERROR = "error";
-    private static final String KEY_REASON = "reason";
-    private static final String KEY_NAME = "name";
-    private static final String KEY_BOUND = "bound";
-    private static final String KEY_URI = "uri";
-    private static final String BOUND_DEFAULT = "default";
-    private static final String BOUND_OTHER = "other";
-    private static final String KEY_BASE64 = "base64";
-    private static final String JSON_FAILED_FALLBACK = "{\"" + KEY_OK + "\":false}";
-    /** Failure kinds the bridge reports to JS; core words what the user sees, the kind and detail are logged. */
-    private static final String FAILED_SAVE = "save_failed";
-    /** Internal sentinel: the bound file's backing is gone, so the caller unbinds and falls back to a fresh file. */
-    private static final String FAILED_GONE = "gone";
-    private static final String FAILED_OPEN = "open_failed";
-    private static final String FAILED_NO_CURRENT_FILE = "no_current_file";
-    private static final String FAILED_INTERRUPTED = "interrupted";
-    private static final String FAILED_PAYLOAD = "invalid_payload";
     private static final String EXTERNAL_STORAGE_DOCUMENTS_AUTHORITY = "com.android.externalstorage.documents";
     private static final String PRIMARY_VOLUME_DOC_PREFIX = "primary:";
     private static final String THEME_LIGHT = "light";
@@ -124,8 +100,6 @@ public final class MainActivity extends Activity {
     private final Object pickerLock = new Object();
     private ActivityResultWaiter openWaiter;
     private ActivityResultWaiter saveWaiter;
-    /** The current file, guarded by `pickerLock`; null when there is none. */
-    private SaveHandle currentFile;
     private String pendingSystemBarsTheme;
     private boolean webBootReady;
     /** While a prompt is open Back dismisses it instead of leaving the app. */
@@ -484,56 +458,21 @@ public final class MainActivity extends Activity {
         }, remaining);
     }
 
-    /** One bridge result object; keys and values alternate. */
-    private static String jsonResult(Object... keysAndValues) {
-        final JSONObject out = new JSONObject();
-        try {
-            for (int i = 0; i + 1 < keysAndValues.length; i += 2) out.put((String) keysAndValues[i], keysAndValues[i + 1]);
-        } catch (JSONException err) {
-            Log.e(LOG_IDENTITY, "bridge result JSON failed: " + err);
-            return JSON_FAILED_FALLBACK;
-        }
-        return out.toString();
+    /** A save succeeded; `is_default` says whether `uri` is the platform's default file. */
+    private BridgeResult savedTo(String name, Uri uri) {
+        return BridgeResult.saved(name, uri, isDefaultFile(uri));
     }
 
-    private static String jsonCancelled() {
-        return jsonResult(KEY_OK, false, KEY_CANCELLED, true);
-    }
-
-    private static String jsonFailed(String reason) {
-        return jsonResult(KEY_OK, false, KEY_ERROR, reason);
-    }
-
-    private static String jsonFailed(String kind, Throwable cause) {
-        return jsonFailed(kind + ": " + cause);
-    }
-
-    private static String jsonTaken(String name) {
-        return jsonResult(KEY_OK, false, KEY_REASON, REASON_TAKEN, KEY_NAME, name);
-    }
-
-    /** A save succeeded; `bound` is the bound file's kind, left out when nothing is bound. */
-    private String jsonSaveOk(String name) {
-        return jsonResult(KEY_OK, true, KEY_NAME, name, KEY_BOUND, boundKind(), KEY_URI, currentUriText());
-    }
-
-    /** An open succeeded; `bound` is the bound file's kind, left out when nothing is bound. */
-    private String jsonOpenOk(String name, String base64) {
-        return jsonResult(KEY_OK, true, KEY_NAME, name, KEY_BASE64, base64, KEY_BOUND, boundKind(), KEY_URI, currentUriText());
-    }
-
-    /** The bound file's Uri as text for the page, null (left out of the answer) when nothing is bound. */
-    private String currentUriText() {
-        synchronized (pickerLock) {
-            return currentFile == null ? null : currentFile.uri.toString();
-        }
+    /** An open succeeded; `is_default` says whether `uri` is the platform's default file. */
+    private BridgeResult openedFrom(String name, String base64, Uri uri) {
+        return BridgeResult.opened(name, base64, uri, isDefaultFile(uri));
     }
 
     /**
      * Whether `bound` is the default file: the app's own entry `owned`, or a picked document in the default folder
      * under the default name. A picker returns a file as a document Uri (`primary:Download/Sudoku/<name>`), never
      * equal to MediaStore's Uri for it, so the id decides. The app need not own a picked file to write it: the
-     * picker's grant is enough, so ownership does not gate the kind.
+     * picker's grant is enough, so ownership does not gate the answer.
      */
     private boolean isDefaultFileEntry(Uri bound, String name, Uri owned) {
         if (owned != null && bound.equals(owned)) return true;
@@ -543,87 +482,24 @@ public final class MainActivity extends Activity {
         return defaultDocumentId.equals(DocumentsContract.getDocumentId(bound));
     }
 
-    /** `default` for the default file in the default folder, else `other`; null when nothing is bound. */
-    private String boundKind() {
-        final Uri bound = currentUri();
-        if (bound == null) return null;
+    /** Whether `bound` is the default file. */
+    private boolean isDefaultFile(Uri bound) {
         final String name = displayNameOf(bound, DEFAULT_SAVE_FILENAME);
         final Uri owned = findOwnedDefaultVisible(name);
-        final String kind = isDefaultFileEntry(bound, name, owned) ? BOUND_DEFAULT : BOUND_OTHER;
-        Log.d(LOG_IDENTITY, "bound kind " + kind + ": name=" + name + " bound=" + bound + " owned default entry=" + owned);
-        return kind;
+        final boolean isDefault = isDefaultFileEntry(bound, name, owned);
+        Log.d(LOG_IDENTITY, "is default " + isDefault + ": name=" + name + " bound=" + bound + " owned default entry=" + owned);
+        return isDefault;
     }
 
     /** Decode the page's Base64 payload and hand the bytes to `save`; a bad payload fails the call. */
-    private static String withPayload(String base64, Function<byte[], String> save) {
+    private static BridgeResult withPayload(String base64, Function<byte[], BridgeResult> save) {
         final byte[] bytes;
         try {
             bytes = Base64.decode(base64, Base64.DEFAULT);
         } catch (IllegalArgumentException err) {
-            return jsonFailed(FAILED_PAYLOAD, err);
+            return BridgeResult.failed(BridgeFailure.PAYLOAD, err);
         }
         return save.apply(bytes);
-    }
-
-    /** Make `uri` the current file, named as the provider names it, else `fallbackName`. */
-    private void rememberCurrentFile(Uri uri, String fallbackName) {
-        if (uri == null) return;
-        final SaveHandle handle = new SaveHandle(uri, displayNameOf(uri, fallbackName));
-        synchronized (pickerLock) {
-            currentFile = handle;
-        }
-    }
-
-    /**
-     * The file the app saves to: where it is (`uri`) and the name the player sees. The one place this pair lives;
-     * `config.json` keeps it between runs and the page hands it back at startup.
-     */
-    private static final class SaveHandle {
-        final Uri uri;
-        final String name;
-
-        SaveHandle(Uri uri, String name) {
-            this.uri = uri;
-            this.name = name;
-        }
-    }
-
-    private String currentNameOr(String fallback) {
-        synchronized (pickerLock) {
-            if (currentFile != null && !currentFile.name.isEmpty()) return currentFile.name;
-        }
-        return fallback;
-    }
-
-    /** The bound file, or null; a bound file deleted outside the app is unbound here, so nothing asks to replace it. */
-    private Uri currentUri() {
-        final Uri uri;
-        synchronized (pickerLock) {
-            uri = currentFile == null ? null : currentFile.uri;
-        }
-        if (uri == null || !isGone(uri)) return uri;
-        Log.i(LOG_IDENTITY, "bound file " + uri + " is gone; unbinding it");
-        forgetCurrentFileBinding(uri);
-        return null;
-    }
-
-    /** Whether the provider no longer lists `uri`; a file it cannot answer for (e.g. no permission) is not gone. */
-    private boolean isGone(Uri uri) {
-        final String[] projection = new String[] { OpenableColumns.DISPLAY_NAME };
-        try (Cursor cursor = getContentResolver().query(uri, projection, null, null, null)) {
-            return cursor != null && !cursor.moveToFirst();
-        } catch (RuntimeException err) {
-            Log.i(LOG_IDENTITY, "expected: cannot look up bound file " + uri + "; keeping it bound (" + err + ")");
-            return false;
-        }
-    }
-
-    /** Drop the binding to `uri`, unless another file was bound meanwhile. */
-    private void forgetCurrentFileBinding(Uri uri) {
-        synchronized (pickerLock) {
-            if (currentFile == null || !uri.equals(currentFile.uri)) return;
-            currentFile = null;
-        }
     }
 
     private ActivityResultWaiter beginWaiterFor(int requestCode) {
@@ -689,9 +565,8 @@ public final class MainActivity extends Activity {
         return fallback;
     }
 
-    /** Every picker starts in the bound file's folder, else in the default folder; the player can still browse away. */
-    private void startInGameFolder(Intent picker) {
-        final Uri bound = currentUri();
+    /** Every picker starts in the folder of `bound` (the current file, or null), else in the default folder; the player can still browse away. */
+    private void startInGameFolder(Intent picker, Uri bound) {
         final Uri folder = bound != null ? folderOf(bound) : null;
         picker.putExtra(DocumentsContract.EXTRA_INITIAL_URI, folder != null ? folder : DocumentsContract.buildDocumentUri(
             EXTERNAL_STORAGE_DOCUMENTS_AUTHORITY, PRIMARY_VOLUME_DOC_PREFIX + DEFAULT_VISIBLE_SAVE_DIR));
@@ -713,12 +588,12 @@ public final class MainActivity extends Activity {
     }
 
     /** Let the player pick a file of `mimeTypes` and read it; a saved game becomes the current file, a puzzle does not. */
-    private String readViaPicker(String[] mimeTypes, boolean bindsFile, String fallbackName) {
+    private BridgeResult readViaPicker(String[] mimeTypes, boolean bindsFile, String fallbackName, Uri start) {
         final Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.setType(mimeTypes[0]);
         pick.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
-        startInGameFolder(pick);
+        startInGameFolder(pick, start);
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         if (bindsFile) {
             pick.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
@@ -730,21 +605,20 @@ public final class MainActivity extends Activity {
             result = awaitResultIntent(REQUEST_OPEN_DOCUMENT, pick);
         } catch (InterruptedException err) {
             Thread.currentThread().interrupt();
-            return jsonFailed(FAILED_INTERRUPTED, err);
+            return BridgeResult.failed(BridgeFailure.INTERRUPTED, err);
         }
-        if (result == null || result.getData() == null) return jsonCancelled();
+        if (result == null || result.getData() == null) return BridgeResult.cancelled();
         if (bindsFile) rememberPersistedPermission(result);
         final Uri uri = result.getData();
         final String name = displayNameOf(uri, fallbackName);
 
         try {
             final byte[] bytes = readAllBytes(uri);
-            if (bytes == null) return jsonFailed(FAILED_OPEN);
-            if (bindsFile) rememberCurrentFile(uri, name);
+            if (bytes == null) return BridgeResult.failed(BridgeFailure.OPEN);
             final String base64 = Base64.encodeToString(bytes, Base64.NO_WRAP);
-            return jsonOpenOk(name, base64);
+            return openedFrom(name, base64, uri);
         } catch (IOException err) {
-            return jsonFailed(FAILED_OPEN, err);
+            return BridgeResult.failed(BridgeFailure.OPEN, err);
         }
     }
 
@@ -761,50 +635,48 @@ public final class MainActivity extends Activity {
     }
 
     /** Read the current file for restore; a failure says why, and the page then restores from the host's copy. */
-    private String readCurrentFile() {
-        final Uri uri = currentUri();
-        if (uri == null) return jsonFailed(FAILED_NO_CURRENT_FILE);
+    private BridgeResult readCurrentFile(SaveTarget target) {
+        final Uri uri = target.existingUri(getContentResolver());
+        if (uri == null) return BridgeResult.failed(BridgeFailure.NO_CURRENT_FILE);
         try {
             final byte[] bytes = readAllBytes(uri);
-            if (bytes == null) return jsonFailed(FAILED_OPEN);
+            if (bytes == null) return BridgeResult.failed(BridgeFailure.OPEN);
             Log.i(LOG_IDENTITY, "restore read the current file " + uri);
-            return jsonOpenOk(currentNameOr(""), Base64.encodeToString(bytes, Base64.NO_WRAP));
+            return openedFrom(displayNameOf(uri, ""), Base64.encodeToString(bytes, Base64.NO_WRAP), uri);
         } catch (IOException | SecurityException err) {
             Log.w(LOG_IDENTITY, "restore could not read the current file " + uri + ": " + err);
-            return jsonFailed(FAILED_OPEN, err);
+            return BridgeResult.failed(BridgeFailure.OPEN, err);
         }
     }
 
-    /** Write `bytes` to `uri`; null when written, else the failure result. A missing backing file is reported distinctly so the caller can unbind and fall back. */
-    private String writeBytes(Uri uri, byte[] bytes) {
+    /** Write `bytes` to `uri`; null when written, else the failure result. A missing backing file answers `BridgeResult.GONE` so the caller can unbind and fall back. */
+    private BridgeResult writeBytes(Uri uri, byte[] bytes) {
         try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
-            if (out == null) return jsonFailed(FAILED_SAVE);
+            if (out == null) return BridgeResult.failed(BridgeFailure.SAVE);
             out.write(bytes);
             out.flush();
             return null;
         } catch (FileNotFoundException err) {
             Log.i(LOG_IDENTITY, "expected: bound file backing is gone; falling back to a fresh default file (" + err + ")");
-            return FAILED_GONE;
+            return BridgeResult.GONE;
         } catch (IOException err) {
-            return jsonFailed(FAILED_SAVE, err);
+            return BridgeResult.failed(BridgeFailure.SAVE, err);
         }
     }
 
     /** Write the saved game to `uri` and bind it; a file this install has no permission for is reported as taken, and a gone file is unbound, deleted, and falls back to the default visible file. */
-    private String saveBytesTo(Uri uri, byte[] bytes, String fallbackName) {
-        final String failed;
+    private BridgeResult saveBytesTo(Uri uri, byte[] bytes, String fallbackName) {
+        final BridgeResult failed;
         try {
             failed = writeBytes(uri, bytes);
         } catch (SecurityException err) {
             Log.w(LOG_IDENTITY, "no permission to write " + uri + ": " + err);
-            return jsonTaken(fallbackName);
+            return BridgeResult.taken(fallbackName);
         }
         if (failed == null) {
-            rememberCurrentFile(uri, fallbackName);
-            return jsonSaveOk(currentNameOr(fallbackName));
+            return savedTo(displayNameOf(uri, fallbackName), uri);
         }
-        if (FAILED_GONE.equals(failed)) {
-            forgetCurrentFileBinding(uri);
+        if (failed.isGone()) {
             deleteDanglingEntry(uri);
             return saveToDefaultVisible(bytes, fallbackName);
         }
@@ -820,12 +692,12 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private Intent createDocumentIntent(String suggestedName, String mimeType) {
+    private Intent createDocumentIntent(String suggestedName, String mimeType, Uri start) {
         final Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         create.addCategory(Intent.CATEGORY_OPENABLE);
         create.setType(mimeType);
         create.putExtra(Intent.EXTRA_TITLE, suggestedName);
-        startInGameFolder(create);
+        startInGameFolder(create, start);
         create.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         create.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         create.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
@@ -833,21 +705,22 @@ public final class MainActivity extends Activity {
     }
 
     /** Let the player name a new file of `mimeType` and write `bytes` there; a saved game becomes the current file, a puzzle does not. */
-    private String writeViaCreatePicker(byte[] bytes, String suggestedName, String mimeType, boolean bindsFile) {
+    private BridgeResult writeViaCreatePicker(byte[] bytes, String suggestedName, String mimeType, boolean bindsFile, Uri start) {
         final Intent result;
         try {
-            result = awaitResultIntent(REQUEST_CREATE_DOCUMENT, createDocumentIntent(suggestedName, mimeType));
+            result = awaitResultIntent(REQUEST_CREATE_DOCUMENT, createDocumentIntent(suggestedName, mimeType, start));
         } catch (InterruptedException err) {
             Thread.currentThread().interrupt();
-            return jsonFailed(FAILED_INTERRUPTED, err);
+            return BridgeResult.failed(BridgeFailure.INTERRUPTED, err);
         }
-        if (result == null || result.getData() == null) return jsonCancelled();
+        if (result == null || result.getData() == null) return BridgeResult.cancelled();
         final Uri uri = result.getData();
         final String name = displayNameOf(uri, suggestedName);
         if (!bindsFile) {
-            final String failed = writeBytes(uri, bytes);
-            // A picker-created file cannot be gone; map the sentinel so a raw "gone" never reaches the bridge.
-            return failed == null ? jsonSaveOk(name) : (FAILED_GONE.equals(failed) ? jsonFailed(FAILED_SAVE) : failed);
+            final BridgeResult failed = writeBytes(uri, bytes);
+            // A picker-created file cannot be gone; map it so GONE never reaches the bridge.
+            if (failed == null) return savedTo(name, uri);
+            return failed.isGone() ? BridgeResult.failed(BridgeFailure.SAVE) : failed;
         }
         rememberPersistedPermission(result);
         return saveBytesTo(uri, bytes, name);
@@ -858,7 +731,7 @@ public final class MainActivity extends Activity {
      * A same-named file this install does not own (left by an earlier install) is never shadowed by a renamed copy;
      * the result reports it so core can ask the user to pick it or choose a new name.
      */
-    private String saveToDefaultVisible(byte[] bytes, String suggestedName) {
+    private BridgeResult saveToDefaultVisible(byte[] bytes, String suggestedName) {
         final String name = defaultVisibleName(suggestedName);
         final Uri owned = findOwnedDefaultVisible(name);
         if (owned != null) return saveBytesTo(owned, bytes, name);
@@ -871,9 +744,9 @@ public final class MainActivity extends Activity {
         try {
             uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
         } catch (RuntimeException err) {
-            return jsonFailed(FAILED_SAVE, err);
+            return BridgeResult.failed(BridgeFailure.SAVE, err);
         }
-        if (uri == null) return jsonFailed(FAILED_SAVE);
+        if (uri == null) return BridgeResult.failed(BridgeFailure.SAVE);
         if (name.equals(displayNameOf(uri, name))) return saveBytesTo(uri, bytes, name);
 
         try {
@@ -881,18 +754,18 @@ public final class MainActivity extends Activity {
         } catch (RuntimeException err) {
             Log.w(LOG_IDENTITY, "could not delete renamed entry " + uri + ": " + err);
         }
-        return jsonTaken(name);
+        return BridgeResult.taken(name);
     }
 
-    private String saveViaPickExisting(byte[] bytes) {
+    private BridgeResult saveViaPickExisting(byte[] bytes) {
         final Intent result;
         try {
             result = awaitResultIntent(REQUEST_OPEN_DOCUMENT, pickExistingIntent());
         } catch (InterruptedException err) {
             Thread.currentThread().interrupt();
-            return jsonFailed(FAILED_INTERRUPTED, err);
+            return BridgeResult.failed(BridgeFailure.INTERRUPTED, err);
         }
-        if (result == null || result.getData() == null) return jsonCancelled();
+        if (result == null || result.getData() == null) return BridgeResult.cancelled();
         rememberPersistedPermission(result);
         final Uri uri = result.getData();
         return saveBytesTo(uri, bytes, displayNameOf(uri, DEFAULT_SAVE_FILENAME));
@@ -924,7 +797,7 @@ public final class MainActivity extends Activity {
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.setType(MIME_OCTET_STREAM);
         pick.putExtra(Intent.EXTRA_MIME_TYPES, OPEN_MIME_TYPES);
-        startInGameFolder(pick);
+        startInGameFolder(pick, null);
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         pick.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         pick.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
@@ -933,29 +806,43 @@ public final class MainActivity extends Activity {
 
     /** One method per file step (`flows/android_steps.js`), plus the page's boot, theme, prompt and error signals. */
     private final class AndroidFileBridge {
-        /** The bound file, else a new file the player names. */
-        @JavascriptInterface
-        public String save(String base64, String suggestedName) {
-            return withPayload(base64, bytes -> {
-                final Uri uri = currentUri();
-                if (uri != null) return saveBytesTo(uri, bytes, currentNameOr(suggestedName));
-                return writeViaCreatePicker(bytes, suggestedName, MIME_OCTET_STREAM, true);
-            });
+        /** The file the page's SaveTarget JSON names while it is still there; null when it names none. */
+        private Uri existingFileOf(String targetJson) {
+            return SaveTarget.fromJson(targetJson).existingUri(getContentResolver());
         }
 
+        /** The file `targetJson` names, else a new file the player names. */
         @JavascriptInterface
-        public String saveAs(String base64, String suggestedName) {
-            return withPayload(base64, bytes -> writeViaCreatePicker(bytes, suggestedName, MIME_OCTET_STREAM, true));
+        public String save(String base64, String suggestedName, String targetJson) {
+            final Uri uri = existingFileOf(targetJson);
+            return withPayload(base64, bytes -> {
+                if (uri != null) return saveBytesTo(uri, bytes, suggestedName);
+                return writeViaCreatePicker(bytes, suggestedName, MIME_OCTET_STREAM, true, null);
+            }).toJson();
         }
 
-        /** The bound file, else the default visible file. */
+        /** A new file the player names; the picker starts beside the file `targetJson` names. */
         @JavascriptInterface
-        public String autosave(String base64, String suggestedName) {
+        public String saveAs(String base64, String suggestedName, String targetJson) {
+            final Uri start = existingFileOf(targetJson);
+            return withPayload(base64, bytes -> writeViaCreatePicker(bytes, suggestedName, MIME_OCTET_STREAM, true, start))
+                .toJson();
+        }
+
+        /** The file `targetJson` names, else the default visible file. */
+        @JavascriptInterface
+        public String autosave(String base64, String suggestedName, String targetJson) {
+            final Uri uri = existingFileOf(targetJson);
             return withPayload(base64, bytes -> {
-                final Uri uri = currentUri();
                 if (uri == null) return saveToDefaultVisible(bytes, suggestedName);
-                return saveBytesTo(uri, bytes, currentNameOr(suggestedName));
-            });
+                return saveBytesTo(uri, bytes, suggestedName);
+            }).toJson();
+        }
+
+        /** Whether the file `targetJson` names is still there; false when it names none or it was deleted. */
+        @JavascriptInterface
+        public boolean targetFileExists(String targetJson) {
+            return existingFileOf(targetJson) != null;
         }
 
         /** Whether this install's default visible file is there; another install's file is not seen here and answers taken on write. */
@@ -966,40 +853,31 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public String reclaimFile(String base64) {
-            return withPayload(base64, bytes -> saveViaPickExisting(bytes));
+            return withPayload(base64, bytes -> saveViaPickExisting(bytes)).toJson();
         }
 
+        /** Pick a saved game; the picker starts beside the file `targetJson` names. */
         @JavascriptInterface
-        public String open() {
-            return readViaPicker(OPEN_MIME_TYPES, true, OPENED_FALLBACK_NAME);
+        public String open(String targetJson) {
+            final Uri start = existingFileOf(targetJson);
+            return readViaPicker(OPEN_MIME_TYPES, true, OPENED_FALLBACK_NAME, start).toJson();
         }
 
         @JavascriptInterface
         public String importPuzzle() {
-            return readViaPicker(PUZZLE_MIME_TYPES, false, "");
+            return readViaPicker(PUZZLE_MIME_TYPES, false, "", null).toJson();
         }
 
         @JavascriptInterface
         public String exportPuzzle(String base64, String suggestedName) {
-            return withPayload(base64, bytes -> writeViaCreatePicker(bytes, suggestedName, MIME_TEXT_PLAIN, false));
+            return withPayload(base64, bytes -> writeViaCreatePicker(bytes, suggestedName, MIME_TEXT_PLAIN, false, null))
+                .toJson();
         }
 
-        /** The page hands back the file the host remembers (`config.json`), so the next save goes there. */
+        /** The bytes of the file `targetJson` names for restore, or why there are none. */
         @JavascriptInterface
-        public void setCurrentFile(String uri, String name) {
-            if (uri == null || uri.isEmpty()) return;
-            rememberCurrentFile(Uri.parse(uri), name);
-        }
-
-        /** The current file's bytes for restore, or why there are none. */
-        @JavascriptInterface
-        public String readCurrentFile() {
-            return MainActivity.this.readCurrentFile();
-        }
-
-        @JavascriptInterface
-        public String currentSudokuFileName() {
-            return currentNameOr("");
+        public String readCurrentFile(String targetJson) {
+            return MainActivity.this.readCurrentFile(SaveTarget.fromJson(targetJson)).toJson();
         }
 
         @JavascriptInterface

@@ -267,9 +267,9 @@ async function stepThrough(game, first, handlers) {
       case STEP_SAVE:
       case STEP_SAVE_AS:
       case STEP_AUTOSAVE: {
-        const target = { name: step.name, replace: step.replace === true };
+        const write = { target: step.target, replace: step.replace === true };
         const handler = GAME_WRITE_HANDLERS[step.step];
-        step = game.flowNext(wroteInput(await settle(() => handlers[handler](target)), target.name));
+        step = game.flowNext(wroteInput(await settle(() => handlers[handler](write)), write.target.locator));
         break;
       }
       case STEP_EXPORT_PUZZLE: {

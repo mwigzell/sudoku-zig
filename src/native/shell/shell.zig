@@ -599,7 +599,7 @@ test "startup restores the game and follows the kinds stored in config.json" {
     defer gpa.free(bytes);
     const locator = MemoryTransport.DIR ++ "/startup.sud";
     try transport.put(locator, bytes);
-    const stored = SaveTarget.init(.data_dir, locator, .other);
+    const stored = SaveTarget.other(locator);
     try config_store.setSaveTarget(gpa, io, data_path, stored);
 
     var cfg = test_defaults.testConfigDefaults();
@@ -616,8 +616,7 @@ test "startup restores the game and follows the kinds stored in config.json" {
     try app.runStartupFlow(remembered);
 
     const followed = app.file_session.currentFile().?;
-    try std.testing.expectEqual(save_target.Folder.data_dir, followed.folder);
-    try std.testing.expectEqual(@as(?save_target.Folder, .other), followed.bound_folder);
+    try std.testing.expect(!followed.is_default);
     try std.testing.expectEqualStrings(locator, followed.locator);
 }
 

@@ -1,8 +1,6 @@
 const std = @import("std");
 const command = @import("command.zig");
 const Config = @import("config.zig").Config;
-const save_defaults = @import("save_defaults.zig");
-const SaveTarget = @import("save_target.zig").SaveTarget;
 
 /// Shared write-intent categories for save persistence paths.
 pub const WriteIntent = enum {
@@ -63,7 +61,7 @@ pub const OverwriteInput = struct {
     intent: WriteIntent,
     target_exists: bool,
     write_context: WriteContext,
-    /// The file to replace is the app's own default file (see `isDefaultFile`).
+    /// The file to replace is the platform's own default file (`SaveTarget.is_default`).
     is_default_file: bool,
     /// The always_replace setting: replace the default file without asking.
     always_replace: bool,
@@ -84,15 +82,6 @@ pub const SavePolicy = struct {
         return .{ .auto_save = cfg.auto_save, .always_replace = cfg.always_replace };
     }
 };
-
-/// True when the file the player sees is the app's own default file: in the default folder
-/// and named `DEFAULT_SAVE_FILE`. `target` is the save target; returns false for any other file.
-/// The platform decides what "in the default folder" means: Android needs folder and name
-/// (ownership not required); web knows only the name, so the name alone reports `default`.
-pub fn isDefaultFile(target: SaveTarget) bool {
-    if (target.visibleFolder() != .default) return false;
-    return std.mem.eql(u8, target.displayName(), save_defaults.DEFAULT_SAVE_FILE);
-}
 
 /// Central overwrite policy:
 /// - writes to missing targets never prompt
@@ -255,15 +244,6 @@ test "overwrite policy follows the always-replace table" {
         });
         try std.testing.expectEqual(row.expected, actual);
     }
-}
-
-test "isDefaultFile is true only for the default file name in the default folder" {
-    const name = save_defaults.DEFAULT_SAVE_FILE;
-    try std.testing.expect(isDefaultFile(SaveTarget.init(.default, name, null)));
-    try std.testing.expect(!isDefaultFile(SaveTarget.init(.default, "other.sud", null)));
-    try std.testing.expect(!isDefaultFile(SaveTarget.init(.data_dir, name, null)));
-    try std.testing.expect(isDefaultFile(SaveTarget.init(.data_dir, name, .default)));
-    try std.testing.expect(!isDefaultFile(SaveTarget.init(.default, name, .other)));
 }
 
 test "SavePolicy reads both save settings from the config" {

@@ -1,50 +1,31 @@
-// session.js — the web session: the game core last showed, its bound file, and the file label in the menu bar.
+// session.js — the web session: the game core last showed, and the current-file label in the menu bar.
 
 import * as statusBar from "../status_bar.js";
 
 export const CURRENT_FILE_DESKTOP_ID = "current-file-desktop";
 export const CURRENT_FILE_UNSAVED_LABEL = "unsaved";
 
-export const REQUIRED_STARTUP_READY_KEYS = /** @type {const} */ (["default_save_filename"]);
-
-/** The web session before startup has shown a game: the engine's idle board, its Config and core's config table, and the remembered file name when the host has one.
- * @param {{ state: import("../types").GameState, legend: Record<string, boolean>, config: import("../types").Config, config_table: import("../types").ConfigTable, default_save_filename: string, startup_save_path?: string | null }} boot
+/** The web session before startup has shown a game: the engine's idle board, its Config and core's config table.
+ * @param {{ state: import("../types").GameState, legend: Record<string, boolean>, config: import("../types").Config, config_table: import("../types").ConfigTable }} boot
  */
 export function createWebSessionFromStartup(boot) {
-  for (const key of REQUIRED_STARTUP_READY_KEYS) {
-    if (boot?.[key] === undefined) {
-      throw new Error(`startup boot payload: missing ${key}`);
-    }
-  }
   return {
     state: boot.state,
     legend: boot.legend,
     config: boot.config,
     configTable: boot.config_table,
-    default_save_filename: boot.default_save_filename,
-    // A remembered file is the current file even when Auto Restore skips reading it.
-    boundFilename: boot.startup_save_path ? boot.default_save_filename : null,
   };
 }
 
 /**
- * Bound save target label shown in the menu-bar filename slot.
- * @param {{ boundFilename?: string | null } | null | undefined} session
- */
-export function currentFileLabel(session) {
-  const name = session?.boundFilename;
-  if (typeof name === "string" && name.length > 0) return name;
-  return CURRENT_FILE_UNSAVED_LABEL;
-}
-
-/**
- * Keeps desktop/mobile filename chrome in sync with session binding state.
- * @param {{ boundFilename?: string | null }} session
+ * Shows the file the displayed game belongs to in the menu-bar filename slot. The name comes from
+ * core's `show_game.file` or from the target a write reports; the page keeps no copy of it.
+ * @param {string | null} name null for a game with no file
  * @param {Document} [root]
  */
-export function syncCurrentFileLabels(session, root = globalThis.document) {
+export function showCurrentFileLabel(name, root = globalThis.document) {
   if (!root || typeof root.getElementById !== "function") return;
-  const label = currentFileLabel(session);
+  const label = typeof name === "string" && name.length > 0 ? name : CURRENT_FILE_UNSAVED_LABEL;
   const desktop = root.getElementById(CURRENT_FILE_DESKTOP_ID);
   if (desktop) desktop.textContent = label;
 }
@@ -81,5 +62,4 @@ export function applySessionOutcomeStatus(
 ) {
   applySessionOutcome(session, { state, legend, config });
   if (statusEl) statusBar.showStatusText(statusEl, msg);
-  syncCurrentFileLabels(session);
 }

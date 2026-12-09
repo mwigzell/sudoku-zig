@@ -1,0 +1,93 @@
+package com.wigzell.sudoku_zig;
+
+import android.content.ContentResolver;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+import android.util.Log;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Core's SaveTarget as the page hands it over the bridge: one JSON string per call (`save_target.zig`).
+ * Java never builds one; it reads the file a target names and reports results as plain fields.
+ */
+final class SaveTarget {
+    private static final String LOG_IDENTITY = "SudokuSaveTarget";
+    private static final String KEY_LOCATOR = "locator";
+    private static final String KEY_IS_DEFAULT = "is_default";
+    private static final String KEY_SCHEME = "scheme";
+    private static final String KEY_URI = "uri";
+    /** The scheme whose target carries the MediaStore or document Uri of a file already made. */
+    private static final String SCHEME_MEDIA_STORE = "media_store";
+
+    /** The page holds no file: it names none, so nothing exists to replace or read. */
+    static final SaveTarget NONE = new SaveTarget("", false, "", "");
+
+    /** Where the file goes or went: a bare name or a path; for a media store target, its display name. */
+    final String locator;
+    /** Whether the platform built this target as its own default file. */
+    final boolean isDefault;
+    /** The target's scheme, as core names it (`path` or `media_store`). */
+    final String scheme;
+    /** The media store Uri text of a made file; empty for any other scheme. */
+    final String uri;
+
+    private SaveTarget(String locator, boolean isDefault, String scheme, String uri) {
+        this.locator = locator;
+        this.isDefault = isDefault;
+        this.scheme = scheme;
+        this.uri = uri;
+    }
+
+    /**
+     * Read the target the page sent.
+     *
+     * @param json core's SaveTarget JSON; null or empty when the page holds no file
+     * @return the target, or {@link #NONE} when there is none or the page sent text that is not a target
+     */
+    static SaveTarget fromJson(String json) {
+        if (json == null || json.isEmpty()) return NONE;
+        try {
+            final JSONObject wire = new JSONObject(json);
+            return new SaveTarget(
+                wire.optString(KEY_LOCATOR, ""),
+                wire.optBoolean(KEY_IS_DEFAULT, false),
+                wire.optString(KEY_SCHEME, ""),
+                wire.optString(KEY_URI, ""));
+        } catch (JSONException err) {
+            Log.w(LOG_IDENTITY, "the page sent a target the bridge cannot read: " + err);
+            return NONE;
+        }
+    }
+
+    /** The Uri this target names, with no lookup; null when it names none (a plain path says only where a file would go). */
+    Uri mediaStoreUri() {
+        if (!SCHEME_MEDIA_STORE.equals(scheme) || uri.isEmpty()) return null;
+        return Uri.parse(uri);
+    }
+
+    /**
+     * The Uri of the file this target names while that file is still there.
+     *
+     * @param resolver the app's content resolver, which says whether the provider still lists the file
+     * @return the Uri, or null when the target names no file or the file was deleted outside the app
+     */
+    Uri existingUri(ContentResolver resolver) {
+        final Uri named = mediaStoreUri();
+        if (named == null || !isGone(resolver, named)) return named;
+        Log.i(LOG_IDENTITY, "target file " + locator + " (" + named + ") is gone; treating it as no file");
+        return null;
+    }
+
+    /** Whether the provider no longer lists `file`; a file it cannot answer for (e.g. no permission) is not gone. */
+    private static boolean isGone(ContentResolver resolver, Uri file) {
+        final String[] projection = new String[] { OpenableColumns.DISPLAY_NAME };
+        try (Cursor cursor = resolver.query(file, projection, null, null, null)) {
+            return cursor != null && !cursor.moveToFirst();
+        } catch (RuntimeException err) {
+            Log.i(LOG_IDENTITY, "expected: cannot look up bound file " + file + "; keeping it bound (" + err + ")");
+            return false;
+        }
+    }
+}

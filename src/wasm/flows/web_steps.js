@@ -32,28 +32,29 @@ export function webSteps(game, session, options = {}) {
   const ctx = steps.stepContext(game, session, options);
   const shared = steps.sharedSteps(ctx);
   /**
-   * Export ▸ Saved game: write the player's file once. The answer names the file and carries no
-   * target, so core shows the name and keeps the current file.
-   * @param {GameWrite} target
+   * Save As: write the player's file once. The answer names the file and its bare-name target, so
+   * core makes it the current file.
+   * @param {GameWrite} write
    * @returns {Promise<WriteResult>}
    */
-  const saveAs = async (target) => {
+  const saveAs = async (write) => {
     const serialized = ctx.game.toSaveFormat();
     if (!serialized.ok) return serialized;
-    const saved = await files.persistBytes(serialized.bytes, target.name, { win: ctx.win, download: ctx.download });
+    const saved = await files.persistBytes(serialized.bytes, write.target.locator, { win: ctx.win, download: ctx.download });
     if (!saved.ok) return saved;
     clientLog.clientLog(LOG_SCOPE, "info", "saved_game_exported", { name: saved.filename, bytes: serialized.bytes.length });
-    return { ok: true, name: saved.filename };
+    return { ok: true, name: saved.filename, target: saveTarget.init(saved.filename, false) };
   };
 
   /**
    * Save and autosave: one write through the host to the handle's file; never a picker.
-   * @param {GameWrite} target
+   * @param {GameWrite} write
    * @returns {Promise<WriteResult>}
    */
-  const writeHandle = async (target) => {
-    if (!target.replace && (await hostApi.hostCurrentFileExists(target.name, ctx.fetchFn))) return steps.EXISTS;
-    return steps.writeGame(ctx, null, target.name, { folder: FOLDER.DEFAULT });
+  const writeHandle = async (write) => {
+    const name = write.target.locator;
+    if (!write.replace && (await hostApi.hostCurrentFileExists(name, ctx.fetchFn))) return steps.EXISTS;
+    return steps.writeGame(ctx, null, name, { folder: FOLDER.DEFAULT });
   };
 
   return {
@@ -62,12 +63,13 @@ export function webSteps(game, session, options = {}) {
     saveAs,
     autosave: writeHandle,
     reclaimFile: () => ({ ok: false, error: NO_RECLAIM_REASON }),
-    /** Import ▸ Saved game: read the player's file once; the handle stays the host's file. */
+    /** Open: read the player's file; its bare name is the web's target for it (a browser holds no path). */
     open: async () => {
       const picked = await ctx.pick();
       if (!picked.ok) return picked;
       clientLog.clientLog(LOG_SCOPE, "info", "saved_game_imported", { name: picked.name ?? null, bytes: picked.bytes.length });
-      return picked;
+      if (typeof picked.name !== "string" || picked.name.length === 0) return picked;
+      return { ...picked, target: saveTarget.init(picked.name, false) };
     },
     importPuzzle: () => ctx.pick({ types: files.puzzleTextPickerTypes, accept: files.PUZZLE_TEXT_ACCEPT }),
   };

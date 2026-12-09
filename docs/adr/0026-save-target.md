@@ -1,6 +1,6 @@
 # ADR-0026 — A save target is where the app's own file lives
 
-Status: accepted
+Status: accepted (amended: see "Amendment: one current file")
 Date: 2026-12-02
 
 ## Context
@@ -93,3 +93,18 @@ names a file today.
 - The tuple travels through many files across core, flow, startup, native, web host, wasm and the
   tests; one value carried end to end is the vehicle for that.
 - No saved-data change beyond optional `config.json` members (ADR-0018).
+
+## Amendment: one current file
+
+The three kinds above are replaced by one value, `SaveTarget { locator, is_default, scheme }`; the
+platform's classifier answers only `is_default`. The rest holds regardless of that shape:
+
+- **`FileSession.current` is the only current file.** Core holds it; JS and Java read it through
+  core (`getCurrentTarget`) and never keep a copy of their own. A platform binding (the Android
+  bridge's file) mirrors it: set when core sets `current`, cleared when core clears it.
+- **A write ends by setting `current`** from the target the platform reports it wrote: the real
+  locator and scheme (a URI on Android). A save flow holds the file it is writing as the
+  session's `pending` file until then.
+- **The default target is a locator the platform names, never the current file's name.** Its name
+  is `DEFAULT_SAVE_FILE`; the platform adds its own parent folder and reports `is_default`.
+- **`showIdle` clears `current`.** The current target is cleared. New asks nothing and writes the default.

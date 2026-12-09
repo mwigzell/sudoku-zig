@@ -400,7 +400,6 @@ async function playGame(config = {}) {
     state: game.getState(),
     legend: game.getLegend(),
     config: game.getConfig(),
-    default_save_filename: "sudoku.sud",
   };
   return { game, session };
 }

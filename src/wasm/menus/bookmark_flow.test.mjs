@@ -53,7 +53,6 @@ async function bookmarkGame() {
     state: game.getState(),
     legend: game.getLegend(),
     config: game.getConfig(),
-    default_save_filename: "sudoku.sud",
   };
   const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake(status) });
   const boardEl = makeMockBoard();

@@ -93,6 +93,7 @@ pub const StartupFlow = struct {
             flow.path.set(file.path);
             // The remembered file is the lane autosave follows, even when Auto Restore skips the read.
             flow.session.setCurrentFile(file.current);
+            log.debug("remembered file: {s} is_default={}", .{ file.current.locator, file.current.is_default });
         }
         return flow;
     }
@@ -364,25 +365,23 @@ test "startup restore reads the file, shows the game and continues it" {
     try std.testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, h.session.write_context);
 }
 
-test "startup restore keeps the kinds the platform remembered for the file" {
+test "startup restore keeps the default flag the platform remembered for the file" {
     var h = try Harness.init();
     defer h.deinit();
     const bytes = try Harness.saveBytes(open_line);
     defer std.testing.allocator.free(bytes);
     const remembered = CurrentFile{
         .path = "/current-file",
-        .current = SaveTarget.init(.data_dir, "game.sud", .other),
+        .current = SaveTarget.defaultFile("game.sud"),
     };
     var f = h.flow(restore_opts, remembered);
     // The remembered file is the lane autosave follows, even before the read.
-    try std.testing.expectEqual(save_target.Folder.data_dir, h.session.currentFile().?.folder);
+    try std.testing.expect(h.session.currentFile().?.is_default);
     _ = f.next(.start);
     const shown = f.next(.{ .read = .{ .file = .{ .bytes = bytes } } }).show_game;
-    try std.testing.expectEqual(save_target.Folder.data_dir, shown.file.?.folder);
-    try std.testing.expectEqual(@as(?save_target.Folder, .other), shown.file.?.bound_folder);
+    try std.testing.expect(shown.file.?.is_default);
     const current = h.session.currentFile().?;
-    try std.testing.expectEqual(save_target.Folder.data_dir, current.folder);
-    try std.testing.expectEqual(@as(?save_target.Folder, .other), current.bound_folder);
+    try std.testing.expect(current.is_default);
     try std.testing.expectEqualStrings("game.sud", current.locator);
 }
 
@@ -651,7 +650,7 @@ test "startup new over an existing default file replaces it without asking" {
     const save_defaults = @import("../save_defaults.zig");
     var h = try Harness.init();
     defer h.deinit();
-    const target = SaveTarget.init(.default, save_defaults.DEFAULT_SAVE_FILE, null);
+    const target = SaveTarget.defaultFile(save_defaults.DEFAULT_SAVE_FILE);
     const current = CurrentFile{ .path = save_defaults.DEFAULT_SAVE_FILE, .current = target };
     var f = h.flow(.{ .auto_restore = false, .auto_new = true, .difficulty = .easy }, current);
     _ = f.next(.start);

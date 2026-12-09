@@ -193,7 +193,7 @@ A puzzle as 81 characters, one per cell, row by row: the digits 1 to 9 for fille
 ### Files
 
 **Current file**:
-The file the current game belongs to (`FileSession`), set by Open, Save and Save As, and written by autosave.
+The file the current game belongs to (`FileSession`), set by Open, Save and Save As, and written by autosave. It is the one source of truth: front ends read it through core and mirror it, never keep their own.
 
 **Real file**:
 The file the app saves to and restores from. Native: the visible file. Web and Android: the host's copy in the **data dir** whenever a bound file is in play (always on Android). Core names it by a **Save target**.

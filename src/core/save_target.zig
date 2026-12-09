@@ -1,17 +1,6 @@
 // SaveTarget: core's model of where the app's own file lives. See ADR-0026.
 const std = @import("std");
 
-/// The kind of place a save target lives in, as core reasons about it.
-pub const Folder = enum {
-    /// The default folder the app made for itself (`Sudoku/` under Documents or Downloads).
-    default,
-    /// The app's private data dir, beside `config.json`; the player does not browse it.
-    data_dir,
-    /// Anywhere the player chose, or a place the platform cannot classify. On web a picked file
-    /// is `other` unless its name is the default name: the browser never reveals the folder.
-    other,
-};
-
 /// How the platform reaches the file; core never looks inside.
 pub const Scheme = union(enum) {
     /// The locator is a path or file name (native, web).
@@ -20,7 +9,11 @@ pub const Scheme = union(enum) {
     media_store: []const u8,
 };
 
-/// JSON member names for a target's scheme, shared by `config.json` and the host wire.
+/// JSON member names for a target, shared by `config.json` and the host wire.
+/// Member holding the target's locator.
+pub const LOCATOR_KEY = "locator";
+/// Member saying whether the target is the platform's default file.
+pub const IS_DEFAULT_KEY = "is_default";
 /// Member naming the scheme.
 pub const SCHEME_KEY = "scheme";
 /// Member holding a media store target's Uri.
@@ -29,15 +22,13 @@ const SCHEME_PATH = "path";
 const SCHEME_MEDIA_STORE = "media_store";
 
 /// Where the app's own file lives: the file the app saves to and restores from.
-/// Core does no I/O, so it cannot learn a file's folder from its path: the platform
-/// classifies the place and reports the kind, and core holds the kind and applies the rules.
+/// Core does no I/O, so it cannot learn anything about a file from its locator: the platform that
+/// builds a target says whether it is the platform's own default file, and core carries that.
 pub const SaveTarget = struct {
-    /// Which kind of place the real file lives in.
-    folder: Folder,
-    /// Opaque to core: what the platform uses to find the file (a path or a Uri).
+    /// Opaque to core: what the platform uses to find the file (a path or a name).
     locator: []const u8,
-    /// Kind of the bound file beside it; null when there is none.
-    bound_folder: ?Folder,
+    /// True when the platform built this target as its own default file; the replace policy reads it.
+    is_default: bool,
     /// How the platform reaches the file; `path` unless a platform says otherwise.
     scheme: Scheme = .path,
 
@@ -55,15 +46,13 @@ pub const SaveTarget = struct {
         }
     }
 
-    /// The wire object: folder, locator, bound kind, then the scheme members.
+    /// The wire object: locator, default flag, then the scheme members.
     pub fn jsonStringify(self: SaveTarget, jw: *std.json.Stringify) std.Io.Writer.Error!void {
         try jw.beginObject();
-        try jw.objectField("folder");
-        try jw.write(self.folder);
-        try jw.objectField("locator");
+        try jw.objectField(LOCATOR_KEY);
         try jw.write(self.locator);
-        try jw.objectField("bound_folder");
-        try jw.write(self.bound_folder);
+        try jw.objectField(IS_DEFAULT_KEY);
+        try jw.write(self.is_default);
         try self.writeSchemeMembers(jw);
         try jw.endObject();
     }
@@ -90,10 +79,15 @@ pub const SaveTarget = struct {
         return .{ .media_store = value };
     }
 
-    /// The one place a target is built: a place of `folder` kind, the platform's `locator` in it,
-    /// and the kind of the bound file beside it (null when there is none).
-    pub fn init(folder: Folder, locator: []const u8, bound_folder: ?Folder) SaveTarget {
-        return .{ .folder = folder, .locator = locator, .bound_folder = bound_folder };
+    /// The one place a target is built: the platform's `locator` and whether it is the platform's
+    /// own default file.
+    pub fn init(locator: []const u8, is_default: bool) SaveTarget {
+        return .{ .locator = locator, .is_default = is_default };
+    }
+
+    /// The platform's own default file at `locator`.
+    pub fn defaultFile(locator: []const u8) SaveTarget {
+        return init(locator, true);
     }
 
     /// An Android media store target: `locator` is the file's name, `uri` how to open it.
@@ -110,10 +104,10 @@ pub const SaveTarget = struct {
         return target;
     }
 
-    /// A target in an unclassified place with no bound file: the safe kind core holds until a
-    /// platform reports one.
+    /// A file that is not the platform's default: one the player chose, or one a platform has not
+    /// classified.
     pub fn other(locator: []const u8) SaveTarget {
-        return init(.other, locator, null);
+        return init(locator, false);
     }
 
     /// The file name the player sees: the locator's basename. Core's one place that
@@ -121,44 +115,21 @@ pub const SaveTarget = struct {
     pub fn displayName(self: SaveTarget) []const u8 {
         return std.fs.path.basename(self.locator);
     }
-
-    /// The folder kind of the file the player sees: the bound file's when bound, else the
-    /// real file's.
-    pub fn visibleFolder(self: SaveTarget) Folder {
-        return self.bound_folder orelse self.folder;
-    }
 };
 
-test "SaveTarget carries a folder, locator and bound kind" {
-    const target = SaveTarget.init(.default, "/home/user/Documents/Sudoku/game.sud", null);
-    try std.testing.expectEqual(Folder.default, target.folder);
-    try std.testing.expectEqualStrings("/home/user/Documents/Sudoku/game.sud", target.locator);
-    try std.testing.expectEqual(@as(?Folder, null), target.bound_folder);
+test "SaveTarget carries a locator and whether it is the platform's default" {
+    const target = SaveTarget.defaultFile("/home/user/.local/share/sudoku/sudoku.sud");
+    try std.testing.expectEqualStrings("/home/user/.local/share/sudoku/sudoku.sud", target.locator);
+    try std.testing.expect(target.is_default);
 }
 
-test "SaveTarget reports a bound file's kind when one is bound" {
-    const target = SaveTarget.init(.data_dir, "game.sud", .other);
-    try std.testing.expectEqual(Folder.data_dir, target.folder);
-    try std.testing.expectEqual(Folder.other, target.bound_folder.?);
+test "other is not the default and leaves the locator untouched" {
+    const target = SaveTarget.other("/docs/game.sud");
+    try std.testing.expectEqualStrings("/docs/game.sud", target.locator);
+    try std.testing.expect(!target.is_default);
 }
 
 test "displayName is the locator's basename" {
     const target = SaveTarget.other("/home/user/Documents/Sudoku/game.sud");
     try std.testing.expectEqualStrings("game.sud", target.displayName());
-}
-
-test "other is the safe kind with the locator untouched and no bound file" {
-    const target = SaveTarget.other("/docs/game.sud");
-    try std.testing.expectEqual(Folder.other, target.folder);
-    try std.testing.expectEqualStrings("/docs/game.sud", target.locator);
-    try std.testing.expectEqual(@as(?Folder, null), target.bound_folder);
-}
-
-test "visibleFolder is the bound kind when bound, else the real kind" {
-    const bound_other = SaveTarget.init(.data_dir, "sudoku.sud", .other);
-    const bound_default = SaveTarget.init(.data_dir, "sudoku.sud", .default);
-    const unbound = SaveTarget.init(.default, "sudoku.sud", null);
-    try std.testing.expectEqual(Folder.other, bound_other.visibleFolder());
-    try std.testing.expectEqual(Folder.default, bound_default.visibleFolder());
-    try std.testing.expectEqual(Folder.default, unbound.visibleFolder());
 }
