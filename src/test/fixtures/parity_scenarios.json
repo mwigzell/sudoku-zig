@@ -315,7 +315,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [{"row": 0, "col": 0, "value": 4, "given": false, "marks": 0}]
       }
     },
@@ -349,7 +349,7 @@
       "steps": [{"toggle_pencil_mode": true}, {"fill": {"row": 0, "col": 0, "digit": 4}}, {"fill": {"row": 0, "col": 0, "digit": 7}}],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [{"row": 0, "col": 0, "value": 0, "given": false, "marks": 72}]
       }
     },
@@ -369,7 +369,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "legend": {"undo": true, "redo": true},
         "probes": [{"row": 0, "col": 0, "value": 0, "given": false, "marks": 8}]
       }
@@ -392,7 +392,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [
           {"row": 0, "col": 0, "value": 5, "given": false, "marks": 0},
           {"row": 0, "col": 1, "value": 0, "given": false, "marks": 0},
@@ -422,7 +422,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [
           {"row": 0, "col": 0, "value": 0, "given": false, "marks": 16},
           {"row": 0, "col": 1, "value": 0, "given": false, "marks": 16},
@@ -445,7 +445,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [
           {"row": 0, "col": 0, "value": 4, "given": false, "marks": 0},
           {"row": 0, "col": 1, "value": 8, "given": false, "marks": 0}
@@ -468,7 +468,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [
           {"row": 0, "col": 0, "value": 0, "given": false, "marks": 8},
           {"row": 0, "col": 1, "value": 0, "given": false, "marks": 128}
@@ -490,13 +490,13 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [{"row": 4, "col": 5, "value": 0, "given": false, "marks": 66}]
       }
     },
     {
-      "name": "select_deselect_writes_nothing",
-      "summary": "Selecting and deselecting a cell runs through core and never writes the game file, with Auto Save on.",
+      "name": "select_deselect_writes_the_game",
+      "summary": "Selecting and deselecting a cell runs through core and writes the game file each time, with Auto Save on, because the saved game holds the selection.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
@@ -506,7 +506,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": [],
+        "written": ["sudoku.sud", "sudoku.sud"],
         "nothing_selected": true
       }
     },
@@ -668,7 +668,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [
           {"row": 0, "col": 0, "value": 0, "given": false, "marks": 16},
           {"row": 0, "col": 1, "value": 0, "given": false, "marks": 16},
@@ -691,7 +691,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [{"row": 0, "col": 0, "value": 0, "given": false, "marks": 0}]
       }
     },

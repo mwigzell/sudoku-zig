@@ -67,7 +67,7 @@ One draw's state, built by core from one builder (`frame.build(engine, status)`)
 _Avoid_: front ends working out the region or the selection; a new `render` argument per piece of state
 
 **Selected cell** (`GameEngine.selected`):
-Core's selected cell, or none; session state, never saved. A select (web and Android: tap, arrow keys), a fill, clear or mark, and Undo or Redo of a single-cell change set it; Hint, a refused move, Solve and its Undo or Redo leave it; a deselect (tap the selected cell again, Esc, Edit → Deselect Cell) and every load clear it. Web and Android mark it, Show Region or not; Show Region adds its row, column and box. The terminal has no select or deselect command, so it marks the selected cell only while Show Region is on (ADR-0019).
+Core's selected cell, or none; saved with the game and restored on load. A select (web and Android: tap, arrow keys), a fill, clear or mark, and Undo or Redo of a single-cell change set it; Hint, a refused move, Solve and its Undo or Redo leave it; a deselect (tap the selected cell again, Esc, Edit → Deselect Cell) and every load clear it. Web and Android mark it, Show Region or not; Show Region adds its row, column and box. The terminal has no select or deselect command, so it marks the selected cell only while Show Region is on (ADR-0019).
 _Avoid_: a selection kept by the shell or the page; Hint reading its target from the selection
 
 **Event**:
@@ -137,7 +137,7 @@ The digits 1–9 not placed in a cell's row, column or box (`Board.candidates`) 
 _Avoid_: storing a second mark set or saving candidates; treating them as the player's marks (`mark_bits`)
 
 **Pencil** (`is_pencil`, `toggle_pencil_mode`):
-Core session state, off at each start and not saved: it shows and hides the marks. In the manual game — Auto Pencil off — it also makes a digit in the selected cell toggle that mark instead of filling; with Auto Pencil on a digit always fills, because the marks are the board's candidates. Web and Android: the pad's Pencil button and P. The terminal keeps no switch; it marks with the `pencil` command (`p A1 5`).
+Core state saved with the game and restored on load, off on a fresh board: it shows and hides the marks. In the manual game — Auto Pencil off — it also makes a digit in the selected cell toggle that mark instead of filling; with Auto Pencil on a digit always fills, because the marks are the board's candidates. Web and Android: the pad's Pencil button and P. The terminal keeps no switch; it marks with the `pencil` command (`p A1 5`).
 What a digit does is decided in one place, the engine's `.fill` arm: it hands the digit to the mark toggle only while `is_pencil` is on and Auto Pencil is off. The engine takes `auto_pencil` beside the other fields it plays by (`useConfig`).
 _Avoid_: a front-end-held switch flag; reading "mode" as the Auto Pencil setting
 

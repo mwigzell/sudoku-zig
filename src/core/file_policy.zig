@@ -116,14 +116,17 @@ pub fn nextWriteContext(current: WriteContext, event: WriteContextEvent) WriteCo
     };
 }
 
-/// True when the command changes the game, so autosave writes it afterwards.
+/// True when the command changes what the saved game holds, so autosave writes it afterwards.
 pub fn commandTriggersAutoSave(tag: command.CommandTag) bool {
     return switch (tag) {
         .fill, .clear, .undo, .redo, .hint, .solve_for_me, .open, .import, .paste, .pencil => true,
         // A bookmark is saved data too, so pinning or rewinding writes what the game now holds.
         .bookmark, .rewind => true,
+        // The saved game holds the selected cell and the pencil flag, so changing them is written
+        // at once: nothing is left for a closing app to flush.
+        .select, .deselect, .toggle_pencil_mode => true,
         .quit, .menu, .save, .@"export", .copy, .new, .save_as, .set_config => false,
-        .settings, .toggle_pencil_mode, .select, .deselect => false,
+        .settings => false,
     };
 }
 
@@ -208,6 +211,12 @@ test "game-changing commands trigger autosave; saves and settings do not" {
     }
     for ([_]command.CommandTag{ .save, .save_as, .@"export", .set_config }) |tag| {
         try std.testing.expect(!commandTriggersAutoSave(tag));
+    }
+}
+
+test "selecting a cell and the pencil flag trigger autosave: the saved game holds both" {
+    for ([_]command.CommandTag{ .select, .deselect, .toggle_pencil_mode }) |tag| {
+        try std.testing.expect(commandTriggersAutoSave(tag));
     }
 }
 

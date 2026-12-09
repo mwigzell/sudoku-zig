@@ -82,7 +82,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `solve_clears_marks` | Solve fills every empty cell and clears every mark, as player fills would. | native, web, android | — |
 | `solve_undo_restores_marks` | Undo of a Solve empties the cells it filled and puts back the marks it cleared. | native, web, android | — |
 | `hint_leaves_marks` | A hint on a marked cell leaves its marks as they were. | native, web, android | — |
-| `select_deselect_writes_nothing` | Selecting and deselecting a cell runs through core and never writes the game file, with Auto Save on. | native, web, android | — |
+| `select_deselect_writes_the_game` | Selecting and deselecting a cell runs through core and writes the game file each time, with Auto Save on, because the saved game holds the selection. | native, web, android | — |
 | `fill_selects_cell_and_shades_region` | A fill selects its cell; with Show Region on, its row, column and box are shaded. | native, web, android | — |
 | `mark_selects_cell` | In Pencil mode a digit selects the cell it marks. | native, web, android | — |
 | `undo_redo_select_cell_they_change` | Undo and Redo of a move select the cell they change, wherever the selection was. | native, web, android | — |
