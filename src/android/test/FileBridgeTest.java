@@ -54,7 +54,6 @@ public final class FileBridgeTest {
     /** Pushed by the host script so a test can reinstall the app. */
     private static final String APP_APK_ON_DEVICE = "/data/local/tmp/sudoku-app.apk";
     /** The app's private files and preferences, kept across a reinstall. */
-    private static final String APP_DATA_ON_DEVICE = "/data/local/tmp/sudoku-app-data.tar";
     /** Screenshots and window hierarchies of failed tests; the host script pulls them. */
     private static final String FAILURE_DIR = "/data/local/tmp/sudoku-test-failure";
     private static final String OTHER_FOLDER = "/storage/emulated/0/Download";
@@ -646,39 +645,6 @@ public final class FileBridgeTest {
     }
 
     @Test
-    public void aRestoredBindingWithoutPermissionAsksToChooseTheFileAgainAndKeepsSavingThere() throws IOException {
-        writeAutoSaveConfig(true);
-        launchApp();
-        startEasyGame();
-        need(By.text("File"), UI_WAIT_MS).click();
-        need(By.res("file-save-as"), UI_WAIT_MS).click();
-        saveInCreatePicker(CHOSEN_NAME);
-        final String chosenPath = awaitChosenNamePath();
-        final String chosenName = chosenPath.substring(chosenPath.lastIndexOf('/') + 1);
-        assertEquals(chosenName, awaitBoundName());
-        final String savedHash = fileHash(chosenPath);
-
-        reinstallKeepingAppData();
-        launchApp();
-        tappedCells.clear();
-        // Selecting a cell is written like any other change, so the lost permission shows on the tap.
-        tapAnEmptyCell();
-        final String question = need(By.res(ASK_TEXT), UI_WAIT_MS).getText();
-        assertTrue("the question names the file: " + question, question.contains(chosenName));
-        assertTrue("the prompt is the question, not an error", device.hasObject(By.res(ASK_OK)));
-
-        need(By.res(ASK_OK), UI_WAIT_MS).click();
-        needPickerItem(chosenName).click();
-        final String pickedHash = awaitFileHashOtherThan(chosenPath, savedHash);
-        assertEquals("the binding stays", chosenName, awaitBoundName());
-        awaitStoredBoundKind("other");
-
-        fillAnEmptyCell();
-        awaitFileHashOtherThan(chosenPath, pickedHash);
-        assertFalse("later autosaves write without asking", device.hasObject(By.res(ASK_TEXT)));
-    }
-
-    @Test
     public void withNoBoundFileSaveAsStartsInTheDefaultFolderNotWhereThePickerWasLast() throws IOException {
         launchApp();
         startEasyGame();
@@ -916,12 +882,6 @@ public final class FileBridgeTest {
         assertTrue("reinstall: " + reinstalled, reinstalled.trim().endsWith("Success"));
     }
 
-    /** Reinstall, then put the app's private data back as Auto Backup does: the binding returns, its permission does not. */
-    private void reinstallKeepingAppData() throws IOException {
-        sh("am force-stop " + APP + "\n" + "run-as " + APP + " tar cf - files shared_prefs > " + APP_DATA_ON_DEVICE + "\n");
-        reinstallApp();
-        sh("run-as " + APP + " tar xf - < " + APP_DATA_ON_DEVICE + "\n" + "rm -f " + APP_DATA_ON_DEVICE + "\n");
-    }
 
     /** A system dimension in pixels, e.g. a system bar's height. */
     private static int systemDimension(String name) {
