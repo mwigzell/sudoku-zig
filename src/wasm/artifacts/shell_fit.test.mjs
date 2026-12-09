@@ -40,6 +40,12 @@ const BAR_SELECTORS = ["#status-bar", "#play-pad"];
 /** Subpixel slack for layout rounding; anything larger is a real overflow. */
 const EDGE_TOLERANCE_PX = 1;
 
+/** How often removing the browser's profile directory retries while its helper processes still write there. */
+const PROFILE_RM_RETRIES = 10;
+
+/** Pause between those retries, in milliseconds. */
+const PROFILE_RM_RETRY_MS = 100;
+
 /** Width at or below which the page switches to the phone layout (26rem + 2px in the page's CSS). */
 const COMPACT_MAX_WIDTH_PX = 418;
 
@@ -639,7 +645,8 @@ try {
   cdp.close();
   child.kill("SIGKILL");
   server.close();
-  rmSync(profile, { recursive: true, force: true });
+  // The browser's helper processes can outlive the killed main process and still write into the profile.
+  rmSync(profile, { recursive: true, force: true, maxRetries: PROFILE_RM_RETRIES, retryDelay: PROFILE_RM_RETRY_MS });
 }
 
 console.log(report.join("\n"));
