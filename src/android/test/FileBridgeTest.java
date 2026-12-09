@@ -156,8 +156,6 @@ public final class FileBridgeTest {
     private static final String EMPTY_FILE_HASH = "d41d8cd98f00b204e9800998ecf8427e";
     private static final long GENERATE_WAIT_MS = 180_000;
     private static final long POLL_MS = 250;
-    /** Time for the host to finish the pointer write whose log line has appeared. */
-    private static final long HOST_WRITE_SETTLE_MS = 2_000;
     private static final long NODE_CACHE_WAIT_MS = 2_000;
 
     private UiDevice device;
@@ -628,7 +626,8 @@ public final class FileBridgeTest {
         reinstallKeepingAppData();
         launchApp();
         tappedCells.clear();
-        fillAnEmptyCell();
+        // Selecting a cell is written like any other change, so the lost permission shows on the tap.
+        tapAnEmptyCell();
         final String question = need(By.res(ASK_TEXT), UI_WAIT_MS).getText();
         assertTrue("the question names the file: " + question, question.contains(chosenName));
         assertTrue("the prompt is the question, not an error", device.hasObject(By.res(ASK_OK)));
@@ -785,34 +784,6 @@ public final class FileBridgeTest {
         } finally {
             sh("rm -f " + sameNamePath + "\n");
         }
-    }
-
-    @Test
-    public void closingTheAppKeepsThePickedFilesBoundKind() throws IOException {
-        reachTakenAskAfterReinstall();
-        need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
-        saveInCreatePicker(CHOSEN_NAME);
-        awaitChosenNamePath();
-        awaitStoredBoundKind("other");
-
-        sh("logcat -c\n");
-        device.pressHome();
-        awaitLog(RESTORE_COPY_WRITE);
-        SystemClock.sleep(HOST_WRITE_SETTLE_MS);
-        awaitStoredBoundKind("other");
-    }
-
-    @Test
-    public void closingTheAppFlushesTheRestoreCopy() throws IOException {
-        launchApp();
-        startEasyGame();
-        sh("logcat -c\n");
-        fillAnEmptyCell();
-        awaitLog(RESTORE_COPY_WRITE);
-
-        sh("logcat -c\n");
-        device.pressHome();
-        awaitLog(RESTORE_COPY_WRITE);
     }
 
     /**
@@ -1061,11 +1032,16 @@ public final class FileBridgeTest {
         return SnapshotNode.parse(xml.toString(StandardCharsets.UTF_8.name()));
     }
 
-    /** Tap the first empty cell not yet tapped (found from the row and column labels) and enter a digit on the play pad. */
-    private void fillAnEmptyCell() throws IOException {
+    /** Tap the first empty cell not yet tapped (found from the row and column labels); selecting it is itself written. */
+    private void tapAnEmptyCell() throws IOException {
         final int[] cell = firstEmptyCellCenter();
         tappedCells.add(cell[0] + "," + cell[1]);
         device.click(cell[0], cell[1]);
+    }
+
+    /** Tap the first empty cell not yet tapped and enter a digit on the play pad. */
+    private void fillAnEmptyCell() throws IOException {
+        tapAnEmptyCell();
         need(By.res("play-pad"), UI_WAIT_MS).findObject(By.text(FILL_DIGIT)).click();
     }
 

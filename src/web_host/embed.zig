@@ -33,8 +33,6 @@ pub const host_api_js: []const u8 = @embedFile("../wasm/host_api.js");
 pub const generate_js: []const u8 = @embedFile("../wasm/gen/generate.js");
 /// Clipboard copy and paste (`/clipboard.js`).
 pub const clipboard_js: []const u8 = @embedFile("../wasm/clipboard.js");
-/// Autosave platform work (`/autosave.js`).
-pub const autosave_js: []const u8 = @embedFile("../wasm/flows/autosave.js");
 /// Browser file pickers, handles and download (`/files.js`).
 pub const files_js: []const u8 = @embedFile("../wasm/files.js");
 /// Step handlers web and Android share (`/flows/steps.js`).
@@ -144,10 +142,6 @@ test "embedded generate.js is non-empty" {
 
 test "embedded clipboard.js is non-empty" {
     try std.testing.expect(clipboard_js.len > 0);
-}
-
-test "embedded autosave.js is non-empty" {
-    try std.testing.expect(autosave_js.len > 0);
 }
 
 test "embedded step handler modules are non-empty" {

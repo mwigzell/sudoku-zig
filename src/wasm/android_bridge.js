@@ -23,8 +23,6 @@
     setCurrentFile: (uri, name) => native.setCurrentFile(text(uri), text(name)),
     readCurrentFile: () => JSON.parse(native.readCurrentFile()),
     currentSudokuFileName: () => text(native.currentSudokuFileName()),
-    currentFileUri: () => text(native.currentFileUri()),
-    currentBoundKind: () => /** @type {import("./types").Folder | ""} */ (text(native.currentBoundKind())),
     setSystemBars: (themeName) => native.setSystemBars(String(themeName || "dark")),
     notifyWebBootReady: () => native.notifyWebBootReady(),
     bootFailedText: () => text(native.bootFailedText()),

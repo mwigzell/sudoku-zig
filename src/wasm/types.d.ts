@@ -114,7 +114,6 @@ export type GenWorker =
 
 /** `flowStart` payload: which core flow to run. */
 export type FlowStart =
-  | { flow: "autosave_flush" }
   | { flow: "startup"; path?: string; target?: SaveTarget | null };
 
 /** Generating dialog text from core (`getGenText`): title, overall state and the carving method's label. */
@@ -175,7 +174,7 @@ export type GameWrite = { name: string; replace: boolean };
 export type FlowStep =
   | { step: "resolve_default_target" | "reclaim_file" | "copy_puzzle" | "paste_puzzle" }
   | ({ step: "save" | "save_as" | "autosave" } & GameWrite)
-  | { step: "flush" | "export_puzzle"; name: string }
+  | { step: "export_puzzle"; name: string }
   | PromptStep
   | { step: "restore"; path: string }
   | { step: "open" | "import_puzzle"; path: string | null }
@@ -267,7 +266,6 @@ export type FlowHandlers = {
   save: (target: GameWrite) => WriteResult | Promise<WriteResult>;
   saveAs: (target: GameWrite) => WriteResult | Promise<WriteResult>;
   autosave: (target: GameWrite) => WriteResult | Promise<WriteResult>;
-  flush: (name: string) => WriteResult | Promise<WriteResult>;
   exportPuzzle: (name: string) => WriteResult | Promise<WriteResult>;
   reclaimFile: () => WriteResult | Promise<WriteResult>;
   copyPuzzle: () => PersistResult | Promise<PersistResult>;
@@ -315,10 +313,6 @@ export type AndroidFileBridge = {
   readCurrentFile?: () => AndroidBridgeResult | Promise<AndroidBridgeResult>;
   /** Bound file name, or "" when none. */
   currentSudokuFileName: () => string;
-  /** Media store Uri of the current file, or "" when none. */
-  currentFileUri?: () => string;
-  /** Bound file's kind (`default` or `other`), or "" when none. */
-  currentBoundKind?: () => Folder | "";
   setSystemBars: (themeName: string) => void;
   notifyWebBootReady: () => void;
   /** The app's boot failure sentence; the page shows it instead of the browser's. */

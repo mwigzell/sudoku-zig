@@ -3,7 +3,7 @@
 Native, web and Android drive core's flows through different adapters, but must issue and answer the same steps and end in the same state. Every scenario in `src/test/fixtures/parity_scenarios.json` runs through each front end's real entry points:
 
 - **Native:** `src/test/parity/native.zig` drives `Sudoku` (`runStartupFlow`, then `turn()` per step) with a scripted renderer and `MemoryTransport`. The shell's `step_observer` records every step core issues and the answer it gets, and the run writes them as transcripts to `.zig-cache/parity/native.json`.
-- **Web and Android:** `src/wasm/flows/parity.test.mjs` drives the real wasm through `startup.js`, `board.js`, `menu.js`, `file_menu.js`, `region.js`, `marks.js`, `theme.js`, `settings.js` and `autosave.js`, with the browser's step handlers (`web_steps.js`) over fake pickers and host, and Android's (`android_steps.js`) over a fake Java file bridge. It records the same transcript and compares it with native's, field for field. A scenario that native does not run is compared between web and Android.
+- **Web and Android:** `src/wasm/flows/parity.test.mjs` drives the real wasm through `startup.js`, `board.js`, `menu.js`, `file_menu.js`, `region.js`, `marks.js`, `theme.js` and `settings.js`, with the browser's step handlers (`web_steps.js`) over fake pickers and host, and Android's (`android_steps.js`) over a fake Java file bridge. It records the same transcript and compares it with native's, field for field. A scenario that native does not run is compared between web and Android.
 
 Core's sentences are never copied into the fixture: the transcripts compare the text core issued on each front end.
 
@@ -20,7 +20,7 @@ Each event is one step core issued, with the fields that matter for it, and the 
 | `prompt_message` | `type`, `title`, `text`, `buttons`, `dismiss`; the button `pressed` |
 | `save`, `autosave` | `name`, `replace`; `wrote` (`ok` with the file's name, `exists`, `cancelled`, `taken`, `failed`) |
 | `save_as` | `replace`; the answer (the picked name differs by platform until it is written) |
-| `flush`, `export_puzzle` | `name`; the answer |
+| `export_puzzle` | `name`; the answer |
 | `show_game` | status text, the file core names, `loaded` |
 | `generate_game` | difficulty; `generated` (`line`, `cancelled`, `failed`) |
 | `open`, `import_puzzle`, `paste_puzzle`, `restore` | `read` (`file`, `cancelled`, `failed`) |
@@ -143,7 +143,6 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `save_taken_save_as` | Android: the restored game's file belongs to an earlier install; choosing a new name saves the game there. | android | native: Only Android's file bridge reports a file this install may not write (taken).; web: Only Android's file bridge reports a file this install may not write (taken). |
 | `autosave_taken_reclaim` | Android: the default file belongs to an earlier install; core asks, and picking it lets this install write it again. | android | native: Only Android's file bridge reports a file this install may not write (taken).; web: Only Android's file bridge reports a file this install may not write (taken). |
 | `autosave_taken_save_as` | Android: the default file belongs to an earlier install; choosing a new name saves the game there. | android | native: Only Android's file bridge reports a file this install may not write (taken).; web: Only Android's file bridge reports a file this install may not write (taken). |
-| `flush_on_close` | With Auto Save on, closing the app writes the current file once more. | web, android | native: The terminal writes the game after every command; there is no closing write. |
 | `export_cancelled` | Backing out of Export's picker writes nothing. | web, android | native: The terminal types the file with the command; there is no picker to cancel. |
 | `export_failed` | An Export whose write fails shows core's error. | native, web, android | — |
 | `copy_failed` | A clipboard that cannot be written shows core's error. | web, android | native: The terminal has no clipboard: Paste takes its line with the command and Copy prints the puzzle. |

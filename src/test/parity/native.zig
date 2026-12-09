@@ -116,7 +116,6 @@ const Step = struct {
     export_cancel: ?bool = null,
     paste_fails: ?bool = null,
     copy_fails: ?bool = null,
-    close: ?bool = null,
 };
 
 /// A scenario's Config overrides: a JSON object of saved Config members (see `scenarioConfig`).
@@ -347,7 +346,7 @@ const Recorder = struct {
             },
             // The terminal types Save As's file; a picker suggests one. Only what was written is compared.
             .save_as => |w| event.replace = w.replace,
-            .flush, .export_puzzle => |name| event.name = try self.baseName(name),
+            .export_puzzle => |name| event.name = try self.baseName(name),
             .show_game => |g| {
                 event.status = if (g.frame.status) |s| (if (s.len == 0) null else try self.text(s)) else null;
                 event.file = if (g.file) |f| try self.baseName(f.locator) else null;
@@ -636,7 +635,6 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
             try app.runStartupFlow(SaveTarget.other(path));
             continue;
         }
-        if (step.close != null) return error.CloseIsNotANativeStep;
         if (step.open) |file| try putFile(gpa, cfg, &transport, settings_dir, file);
         if (step.import) |text| try transport.put(FOLDER_PREFIX ++ IMPORT_NAME, text);
         try Rig.run(&app, &recorder, try stepCommand(step, app.engine.eventBoard(), app.cfg));
@@ -717,7 +715,7 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
 fn checkEveryCommandCovered(parsed: Scenarios) !void {
     var seen = std.EnumSet(command.CommandTag).empty;
     for (parsed.scenarios) |scenario| for (scenario.steps) |step| {
-        if (step.relaunch != null or step.close != null) continue;
+        if (step.relaunch != null) continue;
         seen.insert(std.meta.activeTag(try stepCommand(step, null, config.Config.default())));
     };
     for (std.meta.tags(command.CommandTag)) |tag| {

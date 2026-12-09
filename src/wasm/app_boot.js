@@ -2,7 +2,6 @@
 
 // @ts-ignore -- the host serves artifacts/glue.js at the site root, so this path exists only at run time
 import * as glue from "./glue.js";
-import * as autosave from "./flows/autosave.js";
 import * as clientLog from "./client_log.js";
 import * as sessionMod from "./flows/session.js";
 import * as startupMod from "./flows/startup.js";
@@ -78,7 +77,6 @@ export async function bootSudokuWebApp(root = document) {
       genWorker,
       root,
     });
-    autosave.wireFlushOnClose(loaded, app.steps);
 
     await globalThis.__hideSudokuBootSplash?.();
     globalThis.__sudokuSignalAndroidBootReady?.();

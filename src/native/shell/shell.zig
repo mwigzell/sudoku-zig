@@ -28,7 +28,6 @@ const log = logger.Logger(.shell);
 pub const Error = error{ System, UnsupportedRenderer, NoFallbackConfigured };
 
 const PASTE_NO_PUZZLE_MSG: []const u8 = "paste: no puzzle specified";
-const NO_FLUSH_MSG: []const u8 = "flush: the terminal has no closing write";
 const NO_RECLAIM_MSG: []const u8 = "reclaim_file: the terminal has no earlier-install files";
 
 /// One running game: engine, Config and file session side by side, plus the renderer; each entry shows the game, then turns it.
@@ -112,8 +111,6 @@ pub const Sudoku = struct {
                 .forget_current_file => |forget| .{ .forgot = self.storage.forgetCurrentFile(forget) },
                 .persist_config => |cfg| .{ .persisted = self.storage.persistConfig(cfg) },
                 .copy_puzzle => .{ .copied = self.printPuzzle() },
-                // Only the web flushes, when its page closes; a terminal game is written after every command.
-                .flush => .{ .wrote = .{ .failed = NO_FLUSH_MSG } },
                 // Native writes never answer `taken`, so core never asks to reclaim a file here.
                 .reclaim_file => .{ .wrote = .{ .failed = NO_RECLAIM_MSG } },
                 .show_status, .done => {

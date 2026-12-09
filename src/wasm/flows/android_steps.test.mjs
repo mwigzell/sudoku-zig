@@ -2,14 +2,12 @@
 
 import assert from "node:assert/strict";
 import * as androidStepsMod from "./android_steps.js";
-import * as autosaveMod from "./autosave.js";
 import * as saveTarget from "../save_target.js";
 import * as stepRunner from "./step_runner.js";
 import * as support from "../test_support.mjs";
 
 // The helpers take real game and session types; these fakes carry only the slice the flow reads.
 const androidSteps = /** @type {any} */ (androidStepsMod);
-const autosave = /** @type {any} */ (autosaveMod);
 const { coreText, promptDialogStub, fillText, moveWithAutosave, settleFlow, withCoreFlow } = /** @type {any} */ (support);
 
 const okFetch = async () => ({ ok: true, status: 204 });
@@ -187,27 +185,6 @@ for (const bound of ["", "sudoku.sud"]) {
   assert.deepEqual(exported, [[puzzle, "sudoku.txt"]]);
 }
 
-{
-  // Each app close the Android entry reports flushes the host restore copy only, kept alive past the page.
-  const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([3]) }) }, { autoSave: true, opened: "bound.sud" });
-  const session = { config: { auto_save: true }, boundFilename: "bound.sud", default_save_filename: "sudoku.sud" };
-  const flushes = [];
-  const fetchFn = async (url, init) => {
-    if (url === "./current-file") flushes.push([init.headers["X-Sudoku-Filename"], init.headers["X-Sudoku-Folder"], init.keepalive]);
-    return { ok: true, status: 204 };
-  };
-  const win = { addEventListener() {} };
-  autosave.wireFlushOnClose(game, androidSteps.androidSteps(game, session, {}, { fetchFn }), { win });
-  win[autosave.FLUSH_ON_CLOSE_HOOK]();
-  await settleFlow();
-  win[autosave.FLUSH_ON_CLOSE_HOOK]();
-  await settleFlow();
-  assert.deepEqual(flushes, [
-    ["bound.sud", "data_dir", true],
-    ["bound.sud", "data_dir", true],
-  ]);
-}
-
 console.log("android_steps.test.mjs OK");
 
 {
@@ -232,25 +209,6 @@ console.log("android_steps.test.mjs OK");
   assert.deepEqual(picked.target, saveTarget.init("data_dir", "bridge.sud", null, uri));
   assert.equal(picked.target.scheme, "media_store");
   assert.equal(picked.target.uri, uri);
-}
-
-{
-  // The close-time flush has no bridge write behind it, so it asks the bridge for the current file's Uri
-  // and keeps the stored target a media store target.
-  const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([3]) }) }, { autoSave: true, opened: "bound.sud" });
-  const session = { config: { auto_save: true }, boundFilename: "bound.sud", default_save_filename: "sudoku.sud" };
-  const uri = "content://media/external/file/42";
-  const sent = [];
-  const fetchFn = async (url, init) => {
-    if (url === "./current-file") sent.push(init.headers["X-Sudoku-Uri"]);
-    return { ok: true, status: 204 };
-  };
-  const win = { addEventListener() {} };
-  const bridge = { currentFileUri: () => uri };
-  autosave.wireFlushOnClose(game, androidSteps.androidSteps(game, session, bridge, { fetchFn }), { win });
-  win[autosave.FLUSH_ON_CLOSE_HOOK]();
-  await settleFlow();
-  assert.deepEqual(sent, [uri]);
 }
 
 {

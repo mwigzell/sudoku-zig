@@ -265,9 +265,8 @@ pub fn writeEventJson(out: OutBuffer, ev: event_mod.Event, engine: *game_engine.
     try std.Io.Writer.flush(&jw.writer);
 }
 
-/// Flow the web runs outside a player command (`flowStart` payload): startup and the final snapshot.
+/// Flow the web runs outside a player command (`flowStart` payload): startup.
 pub const FlowStart = union(enum) {
-    autosave_flush,
     /// The host's current file, or null when it has none.
     startup: ?StartupFile,
 };
@@ -290,7 +289,6 @@ pub fn parseFlowStart(arena: std.mem.Allocator, json_text: []const u8) !FlowStar
     const v = try std.json.parseFromSliceLeaky(JsonFlowStart, arena, json_text, .{});
     const kind = std.meta.stringToEnum(std.meta.Tag(FlowStart), v.flow) orelse return error.UnknownFlow;
     return switch (kind) {
-        .autosave_flush => .autosave_flush,
         .startup => {
             const path = v.path orelse return .{ .startup = null };
             const wire_target = v.target orelse return error.MissingField;
@@ -430,7 +428,7 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try writeJsonString(w, target.target.locator);
             try std.Io.Writer.print(w, ",\"replace\":{any}", .{target.replace});
         },
-        .flush, .export_puzzle => |name| {
+        .export_puzzle => |name| {
             try std.Io.Writer.writeAll(w, ",\"name\":");
             try writeJsonString(w, name);
         },
@@ -1100,7 +1098,7 @@ test "flow start parses each web flow" {
     const a = arena.allocator();
     try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"save\",\"path\":\"game.sud\"}"));
     try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"autosave\"}"));
-    try std.testing.expect((try parseFlowStart(a, "{\"flow\":\"autosave_flush\"}")) == .autosave_flush);
+    try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"autosave_flush\"}"));
     try std.testing.expect((try parseFlowStart(a, "{\"flow\":\"startup\"}")).startup == null);
     const startup_json = "{\"flow\":\"startup\",\"path\":\"/current-file\",\"target\":{\"folder\":\"data_dir\",\"locator\":\"g.sud\",\"bound_folder\":\"other\"}}";
     const startup = (try parseFlowStart(a, startup_json)).startup.?;
@@ -1176,8 +1174,6 @@ test "step JSON carries the tag and its payload" {
     try std.testing.expectEqualStrings("{\"step\":\"save_as\",\"name\":\"a.sud\",\"replace\":false}", out.finishJson());
     try writeStepJson(out, .{ .autosave = flow.step.GameWrite.named("a.sud", true) });
     try std.testing.expectEqualStrings("{\"step\":\"autosave\",\"name\":\"a.sud\",\"replace\":true}", out.finishJson());
-    try writeStepJson(out, .{ .flush = "sudoku.sud" });
-    try std.testing.expectEqualStrings("{\"step\":\"flush\",\"name\":\"sudoku.sud\"}", out.finishJson());
     try writeStepJson(out, .{ .export_puzzle = "p.txt" });
     try std.testing.expectEqualStrings("{\"step\":\"export_puzzle\",\"name\":\"p.txt\"}", out.finishJson());
     try writeStepJson(out, .reclaim_file);

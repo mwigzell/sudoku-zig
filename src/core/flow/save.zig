@@ -62,25 +62,18 @@ pub const SaveFlow = struct {
     text_buf: [MAX_NAME_LEN + 128]u8 = undefined,
     phase: Phase = .start,
     refused: bool = false,
-    /// The save settings this write obeys; `flush` never asks, so it holds `off`.
+    /// The save settings this write obeys.
     policy: SavePolicy = SavePolicy.off,
     /// Report the outcome in core's words: a new game's write does, a move's autosave does not.
     report: bool = false,
     taken_text_len: usize = 0,
 
     const Phase = enum { start, naming, writing, asking, asking_taken, picking, finished };
-    const WriteStep = enum { save, save_as, autosave, flush };
+    const WriteStep = enum { save, save_as, autosave };
 
     /// A flow writing `target`; the first `next(.start)` writes without replacing.
     pub fn init(session: *FileSession, intent: file_policy.WriteIntent, target: SaveTarget, policy: SavePolicy) SaveFlow {
         var flow = SaveFlow{ .session = session, .intent = intent, .write_step = writeStepFor(intent), .policy = policy };
-        flow.setTarget(target);
-        return flow;
-    }
-
-    /// The final write when the app is closing: the restore copy of `target` only, never asked about.
-    pub fn flush(session: *FileSession, target: SaveTarget) SaveFlow {
-        var flow = SaveFlow{ .session = session, .intent = .auto_save, .write_step = .flush };
         flow.setTarget(target);
         return flow;
     }
@@ -220,7 +213,6 @@ pub const SaveFlow = struct {
             .save => .{ .save = request },
             .save_as => .{ .save_as = request },
             .autosave => .{ .autosave = request },
-            .flush => .{ .flush = request.target.locator },
         };
     }
 
@@ -361,9 +353,6 @@ test "each intent issues its own write step" {
     try testing.expectEqualStrings("a.sud", save_as.next(.start).save_as.target.locator);
     var autosave = SaveFlow.init(&session, .auto_save, SaveTarget.other("b.sud"), SavePolicy.off);
     try testing.expectEqualStrings("b.sud", autosave.next(.start).autosave.target.locator);
-    var flushed = SaveFlow.flush(&session, SaveTarget.other("c.sud"));
-    try testing.expectEqualStrings("c.sud", flushed.next(.start).flush);
-    try testing.expect(flushed.next(.{ .wrote = .{ .ok = SaveTarget.other("c.sud") } }) == .done);
 }
 
 test "a manual save while autosave is on writes nothing and says why" {

@@ -6,7 +6,6 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import * as androidStepsMod from "./android_steps.js";
-import * as autosaveMod from "./autosave.js";
 import * as saveTarget from "../save_target.js";
 import * as sessionMod from "./session.js";
 import * as startupMod from "./startup.js";
@@ -24,7 +23,6 @@ import { fakeSettingsDialog, generatingModalStub, loadGame, settleFlow } from ".
 // The scenario drives the real shell with hand-rolled fakes that carry only the slice each seam reads,
 // so the seams' parameter types are loosened here.
 const androidSteps = /** @type {any} */ (androidStepsMod);
-const autosave = /** @type {any} */ (autosaveMod);
 const webSteps = /** @type {any} */ (webStepsMod);
 const board = /** @type {any} */ (boardMod);
 const fileMenu = /** @type {any} */ (fileMenuMod);
@@ -120,7 +118,6 @@ function describeStep(step) {
     case stepRunner.STEP_SAVE_AS:
       event.replace = step.replace;
       break;
-    case stepRunner.STEP_FLUSH:
     case stepRunner.STEP_EXPORT_PUZZLE:
       event.name = baseName(step.name);
       break;
@@ -545,7 +542,6 @@ async function launch(platform, cfg, world, ui) {
     steps,
     createElement: settingsDialog.createElement,
   });
-  autosave.wireFlushOnClose(game, steps, { win });
   return { platform, game, session, steps, controls, difficultyButtons, settingsField: settingsDialog.field, settingsBtn, win, recorder, marks };
 }
 
@@ -637,11 +633,6 @@ async function runStep(run, world, ui, step) {
   if (step.set_log_level) return setting("log_level", step.set_log_level);
   if (step.toggle_auto_restore) return setting("auto_restore");
   if (step.toggle_auto_new) return setting("auto_new");
-  if (step.close) {
-    if (run.platform === WEB) run.win.dispatch("pagehide");
-    else run.win[autosave.FLUSH_ON_CLOSE_HOOK]();
-    return settleFlow();
-  }
   const move = step.fill ?? step.clear ?? (step.fill_first_empty ? firstEmptyLegalFill(game.getState()) : null);
   if (!move) throw new Error(`step not carried out on ${run.platform}: ${JSON.stringify(step)}`);
   return playKey(run, ui, move, step.clear ? "Delete" : String(move.digit));

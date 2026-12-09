@@ -6,7 +6,6 @@
   },
   "steps_not_received": {
     "native": {
-      "flush": "The terminal writes the game after every command, so there is no closing write.",
       "paste_puzzle": "The terminal's Paste carries its line with the command.",
       "reclaim_file": "Terminal writes never answer taken, so core never asks to reclaim a file."
     },
@@ -1263,15 +1262,6 @@
       "steps": [{"toggle_auto_save": true}, {"fill": {"row": 0, "col": 0, "digit": 4}}],
       "answers": [false],
       "expect": {"questions": 1, "written": ["new.sud"]}
-    },
-    {
-      "name": "flush_on_close",
-      "summary": "With Auto Save on, closing the app writes the current file once more.",
-      "config": {"auto_save": true},
-      "not_on": {"native": "The terminal writes the game after every command; there is no closing write."},
-      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"close": true}],
-      "expect": {"errors": 0}
     },
     {
       "name": "export_cancelled",

@@ -1,72 +1,14 @@
-// autosave.test.mjs — autosave platform work: host copy, bound files, ordering and the page-hide flush.
+// autosave.test.mjs — autosave platform work: host copy, bound files and ordering.
 
 import assert from "node:assert/strict";
-import * as autosaveMod from "./autosave.js";
 import * as saveTarget from "../save_target.js";
 import * as stepRunner from "./step_runner.js";
 import * as webStepsMod from "./web_steps.js";
 import * as support from "../test_support.mjs";
 
 // The helpers take real game, session and window types; these fakes carry only the slice the flow reads.
-const autosave = /** @type {any} */ (autosaveMod);
 const webSteps = /** @type {any} */ (webStepsMod);
 const { noPromptDialog, promptDialogStub, hostFetch, moveWithAutosave, postedCurrentFile, settleFlow, withCoreFlow, coreText } = /** @type {any} */ (support);
-
-function makePageHideWin() {
-  const listeners = new Map();
-  return {
-    listeners,
-    addEventListener(name, fn) {
-      listeners.set(name, fn);
-    },
-    removeEventListener(name, fn) {
-      if (listeners.get(name) === fn) listeners.delete(name);
-    },
-  };
-}
-
-// Pagehide while continuing a file: one keepalive host write.
-{
-  const win = makePageHideWin();
-  const host = hostFetch();
-  const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([5, 6, 7]) }) }, { autoSave: true, opened: "autosave.sud" });
-  const session = { config: { auto_save: true }, boundFilename: "autosave.sud" };
-  autosave.wireFlushOnClose(game, webSteps.webSteps(game, session, { fetchFn: host.fetchFn }), { win });
-  win.listeners.get("pagehide")?.();
-  await settleFlow();
-  assert.equal(host.calls.length, 1);
-  assert.equal(host.calls[0].url, "./current-file");
-  assert.equal(host.calls[0].init.keepalive, true);
-  assert.equal(host.calls[0].init.headers["X-Sudoku-Filename"], "autosave.sud");
-}
-
-// Pagehide on a detached game writes nothing: nobody is left to answer a replace question.
-{
-  const win = makePageHideWin();
-  const host = hostFetch();
-  const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }) }, { autoSave: false, newGame: true });
-  autosave.wireFlushOnClose(game, webSteps.webSteps(game, { config: { auto_save: true } }, { fetchFn: host.fetchFn }), { win });
-  win.listeners.get("pagehide")?.();
-  await settleFlow();
-  assert.equal(host.calls.length, 0);
-}
-
-// Pagehide with auto-save off writes nothing even when continuing a file.
-{
-  const win = makePageHideWin();
-  let called = false;
-  const game = await withCoreFlow({
-    toSaveFormat() {
-      called = true;
-      return { ok: true, bytes: new Uint8Array([1]) };
-    },
-  }, { opened: "autosave.sud" });
-  const session = { config: { auto_save: false }, boundFilename: "autosave.sud" };
-  autosave.wireFlushOnClose(game, webSteps.webSteps(game, session, { fetchFn: async () => ({ ok: true, status: 204 }) }), { win });
-  win.listeners.get("pagehide")?.();
-  await settleFlow();
-  assert.equal(called, false);
-}
 
 {
   // First autosave with nothing on disk writes the host default file and binds its name.
@@ -106,7 +48,7 @@ async function hostAutosaveSetup(writes) {
     // The handle's file is already there: core's continuation rule then replaces it without asking.
     if (url === "./current-file-exists") return { ok: true, status: 200, json: async () => ({ exists: true }) };
     if (url === "./current-file") {
-      writes.push({ bytes: [...new Uint8Array(init.body)], folder: init.headers["X-Sudoku-Folder"], keepalive: init.keepalive === true });
+      writes.push({ bytes: [...new Uint8Array(init.body)], folder: init.headers["X-Sudoku-Folder"] });
       return { ok: true, status: 204 };
     }
     throw new Error(`unexpected fetch url: ${url}`);
@@ -119,18 +61,7 @@ async function hostAutosaveSetup(writes) {
   const writes = [];
   const { game, session, fetchFn } = await hostAutosaveSetup(writes);
   await moveWithAutosave(game, session, { fetchFn, promptDialog: noPromptDialog("continuation must not ask") });
-  assert.deepEqual(writes, [{ bytes: [4, 2], folder: "default", keepalive: false }]);
-}
-
-{
-  // The page-hide flush writes the host file once, kept alive past the page.
-  const writes = [];
-  const { game, session, fetchFn } = await hostAutosaveSetup(writes);
-  const win = makePageHideWin();
-  autosave.wireFlushOnClose(game, webSteps.webSteps(game, session, { fetchFn }), { win });
-  win.listeners.get("pagehide")?.();
-  await settleFlow();
-  assert.deepEqual(writes, [{ bytes: [4, 2], folder: "default", keepalive: true }]);
+  assert.deepEqual(writes, [{ bytes: [4, 2], folder: "default" }]);
 }
 
 /** A status element that counts writes, so a test can tell one sentence from two. */

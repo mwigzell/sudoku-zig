@@ -74,8 +74,6 @@ public final class MainActivity extends Activity {
     private static final String[] PUZZLE_MIME_TYPES = new String[] { MIME_TEXT_PLAIN };
     private static final String DEFAULT_SAVE_FILENAME = "sudoku.sud";
     private static final String OPENED_FALLBACK_NAME = "opened.sud";
-    /** The page's flush hook (`flows/autosave.js`); the WebView fires no page hide when the app closes. */
-    private static final String FLUSH_ON_CLOSE_JS = "window.__sudokuFlushOnClose && window.__sudokuFlushOnClose();";
     private static final String DISMISS_PROMPT_JS = "window.__sudokuDismissPrompt && window.__sudokuDismissPrompt();";
     private static final String DEFAULT_VISIBLE_SAVE_DIR = Environment.DIRECTORY_DOWNLOADS + "/" + JniHost.defaultFolderName();
     /** Bridge reason: this install may not write the file (an earlier install created it, or its permission is gone). */
@@ -292,12 +290,6 @@ public final class MainActivity extends Activity {
         return "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>" +
             "<body style=\"margin:0;padding:16px;font-family:sans-serif;background:#16181d;color:#e6e6e6;\">" +
             "<p>" + text + "</p></body></html>";
-    }
-
-    @Override
-    protected void onStop() {
-        super.onStop();
-        webView.evaluateJavascript(FLUSH_ON_CLOSE_JS, null);
     }
 
     /** Route Back to the open prompt, or give it back to the system when none is open. */
@@ -1008,19 +1000,6 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public String currentSudokuFileName() {
             return currentNameOr("");
-        }
-
-        /** The current file's Uri as text, or "" when there is none. */
-        @JavascriptInterface
-        public String currentFileUri() {
-            final String uri = currentUriText();
-            return uri == null ? "" : uri;
-        }
-
-        @JavascriptInterface
-        public String currentBoundKind() {
-            final String kind = boundKind();
-            return kind == null ? "" : kind;
         }
 
         @JavascriptInterface

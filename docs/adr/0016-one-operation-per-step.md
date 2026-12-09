@@ -21,4 +21,4 @@ Core flows (ADR-0011) drive the platforms through steps. Several steps were fold
 - Handlers read as a table: one function per step, no branching on who asked.
 - A new flow can issue any existing step without touching handler wiring.
 - Adding an operation means adding a step on every platform, even where it only fails with a reason.
-- The closing write is its own `flush` step instead of an autosave with a web-only `hostOnly` option.
+- The closing write was its own `flush` step instead of an autosave with a web-only `hostOnly` option. It is gone: every change to the saved game is written at once, so a closing app has nothing left to write.

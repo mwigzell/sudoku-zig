@@ -16,7 +16,6 @@ export const STEP_PROMPT_MESSAGE = "prompt_message";
 export const STEP_SAVE = "save";
 export const STEP_SAVE_AS = "save_as";
 export const STEP_AUTOSAVE = "autosave";
-export const STEP_FLUSH = "flush";
 export const STEP_EXPORT_PUZZLE = "export_puzzle";
 export const STEP_RECLAIM_FILE = "reclaim_file";
 export const STEP_COPY_PUZZLE = "copy_puzzle";
@@ -31,7 +30,6 @@ export const STEP_PERSIST_CONFIG = "persist_config";
 export const STEP_SHOW_STATUS = "show_status";
 export const STEP_DONE = "done";
 
-export const FLOW_AUTOSAVE_FLUSH = "autosave_flush";
 export const FLOW_STARTUP = "startup";
 
 /** Input names core's `flowNext` reads (`boundary.zig` `parseFlowInput`). */
@@ -272,11 +270,6 @@ async function stepThrough(game, first, handlers) {
         const target = { name: step.name, replace: step.replace === true };
         const handler = GAME_WRITE_HANDLERS[step.step];
         step = game.flowNext(wroteInput(await settle(() => handlers[handler](target)), target.name));
-        break;
-      }
-      case STEP_FLUSH: {
-        const name = step.name;
-        step = game.flowNext(wroteInput(await settle(() => handlers.flush(name)), name));
         break;
       }
       case STEP_EXPORT_PUZZLE: {

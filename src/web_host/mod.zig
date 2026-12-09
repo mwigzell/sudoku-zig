@@ -889,7 +889,6 @@ test "web_host: embedded JS transitive imports resolve to embedded routes" {
         .{ .name = "host_api.js", .body = embed.host_api_js },
         .{ .name = "gen/generate.js", .body = embed.generate_js },
         .{ .name = "clipboard.js", .body = embed.clipboard_js },
-        .{ .name = "flows/autosave.js", .body = embed.autosave_js },
         .{ .name = "files.js", .body = embed.files_js },
         .{ .name = "flows/steps.js", .body = embed.steps_js },
         .{ .name = "flows/web_steps.js", .body = embed.web_steps_js },
@@ -1035,7 +1034,6 @@ test "web_host: route map resolves every served path" {
         .{ .path = "/host_api.js", .expected = .host_api },
         .{ .path = "/gen/generate.js", .expected = .generate },
         .{ .path = "/clipboard.js", .expected = .clipboard },
-        .{ .path = "/flows/autosave.js", .expected = .autosave },
         .{ .path = "/files.js", .expected = .files },
         .{ .path = "/flows/steps.js", .expected = .steps },
         .{ .path = "/flows/web_steps.js", .expected = .web_steps },
@@ -2307,9 +2305,6 @@ test "web_host: allDelivered false until each route marked, true after; re-marki
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.clipboard);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.autosave);
     try std.testing.expect(!r.allDelivered());
 
     for ([_]router_mod.RouteResult{ .files, .steps, .web_steps, .android_steps }) |route| {

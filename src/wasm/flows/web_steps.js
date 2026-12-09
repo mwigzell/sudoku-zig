@@ -61,8 +61,6 @@ export function webSteps(game, session, options = {}) {
     save: writeHandle,
     saveAs,
     autosave: writeHandle,
-    /** The closing page cannot wait for a picker: the host write only. */
-    flush: (name) => steps.writeGame(ctx, null, name, { folder: FOLDER.DEFAULT, fetchFn: steps.keepaliveFetch(ctx.fetchFn) }),
     reclaimFile: () => ({ ok: false, error: NO_RECLAIM_REASON }),
     /** Import ▸ Saved game: read the player's file once; the handle stays the host's file. */
     open: async () => {

@@ -73,10 +73,6 @@ export function androidSteps(game, session, bridge, options = {}) {
     const name = bridge.currentSudokuFileName?.();
     return typeof name === "string" && name.length > 0;
   };
-  /** The bridge's bound file kind now, null when nothing is bound. */
-  const currentBoundKind = () => bridge.currentBoundKind?.() || null;
-  /** The bridge's current file Uri now, null when there is none. */
-  const currentFileUri = () => bridge.currentFileUri?.() || null;
   /**
    * Write the saved game through `call` and keep the restore copy.
    * @param {(base64: string) => AndroidBridgeResult | Promise<AndroidBridgeResult>} call
@@ -133,11 +129,6 @@ export function androidSteps(game, session, bridge, options = {}) {
     autosave: (target) => {
       if (!target.replace && (bound() || bridge.defaultFileExists(target.name))) return steps.EXISTS;
       return writeThroughBridge((b64) => bridge.autosave(b64, target.name), target.name);
-    },
-    /** The host copy only: a closing app cannot wait for the bridge. */
-    flush: (name) => {
-      const fetchFn = steps.keepaliveFetch(ctx.fetchFn);
-      return steps.writeGame(ctx, null, name, { folder: FOLDER.DATA_DIR, bound: currentBoundKind, currentUri: currentFileUri, fetchFn });
     },
     reclaimFile: () => writeThroughBridge((b64) => bridge.reclaimFile(b64), session.default_save_filename),
     /** @param {string} name */

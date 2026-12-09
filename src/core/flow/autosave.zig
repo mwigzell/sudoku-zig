@@ -19,22 +19,16 @@ pub const AutosaveFlow = struct {
     policy: SavePolicy,
     /// Whether the command changed the game; a no-op result must not write or bind a file.
     changed: bool = true,
-    kind: Kind,
+    tag: command.CommandTag,
     phase: Phase = .start,
     save: SaveFlow = undefined,
 
-    const Kind = union(enum) { after_command: command.CommandTag, flush };
     const Phase = enum { start, resolving, saving, finished };
 
     /// Autosave after `tag` ran; skipped when autosave is off, the command changed nothing, or
     /// the tag never changes the game.
     pub fn afterCommand(session: *FileSession, policy: SavePolicy, tag: command.CommandTag, changed: bool) AutosaveFlow {
-        return .{ .session = session, .policy = policy, .changed = changed, .kind = .{ .after_command = tag } };
-    }
-
-    /// Final write when the app is closing: only continues an existing current file, since nobody can be asked.
-    pub fn flush(session: *FileSession, policy: SavePolicy) AutosaveFlow {
-        return .{ .session = session, .policy = policy, .kind = .flush };
+        return .{ .session = session, .policy = policy, .changed = changed, .tag = tag };
     }
 
     /// Answer the last step; returns the next step (`.start` first).
@@ -43,10 +37,7 @@ pub const AutosaveFlow = struct {
             .start => {
                 if (input != .start) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
                 if (!self.policy.auto_save) return self.finish(.done);
-                return switch (self.kind) {
-                    .after_command => |tag| self.startAfterCommand(tag),
-                    .flush => self.startFlush(),
-                };
+                return self.startAfterCommand(self.tag);
             },
             .resolving => {
                 const resolved = switch (input) {
@@ -69,14 +60,6 @@ pub const AutosaveFlow = struct {
         if (self.session.currentFile()) |current| return self.saveTo(current);
         self.phase = .resolving;
         return .resolve_default_target;
-    }
-
-    fn startFlush(self: *AutosaveFlow) Step {
-        if (self.session.write_context != .continuation) return self.finish(.done);
-        const current = self.session.currentFile() orelse return self.finish(.done);
-        self.save = SaveFlow.flush(self.session, current);
-        self.phase = .saving;
-        return self.next(.start);
     }
 
     fn saveTo(self: *AutosaveFlow, target: SaveTarget) Step {
@@ -147,26 +130,4 @@ test "autosave write failure is shown" {
     var flow = AutosaveFlow.afterCommand(&session, AUTO_ON, .fill, true);
     _ = flow.next(.start);
     try testing.expectEqualStrings(save_mod.SAVE_FAILED_MSG, flow.next(.{ .wrote = .{ .failed = "AccessDenied" } }).prompt_message.text);
-}
-
-test "flush writes the current file's restore copy" {
-    var session = FileSession{ .write_context = .continuation };
-    session.setCurrentFile(SaveTarget.other("game.sud"));
-    var flow = AutosaveFlow.flush(&session, AUTO_ON);
-    try testing.expectEqualStrings("game.sud", flow.next(.start).flush);
-    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("game.sud") } }) == .done);
-}
-
-test "flush never writes a detached game, since nobody can be asked" {
-    var session = FileSession{};
-    session.setCurrentFile(SaveTarget.other("game.sud"));
-    var flow = AutosaveFlow.flush(&session, AUTO_ON);
-    try testing.expect(flow.next(.start) == .done);
-}
-
-test "flush with autosave off does nothing" {
-    var session = FileSession{ .write_context = .continuation };
-    session.setCurrentFile(SaveTarget.other("game.sud"));
-    var flow = AutosaveFlow.flush(&session, SavePolicy.off);
-    try testing.expect(flow.next(.start) == .done);
 }

@@ -81,8 +81,6 @@ pub const Step = union(enum) {
     save_as: GameWrite,
     /// Write the saved game to the bound or default file, never through a picker; answered with `wrote`.
     autosave: GameWrite,
-    /// The app is closing: write the saved game to the restore copy only; answered with `wrote`.
-    flush: []const u8,
     /// Write the puzzle to this file; the current file is unchanged; answered with `wrote`.
     export_puzzle: []const u8,
     /// Let the player pick the file this install may not write, so it may write it again, and write the saved game there; answered with `wrote`.
@@ -207,7 +205,7 @@ pub const Outcome = union(enum) {
     failed: []const u8,
 };
 
-/// Outcome of a write step (`save`, `save_as`, `autosave`, `flush`, `export_puzzle`, `reclaim_file`).
+/// Outcome of a write step (`save`, `save_as`, `autosave`, `export_puzzle`, `reclaim_file`).
 pub const Wrote = union(enum) {
     /// The target actually written (the platform may rename it).
     ok: SaveTarget,

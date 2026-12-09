@@ -46,15 +46,6 @@ export function stepContext(game, session, options = {}) {
 }
 
 /**
- * `fetchFn` for writes that must outlive a closing page.
- * @param {typeof fetch} fetchFn
- * @returns {typeof fetch}
- */
-export function keepaliveFetch(fetchFn) {
-  return (url, init = {}) => fetchFn(url, { ...init, keepalive: true });
-}
-
-/**
  * Show the host's own refusal sentence in the status line, when it wrote one: the words are core's,
  * passed through the host, so the page adds none of its own.
  * @param {StepContext} ctx
@@ -73,13 +64,12 @@ function showRefusal(ctx, refused) {
  * @param {StepContext} ctx
  * @param {((bytes: Uint8Array) => Promise<WriteResult>) | null} writeUserFile
  * @param {string} name the file core named, kept when the platform names none
- * @param {{ folder: import("../types").Folder, bound?: () => import("../types").Folder | null, currentUri?: () => string | null, fetchFn?: typeof fetch }} options
+ * @param {{ folder: import("../types").Folder, bound?: () => import("../types").Folder | null }} options
  *   `folder` is the Folder asked of the host; `bound` reads the kind of the page's bound file once the
- *   player's file is written (a picker-bound file is `other`); `currentUri` names the media store file
- *   when the write itself did not (the close-time flush); the result carries the one SaveTarget
+ *   player's file is written (a picker-bound file is `other`); the result carries the one SaveTarget
  * @returns {Promise<WriteResult>}
  */
-export async function writeGame(ctx, writeUserFile, name, { folder, bound = () => null, currentUri = () => null, fetchFn = ctx.fetchFn }) {
+export async function writeGame(ctx, writeUserFile, name, { folder, bound = () => null }) {
   const serialized = ctx.game.toSaveFormat();
   if (!serialized.ok) return serialized;
   let written = name;
@@ -91,9 +81,8 @@ export async function writeGame(ctx, writeUserFile, name, { folder, bound = () =
     if (typeof saved.name === "string" && saved.name.length > 0) written = saved.name;
     if (typeof saved.uri === "string" && saved.uri.length > 0) uri = saved.uri;
   }
-  uri ??= currentUri();
   const boundFolder = bound();
-  const hosted = await hostApi.persistCurrentFileBytes(serialized.bytes, fetchFn, written, { folder, boundFolder, uri });
+  const hosted = await hostApi.persistCurrentFileBytes(serialized.bytes, ctx.fetchFn, written, { folder, boundFolder, uri });
   if (hosted.ok === false) {
     // A refuse the host named is core's to word: the answer carries the kind and no text of the
     // page's own. Any other failure shows the host's words, and the reason still travels to core.
