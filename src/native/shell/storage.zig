@@ -312,8 +312,8 @@ const TestRoot = struct {
         };
     }
 
-    fn currentFile(self: *const @This()) !?[]u8 {
-        return config_store.loadCurrentFile(std.testing.allocator, std.testing.io, self.dir);
+    fn storedHandle(self: *const @This()) !?SaveHandle {
+        return config_store.loadSaveHandle(std.testing.allocator, std.testing.io, self.dir);
     }
 };
 
@@ -360,9 +360,9 @@ test "saveGame makes the target the current file; exportPuzzle leaves it alone" 
     defer std.testing.allocator.free(game);
     const wrote = store.saveGame(&engine, GameWrite.named(game, false), &scratch);
     try std.testing.expectEqualStrings(game, wrote.ok.locator);
-    const current = (try root.currentFile()) orelse return error.TestFailed;
-    defer std.testing.allocator.free(current);
-    try std.testing.expectEqualStrings(game, current);
+    const current = (try root.storedHandle()) orelse return error.TestFailed;
+    defer current.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings(game, current.locator);
     const saved = try store.transport.readAll(store.transport.context, game);
     defer store.transport.free(store.transport.context, saved);
     var reloaded = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
@@ -378,9 +378,9 @@ test "saveGame makes the target the current file; exportPuzzle leaves it alone" 
     const bytes = try store.transport.readAll(store.transport.context, line);
     defer store.transport.free(store.transport.context, bytes);
     try std.testing.expectEqualSlices(u8, &engine.toPuzzle(), bytes);
-    const after = (try root.currentFile()) orelse return error.TestFailed;
-    defer std.testing.allocator.free(after);
-    try std.testing.expectEqualStrings(game, after);
+    const after = (try root.storedHandle()) orelse return error.TestFailed;
+    defer after.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings(game, after.locator);
 }
 
 test "a written file is reported default in the data dir and other anywhere else" {
@@ -522,9 +522,9 @@ test "a failed write reports why and keeps the current file" {
     const wrote = store.saveGame(&engine, GameWrite.named(unwritable, true), &scratch);
     try std.testing.expect(wrote == .failed);
     try std.testing.expect(store.exportPuzzle(&engine, unwritable, &scratch) == .failed);
-    const current = (try root.currentFile()) orelse return error.TestFailed;
-    defer std.testing.allocator.free(current);
-    try std.testing.expectEqualStrings(kept, current);
+    const current = (try root.storedHandle()) orelse return error.TestFailed;
+    defer current.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings(kept, current.locator);
 }
 
 test "forgetLocator: deletes the file only when asked, and forgets it either way" {
@@ -539,7 +539,7 @@ test "forgetLocator: deletes the file only when asked, and forgets it either way
         _ = store.persistCurrentFile(SaveHandle.other(file));
         try std.testing.expect(store.forgetLocator(.{ .path = file, .delete = delete }) == .forgotten);
         try std.testing.expectEqual(!delete, store.exists(file));
-        try std.testing.expect((try root.currentFile()) == null);
+        try std.testing.expect((try root.storedHandle()) == null);
     }
 }
 

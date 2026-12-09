@@ -1235,15 +1235,15 @@ test "current-file POST writes startup snapshot and updates current_file pointer
     defer std.testing.allocator.free(expected);
     try std.testing.expectEqualStrings(expected, session.currentPath().?);
 
-    const loaded_ptr = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (loaded_ptr) |p| std.testing.allocator.free(p);
+    const loaded_ptr = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (loaded_ptr) |h| h.deinit(std.testing.allocator);
     try std.testing.expect(loaded_ptr != null);
-    try std.testing.expectEqualStrings(expected, loaded_ptr.?);
+    try std.testing.expectEqualStrings(expected, loaded_ptr.?.locator);
 
     const bytes = std.Io.Dir.readFileAlloc(
         std.Io.Dir.cwd(),
         io,
-        loaded_ptr.?,
+        loaded_ptr.?.locator,
         std.testing.allocator,
         std.Io.Limit.unlimited,
     ) catch return error.TestFailed;
@@ -1543,10 +1543,10 @@ test "current-file POST on a writable settings file saves, records the pointer a
     try std.testing.expect(std.mem.endsWith(u8, reply, "{\"ok\":true,\"is_default\":true}"));
     try std.testing.expect(std.mem.indexOf(u8, reply, startup_config.SETTINGS_REFUSED_MSG) == null);
 
-    const pointer = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (pointer) |p| std.testing.allocator.free(p);
-    try std.testing.expectEqualStrings(session.currentPath().?, pointer.?);
-    const written = try std.Io.Dir.readFileAlloc(std.Io.Dir.cwd(), io, pointer.?, std.testing.allocator, std.Io.Limit.unlimited);
+    const pointer = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (pointer) |h| h.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings(session.currentPath().?, pointer.?.locator);
+    const written = try std.Io.Dir.readFileAlloc(std.Io.Dir.cwd(), io, pointer.?.locator, std.testing.allocator, std.Io.Limit.unlimited);
     defer std.testing.allocator.free(written);
     try std.testing.expectEqualStrings(body, written);
 }
@@ -1588,8 +1588,8 @@ fn forgetScenario(delete_file: bool) !void {
     try applyForgetLanded(io, &session, delete_file);
 
     try std.testing.expect(session.current == null);
-    const pointer = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (pointer) |p| std.testing.allocator.free(p);
+    const pointer = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (pointer) |h| h.deinit(std.testing.allocator);
     try std.testing.expect(pointer == null);
     const still_there = if (std.Io.Dir.cwd().statFile(io, written, .{})) |_| true else |_| false;
     try std.testing.expectEqual(!delete_file, still_there);
@@ -1671,7 +1671,8 @@ test "a refused forget leaves the pointer in the settings file naming the save" 
 
     // A settings file that reads and refuses writes: the pointer is readable, the clear is not.
     try config_store.save(std.testing.allocator, io, data_path, config.Config.default());
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, save_path);
+    const handle = SaveHandle.other(save_path);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
     const config_path = try std.fmt.allocPrint(std.testing.allocator, "{s}/{s}", .{ data_path, config_store.file_name });
     defer std.testing.allocator.free(config_path);
     try std.Io.Dir.cwd().setFilePermissions(io, config_path, .fromMode(0o444), .{});
@@ -1684,9 +1685,9 @@ test "a refused forget leaves the pointer in the settings file naming the save" 
     try std.testing.expect(std.mem.startsWith(u8, reply, "HTTP/1.1 500"));
     try std.testing.expect(std.mem.endsWith(u8, reply, startup_config.SETTINGS_WRITE_FAILED_MSG));
     _ = try std.Io.Dir.cwd().statFile(io, save_path, .{});
-    const pointer = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (pointer) |p| std.testing.allocator.free(p);
-    try std.testing.expectEqualStrings(save_path, pointer orelse return error.TestFailed);
+    const pointer = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (pointer) |h| h.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings(save_path, (pointer orelse return error.TestFailed).locator);
 }
 
 test "a delete that fails after the clear answers 204 and logs the file it could not delete" {
@@ -1707,7 +1708,8 @@ test "a delete that fails after the clear answers 204 and logs the file it could
     defer if (session.currentPath()) |p| std.heap.page_allocator.free(p);
     try std.Io.Dir.writeFile(std.Io.Dir.cwd(), io, .{ .sub_path = probe_path, .data = "probe" });
     try config_store.save(std.testing.allocator, io, data_path, config.Config.default());
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, save_path);
+    const handle = SaveHandle.other(save_path);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
     try std.Io.Dir.cwd().setFilePermissions(io, save_dir, .fromMode(0o555), .{});
     defer std.Io.Dir.cwd().setFilePermissions(io, save_dir, .fromMode(0o755), .{}) catch {};
 
@@ -1728,8 +1730,8 @@ test "a delete that fails after the clear answers 204 and logs the file it could
     // The pointer is clear, so the requested state is reached even though the file stayed.
     try std.testing.expect(std.mem.startsWith(u8, reply, "HTTP/1.1 204"));
     try std.testing.expect(session.current == null);
-    const pointer = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (pointer) |p| std.testing.allocator.free(p);
+    const pointer = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (pointer) |h| h.deinit(std.testing.allocator);
     try std.testing.expect(pointer == null);
     _ = try std.Io.Dir.cwd().statFile(io, save_path, .{});
 
@@ -1753,7 +1755,8 @@ test "a forget whose save is already gone answers 204 and logs it as expected on
     // forget asked for and not a fault.
     var session = testSession(data_path, data_path);
     try config_store.save(std.testing.allocator, io, data_path, config.Config.default());
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, gone_path);
+    const handle = SaveHandle.other(gone_path);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
     session.current = SaveHandle.other(try std.heap.page_allocator.dupe(u8, gone_path));
     defer if (session.currentPath()) |p| std.heap.page_allocator.free(p);
 
@@ -1787,7 +1790,8 @@ test "a forget whose save is still there logs no already-gone line" {
     try pointSessionAtSave(&session, io, save_path, "SUD0 v1 deleted for real");
     defer if (session.currentPath()) |p| std.heap.page_allocator.free(p);
     try config_store.save(std.testing.allocator, io, data_path, config.Config.default());
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, save_path);
+    const handle = SaveHandle.other(save_path);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
 
     var logged: [512]u8 = undefined;
     var sink: std.Io.Writer = .fixed(&logged);

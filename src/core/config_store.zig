@@ -256,23 +256,6 @@ pub fn loadSaveHandle(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) 
     return loadSaveHandleBytes(gpa, bytes, .ignore);
 }
 
-/// Loads the optional current-file pointer used by startup restore; null when unset/missing/unreadable.
-pub fn loadCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8) Error!?[]u8 {
-    const target = (try loadSaveHandle(gpa, io, data_dir)) orelse return null;
-    defer target.deinit(gpa);
-    return gpa.dupe(u8, target.locator) catch return Error.OutOfMemory;
-}
-
-/// Updates only the current-file pointer, keeping the stored Config; a stored Config the read refuses
-/// is refused too, not replaced by defaults. The pointer is written as a file that is not the default.
-pub fn setCurrentFile(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, locator: ?[]const u8) Error!void {
-    const target: ?SaveHandle = if (locator) |loc|
-        SaveHandle.other(loc)
-    else
-        null;
-    return setSaveHandle(gpa, io, data_dir, target);
-}
-
 /// Persists the save handle (the pointer, its default flag and scheme), keeping the stored Config; a stored
 /// Config the read refuses is refused too, not replaced by defaults.
 pub fn setSaveHandle(gpa: std.mem.Allocator, io: std.Io, data_dir: []const u8, target: ?SaveHandle) Error!void {
@@ -624,7 +607,7 @@ test "a config file holding a value the table rejects is refused, with one line 
     try expectOneLineCarrying(sink.buffered(), @errorName(Error.UnsupportedValue));
 }
 
-test "setCurrentFile refuses a config file it cannot read instead of rewriting it" {
+test "setSaveHandle refuses a config file it cannot read instead of rewriting it" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -638,7 +621,8 @@ test "setCurrentFile refuses a config file it cannot read instead of rewriting i
     logger.test_sink = &sink;
     defer logger.test_sink = null;
 
-    try std.testing.expectError(Error.System, setCurrentFile(std.testing.allocator, io, data_path, "/games/new.sud"));
+    const handle = SaveHandle.other("/games/new.sud");
+    try std.testing.expectError(Error.System, setSaveHandle(std.testing.allocator, io, data_path, handle));
 
     // Refused, not repaired: the path still holds the directory this test put there.
     const after = try tmp.dir.statFile(io, file_name, .{});
@@ -733,7 +717,7 @@ test "applyConfigJson takes only values Settings offers: difficulty default and 
     try expectSavedFieldsEqual(before, cfg);
 }
 
-test "setCurrentFile persists the pointer and keeps the stored Config" {
+test "setSaveHandle persists the pointer and keeps the stored Config the pointer and keeps the stored Config" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -741,10 +725,11 @@ test "setCurrentFile persists the pointer and keeps the stored Config" {
     defer std.testing.allocator.free(data_path);
 
     try save(std.testing.allocator, io, data_path, nonDefaultConfig());
-    try setCurrentFile(std.testing.allocator, io, data_path, "/tmp/sudoku_restore_step2.sud");
-    const current = try loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (current) |p| std.testing.allocator.free(p);
-    try std.testing.expectEqualStrings("/tmp/sudoku_restore_step2.sud", current.?);
+    const handle = SaveHandle.other("/tmp/sudoku_restore_step2.sud");
+    try setSaveHandle(std.testing.allocator, io, data_path, handle);
+    const current = try loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (current) |h| h.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings("/tmp/sudoku_restore_step2.sud", current.?.locator);
     try expectSavedFieldsEqual(nonDefaultConfig(), try loadOrDefault(std.testing.allocator, io, data_path));
 }
 
@@ -755,14 +740,15 @@ test "save keeps the stored locator pointer" {
     const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
     defer std.testing.allocator.free(data_path);
 
-    try setCurrentFile(std.testing.allocator, io, data_path, "/tmp/sudoku_restore_preserve.sud");
+    const handle = SaveHandle.other("/tmp/sudoku_restore_preserve.sud");
+    try setSaveHandle(std.testing.allocator, io, data_path, handle);
     var cfg = config.Config.default();
     cfg.theme = .light;
     try save(std.testing.allocator, io, data_path, cfg);
 
-    const current = try loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (current) |p| std.testing.allocator.free(p);
-    try std.testing.expectEqualStrings("/tmp/sudoku_restore_preserve.sud", current.?);
+    const current = try loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (current) |h| h.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings("/tmp/sudoku_restore_preserve.sud", current.?.locator);
 }
 
 test "setSaveHandle round-trips the default flag" {

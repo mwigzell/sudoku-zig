@@ -713,7 +713,8 @@ fn restoreFailureScenario(delete: bool) !void {
     defer std.testing.allocator.free(broken_path);
     const transport = file_transport.NativeTransport.make(io);
     try transport.write(transport.context, broken_path, "not a save");
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, broken_path);
+    const handle = SaveHandle.other(broken_path);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
 
     var cfg = test_defaults.testConfigDefaults();
     cfg.auto_restore = true;
@@ -735,8 +736,8 @@ fn restoreFailureScenario(delete: bool) !void {
     try std.testing.expectEqualStrings(startup_policy.IDLE_STARTUP_STATUS, facade_impl.last_render_msg.?);
     try std.testing.expectEqual(@as(usize, 1), facade_impl.replace_prompts);
     try std.testing.expect(app.file_session.saveHandle() == null);
-    const pointer = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (pointer) |p| std.testing.allocator.free(p);
+    const pointer = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (pointer) |h| h.deinit(std.testing.allocator);
     try std.testing.expect(pointer == null);
     const still_there = if (std.Io.Dir.cwd().statFile(io, broken_path, .{})) |_| true else |_| false;
     try std.testing.expectEqual(!delete, still_there);
@@ -766,7 +767,8 @@ test "startup: a refused forget leaves the save, shows core's sentence and ends"
     defer std.testing.allocator.free(broken_path);
     const transport = file_transport.NativeTransport.make(io);
     try transport.write(transport.context, broken_path, "not a save");
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, broken_path);
+    const handle = SaveHandle.other(broken_path);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
 
     // Settings that read and refuse writes: the pointer cannot be cleared, which is the whole point.
     const config_path = try std.fmt.allocPrint(std.testing.allocator, "{s}/{s}", .{ data_path, config_store.file_name });
@@ -794,9 +796,9 @@ test "startup: a refused forget leaves the save, shows core's sentence and ends"
     _ = try std.Io.Dir.cwd().statFile(io, broken_path, .{});
     try std.testing.expectEqualStrings(startup_config.SETTINGS_WRITE_FAILED_MSG, facade_impl.last_render_msg.?);
     try std.testing.expectEqual(@as(usize, 1), facade_impl.replace_prompts);
-    const pointer = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (pointer) |p| std.testing.allocator.free(p);
-    try std.testing.expectEqualStrings(broken_path, pointer orelse return error.TestFailed);
+    const pointer = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (pointer) |h| h.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings(broken_path, (pointer orelse return error.TestFailed).locator);
 }
 
 test "startup: a forget the adapter could not complete shows core's generic failure and keeps the save" {
@@ -960,9 +962,9 @@ test "autosave: first autosave with no current file writes the visible save fold
 
     const expected = try std.fmt.allocPrint(std.testing.allocator, "{s}/{s}", .{ data_path, save_defaults.DEFAULT_SAVE_FILE });
     defer std.testing.allocator.free(expected);
-    const current = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (current) |p| std.testing.allocator.free(p);
-    try std.testing.expectEqualStrings(expected, current orelse return error.TestFailed);
+    const current = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (current) |h| h.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings(expected, (current orelse return error.TestFailed).locator);
 
     const bytes = app.storage.transport.readAll(app.storage.transport.context, expected) catch return error.TestFailed;
     defer app.storage.transport.free(app.storage.transport.context, bytes);
@@ -1003,10 +1005,10 @@ test "autosave: successful open updates current_file pointer" {
     try app.showGame();
     while (true) if (try app.turn()) break;
 
-    const current = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (current) |p| std.testing.allocator.free(p);
+    const current = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (current) |h| h.deinit(std.testing.allocator);
     try std.testing.expect(current != null);
-    try std.testing.expectEqualStrings(tmp_path, current.?);
+    try std.testing.expectEqualStrings(tmp_path, current.?.locator);
 }
 
 test "autosave: save failure surfaces error and keeps existing current_file pointer" {
@@ -1019,7 +1021,8 @@ test "autosave: save failure surfaces error and keeps existing current_file poin
 
     var cfg = config.Config.default();
     cfg.auto_save = true;
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, bad_path);
+    const handle = SaveHandle.other(bad_path);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
 
     const responses = [_][]const u8{ "fill A3 7", "quit" };
     var host = host_mod.Host.createForTest(cfg, &responses);
@@ -1032,10 +1035,10 @@ test "autosave: save failure surfaces error and keeps existing current_file poin
     try app.showGame();
     while (true) if (try app.turn()) break;
 
-    const current = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (current) |p| std.testing.allocator.free(p);
+    const current = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (current) |h| h.deinit(std.testing.allocator);
     try std.testing.expect(current != null);
-    try std.testing.expectEqualStrings(bad_path, current.?);
+    try std.testing.expectEqualStrings(bad_path, current.?.locator);
     const output = std.Io.Writer.buffered(&host.session.writer.mock.writer);
     try std.testing.expect(std.mem.indexOf(u8, output, flow_mod.save.SAVE_FAILED_MSG) != null);
     try std.testing.expect(std.mem.indexOf(u8, output, "System") == null);
@@ -1108,7 +1111,8 @@ test "replace confirm: paste detaches and requires replace confirm before autosa
     const default_virtual = try memoryDefaultFile(data_path);
     defer std.testing.allocator.free(default_virtual);
     try transport_impl.put(default_virtual, "OLD");
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, default_virtual);
+    const handle = SaveHandle.other(default_virtual);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
     var out = std.Io.Writer.Allocating.init(std.testing.allocator);
     defer out.deinit();
 
@@ -1145,7 +1149,8 @@ test "replace confirm: undo autosave in detached context requires prompt before 
     const default_virtual = try memoryDefaultFile(data_path);
     defer std.testing.allocator.free(default_virtual);
     try transport_impl.put(default_virtual, "OLD");
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, default_virtual);
+    const handle = SaveHandle.other(default_virtual);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
     var out = std.Io.Writer.Allocating.init(std.testing.allocator);
     defer out.deinit();
 
@@ -1185,7 +1190,8 @@ test "replace confirm: redo autosave in detached context requires prompt before 
     const default_virtual = try memoryDefaultFile(data_path);
     defer std.testing.allocator.free(default_virtual);
     try transport_impl.put(default_virtual, "OLD");
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, default_virtual);
+    const handle = SaveHandle.other(default_virtual);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
     var out = std.Io.Writer.Allocating.init(std.testing.allocator);
     defer out.deinit();
 

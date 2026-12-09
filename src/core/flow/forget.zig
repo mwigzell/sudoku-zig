@@ -5,6 +5,7 @@ const std = @import("std");
 const config_store = @import("../config_store.zig");
 const startup_config = @import("../startup/config.zig");
 const logger = @import("../logger.zig");
+const SaveHandle = @import("../save_handle.zig").SaveHandle;
 
 const log = logger.Logger(.flow);
 
@@ -87,7 +88,7 @@ pub fn refusalFor(err: config_store.Error) ?Refusal {
 /// logged once, naming the file and the reason, and the forget still answers `.forgotten`.
 pub fn forget(settings: ?Settings, path: []const u8, delete: bool, deleter: Deleter) Outcome {
     if (settings) |store| {
-        config_store.setCurrentFile(store.gpa, store.io, store.data_dir, null) catch |err| {
+        config_store.setSaveHandle(store.gpa, store.io, store.data_dir, null) catch |err| {
             return if (refusalFor(err)) |reason| .{ .refused = reason } else .{ .failed = @errorName(err) };
         };
     }
@@ -135,8 +136,8 @@ const TestStore = struct {
         try std.Io.Dir.cwd().createDirPath(std.testing.io, config_path);
     }
 
-    fn pointer(self: *const @This()) !?[]u8 {
-        return config_store.loadCurrentFile(std.testing.allocator, std.testing.io, self.dir);
+    fn pointer(self: *const @This()) !?SaveHandle {
+        return config_store.loadSaveHandle(std.testing.allocator, std.testing.io, self.dir);
     }
 };
 
@@ -161,7 +162,7 @@ const RecordingDeleter = struct {
         self.path = path;
         if (self.store) |store| {
             const pointer = try store.pointer();
-            defer if (pointer) |p| std.testing.allocator.free(p);
+            defer if (pointer) |h| h.deinit(std.testing.allocator);
             self.pointer_cleared_at_delete = pointer == null;
         }
         if (self.fail) return error.AccessDenied;
@@ -183,7 +184,8 @@ test "a refused clear never calls the delete and answers the refusal" {
 test "the pointer is cleared before the delete, which runs once" {
     var store = try TestStore.init();
     defer store.deinit();
-    try config_store.setCurrentFile(std.testing.allocator, std.testing.io, store.dir, "/games/game.sud");
+    const handle = SaveHandle.other("/games/game.sud");
+    try config_store.setSaveHandle(std.testing.allocator, std.testing.io, store.dir, handle);
 
     var recorder = RecordingDeleter{ .store = &store };
     const outcome = forget(store.settings(), "/games/game.sud", true, recorder.deleter());
@@ -199,7 +201,8 @@ test "the pointer is cleared before the delete, which runs once" {
 test "a forget that keeps the file clears the pointer and calls no delete" {
     var store = try TestStore.init();
     defer store.deinit();
-    try config_store.setCurrentFile(std.testing.allocator, std.testing.io, store.dir, "/games/game.sud");
+    const handle = SaveHandle.other("/games/game.sud");
+    try config_store.setSaveHandle(std.testing.allocator, std.testing.io, store.dir, handle);
     var recorder = RecordingDeleter{};
 
     try std.testing.expect(forget(store.settings(), "/games/game.sud", false, recorder.deleter()) == .forgotten);
@@ -211,7 +214,8 @@ test "a forget that keeps the file clears the pointer and calls no delete" {
 test "a delete that fails after the clear is logged once and still answers forgotten" {
     var store = try TestStore.init();
     defer store.deinit();
-    try config_store.setCurrentFile(std.testing.allocator, std.testing.io, store.dir, "/games/game.sud");
+    const handle = SaveHandle.other("/games/game.sud");
+    try config_store.setSaveHandle(std.testing.allocator, std.testing.io, store.dir, handle);
 
     var logged: [256]u8 = undefined;
     var sink: std.Io.Writer = .fixed(&logged);

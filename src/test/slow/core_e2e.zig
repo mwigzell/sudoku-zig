@@ -208,8 +208,8 @@ test "core_e2e: given_save_as_failure_when_attempted_then_current_file_kept" {
     try app.showGame();
     while (true) if (try app.turn()) break;
 
-    const current = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (current) |p| std.testing.allocator.free(p);
+    const current = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (current) |h| h.deinit(std.testing.allocator);
     try std.testing.expect(current == null);
 }
 
