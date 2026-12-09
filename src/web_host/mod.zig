@@ -93,6 +93,14 @@ const Session = struct {
         return target.locator;
     }
 
+    /// Path of the file the host wrote as the current file, or null when there is none or the player's
+    /// own media store file is current (its bytes are not the host's to read, write or delete).
+    fn hostCopyPath(self: *const Session) ?[]const u8 {
+        const target = self.current orelse return null;
+        if (!hostHoldsCopy(target)) return null;
+        return target.locator;
+    }
+
     /// Frees the current file's path and, for a media store target, its uri.
     fn deinit(self: *Session) void {
         const target = self.current orelse return;
@@ -254,20 +262,24 @@ const CurrentFileTarget = struct {
     }
 };
 
+/// The file name a page asked for in `FILENAME_HEADER`, trimmed; null when absent or not a valid name.
+fn requestedSaveName(save_name: ?[]const u8) ?[]const u8 {
+    const raw = save_name orelse return null;
+    const trimmed = std.mem.trim(u8, raw, " \t");
+    return if (validSaveName(trimmed)) trimmed else null;
+}
+
 /// No current file: the default visible file. Current file with the same (or no) name: that file
 /// in place. A `data_dir` ask, or a different name, goes to the hidden data dir.
 fn currentFileTarget(io: std.Io, session: *const Session, save_name: ?[]const u8, asked: Folder) !CurrentFileTarget {
     const gpa = session.gpa;
-    const requested: ?[]const u8 = if (save_name) |n| blk: {
-        const trimmed = std.mem.trim(u8, n, " \t");
-        break :blk if (validSaveName(trimmed)) trimmed else null;
-    } else null;
+    const requested = requestedSaveName(save_name);
     if (asked == .data_dir) {
         const name = requested orelse startupFilename(session.currentPath());
         const path = try file_path.resolveSavePath(gpa, session.folders.data_dir, name);
         return CurrentFileTarget.init(path, .data_dir);
     }
-    const current = session.currentPath() orelse {
+    const current = session.hostCopyPath() orelse {
         // No folder to create a default file in: the caller logs this error as the host fault.
         const visible_dir = session.folders.visible_save_dir orelse return error.NoVisibleSaveDir;
         std.Io.Dir.cwd().createDirPath(io, visible_dir) catch |err| {
@@ -385,11 +397,13 @@ fn ownScheme(gpa: std.mem.Allocator, scheme: save_target.Scheme) !save_target.Sc
 
 /// Write `body` to the file a save lands on, then record it as the current file. A settings file
 /// the store refuses to read or to write makes the pointer update impossible, so the page is told
-/// core's sentence rather than left with a save it cannot explain. A `uri` makes the stored
-/// target a media store target; without one it is a path target.
+/// core's sentence rather than left with a save it cannot explain. A `uri` names a media store
+/// file the page's bridge already wrote: only the pointer is kept and `body` is not written.
 fn applyCurrentFilePost(io: std.Io, session: *Session, body: []const u8, save_name: ?[]const u8, asked: Folder, bound: ?Folder, uri: ?[]const u8) PointerOutcome {
     const data_dir = session.folders.data_dir;
     if (data_dir.len == 0 or std.mem.eql(u8, data_dir, ".")) return .{ .wrote = asked };
+
+    if (uri) |media_uri| return applyMediaStorePointer(io, session, save_name, asked, bound, media_uri);
 
     config_store.ensureConfigDir(io, data_dir);
     const target = currentFileTarget(io, session, save_name, asked) catch |err| return hostFault("target", err);
@@ -398,17 +412,32 @@ fn applyCurrentFilePost(io: std.Io, session: *Session, body: []const u8, save_na
     const transport = file_transport.NativeTransport.make(io);
     transport.write(transport.context, target.path, body) catch |err| return hostFault("file", err);
 
-    const scheme = schemeOf(uri);
-    const stored = SaveTarget.init(target.folder, target.path, bound).withScheme(scheme);
-    config_store.setSaveTarget(session.gpa, io, data_dir, stored) catch |err| return pointerError(err);
+    return recordCurrent(io, session, target.folder, target.path, bound, .path, body.len);
+}
 
-    const path_copy = session.gpa.dupe(u8, target.path) catch |err| return hostFault("pointer copy", err);
+/// Keep the media store file `uri`, named `save_name`, as the current file without writing any bytes:
+/// the player's file is the only copy of the game, and the stored locator is its name.
+fn applyMediaStorePointer(io: std.Io, session: *Session, save_name: ?[]const u8, asked: Folder, bound: ?Folder, uri: []const u8) PointerOutcome {
+    config_store.ensureConfigDir(io, session.folders.data_dir);
+    const name = requestedSaveName(save_name) orelse return hostFault("name", error.InvalidSaveName);
+    const scheme: save_target.Scheme = .{ .media_store = uri };
+    return recordCurrent(io, session, asked, name, bound, scheme, 0);
+}
+
+/// Store `locator` in `folder` as the pointer in `config.json`, then as the session's current file
+/// (copying the locator and any uri, so the session owns them past the request). `bytes` is what
+/// the request wrote, for the log line.
+fn recordCurrent(io: std.Io, session: *Session, folder: Folder, locator: []const u8, bound: ?Folder, scheme: save_target.Scheme, bytes: usize) PointerOutcome {
+    const stored = SaveTarget.init(folder, locator, bound).withScheme(scheme);
+    config_store.setSaveTarget(session.gpa, io, session.folders.data_dir, stored) catch |err| return pointerError(err);
+
+    const locator_copy = session.gpa.dupe(u8, locator) catch |err| return hostFault("pointer copy", err);
     const owned_scheme = ownScheme(session.gpa, scheme) catch |err| return hostFault("uri copy", err);
     session.deinit();
-    session.current = SaveTarget.init(target.folder, path_copy, bound).withScheme(owned_scheme);
+    session.current = SaveTarget.init(folder, locator_copy, bound).withScheme(owned_scheme);
     const bound_name = if (bound) |b| @tagName(b) else "none";
-    log.info("current-file write: bytes={d} target={s} folder={s} bound={s}", .{ body.len, target.path, @tagName(target.folder), bound_name });
-    return .{ .wrote = target.folder };
+    log.info("current-file write: bytes={d} target={s} folder={s} bound={s}", .{ bytes, locator, @tagName(folder), bound_name });
+    return .{ .wrote = folder };
 }
 
 /// The host's delete for core's forget: the file the current pointer names, removed with the host's io.
@@ -430,24 +459,35 @@ const CurrentFileDelete = struct {
     }
 };
 
+/// True when the host itself wrote the file `target` names. A media store file is the player's own,
+/// written by the app's bridge, so the host has no copy of it to delete.
+fn hostHoldsCopy(target: SaveTarget) bool {
+    return switch (target.scheme) {
+        .path => true,
+        .media_store => false,
+    };
+}
+
 /// Stop restoring the current file at startup; with `delete_file`, remove it from disk too. The
 /// order of the two writes is core's (pointer first), so a refused clear leaves the save untouched
 /// and the page is told the same cause the startup flow words. A delete that fails after the clear
 /// is logged by core and still answers success: the requested state was reached.
 fn applyCurrentFileForget(io: std.Io, session: *Session, delete_file: bool) PointerOutcome {
-    const current = session.currentPath() orelse return .landed;
+    const current_target = session.current orelse return .landed;
+    const current = current_target.locator;
+    const delete_requested = delete_file and hostHoldsCopy(current_target);
     const data_dir = session.folders.data_dir;
     const settings: ?forget_mod.Settings = if (data_dir.len == 0 or std.mem.eql(u8, data_dir, "."))
         null
     else
         .{ .gpa = session.gpa, .io = io, .data_dir = data_dir };
     var delete = CurrentFileDelete{ .io = io };
-    switch (forget_mod.forget(settings, current, delete_file, delete.deleter())) {
+    switch (forget_mod.forget(settings, current, delete_requested, delete.deleter())) {
         .refused => |reason| return .{ .refused = reason },
         .failed => |reason| return .{ .failed = reason },
         .forgotten => {},
     }
-    log.info("current-file forget: path={s} delete_requested={any}", .{ current, delete_file });
+    log.info("current-file forget: path={s} delete_requested={any}", .{ current, delete_requested });
     session.deinit();
     session.current = null;
     return .landed;
@@ -736,7 +776,7 @@ fn serveClient(io: std.Io, session: *Session, rt_router: *Router, client: net.St
         return;
     }
     if (std.mem.eql(u8, method, "GET") and std.mem.eql(u8, req_path, CURRENT_FILE_PATH)) {
-        const current_file = session.currentPath() orelse {
+        const current_file = session.hostCopyPath() orelse {
             try writeFull(&w.interface, "404 Not Found", "text/plain", "startup save not configured\n");
             return;
         };
@@ -2484,6 +2524,70 @@ test "current-file POST with a uri stores a media store target and the page is h
     const body = try session.hostConfigBody();
     const wire = "\"scheme\":\"media_store\",\"uri\":\"content://media/external/file/42\"}";
     try std.testing.expect(std.mem.indexOf(u8, body, wire) != null);
+}
+
+test "current-file POST with a uri writes no file: the player's file is the only copy" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/data", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+    try std.Io.Dir.cwd().createDirPath(io, data_path);
+
+    var session = testSession(data_path, data_path);
+    defer session.deinit();
+
+    const uri = "content://media/external/file/42";
+    const outcome = applyCurrentFilePost(io, &session, "SUD0 a", "picked.sud", .data_dir, .other, uri);
+    try std.testing.expectEqual(Folder.data_dir, outcome.wrote);
+
+    const copy_path = try std.fmt.allocPrint(std.testing.allocator, "{s}/picked.sud", .{data_path});
+    defer std.testing.allocator.free(copy_path);
+    const copy = std.Io.Dir.cwd().statFile(io, copy_path, .{});
+    try std.testing.expectError(error.FileNotFound, copy);
+
+    const stored = (try config_store.loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    defer std.testing.allocator.free(stored.locator);
+    defer std.testing.allocator.free(stored.scheme.media_store);
+    try std.testing.expectEqualStrings("picked.sud", stored.locator);
+    try std.testing.expectEqualStrings(uri, stored.scheme.media_store);
+}
+
+test "forgetting a media store file with delete removes nothing: the host holds no copy of it" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/data", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+    try std.Io.Dir.cwd().createDirPath(io, data_path);
+
+    // A file the locator happens to resolve to from the working directory: the host must not touch it.
+    const bystander = try std.fmt.allocPrint(std.testing.allocator, "{s}/bystander.sud", .{data_path});
+    defer std.testing.allocator.free(bystander);
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = bystander, .data = "SUD0" });
+
+    var session = testSession(data_path, data_path);
+    const locator = try std.testing.allocator.dupe(u8, bystander);
+    const uri = try std.testing.allocator.dupe(u8, "content://media/external/file/42");
+    session.gpa = std.testing.allocator;
+    session.current = SaveTarget.init(.data_dir, locator, null).withScheme(.{ .media_store = uri });
+
+    try std.testing.expectEqual(PointerOutcome.landed, applyCurrentFileForget(io, &session, true));
+
+    const kept = try std.Io.Dir.cwd().statFile(io, bystander, .{});
+    try std.testing.expectEqual(@as(u64, 4), kept.size);
+    session.deinit();
+}
+
+test "the host copy path is the current file only when the host wrote that file" {
+    var session = testSession("/data", "/visible");
+    try std.testing.expectEqual(@as(?[]const u8, null), session.hostCopyPath());
+
+    session.current = SaveTarget.init(.data_dir, "/data/a.sud", null);
+    try std.testing.expectEqualStrings("/data/a.sud", session.hostCopyPath().?);
+
+    session.current = SaveTarget.init(.data_dir, "a.sud", null).withScheme(.{ .media_store = "content://media/external/file/42" });
+    try std.testing.expectEqual(@as(?[]const u8, null), session.hostCopyPath());
 }
 
 test "the uri header is read from a request and absent means a path target" {
