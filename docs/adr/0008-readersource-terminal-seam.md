@@ -9,19 +9,15 @@ Date: 2026-08-11
 
 At time of review:
 - Six existing e2e tests already prove the `ReaderSource` seam works (init with MockSource → canned responses flow through `getCommandInput`, `newGameOptions`, etc.)
-- No second renderer exists yet that would exercise a different interception pattern
-- The "interceptor" concept adds a layer whose only consumer is `AsciiRenderer` — it rearranges the same I/O calls, just behind another name
+- `ReaderSource` is already the designed seam between the renderer and terminal I/O: every prompt and menu reads through it, and `MockSource` replaces it at construction
+- The "interceptor" would sit on top of that seam and rearrange the same I/O calls behind another name; it owns no invariant and no decision the seam does not already own
 
 ## Decision
 
-**ReaderSource stays as the interception point.** Adding an "interceptor" abstraction between `AsciiRenderer` and terminal I/O earns nothing until:
-- Two renderers need different dialog strategies (ASCII prompt-based vs. WASM modal forms), OR
-- The current seam produces concrete pain during test authoring or edits
-
-This is a direct application of ADR-0003 (abstractions earned by duplication). One consumer = no layer.
+**ReaderSource stays as the interception point.** The seam was decided up front (ADR-0003), and it is this one. An "interceptor" between `AsciiRenderer` and terminal I/O is a second seam for the same responsibility, so it is not added. A new seam is added when it gets a responsibility of its own, designed before its first consumer, not when duplication shows up.
 
 ## Consequences
 
 - Terminal dialog code lives inside `AsciiRenderer` directly calling through the `ReaderSource`/facade methods — that's fine until it isn't
-- If WASM renderer needs an equivalent "dialog" concept, the duplication will be visible and extraction timing will be obvious
+- The web front end draws from core's wasm JSON and does not use this seam, so a dialog concept there is designed in core's step contract, not extracted from the terminal
 - The seam is already testable: `MockSource` replaces real stdin/stdout at construction time, so no additional indirection is needed for coverage

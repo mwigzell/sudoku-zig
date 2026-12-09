@@ -7,7 +7,7 @@ Date: 2026-07-10
 
 The original ADR-0003 held that an interface is extracted only when two concrete
 implementations exist and the duplication is obvious — "abstractions earned by duplication,
-never stubbed." The intent was to avoid day-one scaffolding and YAGNI dead code.
+never stubbed" (the file was `0003-abstractions-earned-by-duplication.md`). The intent was to avoid day-one scaffolding and YAGNI dead code.
 
 That rule caused the problem it was meant to prevent. It licensed writing the duplicated
 code first and refactoring it out later — deliberately causing duplication, then paying to

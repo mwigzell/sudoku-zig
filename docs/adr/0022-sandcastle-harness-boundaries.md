@@ -31,7 +31,7 @@ These are opinions, not options. Anything a project can configure must be a **pr
 - Generic modules receive a typed `ProjectConfig` (verify command, standards file and section, step and criterion syntax, tracker, agent/model, docs paths).
 - Generic modules contain no repo literals (`zig`, `sudoku`, `parity`, `AGENTS.md`), read no project file by ambient path, use no `process.cwd()`, and spawn no subprocess. `main.mts` owns `gh`, `bwrap`, `npm` and the agent; one project adapter builds the config.
 - A boundary test fails on a repo literal or an adapter import inside a generic module.
-- Rejected: extracting the harness into a separate project **now**. There is one consumer; the harness and this repo's issue format, standards file and verify command evolve together, and a pinned package would break that lockstep (or be path-linked back into it). Extraction triggers, either of them: a second repository uses the harness, or the harness needs a release cadence independent of this repo. The seam exists so extraction is a move, not a rewrite.
+- Rejected: packaging the harness as a separate project **now**. The boundary is designed up front (the typed `ProjectConfig`, the boundary test, the one adapter); only the packaging waits, because the harness and this repo's issue format, standards file and verify command evolve together, and a pinned package would break that lockstep (or be path-linked back into it). Packaging is revisited when that lockstep no longer holds: the harness needs a release cadence independent of this repo, or another repository adopts it. Either way it is a move, not a rewrite.
 
 ### 3. A parity window is the only sanctioned way to run a cross-arm refactor
 
@@ -46,7 +46,7 @@ These are opinions, not options. Anything a project can configure must be a **pr
 
 - Harness changes and project changes move in one commit stream; there is no version to pin and no release to wait for.
 - A cross-arm refactor is planned as a window: arms inside it, integration at the window edge, parity proven again for every later step and at the final review.
-- The generic modules are reusable if a second consumer arrives; extraction becomes relocation plus a package boundary.
+- The generic modules are reusable by design; packaging them is relocation plus a package boundary.
 - Adding a project fact means adding a `ProjectConfig` field and its adapter; changing harness policy needs this ADR, not a config flag.
 
 ## References
