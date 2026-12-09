@@ -71,7 +71,7 @@ pub const Sudoku = struct {
             .engine = try startup_engine.initEngineFromStartup(cfg),
         };
         const current = sudoku.storage.loadSaveTarget(std.heap.page_allocator);
-        defer if (current) |t| std.heap.page_allocator.free(t.locator);
+        defer if (current) |t| t.deinit(std.heap.page_allocator);
         sudoku.file_session.setCurrentFile(current);
         return sudoku;
     }
@@ -612,7 +612,7 @@ test "startup restores the game and follows the kinds stored in config.json" {
     defer app.deinit();
 
     const remembered = app.storage.loadSaveTarget(gpa);
-    defer if (remembered) |t| gpa.free(t.locator);
+    defer if (remembered) |t| t.deinit(gpa);
     try app.runStartupFlow(remembered);
 
     const followed = app.file_session.currentFile().?;

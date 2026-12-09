@@ -105,14 +105,10 @@ const Session = struct {
         return target.locator;
     }
 
-    /// Frees the current file's path and, for a media store target, its uri.
+    /// Frees the bytes of the current file, if there is one.
     fn deinit(self: *Session) void {
         const target = self.current orelse return;
-        self.gpa.free(target.locator);
-        switch (target.scheme) {
-            .path => {},
-            .media_store => |uri| self.gpa.free(uri),
-        }
+        target.deinit(self.gpa);
     }
 
     fn hostConfigBody(self: *Session) ServeError![]const u8 {
@@ -394,20 +390,6 @@ fn hostFault(what: []const u8, err: anyerror) PointerOutcome {
     return .system;
 }
 
-/// The scheme a POST's optional uri names.
-fn schemeOf(uri: ?[]const u8) save_target.Scheme {
-    const value = uri orelse return .path;
-    return .{ .media_store = value };
-}
-
-/// `scheme` with any uri copied into `gpa`, so the session owns it past the request.
-fn ownScheme(gpa: std.mem.Allocator, scheme: save_target.Scheme) !save_target.Scheme {
-    return switch (scheme) {
-        .path => .path,
-        .media_store => |uri| .{ .media_store = try gpa.dupe(u8, uri) },
-    };
-}
-
 /// Write `body` to the file a save lands on, then record it as the current file. A settings file
 /// the store refuses to read or to write makes the pointer update impossible, so the page is told
 /// core's sentence rather than left with a save it cannot explain. A `uri` names a media store
@@ -447,10 +429,9 @@ fn recordCurrent(io: std.Io, session: *Session, is_default: bool, locator: []con
     const stored = SaveTarget.init(locator, is_default).withScheme(scheme);
     config_store.setSaveTarget(session.gpa, io, session.folders.data_dir, stored) catch |err| return pointerError(err);
 
-    const locator_copy = session.gpa.dupe(u8, locator) catch |err| return hostFault("pointer copy", err);
-    const owned_scheme = ownScheme(session.gpa, scheme) catch |err| return hostFault("uri copy", err);
+    const owned = stored.dupe(session.gpa) catch |err| return hostFault("pointer copy", err);
     session.deinit();
-    session.current = SaveTarget.init(locator_copy, is_default).withScheme(owned_scheme);
+    session.current = owned;
     log.info("current-file write: bytes={d} target={s} default={}", .{ bytes, locator, is_default });
     return .{ .wrote = is_default };
 }
@@ -2140,6 +2121,9 @@ test "web_host: requestShutdown wakes the blocked accept loop and the host stops
 /// Requests per round in the long-session leak test; each round is what one autosaved move can send.
 const LEAK_ROUNDS = 50;
 
+/// The media store file the leak test's pointer request names.
+const LEAK_TEST_URI = "content://media/external/file/42";
+
 test "web_host: a long session of moves, config changes and restores leaks nothing" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
@@ -2148,7 +2132,7 @@ test "web_host: a long session of moves, config changes and restores leaks nothi
     defer std.testing.allocator.free(data_path);
     var session = testSession(data_path, data_path);
     session.gpa = std.testing.allocator;
-    defer if (session.currentPath()) |p| std.testing.allocator.free(p);
+    defer session.deinit();
 
     var config_buf: [1024]u8 = undefined;
     var config_w: std.Io.Writer = .fixed(&config_buf);
@@ -2156,13 +2140,15 @@ test "web_host: a long session of moves, config changes and restores leaks nothi
     const config_body = config_w.buffered();
     const game = "SUD0 v1 sample";
 
-    var request_buf: [2048]u8 = undefined;
+    var request_buf: [2304]u8 = undefined;
     const requests = [_][]const u8{
         try std.fmt.bufPrint(request_buf[0..1024], "POST {s} HTTP/1.1\r\nContent-Length: {d}\r\n\r\n{s}", .{ CONFIG_PATH, config_body.len, config_body }),
         try std.fmt.bufPrint(request_buf[1024..1280], "POST {s} HTTP/1.1\r\nContent-Length: {d}\r\n\r\n{s}", .{ CURRENT_FILE_PATH, game.len, game }),
         try std.fmt.bufPrint(request_buf[1280..1536], "POST {s} HTTP/1.1\r\n{s}: data_dir\r\nContent-Length: {d}\r\n\r\n{s}", .{ CURRENT_FILE_PATH, FOLDER_HEADER, game.len, game }),
-        try std.fmt.bufPrint(request_buf[1536..1792], "GET {s} HTTP/1.1\r\n\r\n", .{CURRENT_FILE_EXISTS_PATH}),
-        try std.fmt.bufPrint(request_buf[1792..2048], "GET {s} HTTP/1.1\r\n\r\n", .{CURRENT_FILE_PATH}),
+        // A media store pointer replaces the path target, and the next round's path write replaces it.
+        try std.fmt.bufPrint(request_buf[1536..1792], "POST {s} HTTP/1.1\r\n{s}: {s}\r\n{s}: leak.sud\r\nContent-Length: 0\r\n\r\n", .{ CURRENT_FILE_PATH, URI_HEADER, LEAK_TEST_URI, FILENAME_HEADER }),
+        try std.fmt.bufPrint(request_buf[1792..2048], "GET {s} HTTP/1.1\r\n\r\n", .{CURRENT_FILE_EXISTS_PATH}),
+        try std.fmt.bufPrint(request_buf[2048..2304], "GET {s} HTTP/1.1\r\n\r\n", .{CURRENT_FILE_PATH}),
     };
 
     var server = try bindLoopback(io, 0);
@@ -2247,7 +2233,7 @@ test "current-file POST stores the default flag the host decided" {
     try std.testing.expect(!outcome.wrote);
 
     const stored = (try config_store.loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
-    defer std.testing.allocator.free(stored.locator);
+    defer stored.deinit(std.testing.allocator);
     try std.testing.expect(!stored.is_default);
     try std.testing.expectEqualStrings(session.currentPath().?, stored.locator);
 
@@ -2531,8 +2517,7 @@ test "current-file POST with a uri stores a media store target and the page is h
     try std.testing.expect(!outcome.wrote);
 
     const stored = (try config_store.loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
-    defer std.testing.allocator.free(stored.locator);
-    defer std.testing.allocator.free(stored.scheme.media_store);
+    defer stored.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings(uri, stored.scheme.media_store);
 
     const body = try session.hostConfigBody();
@@ -2561,8 +2546,7 @@ test "current-file POST with a uri writes no file: the player's file is the only
     try std.testing.expectError(error.FileNotFound, copy);
 
     const stored = (try config_store.loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
-    defer std.testing.allocator.free(stored.locator);
-    defer std.testing.allocator.free(stored.scheme.media_store);
+    defer stored.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("picked.sud", stored.locator);
     try std.testing.expectEqualStrings(uri, stored.scheme.media_store);
 }

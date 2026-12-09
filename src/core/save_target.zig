@@ -57,17 +57,14 @@ pub const SaveTarget = struct {
         try jw.endObject();
     }
 
-    /// The scheme an object's members name; a missing or unknown `scheme` is `path`. A media
-    /// store's uri is duplicated with `gpa` and owned by the caller.
-    pub fn readScheme(gpa: std.mem.Allocator, object: std.json.ObjectMap) error{OutOfMemory}!Scheme {
+    /// The scheme an object's members name, borrowing its uri; a missing or unknown `scheme` is
+    /// `path`.
+    pub fn readScheme(object: std.json.ObjectMap) Scheme {
         const tag = object.get(SCHEME_KEY);
         const uri = object.get(URI_KEY);
         const tag_text = if (tag != null and tag.? == .string) tag.?.string else null;
         const uri_text = if (uri != null and uri.? == .string) uri.?.string else null;
-        return switch (fromWire(tag_text, uri_text)) {
-            .path => .path,
-            .media_store => |borrowed| .{ .media_store = try gpa.dupe(u8, borrowed) },
-        };
+        return fromWire(tag_text, uri_text);
     }
 
     /// The scheme the wire members `scheme` and `uri` name, borrowing `uri`. The one place that
@@ -110,6 +107,27 @@ pub const SaveTarget = struct {
         return init(locator, false);
     }
 
+    /// A copy whose locator and, for a media store, uri bytes `gpa` owns; free it with `deinit`.
+    /// The one place that copies a target's bytes and knows which schemes carry any.
+    pub fn dupe(self: SaveTarget, gpa: std.mem.Allocator) error{OutOfMemory}!SaveTarget {
+        const locator = try gpa.dupe(u8, self.locator);
+        errdefer gpa.free(locator);
+        const scheme: Scheme = switch (self.scheme) {
+            .path => .path,
+            .media_store => |uri| .{ .media_store = try gpa.dupe(u8, uri) },
+        };
+        return init(locator, self.is_default).withScheme(scheme);
+    }
+
+    /// Frees the bytes of a target made by `dupe` with the same `gpa`.
+    pub fn deinit(self: SaveTarget, gpa: std.mem.Allocator) void {
+        gpa.free(self.locator);
+        switch (self.scheme) {
+            .path => {},
+            .media_store => |uri| gpa.free(uri),
+        }
+    }
+
     /// The file name the player sees: the locator's basename. Core's one place that
     /// derives a display name from a target.
     pub fn displayName(self: SaveTarget) []const u8 {
@@ -127,6 +145,20 @@ test "other is not the default and leaves the locator untouched" {
     const target = SaveTarget.other("/docs/game.sud");
     try std.testing.expectEqualStrings("/docs/game.sud", target.locator);
     try std.testing.expect(!target.is_default);
+}
+
+test "dupe copies the locator and a media store uri, and deinit frees both" {
+    var locator_text = "game.sud".*;
+    var uri_text = "content://42".*;
+    const original = SaveTarget.mediaStore(&locator_text, &uri_text);
+    const copy = try original.dupe(std.testing.allocator);
+    defer copy.deinit(std.testing.allocator);
+    // The caller's bytes are gone or reused; the copy stays.
+    @memset(&locator_text, 'x');
+    @memset(&uri_text, 'x');
+    try std.testing.expectEqualStrings("game.sud", copy.locator);
+    try std.testing.expectEqualStrings("content://42", copy.scheme.media_store);
+    try std.testing.expect(!copy.is_default);
 }
 
 test "displayName is the locator's basename" {

@@ -38,7 +38,7 @@ pub fn run(io: std.Io, gpa: std.mem.Allocator, cfg: config.Config, data_dir: []c
     defer game.deinit();
 
     const remembered = game.storage.loadSaveTarget(gpa);
-    defer if (remembered) |target| gpa.free(target.locator);
+    defer if (remembered) |target| target.deinit(gpa);
 
     try game.runStartupFlow(remembered);
     while (true) if (try game.turn()) break;

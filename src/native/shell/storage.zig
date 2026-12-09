@@ -447,7 +447,7 @@ test "saveGame stores the default flag beside the pointer, so the next launch fi
     _ = store.saveGame(&engine, GameWrite.named(game, false), &scratch);
     const stored = (try config_store.loadSaveTarget(std.testing.allocator, std.testing.io, root.dir)) orelse
         return error.TestFailed;
-    defer std.testing.allocator.free(stored.locator);
+    defer stored.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings(game, stored.locator);
     try std.testing.expect(stored.is_default);
 }
