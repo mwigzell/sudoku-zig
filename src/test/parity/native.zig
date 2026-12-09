@@ -354,7 +354,7 @@ const Recorder = struct {
             },
             .generate_game => |d| event.difficulty = @tagName(d),
             // The web host serves the current file at a fixed address, so restoring and forgetting it compare without its name.
-            .forget_current_file => |f| event.delete = f.delete,
+            .forget_locator => |f| event.delete = f.delete,
             .show_status => |s| event.text = try self.text(s),
             .resolve_default_target, .reclaim_file, .copy_puzzle, .paste_puzzle, .restore, .open, .import_puzzle, .persist_config, .done => {},
         }
@@ -663,7 +663,7 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
     // The forget's answer is the scenario's expectation too, so a front end that records the step
     // but not what it did fails here and not only in the transcript comparison.
     if (expect.forget) |want| {
-        const kind = @tagName(@as(std.meta.Tag(flow_mod.Step), .forget_current_file));
+        const kind = @tagName(@as(std.meta.Tag(flow_mod.Step), .forget_locator));
         var answered: usize = 0;
         for (events) |e| {
             if (!std.mem.eql(u8, e.step, kind)) continue;

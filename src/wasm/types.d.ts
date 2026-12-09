@@ -189,7 +189,7 @@ export type FlowStep =
       loaded?: true;
     }
   | { step: "generate_game"; difficulty: string }
-  | { step: "forget_current_file"; path: string; delete: boolean }
+  | { step: "forget_locator"; path: string; delete: boolean }
   | { step: "persist_config"; config: Config }
   | { step: "show_status"; text: string }
   | { step: "done" }
@@ -254,7 +254,7 @@ export type SharedHandlers = Pick<
   | "restore"
   | "showGame"
   | "generateGame"
-  | "forgetCurrentFile"
+  | "forgetLocator"
   | "persistConfig"
   | "showStatus"
 >;
@@ -275,7 +275,7 @@ export type FlowHandlers = {
   importPuzzle: (path: string | null) => PickResult | Promise<PickResult>;
   showGame: (step: ShowGameStep) => void | Promise<void>;
   generateGame: (difficulty: string) => GenerateResult | Promise<GenerateResult>;
-  forgetCurrentFile: (forget: { path: string; delete: boolean }) => PointerWriteResult | void | Promise<PointerWriteResult | void>;
+  forgetLocator: (forget: { path: string; delete: boolean }) => PointerWriteResult | void | Promise<PointerWriteResult | void>;
   persistConfig: (config: Config) => PersistResult | Promise<PersistResult>;
   showStatus: (text: string) => void;
 };

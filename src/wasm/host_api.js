@@ -63,7 +63,7 @@ export async function restore(path, fetchFn = globalThis.fetch) {
  * @param {typeof fetch} [fetchFn]
  * @returns {Promise<import("./types").PointerWriteResult>}
  */
-export async function forgetCurrentFile(deleteFile, fetchFn = globalThis.fetch) {
+export async function forgetLocator(deleteFile, fetchFn = globalThis.fetch) {
   /** @type {Record<string, string>} */
   const headers = {};
   if (deleteFile === true) headers[DELETE_FILE_HEADER] = "true";

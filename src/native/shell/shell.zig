@@ -108,7 +108,7 @@ pub const Sudoku = struct {
                     break :blk .ack;
                 },
                 .generate_game => |difficulty| .{ .generated = .{ .line = self.generate(difficulty) } },
-                .forget_current_file => |forget| .{ .forgot = self.storage.forgetCurrentFile(forget) },
+                .forget_locator => |forget| .{ .forgot = self.storage.forgetLocator(forget) },
                 .persist_config => |cfg| .{ .persisted = self.storage.persistConfig(cfg) },
                 .copy_puzzle => .{ .copied = self.printPuzzle() },
                 // Native writes never answer `taken`, so core never asks to reclaim a file here.

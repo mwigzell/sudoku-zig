@@ -210,9 +210,9 @@ pub const Storage = struct {
         return SaveHandle.init(path, is_default);
     }
 
-    /// Carry out a `forget_current_file` step: core orders the two writes (clear the pointer, then
+    /// Carry out a `forget_locator` step: core orders the two writes (clear the pointer, then
     /// delete), so a refused clear leaves the save on disk and the shell reports the reason.
-    pub fn forgetCurrentFile(self: *const @This(), forget: flow_mod.step.ForgetCurrentFile) flow_mod.step.Forgot {
+    pub fn forgetLocator(self: *const @This(), forget: flow_mod.step.ForgetLocator) flow_mod.step.Forgot {
         const settings: ?forget_mod.Settings = if (self.config_persist) |sp|
             .{ .gpa = self.gpa, .io = sp.io, .data_dir = sp.data_dir }
         else
@@ -527,7 +527,7 @@ test "a failed write reports why and keeps the current file" {
     try std.testing.expectEqualStrings(kept, current);
 }
 
-test "forgetCurrentFile: deletes the file only when asked, and forgets it either way" {
+test "forgetLocator: deletes the file only when asked, and forgets it either way" {
     var root = try TestRoot.init();
     defer root.deinit();
     const store = root.storage();
@@ -537,13 +537,13 @@ test "forgetCurrentFile: deletes the file only when asked, and forgets it either
     for ([_]bool{ false, true }) |delete| {
         try store.transport.write(store.transport.context, file, "x");
         _ = store.persistCurrentFile(SaveHandle.other(file));
-        try std.testing.expect(store.forgetCurrentFile(.{ .path = file, .delete = delete }) == .forgotten);
+        try std.testing.expect(store.forgetLocator(.{ .path = file, .delete = delete }) == .forgotten);
         try std.testing.expectEqual(!delete, store.exists(file));
         try std.testing.expect((try root.currentFile()) == null);
     }
 }
 
-test "forgetCurrentFile: without a settings location the delete still happens when asked" {
+test "forgetLocator: without a settings location the delete still happens when asked" {
     var root = try TestRoot.init();
     defer root.deinit();
     const store: Storage = .{ .transport = file_transport.NativeTransport.make(std.testing.io) };
@@ -552,12 +552,12 @@ test "forgetCurrentFile: without a settings location the delete still happens wh
 
     for ([_]bool{ false, true }) |delete| {
         try store.transport.write(store.transport.context, file, "x");
-        try std.testing.expect(store.forgetCurrentFile(.{ .path = file, .delete = delete }) == .forgotten);
+        try std.testing.expect(store.forgetLocator(.{ .path = file, .delete = delete }) == .forgotten);
         try std.testing.expectEqual(!delete, store.exists(file));
     }
 }
 
-test "forgetCurrentFile: a refused clear leaves the save on disk and answers the refusal" {
+test "forgetLocator: a refused clear leaves the save on disk and answers the refusal" {
     var root = try TestRoot.init();
     defer root.deinit();
     const settings_dir = try root.path("settings");
@@ -576,7 +576,7 @@ test "forgetCurrentFile: a refused clear leaves the save on disk and answers the
     defer std.testing.allocator.free(file);
     try store.transport.write(store.transport.context, file, "x");
 
-    const outcome = store.forgetCurrentFile(.{ .path = file, .delete = true });
+    const outcome = store.forgetLocator(.{ .path = file, .delete = true });
     switch (outcome) {
         .refused => |reason| try std.testing.expectEqual(forget_mod.Refusal.settings_unreadable, reason),
         else => return error.TestFailed,

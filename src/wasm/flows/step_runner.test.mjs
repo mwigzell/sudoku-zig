@@ -327,7 +327,7 @@ function startupRecorder({ read, generated, yes = false } = {}) {
       log.push(["generate", difficulty]);
       return generated;
     },
-    forgetCurrentFile: (forget) => log.push(["forget", forget.path, forget.delete]),
+    forgetLocator: (forget) => log.push(["forget", forget.path, forget.delete]),
   };
 }
 
@@ -367,7 +367,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const game = await loadGame({ auto_restore: true });
   const handlers = {
     ...startupRecorder({ read: new Error("network down"), yes: true }),
-    forgetCurrentFile: () => ({ ok: false, reason: "store_said_no", error: "current-file forget failed: 500" }),
+    forgetLocator: () => ({ ok: false, reason: "store_said_no", error: "current-file forget failed: 500" }),
   };
   await stepRunner.runFlow(game, STARTUP_START, handlers);
   assert.deepEqual(handlers.log.at(-1), ["error", coreText.UNEXPECTED_INPUT_MSG], "core is the one that rejects an unknown kind");
@@ -536,7 +536,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const headers = { get: (name) => (name === "X-Sudoku-Failure" ? "OutOfMemory" : null) };
   const handlers = {
     ...startupRecorder({ read: new Error("network down"), yes: true }),
-    forgetCurrentFile: (forget) => hostApi.forgetCurrentFile(forget.delete, async () => asFake({ ok: false, status: 500, headers })),
+    forgetLocator: (forget) => hostApi.forgetLocator(forget.delete, async () => asFake({ ok: false, status: 500, headers })),
   };
   try {
     await stepRunner.runFlow(game, STARTUP_START, handlers);

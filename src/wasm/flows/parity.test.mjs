@@ -130,7 +130,7 @@ function describeStep(step) {
     case stepRunner.STEP_GENERATE_GAME:
       event.difficulty = step.difficulty;
       break;
-    case stepRunner.STEP_FORGET_CURRENT_FILE:
+    case stepRunner.STEP_FORGET_LOCATOR:
       event.delete = step.delete;
       break;
     case stepRunner.STEP_SHOW_STATUS:
@@ -709,7 +709,7 @@ function checkExpect(expect, events, world, run, final) {
   if (expect.errors !== undefined) assert.equal(prompts.filter((p) => p.buttons.length === 1).length, expect.errors, "errors shown");
   if (expect.written) assert.deepEqual(world.written, expect.written, "files written");
   if (expect.forget !== undefined) {
-    const answers = events.filter((e) => e.step === stepRunner.STEP_FORGET_CURRENT_FILE).map((e) => e.answer?.forgot ?? null);
+    const answers = events.filter((e) => e.step === stepRunner.STEP_FORGET_LOCATOR).map((e) => e.answer?.forgot ?? null);
     assert.deepEqual(answers, [expect.forget], "what the forget answered");
   }
   for (const [key, want] of Object.entries(expect.settings ?? {})) assert.equal(world.settings?.[key], want, `stored ${key}`);

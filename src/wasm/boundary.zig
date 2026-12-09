@@ -478,7 +478,7 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try std.Io.Writer.writeAll(w, ",\"difficulty\":");
             try writeJsonString(w, @tagName(d));
         },
-        .forget_current_file => |f| {
+        .forget_locator => |f| {
             try std.Io.Writer.writeAll(w, ",\"path\":");
             try writeJsonString(w, f.path);
             try std.Io.Writer.print(w, ",\"delete\":{any}", .{f.delete});
@@ -1229,8 +1229,8 @@ test "step JSON carries the tag and its payload" {
     try std.testing.expectEqualStrings("{\"step\":\"paste_puzzle\"}", out.finishJson());
     try writeStepJson(out, .{ .generate_game = .hard });
     try std.testing.expectEqualStrings("{\"step\":\"generate_game\",\"difficulty\":\"hard\"}", out.finishJson());
-    try writeStepJson(out, .{ .forget_current_file = .{ .path = "/current-file", .delete = true } });
-    try std.testing.expectEqualStrings("{\"step\":\"forget_current_file\",\"path\":\"/current-file\",\"delete\":true}", out.finishJson());
+    try writeStepJson(out, .{ .forget_locator = .{ .path = "/current-file", .delete = true } });
+    try std.testing.expectEqualStrings("{\"step\":\"forget_locator\",\"path\":\"/current-file\",\"delete\":true}", out.finishJson());
     var cfg = config.Config.default();
     cfg.theme = .light;
     try writeStepJson(out, .{ .persist_config = cfg });

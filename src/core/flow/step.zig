@@ -100,7 +100,7 @@ pub const Step = union(enum) {
     /// Generate a puzzle at this difficulty and report it.
     generate_game: puzzle_gen.Difficulty,
     /// Stop restoring this current file at startup; answered with `forgot`.
-    forget_current_file: ForgetCurrentFile,
+    forget_locator: ForgetLocator,
     /// Store this Config in `config.json`.
     persist_config: config.Config,
     show_status: []const u8,
@@ -174,12 +174,12 @@ pub const ReadFile = struct {
 };
 
 /// The current file to forget, and whether to delete it from disk too.
-pub const ForgetCurrentFile = struct {
+pub const ForgetLocator = struct {
     path: []const u8,
     delete: bool,
 };
 
-/// What a `forget_current_file` step did. The adapter reports the outcome core's seam produced;
+/// What a `forget_locator` step did. The adapter reports the outcome core's seam produced;
 /// core owns the order of the writes and the sentence a refusal shows.
 pub const Forgot = union(enum) {
     /// The pointer is clear; the file was deleted when the step asked for it, or left on disk

@@ -25,7 +25,7 @@ export const STEP_OPEN = "open";
 export const STEP_IMPORT_PUZZLE = "import_puzzle";
 export const STEP_SHOW_GAME = "show_game";
 export const STEP_GENERATE_GAME = "generate_game";
-export const STEP_FORGET_CURRENT_FILE = "forget_current_file";
+export const STEP_FORGET_LOCATOR = "forget_locator";
 export const STEP_PERSIST_CONFIG = "persist_config";
 export const STEP_SHOW_STATUS = "show_status";
 export const STEP_DONE = "done";
@@ -301,11 +301,11 @@ async function stepThrough(game, first, handlers) {
         step = game.flowNext(generatedInput(await settle(() => handlers.generateGame(difficulty))));
         break;
       }
-      case STEP_FORGET_CURRENT_FILE: {
+      case STEP_FORGET_LOCATOR: {
         const forget = { path: step.path, delete: step.delete === true };
         // Core owns the outcome: a refusal ends the flow on core's sentence, any other failure is logged.
         // A handler that answers nothing reads as a failure with no reason (forgotInput tolerates undefined).
-        const answer = /** @type {import("../types").PointerWriteResult} */ (await settle(() => handlers.forgetCurrentFile(forget)));
+        const answer = /** @type {import("../types").PointerWriteResult} */ (await settle(() => handlers.forgetLocator(forget)));
         step = game.flowNext(forgotInput(answer));
         break;
       }

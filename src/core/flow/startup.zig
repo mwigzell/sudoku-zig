@@ -206,7 +206,7 @@ pub const StartupFlow = struct {
                     else => return self.fail(UNEXPECTED_INPUT_MSG),
                 };
                 self.phase = .forgetting;
-                return .{ .forget_current_file = .{ .path = self.path.get(), .delete = yes } };
+                return .{ .forget_locator = .{ .path = self.path.get(), .delete = yes } };
             },
             .forgetting => return switch (input) {
                 .forgot => |forgot| switch (forgot) {
@@ -522,8 +522,8 @@ test "startup restore failure shows idle, asks to delete, then forgets the file"
         try std.testing.expectEqualStrings(RESTORE_FAILED_TITLE, asked.prompt_message.title);
         try std.testing.expectEqualStrings(std.fmt.comptimePrint(RESTORE_FAILED_FMT, .{"game.sud"}), asked.prompt_message.text);
         const forget = f.next(.{ .pressed = if (delete) step_mod.QUESTION_OK else step_mod.QUESTION_CANCEL });
-        try std.testing.expectEqualStrings("/data/game.sud", forget.forget_current_file.path);
-        try std.testing.expectEqual(delete, forget.forget_current_file.delete);
+        try std.testing.expectEqualStrings("/data/game.sud", forget.forget_locator.path);
+        try std.testing.expectEqual(delete, forget.forget_locator.delete);
         try std.testing.expectEqual(Step.done, f.next(.{ .forgot = .forgotten }));
         try std.testing.expect(h.session.currentFile() == null);
     }
@@ -541,7 +541,7 @@ test "a refused forget ends startup on core's sentence for that refusal" {
         _ = f.next(.{ .read = .{ .failed = "readAll: FileNotFound" } });
         _ = f.next(.ack);
         const forget = f.next(.{ .pressed = step_mod.QUESTION_OK });
-        try std.testing.expect(forget == .forget_current_file);
+        try std.testing.expect(forget == .forget_locator);
         const ended = f.next(.{ .forgot = .{ .refused = case[0] } });
         try std.testing.expectEqualStrings(case[1], ended.show_status);
         try std.testing.expect(step_mod.isTerminal(ended));

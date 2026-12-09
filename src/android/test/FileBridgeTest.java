@@ -111,8 +111,8 @@ public final class FileBridgeTest {
     private static final Pattern MEDIA_ROW =
         Pattern.compile("_id=(\\d+), _display_name=(.*), owner_package_name=(.*)$");
     private static final Pattern MEDIA_PATH = Pattern.compile("_data=(.*)$");
-    /** The current file's name in `config.json`: the last path segment of its `current_file` member. */
-    private static final Pattern CURRENT_FILE_NAME = Pattern.compile("\"current_file\"\\s*:\\s*\"(?:[^\"]*/)?([^\"/]+)\"");
+    /** The current file's name in `config.json`: the last path segment of its `locator` member. */
+    private static final Pattern CURRENT_FILE_NAME = Pattern.compile("\"locator\"\\s*:\\s*\"(?:[^\"]*/)?([^\"/]+)\"");
     /** The host's log line for a write of the current file's pointer. */
     private static final Pattern CURRENT_FILE_WRITE = Pattern.compile("current-file write: ");
     /** The bridge's log line for a restore that read the current file itself. */

@@ -132,7 +132,7 @@ export function sharedSteps(ctx) {
     },
     generateGame: (difficulty) => generate.generateWithModal(game, /** @type {import("../types").GeneratingModal} */ (generatingModal), { difficulty, genWorker }),
     // A refused forget is reported to core, which words the status line; the page adds nothing.
-    forgetCurrentFile: (forget) => hostApi.forgetCurrentFile(forget.delete, fetchFn),
+    forgetLocator: (forget) => hostApi.forgetLocator(forget.delete, fetchFn),
     persistConfig: (config) => hostApi.persistConfig(config, fetchFn),
     showStatus: (text) => {
       if (statusEl) statusBar.showStatusText(statusEl, text);
