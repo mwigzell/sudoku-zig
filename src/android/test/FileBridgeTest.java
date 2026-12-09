@@ -610,6 +610,41 @@ public final class FileBridgeTest {
         assertEquals("no default file after the restart: " + defaultOrRenamedEntries(), 0, defaultOrRenamedEntries().size());
     }
 
+    /** The bound file is the only copy of the game: autosave leaves nothing in the app's files, and restore reads that file. */
+    @Test
+    public void restoreReadsTheBoundFileAndTheAppKeepsNoCopyOfTheGame() throws IOException {
+        writeAutoSaveConfig(true);
+        launchApp();
+        startEasyGame();
+        need(By.text("File"), UI_WAIT_MS).click();
+        need(By.res("file-save-as"), UI_WAIT_MS).click();
+        saveInCreatePicker(CHOSEN_NAME);
+        final String chosenPath = awaitChosenNamePath();
+        final String chosenName = chosenPath.substring(chosenPath.lastIndexOf('/') + 1);
+        assertEquals(chosenName, awaitBoundName());
+        final String savedHash = fileHash(chosenPath);
+        tappedCells.clear();
+        fillAnEmptyCell();
+        awaitFileHashOtherThan(chosenPath, savedHash);
+        assertEquals("no copy of the game in the app's files after an autosave", new ArrayList<String>(), savedGamesInAppFiles());
+
+        sh("am force-stop " + APP + "\n");
+        launchApp();
+        assertEquals("the restored game is labelled with its file", chosenName, awaitFileLabel(chosenName));
+        assertFalse("a restored game continues its file without asking", device.hasObject(By.res(ASK_TEXT)));
+        assertEquals("no copy of the game in the app's files after the restart", new ArrayList<String>(), savedGamesInAppFiles());
+    }
+
+    /** The saved-game files in the app's private files directory; empty when the bound file is the only copy. */
+    private List<String> savedGamesInAppFiles() throws IOException {
+        final List<String> found = new ArrayList<>();
+        for (String line : sh("run-as " + APP + " ls files 2>/dev/null\n").split("\n")) {
+            final String name = line.trim();
+            if (name.endsWith(".sud")) found.add(name);
+        }
+        return found;
+    }
+
     @Test
     public void aRestoredBindingWithoutPermissionAsksToChooseTheFileAgainAndKeepsSavingThere() throws IOException {
         writeAutoSaveConfig(true);

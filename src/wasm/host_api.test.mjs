@@ -153,3 +153,16 @@ const hostApi = hostApiMod;
   assert.equal(calls[0].headers["X-Sudoku-Uri"], uri);
   assert.equal(calls[1].headers["X-Sudoku-Uri"], undefined);
 }
+
+// A pointer write names the media store file and sends the host no bytes.
+{
+  const calls = [];
+  const record = async (url, init) => (calls.push(init), { ok: true, status: 204 });
+  const uri = "content://media/external/file/42";
+  const out = await hostApi.persistCurrentFilePointer(record, "a.sud", { folder: "data_dir", boundFolder: "other", uri });
+  assert.equal(out.ok, true);
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].body, undefined);
+  assert.equal(calls[0].headers["X-Sudoku-Uri"], uri);
+  assert.equal(calls[0].headers["X-Sudoku-Filename"], "a.sud");
+}

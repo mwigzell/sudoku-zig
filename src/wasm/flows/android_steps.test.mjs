@@ -188,10 +188,11 @@ for (const bound of ["", "sudoku.sud"]) {
 console.log("android_steps.test.mjs OK");
 
 {
-  // A bridge answer that names the file's Uri sends it to the host with the write, and an open keeps it on the target.
+  // A bridge answer that names the file's Uri sends the host only the pointer, no bytes, and an open keeps it on the target.
   const { game, session } = await autosaveGame();
   const uri = "content://media/external/file/42";
   const hostUris = [];
+  const hostBodies = [];
   const bridge = {
     autosave: (_b64, suggestedName) => ({ ok: true, name: suggestedName, uri }),
     open: () => ({ ok: true, name: "bridge.sud", base64: Buffer.from([2]).toString("base64"), uri }),
@@ -199,12 +200,16 @@ console.log("android_steps.test.mjs OK");
     defaultFileExists: () => false,
   };
   const fetchFn = async (url, init) => {
-    if (url === "./current-file") hostUris.push(init.headers["X-Sudoku-Uri"]);
+    if (url === "./current-file") {
+      hostUris.push(init.headers["X-Sudoku-Uri"]);
+      hostBodies.push(init.body);
+    }
     return { ok: true, status: 204 };
   };
   const steps = androidSteps.androidSteps(game, session, bridge, { fetchFn });
   await moveWithAutosave(game, session, { steps });
   assert.deepEqual(hostUris, [uri]);
+  assert.deepEqual(hostBodies, [undefined], "the player's file is the only copy: the host is sent no bytes");
   const picked = await steps.open(null);
   assert.deepEqual(picked.target, saveTarget.init("data_dir", "bridge.sud", null, uri));
   assert.equal(picked.target.scheme, "media_store");

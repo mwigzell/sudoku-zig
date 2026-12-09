@@ -56,9 +56,10 @@ function showRefusal(ctx, refused) {
 }
 
 /**
- * Fetch the saved game, let `writeUserFile` (when given) write the player's file, then keep the
- * host copy; the written file becomes the session's file. Without `writeUserFile` the host copy
- * is the player's file.
+ * Fetch the saved game, let `writeUserFile` (when given) write the player's file, then tell the host
+ * the file now current; the written file becomes the session's file. When the platform names the
+ * file by a Uri the host is told the pointer only, since that file is the only copy; otherwise the host
+ * writes the bytes, and without `writeUserFile` that host file is the player's file.
  * A pointer write the settings store refused answers core with the refusal kind it names, since the
  * bytes landed and core words that outcome; any other failure passes the host's words through.
  * @param {StepContext} ctx
@@ -82,7 +83,10 @@ export async function writeGame(ctx, writeUserFile, name, { folder, bound = () =
     if (typeof saved.uri === "string" && saved.uri.length > 0) uri = saved.uri;
   }
   const boundFolder = bound();
-  const hosted = await hostApi.persistCurrentFileBytes(serialized.bytes, ctx.fetchFn, written, { folder, boundFolder, uri });
+  const where = { folder, boundFolder, uri };
+  const hosted = uri
+    ? await hostApi.persistCurrentFilePointer(ctx.fetchFn, written, { ...where, uri })
+    : await hostApi.persistCurrentFileBytes(serialized.bytes, ctx.fetchFn, written, where);
   if (hosted.ok === false) {
     // A refuse the host named is core's to word: the answer carries the kind and no text of the
     // page's own. Any other failure shows the host's words, and the reason still travels to core.

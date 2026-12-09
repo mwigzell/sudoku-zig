@@ -134,38 +134,53 @@ async function wroteFolder(res, asked) {
   return typeof payload?.folder === "string" ? /** @type {import("./types").Folder} */ (payload.folder) : asked;
 }
 
+/** @typedef {{ folder?: import("./types").Folder, boundFolder?: import("./types").Folder | null, uri?: string | null }} CurrentFileWhere */
+
 /**
- * Write SUD0 bytes as the host copy (`/current-file`). `folder` is the Folder asked for (`data_dir` keeps
- * it out of the visible folder), `boundFolder` the kind of the page's bound file (null when none); the
- * host answers the Folder it wrote.
- * A refused write names which settings repair applies in `reason` (the host's header) and keeps the
- * host's own sentence in `hostSaid`; the technical status stays in `error`, which is what core's log takes.
- * @param {Uint8Array} bytes
- * @param {typeof fetch} [fetchFn]
- * @param {string | null} [saveName]
- * @param {{ folder?: import("./types").Folder, boundFolder?: import("./types").Folder | null, uri?: string | null }} [where]
- *   `uri` is the media store Uri of the file written; null or absent means a path file.
+ * POST to `/current-file`, naming the file by `saveName` in the headers; the host answers the Folder it
+ * recorded. A refused write names which settings repair applies in `reason` (the host's header) and keeps
+ * the host's own sentence in `hostSaid`; the technical status stays in `error`, which is what core's log takes.
+ * @param {BodyInit | undefined} body the bytes for the host to write; undefined for a pointer only
+ * @param {typeof fetch} fetchFn
+ * @param {string | null} saveName
+ * @param {CurrentFileWhere} where
  * @returns {Promise<import("./types").PointerWriteResult>}
  */
-export async function persistCurrentFileBytes(
-  bytes,
-  fetchFn = globalThis.fetch,
-  saveName = null,
-  { folder = saveTarget.FOLDER.DEFAULT, boundFolder = null, uri = null } = {},
-) {
+async function postCurrentFile(body, fetchFn, saveName, { folder = saveTarget.FOLDER.DEFAULT, boundFolder = null, uri = null }) {
   /** @type {Record<string, string>} */
   const headers = { "Content-Type": "application/octet-stream" };
   if (typeof saveName === "string" && saveName.length > 0) headers[FILENAME_HEADER] = saveName;
   headers[FOLDER_HEADER] = folder;
   if (boundFolder) headers[BOUND_FOLDER_HEADER] = boundFolder;
   if (uri) headers[URI_HEADER] = uri;
-  const res = await fetchFn(CURRENT_FILE_PATH, {
-    method: "POST",
-    headers,
-    body: /** @type {BodyInit} */ (bytes),
-  });
+  const res = await fetchFn(CURRENT_FILE_PATH, { method: "POST", headers, body });
   if (!res.ok) return { ok: false, error: pointerErrorText(res, `current-file persist failed: ${res.status}`), hostSaid: await refusalText(res), reason: refusalReason(res) };
   return { ok: true, folder: await wroteFolder(res, folder) };
+}
+
+/**
+ * Write SUD0 bytes as the host copy (`/current-file`). `folder` is the Folder asked for (`data_dir` keeps
+ * it out of the visible folder), `boundFolder` the kind of the page's bound file (null when none).
+ * @param {Uint8Array} bytes
+ * @param {typeof fetch} [fetchFn]
+ * @param {string | null} [saveName]
+ * @param {CurrentFileWhere} [where]
+ * @returns {Promise<import("./types").PointerWriteResult>}
+ */
+export function persistCurrentFileBytes(bytes, fetchFn = globalThis.fetch, saveName = null, where = {}) {
+  return postCurrentFile(/** @type {BodyInit} */ (bytes), fetchFn, saveName, where);
+}
+
+/**
+ * Tell the host which media store file is now current, without sending bytes: the app's bridge wrote
+ * the player's file, which is the only copy of the game.
+ * @param {typeof fetch} fetchFn
+ * @param {string} saveName the file's name, which the host stores as the pointer's locator
+ * @param {CurrentFileWhere & { uri: string }} where `uri` names the media store file
+ * @returns {Promise<import("./types").PointerWriteResult>}
+ */
+export function persistCurrentFilePointer(fetchFn, saveName, where) {
+  return postCurrentFile(undefined, fetchFn, saveName, where);
 }
 
 /**
