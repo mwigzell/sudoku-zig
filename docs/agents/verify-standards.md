@@ -45,6 +45,7 @@ Rules from `AGENTS.md` and `CONTEXT.md` that grep can check without judgement:
 | Adapter text ownership | No dialog or status text written as a literal in adapter code (see below) |
 | Restore lane contract | No startup restore routing through named-open copy (`name: restorePath`) in `src/wasm/flows/startup.js` |
 | Silent catches | No caught error in app code goes unlogged (see below) |
+| Leak-checked allocation | A changed `src/**/*.zig` file that adds an allocation call also adds `std.testing.allocator` or a `leak-checked-by: <test>` comment in the same diff |
 
 ## Adapter text ownership
 

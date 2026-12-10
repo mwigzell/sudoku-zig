@@ -444,6 +444,21 @@ for f in "${CHANGED[@]}"; do
   fi
 done
 
+# --- 17. Leak-checked allocation: new code that reserves memory is proven by an allocator test ---
+# `zig build verify` runs every `std.testing.allocator` test, and the runner fails a test that leaks.
+# A change that adds an allocation call must add such a test in the same file, or a
+# `leak-checked-by: <test>` marker naming the test that already covers it.
+ALLOC_PAT='\.(alloc|allocSentinel|alignedAlloc|realloc|create|dupe|dupeZ|allocPrint|initCapacity|toOwnedSlice)\('
+LEAK_TEST_PAT='testing\.allocator|leak-checked-by:'
+for f in "${CHANGED[@]}"; do
+  [[ "$f" =~ ^src/.*\.zig$ ]] || continue
+  added="$DIFF_DIR/${f//\//__}.added"
+  grep -qE "$ALLOC_PAT" "$added" || continue
+  grep -qE "$LEAK_TEST_PAT" "$added" && continue
+  note_violation "allocation added without an allocator test in ${f} (add a std.testing.allocator test, or a 'leak-checked-by: <test>' comment)" \
+    "$(grep -E "$ALLOC_PAT" "$added" | head -3 | sed 's/^/+ /')"
+done
+
 # --- report ---
 if [[ $FAIL -eq 0 ]]; then
   pass_line "mechanical standards clean (${#CHANGED[@]} file(s))"

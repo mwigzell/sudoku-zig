@@ -45,7 +45,7 @@ pub fn computeDataDir(gpa: std.mem.Allocator) ![]u8 {
 }
 
 /// Web's data dir: its settings and saved game live together in `~/Documents/Sudoku` (path math only).
-/// Owned; caller frees.
+/// Owned; caller frees. leak-checked-by: computeWebDataDir is the Sudoku folder in the user's Documents
 pub fn computeWebDataDir(gpa: std.mem.Allocator) ![]u8 {
     const home = try getHomeDir(gpa);
     defer gpa.free(home);

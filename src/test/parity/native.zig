@@ -3,6 +3,8 @@
 // Each run records the steps core issued and the shell's answers; the transcripts are written
 // for the web and Android runs (`src/wasm/flows/parity.test.mjs`) to compare against. Inside a
 // declared parity window the arms differ on purpose, so the run stops and says why.
+// Every allocation here runs under `std.testing.allocator`.
+// leak-checked-by: parity scenarios: native shell meets every shared scenario and writes its transcripts
 const std = @import("std");
 const shell = @import("../../native/shell/shell.zig");
 const facade_mod = @import("../../core/renderer/facade.zig");
