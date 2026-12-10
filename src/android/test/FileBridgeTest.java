@@ -977,7 +977,7 @@ public final class FileBridgeTest {
         final String earlierHash = fileHash(DEFAULT_PATH);
 
         reinstallApp();
-        writeAutoSaveConfig(false);
+        writeConfig(ALWAYS_REPLACE_OFF_CONFIG);
         tappedCells.clear();
 
         launchApp();
