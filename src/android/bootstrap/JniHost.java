@@ -68,6 +68,13 @@ public final class JniHost {
         return defaultFolderNameNative();
     }
 
+    private static native String defaultSaveFileNative();
+
+    /** Core's default save file name. */
+    public static String defaultSaveFile() {
+        return defaultSaveFileNative();
+    }
+
     public static String logIdentity() {
         final String value = logIdentityNative();
         if (value == null || value.isEmpty()) return "sudoku-zig";

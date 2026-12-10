@@ -58,8 +58,8 @@ reports the kind; core holds it and applies the rules to it.
 
 What the code does today, per front end:
 
-- **Native.** One file: the saved game, visible to the player, in the default folder
-  (`Documents/Sudoku`) or wherever the player opened or saved it. No second copy; the data dir
+- **Native.** One file: the saved game, visible to the player, in the data dir
+  (`~/.local/share/Sudoku` on Linux, `~/Library/Application Support/Sudoku` on macOS) or wherever the player opened or saved it. No second copy; the data dir
   holds `config.json` and the current-file pointer only.
 - **Web and Android.** Core runs as wasm in a page, and the game it restores at startup is
   *served* to it by the web host (`GET /current-file`, from the host's `current_file`; Android

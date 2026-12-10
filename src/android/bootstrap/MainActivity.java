@@ -70,7 +70,7 @@ public final class MainActivity extends Activity {
         MIME_TEXT_PLAIN,
     };
     private static final String[] PUZZLE_MIME_TYPES = new String[] { MIME_TEXT_PLAIN };
-    private static final String DEFAULT_SAVE_FILENAME = "sudoku.sud";
+    private static final String DEFAULT_SAVE_FILENAME = JniHost.defaultSaveFile();
     private static final String OPENED_FALLBACK_NAME = "opened.sud";
     private static final String DISMISS_PROMPT_JS = "window.__sudokuDismissPrompt && window.__sudokuDismissPrompt();";
     private static final String DEFAULT_VISIBLE_SAVE_DIR = Environment.DIRECTORY_DOWNLOADS + "/" + JniHost.defaultFolderName();

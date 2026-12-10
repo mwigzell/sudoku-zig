@@ -196,7 +196,7 @@ A puzzle as 81 characters, one per cell, row by row: the digits 1 to 9 for fille
 The file the current game belongs to (`FileSession`), set by Open, Save and Save As, and written by autosave. It is the one source of truth: front ends read it through core and mirror it, never keep their own.
 
 **Default file / default folder**:
-`sudoku.sud` in the default folder (`Documents/Sudoku` on desktop, `Download/Sudoku` on Android). Autosave writes it when there is no current file. Core owns the file name and the **default folder name** `Sudoku` (`save_defaults.zig`); each platform chooses only the parent folder (Android reads the name through `JniHost.defaultFolderName`). Each platform decides whether a file it reports is its default file, in its own terms, and reports that as the handle's `is_default`; core only reads it.
+`sudoku.sud` in the default folder (the data dir on native: `~/.local/share/Sudoku` or `~/Library/Application Support/Sudoku`; `Documents/Sudoku` on web; `Download/Sudoku` on Android). Autosave writes it when there is no current file. Core owns the file name and the **default folder name** `Sudoku` (`save_defaults.zig`); each platform chooses only the parent folder (Android reads both names through `JniHost`). Each platform decides whether a file it reports is its default file, in its own terms, and reports that as the handle's `is_default`; core only reads it.
 
 **Data dir**:
 The app's private folder beside `config.json`, not browsed by the player.
