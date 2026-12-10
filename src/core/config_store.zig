@@ -717,7 +717,7 @@ test "applyConfigJson takes only values Settings offers: difficulty default and 
     try expectSavedFieldsEqual(before, cfg);
 }
 
-test "setSaveHandle persists the pointer and keeps the stored Config the pointer and keeps the stored Config" {
+test "setSaveHandle persists the pointer and keeps the stored Config" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
