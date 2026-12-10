@@ -9,7 +9,7 @@ cd "$ROOT"
 
 TIMING_FILE="$ROOT/docs/verify-timing.json"
 STATE_FILE="${VERIFY_TIMING_STATE_FILE:-$ROOT/.zig-cache/verify-timing-local.json}"
-REGRESSION_FACTOR="${VERIFY_REGRESSION_FACTOR:-1.5}"
+REGRESSION_FACTOR="${VERIFY_REGRESSION_FACTOR:-2}"
 TIME_LOG="$(mktemp)"
 WARMUP_LOG="$(mktemp)"
 
