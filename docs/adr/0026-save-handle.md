@@ -12,7 +12,7 @@ no I/O: a platform reads and writes the file, and tells core only what core need
 
 - **One file, one write.** A `SaveHandle` names the one file. Autosave writes it once and Auto
   Restore reads the same file: on native through its path, on web through the host to the default
-  folder, on Android through the bridge to the document the handle's Uri names. There is no
+  file, on Android through the bridge to the document the handle's Uri names. There is no
   mirror, no second copy and no restore copy.
 - **`SaveHandle { locator, is_default, scheme }`.** The platform answers only `is_default`; the
   replace policy reads it. Core holds no folder kind.
@@ -25,7 +25,11 @@ no I/O: a platform reads and writes the file, and tells core only what core need
   setting it from the handle the platform reports it wrote; a save flow holds the file it is
   writing as the session's pending file until then. Startup's idle board clears it.
 - **The default target is a locator the platform names, never the current file's name.** Its name
-  is `DEFAULT_SAVE_FILE`; the platform adds its own parent folder and reports `is_default`.
+  is `DEFAULT_SAVE_FILE`, and core owns the directory name above it, `DEFAULT_FOLDER_NAME`
+  (`Sudoku`). The platform picks only the parent and reports `is_default`: native
+  `~/.local/share` or `~/Library/Application Support`, web `~/Documents`, Android `Download`.
+  So the default file is `~/.local/share/Sudoku/sudoku.sud` (native, Linux), `Documents/Sudoku/sudoku.sud`
+  (web) and `Download/Sudoku/sudoku.sud` (Android).
 - **Who binds.** Native and Android bind a file the player opens or saves as: the handle becomes
   that file. Web does not: a browser holds no path, so Open and Save As are Import and Export of
   a saved game, read or written once, and the handle stays the default file.
@@ -58,8 +62,8 @@ reports the kind; core holds it and applies the rules to it.
 
 What the code does today, per front end:
 
-- **Native.** One file: the saved game, visible to the player, in the data dir
-  (`~/.local/share/Sudoku` on Linux, `~/Library/Application Support/Sudoku` on macOS) or wherever the player opened or saved it. No second copy; the data dir
+- **Native.** One file: the saved game, visible to the player, in the default
+  folder (`Documents/Sudoku`) or wherever the player opened or saved it. No second copy; the data dir
   holds `config.json` and the current-file pointer only.
 - **Web and Android.** Core runs as wasm in a page, and the game it restores at startup is
   *served* to it by the web host (`GET /current-file`, from the host's `current_file`; Android
