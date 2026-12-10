@@ -11,12 +11,15 @@ cd "$ROOT"
 
 # The per-lane commands, overridable so the gate's own suite can drive a lane without a device for
 # minutes. The defaults are the gates a push must pass, ordered by cost: nothing cheaper can be
-# proven by a lane that has not run yet, and the device lane is last.
-LANE_NAMES=(verify verify-slow android-device)
+# proven by a lane that has not run yet, and the device lanes are last.
+# The first PUSH_LANE_COUNT lanes are the push gate; `--release` adds the device lanes after them.
+PUSH_LANE_COUNT=2
+LANE_NAMES=(verify verify-slow android-device android-memory)
 LANE_CMDS=(
   "${PUSH_GATE_VERIFY_CMD:-zig build verify}"
   "${PUSH_GATE_SLOW_CMD:-zig build verify-slow}"
   "${PUSH_GATE_DEVICE_CMD:-zig build android-test}"
+  "${PUSH_GATE_MEMORY_CMD:-node scripts/memory-check.mjs}"
 )
 RECORD_DIR="${PUSH_GATE_RECORD_DIR:-$ROOT/.push-gate}"
 # The device lane's own emulator start, overridable so the gate's suite can prove the order without a device.
@@ -31,8 +34,24 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 1
 fi
 
+# `--release` runs the release gate: the push lanes, then the device suite and the memory check, on the
+# commit a release is cut from. `--lanes` prints what this run would do and stops, so the two combine.
+gate=push
+print_lanes=false
+for arg in "$@"; do
+  case "$arg" in
+    --release) gate=release ;;
+    --lanes) print_lanes=true ;;
+    *) echo "push gate: unknown argument $arg" >&2; exit 1 ;;
+  esac
+done
+if [[ "$gate" == push ]]; then
+  LANE_NAMES=("${LANE_NAMES[@]:0:PUSH_LANE_COUNT}")
+  LANE_CMDS=("${LANE_CMDS[@]:0:PUSH_LANE_COUNT}")
+fi
+
 # `--lanes` prints what this gate would run and stops: the lane table a reader reads, no workload.
-if [[ "${1:-}" == "--lanes" ]]; then
+if [[ "$print_lanes" == true ]]; then
   for i in "${!LANE_NAMES[@]}"; do
     jq -nc --arg name "${LANE_NAMES[$i]}" --arg command "${LANE_CMDS[$i]}" '{name: $name, command: $command}'
   done | jq -s '.'
@@ -112,16 +131,16 @@ if [[ -f "$SLOW_TIMING" ]]; then
 fi
 
 
-jq -s --arg commit "$commit" --arg result "$result" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson coverage "$coverage_percent" --argjson verify_warm "$verify_warm" --argjson slow_warm "$slow_warm" \
-  '{commit: $commit, result: $result, at: $at, coverage_percent: $coverage, lanes: [.[] | if .name == "verify" then . + {warm_s: $verify_warm} elif .name == "verify-slow" then . + {warm_s: $slow_warm} else . end]}' "$lanes_json" > "$record" || {
+jq -s --arg commit "$commit" --arg gate "$gate" --arg result "$result" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson coverage "$coverage_percent" --argjson verify_warm "$verify_warm" --argjson slow_warm "$slow_warm" \
+  '{commit: $commit, gate: $gate, result: $result, at: $at, coverage_percent: $coverage, lanes: [.[] | if .name == "verify" then . + {warm_s: $verify_warm} elif .name == "verify-slow" then . + {warm_s: $slow_warm} else . end]}' "$lanes_json" > "$record" || {
   echo "push gate: cannot write the record $record" >&2
   exit 1
 }
 
 echo
 if [[ "$result" == "passed" ]]; then
-  echo "✓ push gate passed; per-lane record $record"
+  echo "✓ $gate gate passed; per-lane record $record"
   exit 0
 fi
-echo "✗ push gate failed; per-lane record $record" >&2
+echo "✗ $gate gate failed; per-lane record $record" >&2
 exit 1

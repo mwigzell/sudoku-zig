@@ -134,7 +134,7 @@ test("the harness manual replaces the hand-run with the close gate and the push 
     [/zig build android-gate/u, "the close gate is the target the host runs"],
     [/zig build push-gate/u, "a push waits for the push gate"],
     [/docs\/agents\/push-gate\.md/u, "the push gate's own doc is where its lanes and record are read"],
-    [/whole device suite|full device suite/iu, "a push runs the whole device suite, never a filtered run"],
+    [/whole device suite|full device suite/iu, "a release runs the whole device suite, never a filtered run"],
     [/never skip|never a skip/iu, "a missing device fails the gate rather than being skipped"],
     [/stopped: device/u, "a run with no device ends `stopped: device`"],
     [/device-free/iu, "`zig build verify` stays device-free"],

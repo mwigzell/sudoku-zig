@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +38,7 @@ interface Lane {
 /** The record one push-gate run wrote, keyed by the commit it names. */
 interface PushRecord {
   commit: string;
+  gate: string;
   result: string;
   coverage_percent: number | null;
   lanes: Lane[];
@@ -51,18 +52,19 @@ function head(): string {
 /** The environment without this gate's overrides, so a default lane list is read uninfluenced. */
 function bareEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env };
-  for (const name of ["PUSH_GATE_VERIFY_CMD", "PUSH_GATE_SLOW_CMD", "PUSH_GATE_DEVICE_CMD", "PUSH_GATE_EMULATOR_CMD", RECORD_DIR_ENV, COVERAGE_JSON_ENV, VERIFY_TIMING_ENV, SLOW_TIMING_ENV]) delete env[name];
+  for (const name of ["PUSH_GATE_VERIFY_CMD", "PUSH_GATE_SLOW_CMD", "PUSH_GATE_DEVICE_CMD", "PUSH_GATE_MEMORY_CMD", "PUSH_GATE_EMULATOR_CMD", RECORD_DIR_ENV, COVERAGE_JSON_ENV, VERIFY_TIMING_ENV, SLOW_TIMING_ENV]) delete env[name];
   return env;
 }
 
 /** Lane commands that log their own name and exit with the status the caller gives them. */
-function fakeLanes(log: string, statuses: { verify?: number; slow?: number; device?: number } = {}): Record<string, string> {
-  const lane = (name: "verify" | "slow" | "device"): string =>
+function fakeLanes(log: string, statuses: { verify?: number; slow?: number; device?: number; memory?: number } = {}): Record<string, string> {
+  const lane = (name: "verify" | "slow" | "device" | "memory"): string =>
     `printf '${name}\\n' >> '${log}'; exit ${statuses[name] ?? 0}`;
   return {
     PUSH_GATE_VERIFY_CMD: lane("verify"),
     PUSH_GATE_SLOW_CMD: lane("slow"),
     PUSH_GATE_DEVICE_CMD: lane("device"),
+    PUSH_GATE_MEMORY_CMD: lane("memory"),
     PUSH_GATE_EMULATOR_CMD: `printf 'emulator\\n' >> '${log}'; exit 0`,
     [COVERAGE_JSON_ENV]: "/nonexistent/coverage.json",
     [VERIFY_TIMING_ENV]: "/nonexistent/verify-timing.json",
@@ -71,8 +73,8 @@ function fakeLanes(log: string, statuses: { verify?: number; slow?: number; devi
 }
 
 /** Run the gate with fake lanes and a borrowed record directory. */
-function runGate(recordDir: string, env: Record<string, string>): ReturnType<typeof spawnSync> {
-  return spawnSync("bash", [GATE], {
+function runGate(recordDir: string, env: Record<string, string>, args: string[] = []): ReturnType<typeof spawnSync> {
+  return spawnSync("bash", [GATE, ...args], {
     cwd: ROOT,
     encoding: "utf8",
     env: { ...process.env, [RECORD_DIR_ENV]: recordDir, ...env },
@@ -98,30 +100,41 @@ function lanesRun(log: string): string[] {
   return readFileSync(log, "utf8").split("\n").filter((line) => line.length > 0);
 }
 
-test("the gate's lanes are verify, verify-slow and the full device suite, cheapest first", () => {
+test("the push gate's lanes are verify and verify-slow, cheapest first", () => {
   const lanes = JSON.parse(execFileSync("bash", [GATE, "--lanes"], { cwd: ROOT, encoding: "utf8", env: bareEnv() })) as Lane[];
 
   assert.deepEqual(
     lanes.map((lane) => lane.name),
-    ["verify", "verify-slow", "android-device"],
-  );
-  assert.deepEqual(
-    lanes.map((lane) => lane.command),
-    ["zig build verify", "zig build verify-slow", "zig build android-test"],
-    "the device lane is the whole suite; a filter would prove a method, not a push",
+    ["verify", "verify-slow"],
+    "the push gate stays device-free",
   );
 });
 
-test("a clean push runs every lane in order and records each one passed", () => {
+test("the release gate adds the full device suite and the memory check after the push lanes", () => {
+  const lanes = JSON.parse(execFileSync("bash", [GATE, "--release", "--lanes"], { cwd: ROOT, encoding: "utf8", env: bareEnv() })) as Lane[];
+
+  assert.deepEqual(
+    lanes.map((lane) => lane.name),
+    ["verify", "verify-slow", "android-device", "android-memory"],
+  );
+  assert.deepEqual(
+    lanes.map((lane) => lane.command),
+    ["zig build verify", "zig build verify-slow", "zig build android-test", "node scripts/memory-check.mjs"],
+    "the device lane is the whole suite; a filter would prove a method, not a release",
+  );
+});
+
+test("a clean release run runs every lane in order and records each one passed", () => {
   const { root, recordDir, log } = fixture();
   try {
-    const run = runGate(recordDir, fakeLanes(log));
+    const run = runGate(recordDir, fakeLanes(log), ["--release"]);
 
     assert.equal(run.status, 0, `a passing push gate exits zero; it printed:\n${run.stdout}${run.stderr}`);
-    assert.deepEqual(lanesRun(log), ["verify", "slow", "emulator", "device"], "the device lane starts its emulator, then runs the suite");
+    assert.deepEqual(lanesRun(log), ["verify", "slow", "emulator", "device", "memory"], "the device lane starts its emulator, then runs the suite, then the memory check");
     const record = recordIn(recordDir);
     assert.equal(record.commit, head(), "the record names the commit it proved");
     assert.equal(record.result, "passed");
+    assert.equal(record.gate, "release", "the record says which gate proved the commit");
     assert.equal(record.coverage_percent, null, "an overridden verify lane leaves no coverage.json, so the record says null");
     assert.deepEqual(
       record.lanes.map((lane) => [lane.name, lane.warm_s]),
@@ -129,6 +142,7 @@ test("a clean push runs every lane in order and records each one passed", () => 
         ["verify", null],
         ["verify-slow", null],
         ["android-device", undefined],
+        ["android-memory", undefined],
       ],
       "an overridden lane leaves no timing state, so verify and verify-slow carry null warm_s and the device lane none",
     );
@@ -138,6 +152,7 @@ test("a clean push runs every lane in order and records each one passed", () => 
         ["verify", "passed"],
         ["verify-slow", "passed"],
         ["android-device", "passed"],
+        ["android-memory", "passed"],
       ],
     );
   } finally {
@@ -148,7 +163,7 @@ test("a clean push runs every lane in order and records each one passed", () => 
 test("the first failing lane stops the gate and the record says which lanes never ran", () => {
   const { root, recordDir, log } = fixture();
   try {
-    const run = runGate(recordDir, fakeLanes(log, { slow: 1 }));
+    const run = runGate(recordDir, fakeLanes(log, { slow: 1 }), ["--release"]);
 
     assert.notEqual(run.status, 0, "a failed lane is a failed push gate");
     assert.deepEqual(lanesRun(log), ["verify", "slow"], "a later lane costs minutes, so a failure stops the run");
@@ -160,6 +175,7 @@ test("the first failing lane stops the gate and the record says which lanes neve
         ["verify", "passed"],
         ["verify-slow", "failed"],
         ["android-device", "skipped"],
+        ["android-memory", "skipped"],
       ],
     );
   } finally {
@@ -172,11 +188,26 @@ test("the device lane exports ANDROID_SERIAL to the gate's own emulator, leaving
   try {
     const env = fakeLanes(log);
     env.PUSH_GATE_DEVICE_CMD = `printf 'serial=%s\\n' "$ANDROID_SERIAL" >> '${log}'; exit 0`;
-    const run = runGate(recordDir, env);
+    const run = runGate(recordDir, env, ["--release"]);
 
     assert.equal(run.status, 0, `a passing push gate exits zero; it printed:\n${run.stdout}${run.stderr}`);
     const serialLine = lanesRun(log).find((line) => line.startsWith("serial="));
     assert.equal(serialLine, "serial=emulator-5556", "the device lane names the gate's own emulator, not the developer's");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a clean push runs only the push lanes, records gate push, and starts no emulator", () => {
+  const { root, recordDir, log } = fixture();
+  try {
+    const run = runGate(recordDir, fakeLanes(log));
+
+    assert.equal(run.status, 0, `a passing push gate exits zero; it printed:\n${run.stdout}${run.stderr}`);
+    assert.deepEqual(lanesRun(log), ["verify", "slow"], "the push gate runs no device lane and starts no emulator");
+    const record = recordIn(recordDir);
+    assert.equal(record.gate, "push");
+    assert.deepEqual(record.lanes.map((lane) => lane.name), ["verify", "verify-slow"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -200,4 +231,59 @@ test("the manual makes the gate the only way to push, and names what it runs", (
 
   const standards = readFileSync(join(ROOT, "AGENTS.md"), "utf8");
   assert.match(standards, /zig build push-gate/u, "AGENTS.md is where a session looks for the gates, so it names this one");
+});
+
+const HOOK = join(ROOT, "scripts/hooks/pre-push");
+const NO_REMOTE_SHA = "0".repeat(40);
+
+/** Run the pre-push hook as git does: one ref line on stdin, the record directory borrowed. */
+function runHook(recordDir: string, remoteRef: string): ReturnType<typeof spawnSync> {
+  const line = `refs/heads/work ${head()} ${remoteRef} ${NO_REMOTE_SHA}\n`;
+  return spawnSync("bash", [HOOK], { cwd: ROOT, encoding: "utf8", input: line, env: { ...process.env, [RECORD_DIR_ENV]: recordDir } });
+}
+
+/** Leave a record for HEAD, as one gate run would. */
+function writeRecord(recordDir: string, gate: string, result: string): void {
+  mkdirSync(recordDir, { recursive: true });
+  writeFileSync(join(recordDir, `${head()}.json`), JSON.stringify({ commit: head(), gate, result, lanes: [] }));
+}
+
+test("the pre-push hook refuses a branch push with no gate record", () => {
+  const { root, recordDir } = fixture();
+  try {
+    const run = runHook(recordDir, "refs/heads/work");
+
+    assert.notEqual(run.status, 0);
+    assert.match(String(run.stderr), /no gate record/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the pre-push hook allows a branch push once either gate passed, and refuses a failed record", () => {
+  const { root, recordDir } = fixture();
+  try {
+    writeRecord(recordDir, "push", "passed");
+    assert.equal(runHook(recordDir, "refs/heads/work").status, 0);
+
+    writeRecord(recordDir, "push", "failed");
+    assert.notEqual(runHook(recordDir, "refs/heads/work").status, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the pre-push hook lets a v* tag through only on a passed release gate record", () => {
+  const { root, recordDir } = fixture();
+  try {
+    writeRecord(recordDir, "push", "passed");
+    const refused = runHook(recordDir, "refs/tags/v0.1.9");
+    assert.notEqual(refused.status, 0, "a push gate record does not prove a release");
+    assert.match(String(refused.stderr), /release gate/u);
+
+    writeRecord(recordDir, "release", "passed");
+    assert.equal(runHook(recordDir, "refs/tags/v0.1.9").status, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

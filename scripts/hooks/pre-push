@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# pre-push: a push needs this commit's green gate record (docs/agents/push-gate.md, "Hook").
+# A branch push needs a passed record from either gate; a `v*` tag push needs one from the release gate.
+# Git feeds one line per ref on stdin: <local ref> <local sha> <remote ref> <remote sha>.
+set -uo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)" || exit 1
+RECORD_DIR="${PUSH_GATE_RECORD_DIR:-$ROOT/.push-gate}"
+ZERO_SHA="0000000000000000000000000000000000000000"
+TAG_PREFIX="refs/tags/v"
+
+# Refuses with one line saying what is missing and how to get it.
+refuse() {
+  echo "pre-push: $1" >&2
+  exit 1
+}
+
+while read -r local_ref local_sha remote_ref _remote_sha; do
+  # Deleting a remote ref proves nothing about a commit.
+  [[ "$local_sha" == "$ZERO_SHA" ]] && continue
+
+  # An annotated tag points at a tag object; the record belongs to the commit it names.
+  commit="$(git rev-parse "$local_sha^{commit}" 2>/dev/null)" || refuse "cannot resolve $local_ref to a commit"
+  record="$RECORD_DIR/$commit.json"
+  [[ -f "$record" ]] || refuse "no gate record for $commit ($local_ref); run zig build push-gate"
+
+  result="$(jq -r '.result' "$record")"
+  gate="$(jq -r '.gate // "push"' "$record")"
+  [[ "$result" == "passed" ]] || refuse "the gate record for $commit ($local_ref) is $result"
+
+  if [[ "$remote_ref" == "$TAG_PREFIX"* && "$gate" != "release" ]]; then
+    refuse "tag $remote_ref needs a release gate record for $commit; run zig build push-gate -- --release"
+  fi
+done
+exit 0
