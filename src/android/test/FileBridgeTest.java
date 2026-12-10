@@ -398,13 +398,18 @@ public final class FileBridgeTest {
         awaitStoredMediaStoreUri();
     }
 
-    @Test
-    public void anOlderAppsBindingPrefsAreIgnoredAndTheGameStillSavesToTheDefaultFile() throws IOException {
+    /** Leaves the preferences file an older build kept its bound file in, naming a file that is gone. */
+    private void writeOldBindingPrefs() throws IOException {
         final String oldPrefs = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>"
             + "<string name=\"current_uri\">content://media/external/file/999999</string>"
             + "<string name=\"current_name\">old.sud</string></map>";
         sh("run-as " + APP + " mkdir -p shared_prefs\n"
             + "echo '" + oldPrefs + "' | run-as " + APP + " sh -c 'cat > " + OLD_BINDING_PREFS + "'\n");
+    }
+
+    @Test
+    public void anOlderAppsBindingPrefsAreIgnoredAndTheGameStillSavesToTheDefaultFile() throws IOException {
+        writeOldBindingPrefs();
         launchApp();
         startEasyGame();
 
@@ -415,13 +420,9 @@ public final class FileBridgeTest {
 
     @Test
     public void anOlderBuildsConfigPrefsAndGameFileLeaveTheAppStartingAndPlayable() throws IOException {
-        final String oldPrefs = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>"
-            + "<string name=\"current_uri\">content://media/external/file/999999</string>"
-            + "<string name=\"current_name\">old.sud</string></map>";
         writeConfig(String.format(AUTO_SAVE_CONFIG_FMT, true).replace("}}", "},\"current_file\":\"old.sud\"}"));
-        sh("run-as " + APP + " sh -c 'echo SUD0 older game > files/old.sud'\n"
-            + "run-as " + APP + " mkdir -p shared_prefs\n"
-            + "echo '" + oldPrefs + "' | run-as " + APP + " sh -c 'cat > " + OLD_BINDING_PREFS + "'\n");
+        sh("run-as " + APP + " sh -c 'echo SUD0 older game > files/old.sud'\n");
+        writeOldBindingPrefs();
         launchApp();
         assertTrue("the app is still running with the older files present", !sh("pidof " + APP + "\n").trim().isEmpty());
 
