@@ -90,18 +90,20 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `solve_and_its_undo_leave_selection` | Solve and the Undo of a Solve leave the selected cell selected. | native, web, android | — |
 | `refused_move_leaves_selection` | A move refused on a given shows core's error and leaves the selection where it was. | native, web, android | — |
 | `paste_drops_selection` | Pasting a puzzle loads a new game with nothing selected. | native, web, android | — |
-| `open_restores_selection` | Opening a saved game restores the selection the save was left with. | native, web, android | — |
+| `open_restores_selection` | Opening a saved game restores the selection the save was left with. | native, android | web: The browser holds no path, so Open and Save As bind nothing on the web. |
 | `restore_keeps_pencil_and_selection` | A relaunch restores the Pencil switch and the selected cell, so the saved view comes back whole. | native, web, android | — |
 | `relaunch_restores_marks_and_their_undo` | Marks autosaved with Auto Save on come back on the next launch, and undoing a fill made before it puts back the marks the fill cleared. | native, web, android | — |
 | `clear_removes_marks` | Clear on an empty cell with marks removes them all and autosaves. | native, web, android | — |
 | `hint_reports_and_autosaves` | A hint shows its text in the status line, leaves the hinted cell empty, and autosaves like any other command. | native, web, android | — |
 | `solve_then_rejected_fill` | Solve fills the board, reports the win and autosaves; a move on a given cell is then rejected with an error and changes and writes nothing. | native, web, android | — |
-| `open_then_move_continues_file` | Opening a saved game with Auto Save on continues that file: the load and the next move both write it without asking. | native, web, android | — |
+| `open_then_move_continues_file` | Opening a saved game with Auto Save on continues that file: the load and the next move both write it without asking. | native, android | web: The browser holds no path, so Open and Save As bind nothing on the web. |
+| `web_open_binds_nothing` | On the web, Opening a saved game binds no file: the load and the next move both write the default file. | web | native: Native Open binds the opened file.; android: Android Open binds the opened file. |
+| `web_save_as_binds_nothing` | On the web, Save As writes the player's file once and binds nothing: the next Save writes the default file. | web | native: Native Save As binds the saved file.; android: Android Save As binds the saved file. |
 | `import_starts_unsaved_game` | Importing a puzzle file with Auto Save on makes its line the givens and autosaves to the default file. | native, web, android | — |
 | `import_invalid_keeps_board` | Importing a file that is not a puzzle shows one error and leaves the board and its history alone. | native, web, android | — |
 | `save_names_default_then_continues` | With Auto Save off, the first Save names the default file and writes it without asking; the next Save continues that file. | native, web, android | — |
 | `copy_reports_and_writes_nothing` | Copy hands the puzzle over, reports it, and writes no file even with Auto Save on. | native, web, android | — |
-| `new_after_open_asks_before_replacing` | New after Open replaces the board and detaches the opened file: the next autosave asks before overwriting it. | native, web, android | — |
+| `new_after_open_asks_before_replacing` | New after Open replaces the board and detaches the opened file: the next autosave asks before overwriting it. | native, android | web: The browser holds no path, so Open and Save As bind nothing on the web. |
 | `export_names_default_and_reports` | Export writes the puzzle text to the default export file and reports it; the game file is only written by autosave. | native, web, android | — |
 | `startup_idle` | With nothing to restore and Auto New off, startup shows the empty board and its idle status. | native, web, android | — |
 | `startup_new_game` | With Auto New on and Auto Save off, startup generates a new game and writes nothing. | native, web, android | — |
@@ -125,13 +127,13 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `import_cancelled` | Backing out of Import's picker changes nothing. | web, android | native: The terminal types the file with the command; there is no picker to cancel. |
 | `import_read_failed` | A puzzle file that cannot be read shows core's error and keeps the board. | native, web, android | — |
 | `paste_read_failed` | A clipboard that cannot be read shows core's error and keeps the board. | web, android | native: The terminal has no clipboard: Paste takes its line with the command and Copy prints the puzzle. |
-| `save_bound_file_continues` | Save after Open writes the opened file without asking. | native, web, android | — |
-| `save_after_new_on_opened_file_asks` | After Open then New, Save names the opened file but asks before replacing it; Cancel writes nothing. | native, web, android | — |
+| `save_bound_file_continues` | Save after Open writes the opened file without asking. | native, android | web: The browser holds no path, so Open and Save As bind nothing on the web. |
+| `save_after_new_on_opened_file_asks` | After Open then New, Save names the opened file but asks before replacing it; Cancel writes nothing. | native, android | web: The browser holds no path, so Open and Save As bind nothing on the web. |
 | `save_default_exists_asks` | With Always Replace off, an unbound Save names the default file; when it is already there core asks first, and OK replaces it. | native | web: An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's.; android: An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's. |
 | `save_default_exists_cancel` | With Always Replace off, an unbound Save onto an existing default file: Cancel writes nothing. | native | web: An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's.; android: An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's. |
 | `save_refused_while_auto_save` | With Auto Save on, Save is refused with core's message and writes nothing. | native | web: The File menu greys Save out while Auto Save is on; only the terminal can type it.; android: The File menu greys Save out while Auto Save is on; only the terminal can type it. |
 | `save_write_failed` | A Save whose write fails shows core's error. | native, web, android | — |
-| `save_as_picked` | Save As writes the file the player names and makes it the current file. | native, web, android | — |
+| `save_as_picked` | Save As writes the file the player names and makes it the current file. | native, android | web: The browser holds no path, so Open and Save As bind nothing on the web. |
 | `save_as_cancelled` | Backing out of Save As's picker writes nothing. | web, android | native: The terminal types the file with the command; there is no picker to cancel. |
 | `save_as_exists_asks` | Save As onto a typed path that is already there: core asks first. | native | web: An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's.; android: An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's. |
 | `save_as_failed` | A Save As whose write fails shows core's error. | native, web, android | — |

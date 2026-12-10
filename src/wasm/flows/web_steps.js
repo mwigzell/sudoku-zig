@@ -32,8 +32,8 @@ export function webSteps(game, session, options = {}) {
   const ctx = steps.stepContext(game, session, options);
   const shared = steps.sharedSteps(ctx);
   /**
-   * Save As: write the player's file once. The answer names the file and its bare-name target, so
-   * core makes it the current file.
+   * Save As: write the player's file once. The answer names the file; a browser holds no path, so
+   * nothing is bound to it.
    * @param {GameWrite} write
    * @returns {Promise<WriteResult>}
    */
@@ -43,7 +43,7 @@ export function webSteps(game, session, options = {}) {
     const saved = await files.persistBytes(serialized.bytes, write.target.locator, { win: ctx.win, download: ctx.download });
     if (!saved.ok) return saved;
     clientLog.clientLog(LOG_SCOPE, "info", "saved_game_exported", { name: saved.filename, bytes: serialized.bytes.length });
-    return { ok: true, name: saved.filename, target: saveHandle.init(saved.filename, false) };
+    return { ok: true, name: saved.filename };
   };
 
   /**
@@ -63,13 +63,12 @@ export function webSteps(game, session, options = {}) {
     saveAs,
     autosave: writeHandle,
     reclaimFile: () => ({ ok: false, error: NO_RECLAIM_REASON }),
-    /** Open: read the player's file; its bare name is the web's target for it (a browser holds no path). */
+    /** Open: read the player's file once; a browser holds no path, so nothing is bound to it. */
     open: async () => {
       const picked = await ctx.pick();
       if (!picked.ok) return picked;
       clientLog.clientLog(LOG_SCOPE, "info", "saved_game_imported", { name: picked.name ?? null, bytes: picked.bytes.length });
-      if (typeof picked.name !== "string" || picked.name.length === 0) return picked;
-      return { ...picked, target: saveHandle.init(picked.name, false) };
+      return picked;
     },
     importPuzzle: () => ctx.pick({ types: files.puzzleTextPickerTypes, accept: files.PUZZLE_TEXT_ACCEPT }),
   };

@@ -72,6 +72,8 @@ public final class FileBridgeTest {
     private static final String AUTO_SAVE_CONFIG_FMT =
         "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"system\",\"show_region\":false,"
             + "\"warn_solvability\":false,\"auto_restore\":%b,\"auto_new\":false,\"auto_save\":true}}";
+    /** Auto Save off: Save is on offer and writes the handle's file. */
+    private static final String AUTO_SAVE_OFF_CONFIG = AUTO_SAVE_CONFIG_FMT.replace("\"auto_save\":true", "\"auto_save\":false");
     /** Auto New and Auto Save on, Auto Restore on: the solved board offers New game at the win and at launch. */
     private static final String AUTO_NEW_CONFIG =
         "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"system\",\"show_region\":false,"
@@ -154,6 +156,8 @@ public final class FileBridgeTest {
     private static final long LONG_PICK_MS = 65_000;
     private static final String EMPTY_FILE_HASH = "d41d8cd98f00b204e9800998ecf8427e";
     private static final long GENERATE_WAIT_MS = 180_000;
+    /** How long a write the app must not make is given to show up before its absence is believed. */
+    private static final long NO_WRITE_WAIT_MS = 3_000;
     private static final long POLL_MS = 250;
     private static final long NODE_CACHE_WAIT_MS = 2_000;
 
@@ -405,6 +409,28 @@ public final class FileBridgeTest {
         fillAnEmptyCell();
         awaitDefaultEntry();
         assertEquals(DEFAULT_NAME, awaitBoundName());
+    }
+
+    @Test
+    public void anOlderBuildsConfigPrefsAndGameFileLeaveTheAppStartingAndPlayable() throws IOException {
+        final String oldPrefs = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>"
+            + "<string name=\"current_uri\">content://media/external/file/999999</string>"
+            + "<string name=\"current_name\">old.sud</string></map>";
+        writeConfig(String.format(AUTO_SAVE_CONFIG_FMT, true).replace("}}", "},\"current_file\":\"old.sud\"}"));
+        sh("run-as " + APP + " sh -c 'echo SUD0 older game > files/old.sud'\n"
+            + "run-as " + APP + " mkdir -p shared_prefs\n"
+            + "echo '" + oldPrefs + "' | run-as " + APP + " sh -c 'cat > " + OLD_BINDING_PREFS + "'\n");
+        launchApp();
+        assertTrue("the app is still running with the older files present", !sh("pidof " + APP + "\n").trim().isEmpty());
+
+        // The older name is not a file this build can read back, so core asks; Keep leaves the file alone.
+        need(By.res(ASK_TEXT).textContains("old.sud"), UI_WAIT_MS);
+        need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
+        assertTrue("Keep leaves the older game file", savedGamesInAppFiles().contains("old.sud"));
+
+        startEasyGame();
+        fillAnEmptyCell();
+        awaitDefaultEntry();
     }
 
     @Test
@@ -731,7 +757,39 @@ public final class FileBridgeTest {
     }
 
     @Test
+    public void saveIsUnavailableWhileAutoSaveIsOn() throws IOException {
+        launchApp();
+        startEasyGame();
+        need(By.text("File"), UI_WAIT_MS).click();
+        assertFalse("Save is disabled while Auto Save is on", need(By.res("file-save"), UI_WAIT_MS).isEnabled());
+    }
+
+    @Test
+    public void saveWritesTheHandlesFileWhileAutoSaveIsOff() throws IOException {
+        writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
+        launchApp();
+        startEasyGame();
+        need(By.text("File"), UI_WAIT_MS).click();
+        need(By.res("file-save-as"), UI_WAIT_MS).click();
+        saveInCreatePicker(CHOSEN_NAME);
+        final String chosenPath = awaitChosenNamePath();
+        final String chosenHash = fileHash(chosenPath);
+
+        fillAnEmptyCell();
+        SystemClock.sleep(NO_WRITE_WAIT_MS);
+        assertEquals("a move does not write the file while Auto Save is off", chosenHash, fileHash(chosenPath));
+
+        need(By.text("File"), UI_WAIT_MS).click();
+        final UiObject2 save = need(By.res("file-save"), UI_WAIT_MS);
+        assertTrue("Save is on offer while Auto Save is off", save.isEnabled());
+        save.click();
+        awaitFileHashOtherThan(chosenPath, chosenHash);
+        assertEquals("Save wrote the handle's file, not a second one", 0, defaultOrRenamedEntries().size());
+    }
+
+    @Test
     public void openingTheDefaultFileStoresItAsTheDefaultFileInPlaceOfThePickedFile() throws IOException {
+        writeAutoSaveConfig(true);
         launchApp();
         startEasyGame();
         fillAnEmptyCell();
@@ -739,8 +797,10 @@ public final class FileBridgeTest {
         need(By.text("File"), UI_WAIT_MS).click();
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
-        awaitChosenNamePath();
+        final String chosenPath = awaitChosenNamePath();
         awaitStoredIsDefault(false);
+        final String chosenHash = fileHash(chosenPath);
+        final String defaultHash = fileHash(DEFAULT_PATH);
 
         need(By.text("File"), UI_WAIT_MS).click();
         need(By.res("file-open"), UI_WAIT_MS).click();
@@ -750,6 +810,12 @@ public final class FileBridgeTest {
         need(By.text("Edit"), UI_WAIT_MS).click();
         need(By.res("edit-solve"), UI_WAIT_MS).click();
         awaitStoredIsDefault(true);
+        awaitFileHashOtherThan(DEFAULT_PATH, defaultHash);
+        assertEquals("the autosave after Open leaves the file Open left behind alone", chosenHash, fileHash(chosenPath));
+
+        sh("am force-stop " + APP + "\n");
+        launchApp();
+        assertEquals("a restart restores the opened file", DEFAULT_NAME, awaitFileLabel(DEFAULT_NAME));
     }
 
     @Test

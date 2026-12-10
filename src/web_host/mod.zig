@@ -1927,6 +1927,24 @@ test "host-config names the persisted current file by its basename" {
     try std.testing.expect(std.mem.indexOf(u8, body, "\"startup_save_path\":\"/current-file\"") != null);
 }
 
+test "host-config names the file an older app's config.json holds under current_file" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+    // Written by hand as an older app wrote it: the `current_file` member, no `locator`.
+    const older = "{\"config\":{\"theme\":\"light\"},\"current_file\":\"old-save.sud\"}";
+    try tmp.dir.writeFile(io, .{ .sub_path = config_store.file_name, .data = older });
+
+    const stored = try config_store.loadSaveHandle(HOST_ALLOCATOR, io, data_path);
+    var session = Session.init(config.Config.default(), HostFolders.dataOnly(data_path), stored);
+    defer session.deinit();
+
+    const body = try session.hostConfigBody();
+    try std.testing.expect(std.mem.indexOf(u8, body, "\"locator\":\"old-save.sud\"") != null);
+}
+
 test "current-file POST without explicit name reuses existing current_file basename" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});

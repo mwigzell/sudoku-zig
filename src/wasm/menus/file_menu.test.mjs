@@ -115,7 +115,7 @@ function easyDialog() {
 }
 
 {
-  // Save As writes the player's file once and never the host's, and its bare name becomes the current file.
+  // Save As writes the player's file once and never the host's, and binds nothing.
   const game = await loadGame();
   const session = { legend: { save_as: true }, state: { cells: [] } };
   const controls = { saveAs: makeBtn() };
@@ -135,7 +135,7 @@ function easyDialog() {
   globalThis.fetch = asFake(prevFetch);
   assert.equal(downloaded?.name, coreText.DEFAULT_SAVE_FILE);
   assert.equal(postedCurrentFile(fetchCalls), undefined, "save as writes no host copy");
-  assert.equal(game.getCurrentTarget()?.locator, coreText.DEFAULT_SAVE_FILE, "core holds the saved name");
+  assert.equal(game.getCurrentTarget(), null, "the saved name is not bound");
 }
 
 {
@@ -409,6 +409,54 @@ function easyDialog() {
   assert.equal(downloads, 0, "autosave must not download");
   assert.equal(picks, 0, "autosave must not open a picker");
   assert.deepEqual(hostWrites, [[4, 2]]);
+}
+
+// Open, Save As, Import and Export never bind a file on the web: with Auto Save on, every host write
+// names the default file, the one after them is a single host write, and nothing is picked or
+// downloaded by it.
+{
+  const game = await loadGame({ auto_save: true });
+  const source = await loadGame();
+  startNewGame(source);
+  const savedBytes = source.toSaveFormat().bytes;
+  const puzzleBytes = new TextEncoder().encode(PUZZLE_LINE);
+  const picked = [savedBytes, puzzleBytes];
+  const exported = [];
+  const downloads = [];
+  const host = hostFetch();
+  const session = {
+    legend: { open: true, save_as: true, import: true, export: true },
+    state: { cells: [] },
+    config: { auto_save: true },
+  };
+  const controls = { open: makeBtn(), saveAs: makeBtn(), import: makeBtn(), export: makeBtn() };
+  const { steps } = wireFile(controls, game, session, {
+    fetchFn: host.fetchFn,
+    download: (bytes, name) => downloads.push(name),
+    pick: async () => ({ ok: true, name: "picked.sud", bytes: picked.shift() }),
+    exportText: async (bytes, name) => {
+      exported.push(name);
+      return { ok: true, filename: name };
+    },
+  });
+  await controls.open.click();
+  await controls.saveAs.click();
+  await controls.import.click();
+  await controls.export.click();
+  assert.equal(picked.length, 0, "Open and Import each read one picked file");
+  assert.equal(downloads.length, 1, "Save As wrote one file for the player");
+  assert.equal(exported.length, 1, "Export wrote one file for the player");
+  const hostWrites = () => host.calls.filter((call) => call.url === "./current-file");
+  const beforeMove = hostWrites().length;
+
+  await moveWithAutosave(game, session, { steps });
+  const writes = hostWrites();
+  assert.equal(writes.length, beforeMove + 1, "the auto-save is one host write");
+  for (const write of writes) {
+    assert.equal(write.init.headers["X-Sudoku-Filename"], coreText.DEFAULT_SAVE_FILE, "every write is the default file, never a picked, saved or exported one");
+  }
+  assert.equal(downloads.length, 1, "the auto-save downloaded nothing");
+  assert.equal(exported.length, 1, "the auto-save exported nothing");
 }
 
 // Save writes the handle's file through the host without a picker or a question: one write.

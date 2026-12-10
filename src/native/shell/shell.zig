@@ -620,6 +620,45 @@ test "startup restores the game and follows the kinds stored in config.json" {
     try std.testing.expectEqualStrings(locator, followed.locator);
 }
 
+test "startup restores the game an older app's config.json names under current_file" {
+    const test_defaults = @import("../../test/config_defaults.zig");
+    const solved_line = "534678912672195348198342567859761423426853791713924856961537284287419635345286179";
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(gpa, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer gpa.free(data_path);
+
+    var transport = MemoryTransport.init(gpa);
+    defer transport.deinit();
+    var saved = try game_engine.GameEngine.init(solved_line, test_defaults.testConfigDefaults());
+    defer saved.deinit();
+    const bytes = try saved.toSaveFormat(gpa);
+    defer gpa.free(bytes);
+    const locator = MemoryTransport.DIR ++ "/startup.sud";
+    try transport.put(locator, bytes);
+    // Written by hand as an older app wrote it: the `current_file` member, no `locator`.
+    const older = "{\"config\":{\"theme\":\"light\"},\"current_file\":\"" ++ locator ++ "\"}";
+    try tmp.dir.writeFile(io, .{ .sub_path = config_store.file_name, .data = older });
+
+    var cfg = test_defaults.testConfigDefaults();
+    cfg.auto_restore = true;
+    cfg.auto_new = false;
+    var facade_impl = DeterministicFacade{ .steps = &[_]command.ParseCommandResult{} };
+    var out = std.Io.Writer.Allocating.init(gpa);
+    defer out.deinit();
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport.asTransport(), &out.writer, storage_mod.ConfigPersist.init(io, data_path));
+    defer app.deinit();
+
+    const remembered = app.storage.loadSaveHandle(gpa);
+    defer if (remembered) |t| t.deinit(gpa);
+    try app.runStartupFlow(remembered);
+
+    const followed = app.file_session.saveHandle() orelse return error.TestFailed;
+    try std.testing.expectEqualStrings(locator, followed.locator);
+}
+
 test "showGameWithStatus forwards startup status to renderer" {
     const test_defaults = @import("../../test/config_defaults.zig");
     const cfg = test_defaults.testConfigDefaults();
