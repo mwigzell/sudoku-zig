@@ -8,8 +8,8 @@ const std = @import("std");
 const builtin = @import("builtin");
 const save_defaults = @import("../../core/save_defaults.zig");
 const data_dir_suffix = switch (builtin.os.tag) {
-    .linux => "/.local/share/sudoku",
-    .macos => "/Library/Application Support/sudoku",
+    .linux => "/.local/share/" ++ save_defaults.DEFAULT_FOLDER_NAME,
+    .macos => "/Library/Application Support/" ++ save_defaults.DEFAULT_FOLDER_NAME,
     else => @compileError("computeDataDir: unsupported OS — add platform convention"),
 };
 
@@ -31,8 +31,8 @@ fn getHomeDir(gpa: std.mem.Allocator) ![]u8 {
 }
 
 /// Resolves the platform data directory for Sudoku (path math only — no
-/// directory creation, so it stays io-free). Linux: `~/.local/share/sudoku/`.
-/// macOS: `~/Library/Application Support/sudoku/`. Returns an owned string —
+/// directory creation, so it stays io-free). Linux: `~/.local/share/Sudoku/`.
+/// macOS: `~/Library/Application Support/Sudoku/`. Returns an owned string —
 /// caller frees.
 pub fn computeDataDir(gpa: std.mem.Allocator) ![]u8 {
     const home = try getHomeDir(gpa);
@@ -68,8 +68,8 @@ test "computeDataDir returns platform data dir" {
     defer gpa.free(data_dir);
 
     const expected_suffix = switch (builtin.os.tag) {
-        .linux => ".local/share/sudoku",
-        .macos => "Library/Application Support/sudoku",
+        .linux => ".local/share/" ++ save_defaults.DEFAULT_FOLDER_NAME,
+        .macos => "Library/Application Support/" ++ save_defaults.DEFAULT_FOLDER_NAME,
         else => @compileError("unsupported OS"),
     };
     try std.testing.expect(std.mem.endsWith(u8, data_dir, expected_suffix));
