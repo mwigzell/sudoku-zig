@@ -32,14 +32,14 @@ export fn Java_com_wigzell_sudoku_1zig_JniHost_logIdentityNative(
     return jni_host.logIdentity(env);
 }
 
-export fn Java_com_wigzell_sudoku_1zig_JniHost_defaultFolderNameNative(
+export fn Java_com_wigzell_sudoku_1zig_JniHost_defaultFolderName(
     env: *anyopaque,
     _: *anyopaque,
 ) callconv(.c) ?*anyopaque {
     return jni_host.defaultFolderName(env);
 }
 
-export fn Java_com_wigzell_sudoku_1zig_JniHost_defaultSaveFileNative(
+export fn Java_com_wigzell_sudoku_1zig_JniHost_defaultSaveFile(
     env: *anyopaque,
     _: *anyopaque,
 ) callconv(.c) ?*anyopaque {
