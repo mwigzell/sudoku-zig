@@ -51,7 +51,7 @@ Web session boot (**#62**): fetch host config → bootstrap engine → optional 
 
 ### Persistence file
 
-*Superseded by ADR-0020: `config.json` (`{"config", "current_file"}`) via `config_store`, `ConfigFlow` → `persist_config`, `POST /config.json`.*
+*Superseded by ADR-0020: `config.json` (`{"config", "locator"}`) via `config_store`, `ConfigFlow` → `persist_config`, `POST /config.json`.*
 
 - **Path:** `settings.json` under the platform data directory (`settings_store`; paths documented in README).
 - **Keys (stable JSON):** `difficulty`, `log_level`, `theme`, `show_region`, `warn_solvability` only. **`preferred_renderer` / `fallback_renderer` are not part of this file** — choose deployment with CLI `-r` each run; stale renderer keys in old files are ignored on load.

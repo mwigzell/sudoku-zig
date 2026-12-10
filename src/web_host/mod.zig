@@ -11,9 +11,13 @@ const file_path = @import("../core/path.zig");
 const forget_mod = @import("../core/flow/forget.zig");
 const save_mod = @import("../core/flow/save.zig");
 const save_defaults = @import("../core/save_defaults.zig");
-const save_target = @import("../core/save_target.zig");
-const Folder = save_target.Folder;
-const SaveTarget = save_target.SaveTarget;
+const save_handle = @import("../core/save_handle.zig");
+
+/// Where the host puts the bytes of a write: the visible save folder, the hidden data dir, or a
+/// place it did not choose. Private to the host: the page asks for one of the first two, and what
+/// core and the page learn is only whether the file is the platform's default.
+const Folder = enum { default, data_dir, other };
+const SaveHandle = save_handle.SaveHandle;
 const router_mod = @import("router.zig");
 const embed = @import("embed.zig");
 
@@ -71,14 +75,14 @@ const Session = struct {
     host_config: config.Config,
     folders: HostFolders,
     /// The file the host restores at startup and writes on save (locator is a path owned by `gpa`);
-    /// null when there is none. `folder` and `bound_folder` are what the startup JSON hands the page.
-    current: ?SaveTarget,
+    /// null when there is none. Its locator and default flag are what the startup JSON hands the page.
+    current: ?SaveHandle,
     host_config_body_buf: [1024]u8,
     /// Allocator for per-request paths and `current`; tests pass a leak-checking one.
-    gpa: std.mem.Allocator = std.heap.page_allocator,
+    gpa: std.mem.Allocator = HOST_ALLOCATOR,
 
     /// The one place a Session is built.
-    fn init(host_config: config.Config, folders: HostFolders, current: ?SaveTarget) Session {
+    fn init(host_config: config.Config, folders: HostFolders, current: ?SaveHandle) Session {
         return .{
             .host_config = host_config,
             .folders = folders,
@@ -93,32 +97,45 @@ const Session = struct {
         return target.locator;
     }
 
-    /// Frees the current file's path.
+    /// Path of the file the host wrote as the current file, or null when there is none or the player's
+    /// own media store file is current (its bytes are not the host's to read, write or delete).
+    fn hostCopyPath(self: *const Session) ?[]const u8 {
+        const target = self.current orelse return null;
+        if (!hostHoldsCopy(target)) return null;
+        return target.locator;
+    }
+
+    /// Frees the bytes of the current file, if there is one.
     fn deinit(self: *Session) void {
-        if (self.currentPath()) |path| self.gpa.free(path);
+        const target = self.current orelse return;
+        target.deinit(self.gpa);
     }
 
     fn hostConfigBody(self: *Session) ServeError![]const u8 {
-        const startup_name = startupFilename(self.currentPath());
         const wire = self.currentWireTarget();
-        return startup_config.formatHostStartupJsonWithCurrentFile(self.host_config, wire, startup_name, &self.host_config_body_buf) catch return ServeError.System;
+        return startup_config.formatHostStartupJsonWithCurrentFile(self.host_config, wire, &self.host_config_body_buf) catch return ServeError.System;
     }
 
     /// The current file as the page sees it: the same target with the file's name as locator.
-    fn currentWireTarget(self: *const Session) ?SaveTarget {
+    fn currentWireTarget(self: *const Session) ?SaveHandle {
         const target = self.current orelse return null;
-        return SaveTarget.init(target.folder, startupFilename(target.locator), target.bound_folder);
+        const name = startupFilename(target.locator);
+        return SaveHandle.init(name, target.is_default).withScheme(target.scheme);
     }
 };
 
 /// Save file name the web shell is writing (bare name, no folders).
 const FILENAME_HEADER = "X-Sudoku-Filename";
 /// The Folder the page asks the host to write (`data_dir` for a copy of a file written elsewhere,
-/// else `default`); the host answers with the Folder it actually wrote.
+/// else `default`).
 const FOLDER_HEADER = "X-Sudoku-Folder";
-/// The kind of the file the page has bound beside the host copy (`other` for a picked file);
-/// absent when nothing is bound. Only the page and the Android bridge know it.
-const BOUND_FOLDER_HEADER = "X-Sudoku-Bound-Folder";
+/// `true` when the media store file the page names by Uri is the platform's default file. Only the
+/// Android bridge knows it; a path write is classified by the host itself.
+const DEFAULT_HEADER = "X-Sudoku-Default";
+/// Owns the session's current file (path and uri): the startup load and `Session.gpa` both use it.
+const HOST_ALLOCATOR = std.heap.page_allocator;
+/// The Uri of the file the page wrote, for a media store target; absent for a path target.
+const URI_HEADER = "X-Sudoku-Uri";
 /// On `DELETE /current-file`: also delete the file itself, not just the restore pointer.
 const DELETE_FILE_HEADER = "X-Sudoku-Delete-File";
 const CURRENT_FILE_PATH = "/current-file";
@@ -233,6 +250,12 @@ fn applyConfigPost(io: std.Io, session: *Session, body: []const u8) ServeError!v
     config_store.save(session.gpa, io, data_dir, session.host_config) catch return ServeError.System;
 }
 
+/// True when a file named `name` written into `folder` is the platform's default file: the default
+/// name in the visible save folder.
+fn isDefaultPlacement(folder: Folder, name: []const u8) bool {
+    return folder == .default and std.mem.eql(u8, std.fs.path.basename(name), save_defaults.DEFAULT_SAVE_FILE);
+}
+
 /// Owned write path for a current-file write, and the kind of folder it lands in.
 const CurrentFileTarget = struct {
     path: []u8,
@@ -242,22 +265,31 @@ const CurrentFileTarget = struct {
     fn init(path: []u8, folder: Folder) CurrentFileTarget {
         return .{ .path = path, .folder = folder };
     }
+
+    /// Whether this write lands on the platform's default file.
+    fn isDefault(self: CurrentFileTarget) bool {
+        return isDefaultPlacement(self.folder, self.path);
+    }
 };
+
+/// The file name a page asked for in `FILENAME_HEADER`, trimmed; null when absent or not a valid name.
+fn requestedSaveName(save_name: ?[]const u8) ?[]const u8 {
+    const raw = save_name orelse return null;
+    const trimmed = std.mem.trim(u8, raw, " \t");
+    return if (validSaveName(trimmed)) trimmed else null;
+}
 
 /// No current file: the default visible file. Current file with the same (or no) name: that file
 /// in place. A `data_dir` ask, or a different name, goes to the hidden data dir.
 fn currentFileTarget(io: std.Io, session: *const Session, save_name: ?[]const u8, asked: Folder) !CurrentFileTarget {
     const gpa = session.gpa;
-    const requested: ?[]const u8 = if (save_name) |n| blk: {
-        const trimmed = std.mem.trim(u8, n, " \t");
-        break :blk if (validSaveName(trimmed)) trimmed else null;
-    } else null;
+    const requested = requestedSaveName(save_name);
     if (asked == .data_dir) {
         const name = requested orelse startupFilename(session.currentPath());
         const path = try file_path.resolveSavePath(gpa, session.folders.data_dir, name);
         return CurrentFileTarget.init(path, .data_dir);
     }
-    const current = session.currentPath() orelse {
+    const current = session.hostCopyPath() orelse {
         // No folder to create a default file in: the caller logs this error as the host fault.
         const visible_dir = session.folders.visible_save_dir orelse return error.NoVisibleSaveDir;
         std.Io.Dir.cwd().createDirPath(io, visible_dir) catch |err| {
@@ -298,10 +330,15 @@ fn askedFolder(request: []const u8) Folder {
     return .default;
 }
 
-/// The bound file's Folder from `BOUND_FOLDER_HEADER`; null when absent or not a Folder name.
-fn boundFolder(request: []const u8) ?Folder {
-    const raw = headerValue(request, BOUND_FOLDER_HEADER) orelse return null;
-    return std.meta.stringToEnum(Folder, std.mem.trim(u8, raw, " \t"));
+/// The Uri from `URI_HEADER`; null when absent, which is a path target.
+fn uriHeader(request: []const u8) ?[]const u8 {
+    const raw = headerValue(request, URI_HEADER) orelse return null;
+    return std.mem.trim(u8, raw, " \t");
+}
+
+/// Whether the page declared the media store file default in `DEFAULT_HEADER`; false when absent.
+fn declaredDefault(request: []const u8) bool {
+    return headerFlag(request, DEFAULT_HEADER);
 }
 
 /// True when a write of `save_name` would land on an existing file the user can see.
@@ -329,8 +366,8 @@ fn currentFileTargetExists(io: std.Io, session: *const Session, save_name: ?[]co
 const PointerOutcome = union(enum) {
     /// A forget reached the state it asked for.
     landed,
-    /// The file and pointer write landed, in this kind of folder.
-    wrote: Folder,
+    /// The file and pointer write landed; true when the file is the platform's default file.
+    wrote: bool,
     /// The settings store refused, for a cause core words.
     refused: forget_mod.Refusal,
     /// A store error this app cannot explain, carrying its error name.
@@ -355,10 +392,16 @@ fn hostFault(what: []const u8, err: anyerror) PointerOutcome {
 
 /// Write `body` to the file a save lands on, then record it as the current file. A settings file
 /// the store refuses to read or to write makes the pointer update impossible, so the page is told
-/// core's sentence rather than left with a save it cannot explain.
-fn applyCurrentFilePost(io: std.Io, session: *Session, body: []const u8, save_name: ?[]const u8, asked: Folder, bound: ?Folder) PointerOutcome {
+/// core's sentence rather than left with a save it cannot explain. A `uri` names a media store
+/// file the page's bridge already wrote: only the pointer is kept and `body` is not written.
+fn applyCurrentFilePost(io: std.Io, session: *Session, body: []const u8, save_name: ?[]const u8, asked: Folder, declared_default: bool, uri: ?[]const u8) PointerOutcome {
     const data_dir = session.folders.data_dir;
-    if (data_dir.len == 0 or std.mem.eql(u8, data_dir, ".")) return .{ .wrote = asked };
+    if (data_dir.len == 0 or std.mem.eql(u8, data_dir, ".")) {
+        const name = requestedSaveName(save_name) orelse startupFilename(session.currentPath());
+        return .{ .wrote = isDefaultPlacement(asked, name) };
+    }
+
+    if (uri) |media_uri| return applyMediaStorePointer(io, session, save_name, declared_default, media_uri);
 
     config_store.ensureConfigDir(io, data_dir);
     const target = currentFileTarget(io, session, save_name, asked) catch |err| return hostFault("target", err);
@@ -367,15 +410,30 @@ fn applyCurrentFilePost(io: std.Io, session: *Session, body: []const u8, save_na
     const transport = file_transport.NativeTransport.make(io);
     transport.write(transport.context, target.path, body) catch |err| return hostFault("file", err);
 
-    const stored = SaveTarget.init(target.folder, target.path, bound);
-    config_store.setSaveTarget(session.gpa, io, data_dir, stored) catch |err| return pointerError(err);
+    return recordCurrent(io, session, target.isDefault(), target.path, .path, body.len);
+}
 
-    const path_copy = session.gpa.dupe(u8, target.path) catch |err| return hostFault("pointer copy", err);
+/// Keep the media store file `uri`, named `save_name`, as the current file without writing any bytes:
+/// the player's file is the only copy of the game, and the stored locator is its name.
+fn applyMediaStorePointer(io: std.Io, session: *Session, save_name: ?[]const u8, is_default: bool, uri: []const u8) PointerOutcome {
+    config_store.ensureConfigDir(io, session.folders.data_dir);
+    const name = requestedSaveName(save_name) orelse return hostFault("name", error.InvalidSaveName);
+    const scheme: save_handle.Scheme = .{ .media_store = uri };
+    return recordCurrent(io, session, is_default, name, scheme, 0);
+}
+
+/// Store `locator` as the pointer in `config.json`, then as the session's current file (copying
+/// the locator and any uri, so the session owns them past the request); `is_default` says whether
+/// it is the platform's default file. `bytes` is what the request wrote, for the log line.
+fn recordCurrent(io: std.Io, session: *Session, is_default: bool, locator: []const u8, scheme: save_handle.Scheme, bytes: usize) PointerOutcome {
+    const stored = SaveHandle.init(locator, is_default).withScheme(scheme);
+    config_store.setSaveHandle(session.gpa, io, session.folders.data_dir, stored) catch |err| return pointerError(err);
+
+    const owned = stored.dupe(session.gpa) catch |err| return hostFault("pointer copy", err);
     session.deinit();
-    session.current = SaveTarget.init(target.folder, path_copy, bound);
-    const bound_name = if (bound) |b| @tagName(b) else "none";
-    log.info("current-file write: bytes={d} target={s} folder={s} bound={s}", .{ body.len, target.path, @tagName(target.folder), bound_name });
-    return .{ .wrote = target.folder };
+    session.current = owned;
+    log.info("current-file write: bytes={d} target={s} default={}", .{ bytes, locator, is_default });
+    return .{ .wrote = is_default };
 }
 
 /// The host's delete for core's forget: the file the current pointer names, removed with the host's io.
@@ -397,24 +455,35 @@ const CurrentFileDelete = struct {
     }
 };
 
+/// True when the host itself wrote the file `target` names. A media store file is the player's own,
+/// written by the app's bridge, so the host has no copy of it to delete.
+fn hostHoldsCopy(target: SaveHandle) bool {
+    return switch (target.scheme) {
+        .path => true,
+        .media_store => false,
+    };
+}
+
 /// Stop restoring the current file at startup; with `delete_file`, remove it from disk too. The
 /// order of the two writes is core's (pointer first), so a refused clear leaves the save untouched
 /// and the page is told the same cause the startup flow words. A delete that fails after the clear
 /// is logged by core and still answers success: the requested state was reached.
 fn applyCurrentFileForget(io: std.Io, session: *Session, delete_file: bool) PointerOutcome {
-    const current = session.currentPath() orelse return .landed;
+    const current_target = session.current orelse return .landed;
+    const current = current_target.locator;
+    const delete_requested = delete_file and hostHoldsCopy(current_target);
     const data_dir = session.folders.data_dir;
     const settings: ?forget_mod.Settings = if (data_dir.len == 0 or std.mem.eql(u8, data_dir, "."))
         null
     else
         .{ .gpa = session.gpa, .io = io, .data_dir = data_dir };
     var delete = CurrentFileDelete{ .io = io };
-    switch (forget_mod.forget(settings, current, delete_file, delete.deleter())) {
+    switch (forget_mod.forget(settings, current, delete_requested, delete.deleter())) {
         .refused => |reason| return .{ .refused = reason },
         .failed => |reason| return .{ .failed = reason },
         .forgotten => {},
     }
-    log.info("current-file forget: path={s} delete_requested={any}", .{ current, delete_file });
+    log.info("current-file forget: path={s} delete_requested={any}", .{ current, delete_requested });
     session.deinit();
     session.current = null;
     return .landed;
@@ -440,17 +509,17 @@ const PointerStep = enum { save, forget };
 fn answerPointerWrite(w: *std.Io.Writer, step: PointerStep, outcome: PointerOutcome) ServeError!void {
     switch (outcome) {
         .landed => return writeFull(w, "204 No Content", "application/octet-stream", ""),
-        .wrote => |folder| return answerWrote(w, folder),
+        .wrote => |is_default| return answerWrote(w, is_default),
         .refused => |reason| return answerRefusal(w, step, reason),
         .failed => |reason| return answerFailure(w, step, reason),
         .system => return ServeError.System,
     }
 }
 
-/// A landed write's answer: `{"ok":true,"folder":"<kind>"}`, the Folder the host wrote.
-fn answerWrote(w: *std.Io.Writer, folder: Folder) ServeError!void {
+/// A landed write's answer: `{"ok":true,"is_default":<bool>}`, whether the host wrote the default file.
+fn answerWrote(w: *std.Io.Writer, is_default: bool) ServeError!void {
     var buf: [64]u8 = undefined;
-    const body = std.fmt.bufPrint(&buf, "{{\"ok\":true,\"folder\":\"{s}\"}}", .{@tagName(folder)}) catch return ServeError.System;
+    const body = std.fmt.bufPrint(&buf, "{{\"ok\":true,\"is_default\":{}}}", .{is_default}) catch return ServeError.System;
     return writeFull(w, "200 OK", "application/json", body);
 }
 
@@ -605,7 +674,7 @@ fn bindProbe(io: std.Io, bind: BindFn, gate: *ReadyGate, session: *Session) Serv
 pub fn runBlocking(io: std.Io, bind: BindFn, host_cfg: config.Config, folders: HostFolders, on_ready: OnReadyFn) ServeError!void {
     shutdown_requested.store(false, .release);
 
-    const stored = config_store.loadSaveTarget(std.heap.page_allocator, io, folders.data_dir) catch |err| blk: {
+    const stored = config_store.loadSaveHandle(HOST_ALLOCATOR, io, folders.data_dir) catch |err| blk: {
         log.warn("current file setting unreadable: {s}", .{@errorName(err)});
         break :blk null;
     };
@@ -674,7 +743,9 @@ fn serveClient(io: std.Io, session: *Session, rt_router: *Router, client: net.St
     }
     if (std.mem.eql(u8, method, "POST") and std.mem.eql(u8, req_path, CURRENT_FILE_PATH)) {
         const body = requestBody(request) orelse return ServeError.System;
-        try answerPointerWrite(&w.interface, .save, applyCurrentFilePost(io, session, body, headerValue(request, FILENAME_HEADER), askedFolder(request), boundFolder(request)));
+        const save_name = headerValue(request, FILENAME_HEADER);
+        const outcome = applyCurrentFilePost(io, session, body, save_name, askedFolder(request), declaredDefault(request), uriHeader(request));
+        try answerPointerWrite(&w.interface, .save, outcome);
         return;
     }
     if (std.mem.eql(u8, method, "DELETE") and std.mem.eql(u8, req_path, CURRENT_FILE_PATH)) {
@@ -701,7 +772,7 @@ fn serveClient(io: std.Io, session: *Session, rt_router: *Router, client: net.St
         return;
     }
     if (std.mem.eql(u8, method, "GET") and std.mem.eql(u8, req_path, CURRENT_FILE_PATH)) {
-        const current_file = session.currentPath() orelse {
+        const current_file = session.hostCopyPath() orelse {
             try writeFull(&w.interface, "404 Not Found", "text/plain", "startup save not configured\n");
             return;
         };
@@ -850,11 +921,10 @@ test "web_host: embedded JS transitive imports resolve to embedded routes" {
         .{ .name = "dialogs/prompt_dialog.js", .body = embed.prompt_dialog_js },
         .{ .name = "client_log.js", .body = embed.client_log_js },
         .{ .name = "flows/session.js", .body = embed.session_js },
-        .{ .name = "save_target.js", .body = embed.save_target_js },
+        .{ .name = "save_handle.js", .body = embed.save_handle_js },
         .{ .name = "host_api.js", .body = embed.host_api_js },
         .{ .name = "gen/generate.js", .body = embed.generate_js },
         .{ .name = "clipboard.js", .body = embed.clipboard_js },
-        .{ .name = "flows/autosave.js", .body = embed.autosave_js },
         .{ .name = "files.js", .body = embed.files_js },
         .{ .name = "flows/steps.js", .body = embed.steps_js },
         .{ .name = "flows/web_steps.js", .body = embed.web_steps_js },
@@ -863,6 +933,7 @@ test "web_host: embedded JS transitive imports resolve to embedded routes" {
         .{ .name = "board.js", .body = embed.board_js },
         .{ .name = "menus/menu.js", .body = embed.menu_js },
         .{ .name = "menus/file_menu.js", .body = embed.file_menu_js },
+        .{ .name = "menus/web_file_menu.js", .body = embed.web_file_menu_js },
         .{ .name = "flows/step_runner.js", .body = embed.step_runner_js },
         .{ .name = "gen_worker.js", .body = embed.gen_worker_js },
         .{ .name = "dialogs/generating.js", .body = embed.generating_js },
@@ -995,11 +1066,10 @@ test "web_host: route map resolves every served path" {
         .{ .path = "/dialogs/prompt_dialog.js", .expected = .prompt_dialog },
         .{ .path = "/client_log.js", .expected = .client_log },
         .{ .path = "/flows/session.js", .expected = .session },
-        .{ .path = "/save_target.js", .expected = .save_target },
+        .{ .path = "/save_handle.js", .expected = .save_handle },
         .{ .path = "/host_api.js", .expected = .host_api },
         .{ .path = "/gen/generate.js", .expected = .generate },
         .{ .path = "/clipboard.js", .expected = .clipboard },
-        .{ .path = "/flows/autosave.js", .expected = .autosave },
         .{ .path = "/files.js", .expected = .files },
         .{ .path = "/flows/steps.js", .expected = .steps },
         .{ .path = "/flows/web_steps.js", .expected = .web_steps },
@@ -1010,6 +1080,7 @@ test "web_host: route map resolves every served path" {
         .{ .path = "/menus/menu_bar.js", .expected = .menu_bar },
         .{ .path = "/menus/theme.js", .expected = .theme },
         .{ .path = "/menus/file_menu.js", .expected = .file_menu },
+        .{ .path = "/menus/web_file_menu.js", .expected = .web_file_menu },
         .{ .path = "/flows/step_runner.js", .expected = .step_runner },
         .{ .path = "/android_bridge.js", .expected = .android_bridge },
         .{ .path = "/dialogs/generating.js", .expected = .generating },
@@ -1126,12 +1197,12 @@ test "a config POST body is written to config.json on disk" {
     try std.testing.expect(loaded.auto_save);
 }
 
-/// Run the save arm and return the Folder it reports; a refusal or failure fails the test with the
-/// outcome it did answer.
-fn applyFilePostWrote(io: std.Io, session: *Session, body: []const u8, save_name: ?[]const u8, asked: Folder) !Folder {
-    const outcome = applyCurrentFilePost(io, session, body, save_name, asked, null);
+/// Run the save arm and return whether the host reports the default file; a refusal or failure fails
+/// the test with the outcome it did answer.
+fn applyFilePostWrote(io: std.Io, session: *Session, body: []const u8, save_name: ?[]const u8, asked: Folder) !bool {
+    const outcome = applyCurrentFilePost(io, session, body, save_name, asked, false, null);
     switch (outcome) {
-        .wrote => |folder| return folder,
+        .wrote => |is_default| return is_default,
         else => return error.TestFailed,
     }
 }
@@ -1164,15 +1235,15 @@ test "current-file POST writes startup snapshot and updates current_file pointer
     defer std.testing.allocator.free(expected);
     try std.testing.expectEqualStrings(expected, session.currentPath().?);
 
-    const loaded_ptr = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (loaded_ptr) |p| std.testing.allocator.free(p);
+    const loaded_ptr = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (loaded_ptr) |h| h.deinit(std.testing.allocator);
     try std.testing.expect(loaded_ptr != null);
-    try std.testing.expectEqualStrings(expected, loaded_ptr.?);
+    try std.testing.expectEqualStrings(expected, loaded_ptr.?.locator);
 
     const bytes = std.Io.Dir.readFileAlloc(
         std.Io.Dir.cwd(),
         io,
-        loaded_ptr.?,
+        loaded_ptr.?.locator,
         std.testing.allocator,
         std.Io.Limit.unlimited,
     ) catch return error.TestFailed;
@@ -1268,7 +1339,7 @@ test "a store failure answers the failure header and writes no host line of its 
     // nor an unwritable settings file.
     var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 2 });
     session.gpa = failing.allocator();
-    session.current = SaveTarget.other(try std.heap.page_allocator.dupe(u8, save_path));
+    session.current = SaveHandle.other(try std.heap.page_allocator.dupe(u8, save_path));
     defer if (session.currentPath()) |p| std.heap.page_allocator.free(p);
 
     var logged: [512]u8 = undefined;
@@ -1442,7 +1513,7 @@ test "current-file DELETE on a settings file the store cannot write answers with
     const saved_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/saved.sud", .{tmp.sub_path});
     defer std.testing.allocator.free(saved_path);
     var session = testSession(data_path, data_path);
-    session.current = SaveTarget.other(try std.heap.page_allocator.dupe(u8, saved_path));
+    session.current = SaveHandle.other(try std.heap.page_allocator.dupe(u8, saved_path));
     defer if (session.currentPath()) |p| std.heap.page_allocator.free(p);
 
     var reply_buf: [512]u8 = undefined;
@@ -1454,7 +1525,7 @@ test "current-file DELETE on a settings file the store cannot write answers with
     try std.testing.expect(std.mem.indexOf(u8, reply, startup_config.SETTINGS_REFUSED_MSG) == null);
 }
 
-test "current-file POST on a writable settings file saves, records the pointer and answers its Folder" {
+test "current-file POST on a writable settings file saves, records the pointer and answers the default flag" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -1469,13 +1540,13 @@ test "current-file POST on a writable settings file saves, records the pointer a
     const reply = try pointerRequestReply(io, &session, "POST", body, "", &reply_buf);
 
     try std.testing.expect(std.mem.startsWith(u8, reply, "HTTP/1.1 200"));
-    try std.testing.expect(std.mem.endsWith(u8, reply, "{\"ok\":true,\"folder\":\"default\"}"));
+    try std.testing.expect(std.mem.endsWith(u8, reply, "{\"ok\":true,\"is_default\":true}"));
     try std.testing.expect(std.mem.indexOf(u8, reply, startup_config.SETTINGS_REFUSED_MSG) == null);
 
-    const pointer = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (pointer) |p| std.testing.allocator.free(p);
-    try std.testing.expectEqualStrings(session.currentPath().?, pointer.?);
-    const written = try std.Io.Dir.readFileAlloc(std.Io.Dir.cwd(), io, pointer.?, std.testing.allocator, std.Io.Limit.unlimited);
+    const pointer = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (pointer) |h| h.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings(session.currentPath().?, pointer.?.locator);
+    const written = try std.Io.Dir.readFileAlloc(std.Io.Dir.cwd(), io, pointer.?.locator, std.testing.allocator, std.Io.Limit.unlimited);
     defer std.testing.allocator.free(written);
     try std.testing.expectEqualStrings(body, written);
 }
@@ -1491,7 +1562,7 @@ test "current-file DELETE on an unreadable settings file answers with core's sen
 
     // Clearing the pointer needs a current file, so the session already points at a save.
     var session = testSession(data_path, data_path);
-    session.current = SaveTarget.other(try std.heap.page_allocator.dupe(u8, saved_path));
+    session.current = SaveHandle.other(try std.heap.page_allocator.dupe(u8, saved_path));
     defer if (session.currentPath()) |p| std.heap.page_allocator.free(p);
 
     var reply_buf: [512]u8 = undefined;
@@ -1517,8 +1588,8 @@ fn forgetScenario(delete_file: bool) !void {
     try applyForgetLanded(io, &session, delete_file);
 
     try std.testing.expect(session.current == null);
-    const pointer = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (pointer) |p| std.testing.allocator.free(p);
+    const pointer = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (pointer) |h| h.deinit(std.testing.allocator);
     try std.testing.expect(pointer == null);
     const still_there = if (std.Io.Dir.cwd().statFile(io, written, .{})) |_| true else |_| false;
     try std.testing.expectEqual(!delete_file, still_there);
@@ -1537,7 +1608,7 @@ test "current-file DELETE without the delete flag forgets the pointer and keeps 
 fn pointSessionAtSave(session: *Session, io: std.Io, path: []const u8, bytes: []const u8) !void {
     try std.Io.Dir.cwd().createDirPath(io, std.fs.path.dirname(path) orelse ".");
     try std.Io.Dir.writeFile(std.Io.Dir.cwd(), io, .{ .sub_path = path, .data = bytes });
-    session.current = SaveTarget.other(try std.heap.page_allocator.dupe(u8, path));
+    session.current = SaveHandle.other(try std.heap.page_allocator.dupe(u8, path));
 }
 
 test "a refused forget with the delete flag leaves the save on disk and the session naming it" {
@@ -1600,7 +1671,8 @@ test "a refused forget leaves the pointer in the settings file naming the save" 
 
     // A settings file that reads and refuses writes: the pointer is readable, the clear is not.
     try config_store.save(std.testing.allocator, io, data_path, config.Config.default());
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, save_path);
+    const handle = SaveHandle.other(save_path);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
     const config_path = try std.fmt.allocPrint(std.testing.allocator, "{s}/{s}", .{ data_path, config_store.file_name });
     defer std.testing.allocator.free(config_path);
     try std.Io.Dir.cwd().setFilePermissions(io, config_path, .fromMode(0o444), .{});
@@ -1613,9 +1685,9 @@ test "a refused forget leaves the pointer in the settings file naming the save" 
     try std.testing.expect(std.mem.startsWith(u8, reply, "HTTP/1.1 500"));
     try std.testing.expect(std.mem.endsWith(u8, reply, startup_config.SETTINGS_WRITE_FAILED_MSG));
     _ = try std.Io.Dir.cwd().statFile(io, save_path, .{});
-    const pointer = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (pointer) |p| std.testing.allocator.free(p);
-    try std.testing.expectEqualStrings(save_path, pointer orelse return error.TestFailed);
+    const pointer = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (pointer) |h| h.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings(save_path, (pointer orelse return error.TestFailed).locator);
 }
 
 test "a delete that fails after the clear answers 204 and logs the file it could not delete" {
@@ -1636,7 +1708,8 @@ test "a delete that fails after the clear answers 204 and logs the file it could
     defer if (session.currentPath()) |p| std.heap.page_allocator.free(p);
     try std.Io.Dir.writeFile(std.Io.Dir.cwd(), io, .{ .sub_path = probe_path, .data = "probe" });
     try config_store.save(std.testing.allocator, io, data_path, config.Config.default());
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, save_path);
+    const handle = SaveHandle.other(save_path);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
     try std.Io.Dir.cwd().setFilePermissions(io, save_dir, .fromMode(0o555), .{});
     defer std.Io.Dir.cwd().setFilePermissions(io, save_dir, .fromMode(0o755), .{}) catch {};
 
@@ -1657,8 +1730,8 @@ test "a delete that fails after the clear answers 204 and logs the file it could
     // The pointer is clear, so the requested state is reached even though the file stayed.
     try std.testing.expect(std.mem.startsWith(u8, reply, "HTTP/1.1 204"));
     try std.testing.expect(session.current == null);
-    const pointer = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (pointer) |p| std.testing.allocator.free(p);
+    const pointer = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (pointer) |h| h.deinit(std.testing.allocator);
     try std.testing.expect(pointer == null);
     _ = try std.Io.Dir.cwd().statFile(io, save_path, .{});
 
@@ -1682,8 +1755,9 @@ test "a forget whose save is already gone answers 204 and logs it as expected on
     // forget asked for and not a fault.
     var session = testSession(data_path, data_path);
     try config_store.save(std.testing.allocator, io, data_path, config.Config.default());
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, gone_path);
-    session.current = SaveTarget.other(try std.heap.page_allocator.dupe(u8, gone_path));
+    const handle = SaveHandle.other(gone_path);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
+    session.current = SaveHandle.other(try std.heap.page_allocator.dupe(u8, gone_path));
     defer if (session.currentPath()) |p| std.heap.page_allocator.free(p);
 
     var logged: [512]u8 = undefined;
@@ -1716,7 +1790,8 @@ test "a forget whose save is still there logs no already-gone line" {
     try pointSessionAtSave(&session, io, save_path, "SUD0 v1 deleted for real");
     defer if (session.currentPath()) |p| std.heap.page_allocator.free(p);
     try config_store.save(std.testing.allocator, io, data_path, config.Config.default());
-    try config_store.setCurrentFile(std.testing.allocator, io, data_path, save_path);
+    const handle = SaveHandle.other(save_path);
+    try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
 
     var logged: [512]u8 = undefined;
     var sink: std.Io.Writer = .fixed(&logged);
@@ -1776,6 +1851,30 @@ test "current-file POST keeps writing a visible current file in place" {
     try std.testing.expectEqualSlices(u8, "SUD0 second", bytes);
 }
 
+test "with one web dir the first autosave and config.json land together in it" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/Documents/Sudoku", .{tmp.sub_path});
+    defer std.testing.allocator.free(dir_path);
+    try std.Io.Dir.cwd().createDirPath(io, dir_path);
+
+    var session = testSession(dir_path, dir_path);
+    defer if (session.currentPath()) |p| std.heap.page_allocator.free(p);
+
+    try applyFilePostLanded(io, &session, "SUD0 first autosave", save_defaults.DEFAULT_SAVE_FILE);
+
+    const saved = try std.fmt.allocPrint(std.testing.allocator, "{s}/{s}", .{ dir_path, save_defaults.DEFAULT_SAVE_FILE });
+    defer std.testing.allocator.free(saved);
+    const settings = try std.fmt.allocPrint(std.testing.allocator, "{s}/{s}", .{ dir_path, config_store.file_name });
+    defer std.testing.allocator.free(settings);
+    try std.testing.expectEqualStrings(saved, session.currentPath() orelse return error.TestFailed);
+    const saved_bytes = std.Io.Dir.readFileAlloc(std.Io.Dir.cwd(), io, saved, std.testing.allocator, std.Io.Limit.unlimited) catch return error.TestFailed;
+    defer std.testing.allocator.free(saved_bytes);
+    const settings_bytes = std.Io.Dir.readFileAlloc(std.Io.Dir.cwd(), io, settings, std.testing.allocator, std.Io.Limit.unlimited) catch return error.TestFailed;
+    defer std.testing.allocator.free(settings_bytes);
+}
+
 test "current-file POST with a new name keeps the restore copy in the hidden data dir" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
@@ -1812,7 +1911,7 @@ test "current-file POST supports explicit save name" {
     try std.testing.expect(std.mem.endsWith(u8, session.currentPath().?, "/custom-save.sud"));
 }
 
-test "host-config default_save_filename follows persisted current_file basename" {
+test "host-config names the persisted current file by its basename" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -1824,8 +1923,26 @@ test "host-config default_save_filename follows persisted current_file basename"
 
     try applyFilePostLanded(io, &session, "SUD0 named", "my-save.sud");
     const body = try session.hostConfigBody();
-    try std.testing.expect(std.mem.indexOf(u8, body, "\"default_save_filename\":\"my-save.sud\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, body, "\"locator\":\"my-save.sud\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, body, "\"startup_save_path\":\"/current-file\"") != null);
+}
+
+test "host-config names the file an older app's config.json holds under current_file" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+    // Written by hand as an older app wrote it: the `current_file` member, no `locator`.
+    const older = "{\"config\":{\"theme\":\"light\"},\"current_file\":\"old-save.sud\"}";
+    try tmp.dir.writeFile(io, .{ .sub_path = config_store.file_name, .data = older });
+
+    const stored = try config_store.loadSaveHandle(HOST_ALLOCATOR, io, data_path);
+    var session = Session.init(config.Config.default(), HostFolders.dataOnly(data_path), stored);
+    defer session.deinit();
+
+    const body = try session.hostConfigBody();
+    try std.testing.expect(std.mem.indexOf(u8, body, "\"locator\":\"old-save.sud\"") != null);
 }
 
 test "current-file POST without explicit name reuses existing current_file basename" {
@@ -1904,7 +2021,7 @@ test "a write with no current file and no visible save dir is a host fault with 
     logger.min_level = .err;
     defer logger.min_level = .info;
 
-    const outcome = applyCurrentFilePost(io, &session, "SUD0 a", null, .default, null);
+    const outcome = applyCurrentFilePost(io, &session, "SUD0 a", null, .default, false, null);
 
     try std.testing.expectEqual(PointerOutcome.system, outcome);
     try std.testing.expect(std.mem.indexOf(u8, sink.buffered(), "NoVisibleSaveDir") != null);
@@ -2026,6 +2143,9 @@ test "web_host: requestShutdown wakes the blocked accept loop and the host stops
 /// Requests per round in the long-session leak test; each round is what one autosaved move can send.
 const LEAK_ROUNDS = 50;
 
+/// The media store file the leak test's pointer request names.
+const LEAK_TEST_URI = "content://media/external/file/42";
+
 test "web_host: a long session of moves, config changes and restores leaks nothing" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
@@ -2034,7 +2154,7 @@ test "web_host: a long session of moves, config changes and restores leaks nothi
     defer std.testing.allocator.free(data_path);
     var session = testSession(data_path, data_path);
     session.gpa = std.testing.allocator;
-    defer if (session.currentPath()) |p| std.testing.allocator.free(p);
+    defer session.deinit();
 
     var config_buf: [1024]u8 = undefined;
     var config_w: std.Io.Writer = .fixed(&config_buf);
@@ -2042,13 +2162,15 @@ test "web_host: a long session of moves, config changes and restores leaks nothi
     const config_body = config_w.buffered();
     const game = "SUD0 v1 sample";
 
-    var request_buf: [2048]u8 = undefined;
+    var request_buf: [2304]u8 = undefined;
     const requests = [_][]const u8{
         try std.fmt.bufPrint(request_buf[0..1024], "POST {s} HTTP/1.1\r\nContent-Length: {d}\r\n\r\n{s}", .{ CONFIG_PATH, config_body.len, config_body }),
         try std.fmt.bufPrint(request_buf[1024..1280], "POST {s} HTTP/1.1\r\nContent-Length: {d}\r\n\r\n{s}", .{ CURRENT_FILE_PATH, game.len, game }),
         try std.fmt.bufPrint(request_buf[1280..1536], "POST {s} HTTP/1.1\r\n{s}: data_dir\r\nContent-Length: {d}\r\n\r\n{s}", .{ CURRENT_FILE_PATH, FOLDER_HEADER, game.len, game }),
-        try std.fmt.bufPrint(request_buf[1536..1792], "GET {s} HTTP/1.1\r\n\r\n", .{CURRENT_FILE_EXISTS_PATH}),
-        try std.fmt.bufPrint(request_buf[1792..2048], "GET {s} HTTP/1.1\r\n\r\n", .{CURRENT_FILE_PATH}),
+        // A media store pointer replaces the path target, and the next round's path write replaces it.
+        try std.fmt.bufPrint(request_buf[1536..1792], "POST {s} HTTP/1.1\r\n{s}: {s}\r\n{s}: leak.sud\r\nContent-Length: 0\r\n\r\n", .{ CURRENT_FILE_PATH, URI_HEADER, LEAK_TEST_URI, FILENAME_HEADER }),
+        try std.fmt.bufPrint(request_buf[1792..2048], "GET {s} HTTP/1.1\r\n\r\n", .{CURRENT_FILE_EXISTS_PATH}),
+        try std.fmt.bufPrint(request_buf[2048..2304], "GET {s} HTTP/1.1\r\n\r\n", .{CURRENT_FILE_PATH}),
     };
 
     var server = try bindLoopback(io, 0);
@@ -2095,7 +2217,7 @@ test "current-file exists never reports the hidden restore copy" {
     try std.testing.expect(!try currentFileTargetExists(io, &session, "picked.sud"));
 }
 
-test "current-file POST reports the Folder it wrote" {
+test "current-file POST reports whether it wrote the default file" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -2111,12 +2233,12 @@ test "current-file POST reports the Folder it wrote" {
     const first = try applyFilePostWrote(io, &session, "SUD0 a", save_defaults.DEFAULT_SAVE_FILE, .default);
     const copy = try applyFilePostWrote(io, &session, "SUD0 b", save_defaults.DEFAULT_SAVE_FILE, .data_dir);
     const renamed = try applyFilePostWrote(io, &session, "SUD0 c", "other.sud", .default);
-    try std.testing.expectEqual(Folder.default, first);
-    try std.testing.expectEqual(Folder.data_dir, copy);
-    try std.testing.expectEqual(Folder.data_dir, renamed);
+    try std.testing.expect(first);
+    try std.testing.expect(!copy);
+    try std.testing.expect(!renamed);
 }
 
-test "current-file POST stores the Folder it wrote and the bound kind the page sent" {
+test "current-file POST stores the default flag the host decided" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -2129,26 +2251,25 @@ test "current-file POST stores the Folder it wrote and the bound kind the page s
     var session = testSession(data_path, visible_path);
     defer if (session.currentPath()) |p| std.heap.page_allocator.free(p);
 
-    const outcome = applyCurrentFilePost(io, &session, "SUD0 a", "picked.sud", .data_dir, .other);
-    try std.testing.expectEqual(Folder.data_dir, outcome.wrote);
+    const outcome = applyCurrentFilePost(io, &session, "SUD0 a", "picked.sud", .data_dir, false, null);
+    try std.testing.expect(!outcome.wrote);
 
-    const stored = (try config_store.loadSaveTarget(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
-    defer std.testing.allocator.free(stored.locator);
-    try std.testing.expectEqual(Folder.data_dir, stored.folder);
-    try std.testing.expectEqual(@as(?Folder, .other), stored.bound_folder);
+    const stored = (try config_store.loadSaveHandle(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    defer stored.deinit(std.testing.allocator);
+    try std.testing.expect(!stored.is_default);
     try std.testing.expectEqualStrings(session.currentPath().?, stored.locator);
 
     // The startup JSON hands the page that same target, with the bare file name as locator.
     const body = try session.hostConfigBody();
-    const target_json = "\"startup_target\":{\"folder\":\"data_dir\",\"locator\":\"picked.sud\",\"bound_folder\":\"other\"}";
+    const target_json = "\"startup_target\":{\"locator\":\"picked.sud\",\"is_default\":false,\"scheme\":\"path\"}";
     try std.testing.expect(std.mem.indexOf(u8, body, target_json) != null);
 }
 
-test "a landed write is answered as JSON naming the Folder" {
+test "a landed write is answered as JSON saying whether it is the default file" {
     var buf: [256]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buf);
-    try answerWrote(&w, .data_dir);
-    try std.testing.expect(std.mem.endsWith(u8, w.buffered(), "{\"ok\":true,\"folder\":\"data_dir\"}"));
+    try answerWrote(&w, true);
+    try std.testing.expect(std.mem.endsWith(u8, w.buffered(), "{\"ok\":true,\"is_default\":true}"));
 }
 
 test "restore-copy POST writes the hidden data dir and leaves the visible current file alone" {
@@ -2236,7 +2357,7 @@ test "web_host: allDelivered false until each route marked, true after; re-marki
     r.markDelivered(.session);
     try std.testing.expect(!r.allDelivered());
 
-    r.markDelivered(.save_target);
+    r.markDelivered(.save_handle);
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.host_api);
@@ -2246,9 +2367,6 @@ test "web_host: allDelivered false until each route marked, true after; re-marki
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.clipboard);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.autosave);
     try std.testing.expect(!r.allDelivered());
 
     for ([_]router_mod.RouteResult{ .files, .steps, .web_steps, .android_steps }) |route| {
@@ -2274,6 +2392,9 @@ test "web_host: allDelivered false until each route marked, true after; re-marki
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.file_menu);
+    try std.testing.expect(!r.allDelivered());
+
+    r.markDelivered(.web_file_menu);
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.step_runner);
@@ -2400,4 +2521,98 @@ test "web_host: on_ready runs once with the bound url" {
     recordReady(std.testing.io, "http://127.0.0.1:8137/");
     try std.testing.expectEqual(1, ready_count);
     try std.testing.expectEqualStrings("http://127.0.0.1:8137/", ready_last_url[0..22]);
+}
+
+test "current-file POST with a uri stores a media store target and the page is handed it" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/data", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+    try std.Io.Dir.cwd().createDirPath(io, data_path);
+
+    var session = testSession(data_path, data_path);
+    defer session.deinit();
+
+    const uri = "content://media/external/file/42";
+    const outcome = applyCurrentFilePost(io, &session, "SUD0 a", "picked.sud", .data_dir, false, uri);
+    try std.testing.expect(!outcome.wrote);
+
+    const stored = (try config_store.loadSaveHandle(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    defer stored.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings(uri, stored.scheme.media_store);
+
+    const body = try session.hostConfigBody();
+    const wire = "\"scheme\":\"media_store\",\"uri\":\"content://media/external/file/42\"}";
+    try std.testing.expect(std.mem.indexOf(u8, body, wire) != null);
+}
+
+test "current-file POST with a uri writes no file: the player's file is the only copy" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/data", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+    try std.Io.Dir.cwd().createDirPath(io, data_path);
+
+    var session = testSession(data_path, data_path);
+    defer session.deinit();
+
+    const uri = "content://media/external/file/42";
+    const outcome = applyCurrentFilePost(io, &session, "SUD0 a", "picked.sud", .data_dir, false, uri);
+    try std.testing.expect(!outcome.wrote);
+
+    const copy_path = try std.fmt.allocPrint(std.testing.allocator, "{s}/picked.sud", .{data_path});
+    defer std.testing.allocator.free(copy_path);
+    const copy = std.Io.Dir.cwd().statFile(io, copy_path, .{});
+    try std.testing.expectError(error.FileNotFound, copy);
+
+    const stored = (try config_store.loadSaveHandle(std.testing.allocator, io, data_path)) orelse return error.TestFailed;
+    defer stored.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings("picked.sud", stored.locator);
+    try std.testing.expectEqualStrings(uri, stored.scheme.media_store);
+}
+
+test "forgetting a media store file with delete removes nothing: the host holds no copy of it" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/data", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+    try std.Io.Dir.cwd().createDirPath(io, data_path);
+
+    // A file the locator happens to resolve to from the working directory: the host must not touch it.
+    const bystander = try std.fmt.allocPrint(std.testing.allocator, "{s}/bystander.sud", .{data_path});
+    defer std.testing.allocator.free(bystander);
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = bystander, .data = "SUD0" });
+
+    var session = testSession(data_path, data_path);
+    const locator = try std.testing.allocator.dupe(u8, bystander);
+    const uri = try std.testing.allocator.dupe(u8, "content://media/external/file/42");
+    session.gpa = std.testing.allocator;
+    session.current = SaveHandle.other(locator).withScheme(.{ .media_store = uri });
+
+    try std.testing.expectEqual(PointerOutcome.landed, applyCurrentFileForget(io, &session, true));
+
+    const kept = try std.Io.Dir.cwd().statFile(io, bystander, .{});
+    try std.testing.expectEqual(@as(u64, 4), kept.size);
+    session.deinit();
+}
+
+test "the host copy path is the current file only when the host wrote that file" {
+    var session = testSession("/data", "/visible");
+    try std.testing.expectEqual(@as(?[]const u8, null), session.hostCopyPath());
+
+    session.current = SaveHandle.other("/data/a.sud");
+    try std.testing.expectEqualStrings("/data/a.sud", session.hostCopyPath().?);
+
+    session.current = SaveHandle.other("a.sud").withScheme(.{ .media_store = "content://media/external/file/42" });
+    try std.testing.expectEqual(@as(?[]const u8, null), session.hostCopyPath());
+}
+
+test "the uri header is read from a request and absent means a path target" {
+    const with_uri = "POST /current-file HTTP/1.1\r\nX-Sudoku-Uri:  content://media/external/file/42 \r\n\r\nSUD0";
+    const without = "POST /current-file HTTP/1.1\r\nX-Sudoku-Filename: a.sud\r\n\r\nSUD0";
+    try std.testing.expectEqualStrings("content://media/external/file/42", uriHeader(with_uri).?);
+    try std.testing.expectEqual(@as(?[]const u8, null), uriHeader(without));
 }

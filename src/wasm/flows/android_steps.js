@@ -1,10 +1,10 @@
 // android_steps.js — the Android WebView's handler for every core step: saved games and puzzle files
 // go through the Java file bridge, which holds the bound file; the host keeps the restore copy.
 
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 import * as steps from "./steps.js";
 
-const { FOLDER } = saveTarget;
+const { FOLDER } = saveHandle;
 
 /** @typedef {import("../types").GameApi} GameApi */
 /** @typedef {import("../types").WebSession} WebSession */
@@ -49,7 +49,11 @@ function base64ToBytes(base64) {
  * @returns {WriteResult}
  */
 function bridgeWrote(out, name) {
-  if (out?.ok === true) return typeof out.name === "string" && out.name.length > 0 ? { ok: true, name: out.name } : { ok: true };
+  if (out?.ok === true) {
+    const named = typeof out.name === "string" && out.name.length > 0 ? { name: out.name } : {};
+    const bound = out.target ? { target: out.target } : {};
+    return { ok: true, ...named, ...bound };
+  }
   if (out?.reason === BRIDGE_TAKEN) return { ok: false, taken: { name: out.name ?? name } };
   if (out?.cancelled === true || out?.reason === BRIDGE_CANCELLED) return { ok: false, cancelled: true };
   return { ok: false, error: out?.error };
@@ -64,27 +68,14 @@ function bridgeWrote(out, name) {
  */
 export function androidSteps(game, session, bridge, options = {}) {
   const ctx = steps.stepContext(game, session, options);
-  /** Whether the bridge holds a bound file, which is there to replace. */
-  const bound = () => {
-    const name = bridge.currentSudokuFileName?.();
-    return typeof name === "string" && name.length > 0;
-  };
-  /** The bridge's bound file kind now, null when nothing is bound. */
-  const currentBoundKind = () => bridge.currentBoundKind?.() || null;
   /**
    * Write the saved game through `call` and keep the restore copy.
    * @param {(base64: string) => AndroidBridgeResult | Promise<AndroidBridgeResult>} call
    * @param {string} name
    */
   const writeThroughBridge = (call, name) => {
-    /** @type {import("../types").Folder | null} */
-    let boundKind = null;
-    const writeUserFile = async (/** @type {Uint8Array} */ bytes) => {
-      const out = await call(bytesToBase64(bytes));
-      if (out?.ok === true && out.bound) boundKind = out.bound;
-      return bridgeWrote(out, name);
-    };
-    return steps.writeGame(ctx, writeUserFile, name, { folder: FOLDER.DATA_DIR, bound: () => boundKind });
+    const writeUserFile = async (/** @type {Uint8Array} */ bytes) => bridgeWrote(await call(bytesToBase64(bytes)), name);
+    return steps.writeGame(ctx, writeUserFile, name, { folder: FOLDER.DATA_DIR });
   };
   /**
    * Read the file the bridge's picker returns.
@@ -98,37 +89,55 @@ export function androidSteps(game, session, bridge, options = {}) {
       return { ok: false, error: out?.error };
     }
     if (typeof out.base64 !== "string" || typeof out.name !== "string") return { ok: false, error: INVALID_PAYLOAD_REASON };
-    const target = saveTarget.init(FOLDER.DATA_DIR, out.name, out.bound ?? null);
-    return { ok: true, bytes: base64ToBytes(out.base64), name: out.name, target };
+    return { ok: true, bytes: base64ToBytes(out.base64), name: out.name, target: out.target };
   };
 
+  const shared = steps.sharedSteps(ctx);
+
   return {
-    ...steps.sharedSteps(ctx),
-    /** @param {GameWrite} target */
-    save: (target) => {
-      if (!target.replace && bound()) return steps.EXISTS;
-      return writeThroughBridge((b64) => bridge.save(b64, target.name), target.name);
+    ...shared,
+    /**
+     * Restore from the file the bridge holds as current; the host's copy is read only when the bridge has none.
+     * @param {string} path
+     * @returns {Promise<PickResult>}
+     */
+    restore: async (path) => {
+      const out = await bridge.readCurrentFile?.(game.getCurrentTarget());
+      if (out?.ok === true && typeof out.base64 === "string") return { ok: true, bytes: base64ToBytes(out.base64) };
+      return shared.restore(path);
     },
-    /** @param {GameWrite} target */
-    saveAs: (target) => writeThroughBridge((b64) => bridge.saveAs(b64, target.name), target.name),
-    /** The bound file, else the default visible file; either may be one this install may not write (`taken`). */
-    autosave: (target) => {
-      if (!target.replace && (bound() || bridge.defaultFileExists(target.name))) return steps.EXISTS;
-      return writeThroughBridge((b64) => bridge.autosave(b64, target.name), target.name);
+    /** @param {GameWrite} write */
+    save: (write) => {
+      const name = write.target.locator;
+      if (!write.replace && bridge.targetFileExists(write.target)) return steps.EXISTS;
+      return writeThroughBridge((b64) => bridge.save(b64, name, write.target), name);
     },
-    /** The host copy only: a closing app cannot wait for the bridge. */
-    flush: (name) => {
-      const fetchFn = steps.keepaliveFetch(ctx.fetchFn);
-      return steps.writeGame(ctx, null, name, { folder: FOLDER.DATA_DIR, bound: currentBoundKind, fetchFn });
+    /** @param {GameWrite} write */
+    saveAs: (write) => {
+      const name = write.target.locator;
+      return writeThroughBridge((b64) => bridge.saveAs(b64, name, game.getCurrentTarget()), name);
     },
-    reclaimFile: () => writeThroughBridge((b64) => bridge.reclaimFile(b64), session.default_save_filename),
+    /**
+     * The file the target names, else the default visible file; either may be one this install may not write (`taken`).
+     * @param {GameWrite} write
+     */
+    autosave: (write) => {
+      const name = write.target.locator;
+      const exists = bridge.targetFileExists(write.target) || bridge.defaultFileExists(name);
+      if (!write.replace && exists) return steps.EXISTS;
+      return writeThroughBridge((b64) => bridge.autosave(b64, name, write.target), name);
+    },
+    reclaimFile: () => {
+      const name = game.getCoreText().DEFAULT_SAVE_FILE;
+      return writeThroughBridge((b64) => bridge.reclaimFile(b64), name);
+    },
     /** @param {string} name */
     exportPuzzle: async (name) => {
       const exported = game.toPuzzle();
       if (!exported.ok) return exported;
       return bridgeWrote(await bridge.exportPuzzle(bytesToBase64(exported.bytes), name), name);
     },
-    open: () => readThroughBridge(() => bridge.open()),
+    open: () => readThroughBridge(() => bridge.open(game.getCurrentTarget())),
     importPuzzle: () => readThroughBridge(() => bridge.importPuzzle()),
   };
 }

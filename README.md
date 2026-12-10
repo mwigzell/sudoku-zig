@@ -63,8 +63,8 @@ The player's Config (difficulty, log level, theme, region shading, pencil marks,
 
 | OS | `config.json` |
 |----|-----------------|
-| **macOS** | `~/Library/Application Support/sudoku/config.json` |
-| **Linux** | `~/.local/share/sudoku/config.json` |
+| **macOS** | `~/Library/Application Support/Sudoku/config.json` |
+| **Linux** | `~/.local/share/Sudoku/config.json` |
 
 On startup the app loads this file, applies CLI overrides, and saves the merged result. In session, **Settings** lists every field with core's labels — terminal **Menu → 14) Settings**, web **File → Settings** — and every change is written back to `config.json`. Some fields are repeated in other menus (terminal **7) Region**, **15) Show Pencil Marks**; web **View** and **File → Auto Save**).
 
@@ -76,8 +76,8 @@ Maintainer-tested native builds; **`zig build verify`** is run on the host OS li
 
 | OS | Native terminal | Default save location | `-r web` (loopback + browser) |
 |----|-----------------|------------------------|-------------------------------|
-| **macOS** | yes | `~/Library/Application Support/sudoku/` | yes |
-| **Linux** | yes | `~/.local/share/sudoku/` | yes |
+| **macOS** | yes | `~/Library/Application Support/Sudoku/` | yes |
+| **Linux** | yes | `~/.local/share/Sudoku/` | yes |
 | **Windows** | not yet | — | not yet |
 
 **Browser:** any modern desktop browser on the **same machine** as the running `sudoku` process when using `-r web` (WASM + static assets served locally).

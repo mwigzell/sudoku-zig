@@ -27,12 +27,9 @@ export const puzzleTextPickerTypes = [
 export const PUZZLE_TEXT_ACCEPT = ".txt,text/plain";
 const SUD_ACCEPT = ".sud,application/octet-stream";
 
-/**
- * Picker start location follows the bound file handle when available.
- * @param {{ fileHandle?: FileSystemFileHandle | null } | null | undefined} session
- */
-export function filePickerStartIn(session) {
-  return session?.fileHandle ?? FILE_PICKER_START_IN;
+/** Picker start location: the player's documents. */
+export function filePickerStartIn() {
+  return FILE_PICKER_START_IN;
 }
 
 /**
@@ -70,18 +67,17 @@ export async function writeHandle(handle, bytes) {
 /**
  * Write `bytes` to a file the player picks (the picker asks its own replace question), else download them.
  * @param {Uint8Array} bytes
- * @param {{ fileHandle?: FileSystemFileHandle | null } | null | undefined} session
  * @param {string} suggestedName
  * @param {PickerType[]} types
  * @param {{ win: typeof globalThis, download: (bytes: Uint8Array, filename: string) => unknown }} hooks
- * @returns {Promise<{ ok: true, filename: string, handle?: FileSystemFileHandle } | { ok: false, cancelled?: boolean, error?: string }>}
+ * @returns {Promise<{ ok: true, filename: string } | { ok: false, cancelled?: boolean, error?: string }>}
  */
-async function saveThroughPicker(bytes, session, suggestedName, types, { win, download }) {
+async function saveThroughPicker(bytes, suggestedName, types, { win, download }) {
   if (win.showSaveFilePicker) {
     try {
-      const handle = await win.showSaveFilePicker({ suggestedName, types, startIn: filePickerStartIn(session) });
+      const handle = await win.showSaveFilePicker({ suggestedName, types, startIn: filePickerStartIn() });
       await writeHandle(handle, bytes);
-      return { ok: true, filename: handle.name, handle };
+      return { ok: true, filename: handle.name };
     } catch (err) {
       const thrown = /** @type {import("./types").ErrorLike} */ (err);
       if (thrown?.name === ABORT_ERROR) return { ok: false, cancelled: true };
@@ -95,45 +91,42 @@ async function saveThroughPicker(bytes, session, suggestedName, types, { win, do
 /** @typedef {{ win?: typeof globalThis, download?: (bytes: Uint8Array, filename: string) => unknown }} PersistOptions */
 
 /**
- * Write a saved game to a file the player picks; the picked handle comes back for binding.
+ * Write a saved game to a file the player picks, else download it.
  * @param {Uint8Array} bytes
- * @param {import("./types").WebSession} session
  * @param {string} suggestedName
  * @param {PersistOptions} [options]
  */
-export function persistBytes(bytes, session, suggestedName, { win = globalThis, download = downloadBytes } = {}) {
-  return saveThroughPicker(bytes, session, suggestedName, sudFilePickerTypes, { win, download });
+export function persistBytes(bytes, suggestedName, { win = globalThis, download = downloadBytes } = {}) {
+  return saveThroughPicker(bytes, suggestedName, sudFilePickerTypes, { win, download });
 }
 
 /**
  * Write a one-line puzzle export to a file the player picks.
  * @param {Uint8Array} bytes
- * @param {import("./types").WebSession} session
  * @param {string} suggestedName
  * @param {PersistOptions} [options]
  */
-export function persistPuzzleText(bytes, session, suggestedName, { win = globalThis, download = downloadBytes } = {}) {
-  return saveThroughPicker(bytes, session, suggestedName, puzzleTextPickerTypes, { win, download });
+export function persistPuzzleText(bytes, suggestedName, { win = globalThis, download = downloadBytes } = {}) {
+  return saveThroughPicker(bytes, suggestedName, puzzleTextPickerTypes, { win, download });
 }
 
 /**
- * Let the player choose a file and read it; a picked handle comes back so a saved game can be bound.
+ * Let the player choose a file and read it once; nothing is kept of the pick.
  * @param {Document} [doc]
- * @param {import("./types").WebSession | {}} [session]
  * @param {{ types?: PickerType[], accept?: string | null }} [options]
  * @returns {Promise<PickResult>}
  */
-export async function pickBytes(doc = document, session = {}, { types = sudFilePickerTypes, accept = null } = {}) {
+export async function pickBytes(doc = document, { types = sudFilePickerTypes, accept = null } = {}) {
   const win = doc.defaultView;
   if (win?.showOpenFilePicker) {
     try {
       const [handle] = await win.showOpenFilePicker({
         types,
-        startIn: filePickerStartIn(session),
+        startIn: filePickerStartIn(),
         multiple: false,
       });
       const file = await handle.getFile();
-      return { ok: true, bytes: new Uint8Array(await file.arrayBuffer()), name: file.name, handle };
+      return { ok: true, bytes: new Uint8Array(await file.arrayBuffer()), name: file.name };
     } catch (err) {
       const thrown = /** @type {import("./types").ErrorLike} */ (err);
       if (thrown?.name === ABORT_ERROR) return { ok: false, cancelled: true };

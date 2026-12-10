@@ -12,8 +12,7 @@ const config_store = @import("core/config_store.zig");
 const config = @import("core/config.zig");
 const startup_config = @import("core/startup/config.zig");
 const flow = @import("core/flow/mod.zig");
-const SaveTarget = @import("core/save_target.zig").SaveTarget;
-const SavePolicy = @import("core/file_policy.zig").SavePolicy;
+const SaveHandle = @import("core/save_handle.zig").SaveHandle;
 
 const log = logger.Logger(.wasm);
 
@@ -246,6 +245,14 @@ export fn getState() callconv(.c) u32 {
     return returnJson(out);
 }
 
+/// The session's current file as a `SaveHandle` on the wire, or `null` when there is none: the one
+/// value the page reads back instead of keeping its own copy.
+export fn getCurrentTarget() callconv(.c) u32 {
+    const out = outBuffer();
+    boundary.writeCurrentTargetJson(out, file_session.saveHandle()) catch |err| return exportWriteFailed(out, err);
+    return returnJson(out);
+}
+
 /// Serialize full game state to SUD0 bytes in the shared out buffer.
 /// Success: byte length. Failure: JSON status ptr (same convention as other exports).
 export fn toSaveFormat() callconv(.c) u32 {
@@ -300,7 +307,6 @@ export fn flowStart(in_ptr: u32, in_len: u32) callconv(.c) u32 {
     const json = @as([*]const u8, @ptrFromInt(in_ptr))[0..in_len];
     const start = boundary.parseFlowStart(arena.allocator(), json) catch |err| return exportFailure(out, "invalid flow start", err);
     active_flow = switch (start) {
-        .autosave_flush => .{ .autosave = flow.AutosaveFlow.flush(&file_session, SavePolicy.fromConfig(&cfg)) },
         .startup => |file| blk: {
             const current: ?flow.startup.CurrentFile = if (file) |f| .{
                 .path = f.path,
@@ -345,10 +351,10 @@ export fn flowFail(reason_ptr: u32, reason_len: u32) callconv(.c) u32 {
     return returnUnexpected(outBuffer());
 }
 
-/// The target a read reports: null when the platform names none (a paste), else its wire JSON.
-fn parseReadTarget(arena: std.mem.Allocator, json: ?[]const u8) !?SaveTarget {
-    const text = json orelse return null;
-    return try boundary.parseSaveTarget(arena, text);
+/// The file a read reports: nothing when the platform names none (a paste), else its wire JSON.
+fn parseReadFile(arena: std.mem.Allocator, json: ?[]const u8) !boundary.ReadFileNames {
+    const text = json orelse return .{ .target = null, .name = null };
+    return try boundary.parseReadFile(arena, text);
 }
 
 /// Answer a reading step (`open`, `import_puzzle`, `restore`, `paste_puzzle`) with what was
@@ -364,11 +370,11 @@ export fn flowRead(in_ptr: u32, in_len: u32, target_ptr: u32, target_len: u32) c
         const target_bytes: [*]const u8 = @ptrFromInt(target_ptr);
         target_json = target_bytes[0..target_len];
     }
-    const target = parseReadTarget(arena.allocator(), target_json) catch |err| {
+    const named = parseReadFile(arena.allocator(), target_json) catch |err| {
         log.err("unreadable read target ({s}): {s}", .{ @errorName(err), target_json.? });
         return returnUnexpected(out);
     };
-    const file: flow.step.ReadFile = .{ .bytes = bytes, .target = target };
+    const file: flow.step.ReadFile = .{ .bytes = bytes, .target = named.target, .name = named.name };
     return returnStep(out, active_flow.next(.{ .read = .{ .file = file } }));
 }
 

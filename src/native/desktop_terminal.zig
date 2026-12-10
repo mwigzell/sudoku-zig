@@ -6,7 +6,6 @@ const host_mod = @import("host.zig");
 const sudoku = @import("shell/shell.zig");
 const storage = @import("shell/storage.zig");
 const file_transport = @import("shell/file_transport.zig");
-const shell_path = @import("shell/path.zig");
 
 const log = logger.Logger(.sudoku);
 
@@ -30,21 +29,16 @@ pub fn run(io: std.Io, gpa: std.mem.Allocator, cfg: config.Config, data_dir: []c
     };
     defer facade_f.deinit();
 
-    const visible_save_dir: ?[]u8 = shell_path.computeVisibleSaveDir(gpa) catch |err| blk: {
-        log.warn("visible save folder unavailable, saving in the data dir: {s}", .{@errorName(err)});
-        break :blk null;
-    };
-    defer if (visible_save_dir) |dir| gpa.free(dir);
     const config_persist: ?storage.ConfigPersist = if (std.mem.eql(u8, data_dir, "."))
         null
     else
-        .{ .io = io, .data_dir = data_dir, .visible_save_dir = visible_save_dir orelse data_dir };
+        storage.ConfigPersist.init(io, data_dir);
 
     var game = try sudoku.Sudoku.init(cfg, facade_f, file_transport.NativeTransport.make(host.io), host.writer(), config_persist);
     defer game.deinit();
 
-    const remembered = game.storage.loadSaveTarget(gpa);
-    defer if (remembered) |target| gpa.free(target.locator);
+    const remembered = game.storage.loadSaveHandle(gpa);
+    defer if (remembered) |target| target.deinit(gpa);
 
     try game.runStartupFlow(remembered);
     while (true) if (try game.turn()) break;

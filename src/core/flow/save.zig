@@ -8,11 +8,10 @@ const step_mod = @import("step.zig");
 const file_session_mod = @import("file_session.zig");
 const forget_mod = @import("forget.zig");
 const logger = @import("../logger.zig");
-const save_target = @import("../save_target.zig");
+const save_handle = @import("../save_handle.zig");
 const save_defaults = @import("../save_defaults.zig");
-const SaveTarget = save_target.SaveTarget;
+const SaveHandle = save_handle.SaveHandle;
 const SavePolicy = file_policy.SavePolicy;
-const Folder = save_target.Folder;
 
 const log = logger.Logger(.flow);
 
@@ -22,7 +21,7 @@ const GameWrite = step_mod.GameWrite;
 const FileSession = file_session_mod.FileSession;
 const MAX_NAME_LEN = file_session_mod.MAX_NAME_LEN;
 
-/// Shown when the save target name cannot be kept by the flow.
+/// Shown when the save handle name cannot be kept by the flow.
 pub const NAME_TOO_LONG_MSG = "The file name is too long to save.";
 /// Shown when the platform could not write the game; its reason goes to the log.
 pub const SAVE_FAILED_MSG = "The game could not be saved.";
@@ -53,41 +52,28 @@ pub const SaveFlow = struct {
     intent: file_policy.WriteIntent,
     /// The write step this flow issues; after a `taken` answer, New name switches it to `save_as`.
     write_step: WriteStep,
-    /// The target being written: the locator is copied into `name_buf` so it outlives the answer
-    /// that carried it; the kinds ride beside it.
-    name_buf: [MAX_NAME_LEN]u8 = undefined,
-    name_len: usize = 0,
-    folder: Folder = .other,
-    bound_folder: ?Folder = null,
     text_buf: [MAX_NAME_LEN + 128]u8 = undefined,
     phase: Phase = .start,
     refused: bool = false,
-    /// The save settings this write obeys; `flush` never asks, so it holds `off`.
+    /// The save settings this write obeys.
     policy: SavePolicy = SavePolicy.off,
     /// Report the outcome in core's words: a new game's write does, a move's autosave does not.
     report: bool = false,
     taken_text_len: usize = 0,
 
     const Phase = enum { start, naming, writing, asking, asking_taken, picking, finished };
-    const WriteStep = enum { save, save_as, autosave, flush };
+    const WriteStep = enum { save, save_as, autosave };
 
     /// A flow writing `target`; the first `next(.start)` writes without replacing.
-    pub fn init(session: *FileSession, intent: file_policy.WriteIntent, target: SaveTarget, policy: SavePolicy) SaveFlow {
+    pub fn init(session: *FileSession, intent: file_policy.WriteIntent, target: SaveHandle, policy: SavePolicy) SaveFlow {
         var flow = SaveFlow{ .session = session, .intent = intent, .write_step = writeStepFor(intent), .policy = policy };
-        flow.setTarget(target);
-        return flow;
-    }
-
-    /// The final write when the app is closing: the restore copy of `target` only, never asked about.
-    pub fn flush(session: *FileSession, target: SaveTarget) SaveFlow {
-        var flow = SaveFlow{ .session = session, .intent = .auto_save, .write_step = .flush };
         flow.setTarget(target);
         return flow;
     }
 
     /// The new game's first write: an autosave to `target` (never a picker) that reports where it
     /// landed, since starting a game is the player's action and not a move's automatic write.
-    pub fn newGame(session: *FileSession, target: SaveTarget, policy: SavePolicy) SaveFlow {
+    pub fn newGame(session: *FileSession, target: SaveHandle, policy: SavePolicy) SaveFlow {
         var flow = SaveFlow{ .session = session, .intent = .auto_save, .write_step = .autosave, .report = true, .policy = policy };
         flow.setTarget(target);
         return flow;
@@ -105,8 +91,8 @@ pub const SaveFlow = struct {
             .policy = policy,
         };
         if (path) |typed| {
-            flow.setTarget(SaveTarget.other(typed));
-        } else if (session.currentFile()) |current| {
+            flow.setTarget(SaveHandle.other(typed));
+        } else if (session.saveHandle()) |current| {
             flow.setTarget(current);
         } else {
             flow.phase = .naming;
@@ -122,22 +108,15 @@ pub const SaveFlow = struct {
         };
     }
 
-    /// Keep `target`; a locator too long for the buffer is left unset, which `write` reports.
-    fn setTarget(self: *SaveFlow, target: SaveTarget) void {
-        const name = target.locator;
-        if (name.len > self.name_buf.len) return;
-        std.mem.copyForwards(u8, self.name_buf[0..name.len], name);
-        self.name_len = name.len;
-        self.folder = target.folder;
-        self.bound_folder = target.bound_folder;
+    /// Name the file this flow writes: it is the session's pending file until the write lands.
+    fn setTarget(self: *SaveFlow, target: SaveHandle) void {
+        self.session.setPendingFile(target);
     }
 
-    fn currentTarget(self: *const SaveFlow) SaveTarget {
-        return SaveTarget.init(self.folder, self.targetName(), self.bound_folder);
-    }
-
+    /// The locator being written, or empty when none is named.
     fn targetName(self: *const SaveFlow) []const u8 {
-        return self.name_buf[0..self.name_len];
+        const pending = self.session.pendingFile() orelse return "";
+        return pending.locator;
     }
 
     /// Answer the last step; returns the next step (`.start` first).
@@ -167,6 +146,7 @@ pub const SaveFlow = struct {
                 };
                 return switch (wrote) {
                     .ok => |written| self.succeeded(written),
+                    .unbound => |name| self.storedElsewhere(name),
                     .written_not_current => |reason| self.writtenNotCurrent(reason),
                     .exists => self.replaceOrAsk(),
                     .cancelled => self.finish(.done),
@@ -190,7 +170,8 @@ pub const SaveFlow = struct {
                 self.phase = .picking;
                 if (reclaim) return .reclaim_file;
                 self.write_step = .save_as;
-                return .{ .save_as = GameWrite.init(self.currentTarget(), false) };
+                const pending = self.session.pendingFile() orelse return self.fail(NAME_TOO_LONG_MSG);
+                return .{ .save_as = GameWrite.init(pending, false) };
             },
             .picking => {
                 const wrote = switch (input) {
@@ -199,6 +180,7 @@ pub const SaveFlow = struct {
                 };
                 return switch (wrote) {
                     .ok => |written| self.succeeded(written),
+                    .unbound => |name| self.storedElsewhere(name),
                     .written_not_current => |reason| self.writtenNotCurrent(reason),
                     .exists => self.replaceOrAsk(),
                     .cancelled, .taken => self.repeatTakenAsk(),
@@ -211,24 +193,31 @@ pub const SaveFlow = struct {
 
     /// Issue this flow's write step; `replace` lets it overwrite a file that is already there.
     fn write(self: *SaveFlow, replace: bool) Step {
-        if (self.name_len == 0) return self.fail(NAME_TOO_LONG_MSG);
+        const pending = self.session.pendingFile() orelse return self.fail(NAME_TOO_LONG_MSG);
         self.phase = .writing;
-        const request = GameWrite.init(self.currentTarget(), replace);
+        const request = GameWrite.init(pending, replace);
         return switch (self.write_step) {
             .save => .{ .save = request },
             .save_as => .{ .save_as = request },
             .autosave => .{ .autosave = request },
-            .flush => .{ .flush = request.target.locator },
         };
     }
 
     /// The file is already there: the replace policy writes over it or asks first.
     fn replaceOrAsk(self: *SaveFlow) Step {
+        const pending = self.session.pendingFile() orelse SaveHandle.other("");
+        log.debug("replace policy: target={s} context={s} is_default={} always_replace={} intent={s}", .{
+            pending.locator,
+            @tagName(self.session.write_context),
+            pending.is_default,
+            self.policy.always_replace,
+            @tagName(self.intent),
+        });
         const decision = file_policy.evaluateOverwritePolicy(.{
             .intent = self.intent,
             .target_exists = true,
             .write_context = self.session.write_context,
-            .is_default_file = file_policy.isDefaultFile(self.currentTarget()),
+            .is_default_file = pending.is_default,
             .always_replace = self.policy.always_replace,
         });
         return switch (decision) {
@@ -240,7 +229,7 @@ pub const SaveFlow = struct {
     /// This install may not write the platform's file: ask whether to choose it again or save under a new name.
     fn askTaken(self: *SaveFlow, taken: step_mod.Taken) Step {
         // A refused write reports only a name, so the kinds are unknown here; the retry's `wrote ok` carries the real target.
-        if (taken.name.len > 0) self.setTarget(SaveTarget.other(taken.name));
+        if (taken.name.len > 0) self.setTarget(SaveHandle.other(taken.name));
         log.warn("write of {s}: this install may not write it; asking the player to choose it again", .{self.targetName()});
         const text = std.fmt.bufPrint(&self.text_buf, file_policy.TAKEN_FMT, .{self.targetName()}) catch
             return self.fail(NAME_TOO_LONG_MSG);
@@ -269,8 +258,8 @@ pub const SaveFlow = struct {
         };
     }
 
-    fn succeeded(self: *SaveFlow, written: SaveTarget) Step {
-        self.session.setCurrentFile(written);
+    fn succeeded(self: *SaveFlow, written: SaveHandle) Step {
+        self.session.setSaveHandle(written);
         self.session.apply(switch (self.intent) {
             .save => .save_success,
             .save_as => .save_as_success,
@@ -280,6 +269,13 @@ pub const SaveFlow = struct {
         if (self.intent == .auto_save and !self.report) return self.finish(.done);
         const text = std.fmt.bufPrint(&self.text_buf, file_policy.SAVED_TO_FMT, .{written.locator}) catch
             return self.finish(.{ .show_status = written.locator });
+        return self.finish(.{ .show_status = text });
+    }
+
+    /// The player's own file was written and the current file stays as it is: only the status names it.
+    fn storedElsewhere(self: *SaveFlow, name: []const u8) Step {
+        const text = std.fmt.bufPrint(&self.text_buf, file_policy.SAVED_TO_FMT, .{name}) catch
+            return self.finish(.{ .show_status = name });
         return self.finish(.{ .show_status = text });
     }
 
@@ -325,43 +321,40 @@ const AUTO_ON = SavePolicy{ .auto_save = true, .always_replace = false };
 
 test "a refused pointer write keeps the session's file and shows the sentence that says the bytes landed" {
     var session = FileSession{};
-    session.setCurrentFile(SaveTarget.other("kept.sud"));
-    var flow = SaveFlow.init(&session, .save, SaveTarget.other("written.sud"), SavePolicy.off);
+    session.setSaveHandle(SaveHandle.other("kept.sud"));
+    var flow = SaveFlow.init(&session, .save, SaveHandle.other("written.sud"), SavePolicy.off);
     _ = flow.next(.start);
     const end = flow.next(.{ .wrote = .{ .written_not_current = .settings_unwritable } });
     try testing.expectEqualStrings(WRITTEN_SETTINGS_WRITE_FAILED_MSG, end.show_status);
     // The pointer write was refused, so the save never became the session's file.
-    try testing.expectEqualStrings("kept.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("kept.sud", session.saveHandle().?.locator);
 }
 
 test "save to a new file writes without replacing and reports where it saved" {
     var session = FileSession{};
-    var flow = SaveFlow.init(&session, .save, SaveTarget.other("/docs/game.sud"), SavePolicy.off);
+    var flow = SaveFlow.init(&session, .save, SaveHandle.other("/docs/game.sud"), SavePolicy.off);
     const write = flow.next(.start).save;
     try testing.expectEqualStrings("/docs/game.sud", write.target.locator);
     try testing.expect(!write.replace);
-    const end = flow.next(.{ .wrote = .{ .ok = SaveTarget.other("/docs/game.sud") } });
+    const end = flow.next(.{ .wrote = .{ .ok = SaveHandle.other("/docs/game.sud") } });
     try testing.expectEqualStrings(std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{"/docs/game.sud"}), end.show_status);
-    try testing.expectEqualStrings("/docs/game.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("/docs/game.sud", session.saveHandle().?.locator);
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
 test "each intent issues its own write step" {
     var session = FileSession{};
-    var save_as = SaveFlow.init(&session, .save_as, SaveTarget.other("a.sud"), SavePolicy.off);
+    var save_as = SaveFlow.init(&session, .save_as, SaveHandle.other("a.sud"), SavePolicy.off);
     try testing.expectEqualStrings("a.sud", save_as.next(.start).save_as.target.locator);
-    var autosave = SaveFlow.init(&session, .auto_save, SaveTarget.other("b.sud"), SavePolicy.off);
+    var autosave = SaveFlow.init(&session, .auto_save, SaveHandle.other("b.sud"), SavePolicy.off);
     try testing.expectEqualStrings("b.sud", autosave.next(.start).autosave.target.locator);
-    var flushed = SaveFlow.flush(&session, SaveTarget.other("c.sud"));
-    try testing.expectEqualStrings("c.sud", flushed.next(.start).flush);
-    try testing.expect(flushed.next(.{ .wrote = .{ .ok = SaveTarget.other("c.sud") } }) == .done);
 }
 
 test "a manual save while autosave is on writes nothing and says why" {
     var session = FileSession{};
     var flow = SaveFlow.forCommand(&session, .save, "game.sud", AUTO_ON);
     try testing.expectEqualStrings(file_policy.SAVE_WHILE_AUTO_SAVE_MSG, flow.next(.start).show_status);
-    try testing.expect(session.currentFile() == null);
+    try testing.expect(session.saveHandle() == null);
 }
 
 test "save as while autosave is on still writes" {
@@ -374,15 +367,26 @@ test "a save with no path writes the current file, else asks for the default tar
     var session = FileSession{};
     var fresh = SaveFlow.forCommand(&session, .save, null, SavePolicy.off);
     try testing.expect(fresh.next(.start) == .resolve_default_target);
-    const default_target = SaveTarget.init(.data_dir, "sudoku.sud", .default);
+    const default_target = SaveHandle.defaultFile("sudoku.sud");
     const write = fresh.next(.{ .default_target = default_target }).save;
     try testing.expectEqualStrings("sudoku.sud", write.target.locator);
-    try testing.expectEqual(save_target.Folder.data_dir, write.target.folder);
-    try testing.expectEqual(@as(?save_target.Folder, .default), write.target.bound_folder);
+    try testing.expect(write.target.is_default);
 
-    session.setCurrentFile(SaveTarget.other("game.sud"));
+    session.setSaveHandle(SaveHandle.other("game.sud"));
     var continued = SaveFlow.forCommand(&session, .save_as, null, SavePolicy.off);
     try testing.expectEqualStrings("game.sud", continued.next(.start).save_as.target.locator);
+}
+
+test "a write the platform keeps off the session names the file in the status and leaves the current file" {
+    var session = FileSession{ .write_context = .continuation };
+    session.setSaveHandle(SaveHandle.other("sudoku.sud"));
+    var flow = SaveFlow.forCommand(&session, .save_as, "puzzle1.sud", SavePolicy.off);
+    _ = flow.next(.start);
+    const end = flow.next(.{ .wrote = .{ .unbound = "puzzle1.sud" } });
+    const expected = std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{"puzzle1.sud"});
+    try testing.expectEqualStrings(expected, end.show_status);
+    try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
+    try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
 test "a refused save does not ask for a target" {
@@ -405,51 +409,51 @@ fn takenAsk(flow: *SaveFlow) !void {
 
 test "a file this install may not write asks, and Choose file reclaims the file" {
     var session = FileSession{};
-    var flow = SaveFlow.init(&session, .auto_save, SaveTarget.other("sudoku.sud"), SavePolicy.off);
+    var flow = SaveFlow.init(&session, .auto_save, SaveHandle.other("sudoku.sud"), SavePolicy.off);
     try takenAsk(&flow);
     try testing.expect(flow.next(.{ .pressed = step_mod.QUESTION_OK }) == .reclaim_file);
-    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } }) == .done);
-    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
+    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
+    try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
 test "a Save to a file this install may not write asks the same, and Choose file saves there" {
     var session = FileSession{ .write_context = .continuation };
-    session.setCurrentFile(SaveTarget.other("sudoku.sud"));
+    session.setSaveHandle(SaveHandle.other("sudoku.sud"));
     var flow = SaveFlow.forCommand(&session, .save, null, SavePolicy.off);
     try takenAsk(&flow);
     try testing.expect(flow.next(.{ .pressed = step_mod.QUESTION_OK }) == .reclaim_file);
-    const end = flow.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } });
+    const end = flow.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } });
     try testing.expectEqualStrings(std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{"sudoku.sud"}), end.show_status);
-    try testing.expectEqualStrings("sudoku.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
 }
 
 test "New name saves as the taken file's name, and the new file becomes the current file" {
     var session = FileSession{};
-    var flow = SaveFlow.init(&session, .auto_save, SaveTarget.other("sudoku.sud"), SavePolicy.off);
+    var flow = SaveFlow.init(&session, .auto_save, SaveHandle.other("sudoku.sud"), SavePolicy.off);
     try takenAsk(&flow);
     const save_as = flow.next(.{ .pressed = step_mod.QUESTION_CANCEL }).save_as;
     try testing.expectEqualStrings("sudoku.sud", save_as.target.locator);
     try testing.expect(!save_as.replace);
-    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveTarget.other("mine.sud") } }) == .done);
-    try testing.expectEqualStrings("mine.sud", session.currentFile().?.locator);
+    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveHandle.other("mine.sud") } }) == .done);
+    try testing.expectEqualStrings("mine.sud", session.saveHandle().?.locator);
 }
 
 test "closing the picker asks again, since there is nowhere else to autosave" {
     var session = FileSession{};
-    var flow = SaveFlow.init(&session, .auto_save, SaveTarget.other("sudoku.sud"), SavePolicy.off);
+    var flow = SaveFlow.init(&session, .auto_save, SaveHandle.other("sudoku.sud"), SavePolicy.off);
     try takenAsk(&flow);
     _ = flow.next(.{ .pressed = step_mod.QUESTION_OK });
     try testing.expectEqualStrings(taken_ask_text, flow.next(.{ .wrote = .cancelled }).prompt_message.text);
     const cancelled = flow.next(.{ .pressed = step_mod.QUESTION_CANCEL }).save_as;
     try testing.expectEqualStrings("sudoku.sud", cancelled.target.locator);
     try testing.expectEqualStrings(SAVE_FAILED_MSG, flow.next(.{ .wrote = .{ .failed = "disk full" } }).prompt_message.text);
-    try testing.expect(session.currentFile() == null);
+    try testing.expect(session.saveHandle() == null);
 }
 
 test "save onto an existing file while detached asks, then replaces it" {
     var session = FileSession{};
-    var flow = SaveFlow.init(&session, .save, SaveTarget.other("/docs/game.sud"), SavePolicy.off);
+    var flow = SaveFlow.init(&session, .save, SaveHandle.other("/docs/game.sud"), SavePolicy.off);
     _ = flow.next(.start);
     const ask = flow.next(.{ .wrote = .exists }).prompt_message;
     try testing.expectEqual(step_mod.MessageType.warning, ask.type);
@@ -464,17 +468,17 @@ test "save onto an existing file while detached asks, then replaces it" {
 
 test "declining the replace question cancels the save without writing" {
     var session = FileSession{};
-    var flow = SaveFlow.init(&session, .save_as, SaveTarget.other("game.sud"), SavePolicy.off);
+    var flow = SaveFlow.init(&session, .save_as, SaveHandle.other("game.sud"), SavePolicy.off);
     _ = flow.next(.start);
     _ = flow.next(.{ .wrote = .exists });
     try testing.expectEqualStrings(file_policy.WRITE_CANCELLED_MSG, flow.next(.{ .pressed = step_mod.QUESTION_CANCEL }).show_status);
-    try testing.expect(session.currentFile() == null);
+    try testing.expect(session.saveHandle() == null);
     try testing.expectEqual(file_policy.WriteContext.detached, session.write_context);
 }
 
 test "save onto an existing file while continuing replaces it without asking" {
     var session = FileSession{ .write_context = .continuation };
-    var flow = SaveFlow.init(&session, .save, SaveTarget.other("game.sud"), SavePolicy.off);
+    var flow = SaveFlow.init(&session, .save, SaveHandle.other("game.sud"), SavePolicy.off);
     _ = flow.next(.start);
     const write = flow.next(.{ .wrote = .exists }).save;
     try testing.expectEqualStrings("game.sud", write.target.locator);
@@ -483,59 +487,58 @@ test "save onto an existing file while continuing replaces it without asking" {
 
 test "write failure shows the error and leaves the session alone" {
     var session = FileSession{};
-    var flow = SaveFlow.init(&session, .save, SaveTarget.other("game.sud"), SavePolicy.off);
+    var flow = SaveFlow.init(&session, .save, SaveHandle.other("game.sud"), SavePolicy.off);
     _ = flow.next(.start);
     try testing.expectEqualStrings(SAVE_FAILED_MSG, flow.next(.{ .wrote = .{ .failed = "disk full" } }).prompt_message.text);
-    try testing.expect(session.currentFile() == null);
+    try testing.expect(session.saveHandle() == null);
     try testing.expectEqual(file_policy.WriteContext.detached, session.write_context);
 }
 
 test "a cancelled platform picker ends the save silently" {
     var session = FileSession{};
-    var flow = SaveFlow.init(&session, .save_as, SaveTarget.other("game.sud"), SavePolicy.off);
+    var flow = SaveFlow.init(&session, .save_as, SaveHandle.other("game.sud"), SavePolicy.off);
     _ = flow.next(.start);
     try testing.expect(flow.next(.{ .wrote = .cancelled }) == .done);
 }
 
 test "the platform's written name becomes the current file" {
     var session = FileSession{};
-    var flow = SaveFlow.init(&session, .save_as, SaveTarget.other("game.sud"), SavePolicy.off);
+    var flow = SaveFlow.init(&session, .save_as, SaveHandle.other("game.sud"), SavePolicy.off);
     _ = flow.next(.start);
     const expected = std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{"game (1).sud"});
-    const wrote: step_mod.Wrote = .{ .ok = SaveTarget.other("game (1).sud") };
+    const wrote: step_mod.Wrote = .{ .ok = SaveHandle.other("game (1).sud") };
     try testing.expectEqualStrings(expected, flow.next(.{ .wrote = wrote }).show_status);
-    try testing.expectEqualStrings("game (1).sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("game (1).sud", session.saveHandle().?.locator);
 }
 
-test "the kinds the platform reported for the written file become the session's" {
+test "the default flag the platform reported for the written file becomes the session's" {
     var session = FileSession{};
-    var flow = SaveFlow.init(&session, .save_as, SaveTarget.other("game.sud"), SavePolicy.off);
+    var flow = SaveFlow.init(&session, .save_as, SaveHandle.other("game.sud"), SavePolicy.off);
     _ = flow.next(.start);
-    const reported = SaveTarget.init(.data_dir, "game.sud", .default);
+    const reported = SaveHandle.defaultFile("game.sud");
     _ = flow.next(.{ .wrote = .{ .ok = reported } });
-    const current = session.currentFile().?;
-    try testing.expectEqual(save_target.Folder.data_dir, current.folder);
-    try testing.expectEqual(@as(?save_target.Folder, .default), current.bound_folder);
+    const current = session.saveHandle().?;
+    try testing.expect(current.is_default);
 }
 
 test "save and save as record their own success events" {
     var session = FileSession{};
-    var save = SaveFlow.init(&session, .save, SaveTarget.other("a.sud"), SavePolicy.off);
+    var save = SaveFlow.init(&session, .save, SaveHandle.other("a.sud"), SavePolicy.off);
     _ = save.next(.start);
-    _ = save.next(.{ .wrote = .{ .ok = SaveTarget.other("a.sud") } });
+    _ = save.next(.{ .wrote = .{ .ok = SaveHandle.other("a.sud") } });
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 
     session.apply(.new_game_success);
-    var save_as = SaveFlow.init(&session, .save_as, SaveTarget.other("b.sud"), SavePolicy.off);
+    var save_as = SaveFlow.init(&session, .save_as, SaveHandle.other("b.sud"), SavePolicy.off);
     _ = save_as.next(.start);
-    _ = save_as.next(.{ .wrote = .{ .ok = SaveTarget.other("b.sud") } });
+    _ = save_as.next(.{ .wrote = .{ .ok = SaveHandle.other("b.sud") } });
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
-    try testing.expectEqualStrings("b.sud", session.currentFile().?.locator);
+    try testing.expectEqualStrings("b.sud", session.saveHandle().?.locator);
 }
 
 test "an unexpected input ends the flow with an error" {
     var session = FileSession{};
-    var flow = SaveFlow.init(&session, .save, SaveTarget.other("game.sud"), SavePolicy.off);
+    var flow = SaveFlow.init(&session, .save, SaveHandle.other("game.sud"), SavePolicy.off);
     _ = flow.next(.start);
     try testing.expectEqualStrings(step_mod.UNEXPECTED_INPUT_MSG, flow.next(.{ .pressed = step_mod.QUESTION_OK }).prompt_message.text);
     try testing.expect(flow.next(.start) == .done);
@@ -543,15 +546,15 @@ test "an unexpected input ends the flow with an error" {
 
 test "a new game's autosave reports where it landed, or that it was not saved" {
     var session = FileSession{};
-    var flow = SaveFlow.newGame(&session, SaveTarget.other("mine.sud"), SavePolicy.off);
+    var flow = SaveFlow.newGame(&session, SaveHandle.other("mine.sud"), SavePolicy.off);
     _ = flow.next(.start);
     const expected = std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{"mine.sud"});
-    const wrote: step_mod.Wrote = .{ .ok = SaveTarget.other("mine.sud") };
+    const wrote: step_mod.Wrote = .{ .ok = SaveHandle.other("mine.sud") };
     try testing.expectEqualStrings(expected, flow.next(.{ .wrote = wrote }).show_status);
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 
     var declined_session = FileSession{};
-    var declined = SaveFlow.newGame(&declined_session, SaveTarget.other("mine.sud"), SavePolicy.off);
+    var declined = SaveFlow.newGame(&declined_session, SaveHandle.other("mine.sud"), SavePolicy.off);
     _ = declined.next(.start);
     try testing.expectEqualStrings(file_policy.REPLACE_CONFIRM_TITLE, declined.next(.{ .wrote = .exists }).prompt_message.title);
     const ended = declined.next(.{ .pressed = step_mod.QUESTION_CANCEL });
@@ -561,9 +564,9 @@ test "a new game's autosave reports where it landed, or that it was not saved" {
 
 const REPLACE_ON = SavePolicy{ .auto_save = true, .always_replace = true };
 
-/// The app's own default file, as a platform reports it in the default folder.
-fn defaultFileTarget() SaveTarget {
-    return SaveTarget.init(.default, save_defaults.DEFAULT_SAVE_FILE, null);
+/// The platform's own default file, as its adapter builds it.
+fn defaultFileTarget() SaveHandle {
+    return SaveHandle.defaultFile(save_defaults.DEFAULT_SAVE_FILE);
 }
 
 /// True when the flow asks "Replace file?" after the host says the target exists.
@@ -585,13 +588,13 @@ test "a new game onto an existing default file replaces it without asking" {
 
 test "a new game onto an existing file with another name asks" {
     var session = FileSession{};
-    var flow = SaveFlow.newGame(&session, SaveTarget.init(.default, "mine.sud", null), REPLACE_ON);
+    var flow = SaveFlow.newGame(&session, SaveHandle.other("mine.sud"), REPLACE_ON);
     try testing.expect(asksReplace(&flow));
 }
 
-test "a new game onto a bound file the player chose asks, even over the default name" {
+test "a new game onto a file the platform did not mark as its default asks, even over the default name" {
     var session = FileSession{};
-    const target = SaveTarget.init(.data_dir, save_defaults.DEFAULT_SAVE_FILE, .other);
+    const target = SaveHandle.other(save_defaults.DEFAULT_SAVE_FILE);
     var flow = SaveFlow.newGame(&session, target, REPLACE_ON);
     try testing.expect(asksReplace(&flow));
 }

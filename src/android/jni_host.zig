@@ -182,6 +182,12 @@ pub fn defaultFolderName(env: ?*anyopaque) ?*anyopaque {
     return sudoku_new_jstring_utf(env_raw, save_defaults.DEFAULT_FOLDER_NAME);
 }
 
+/// JNI surface: core's default save file name, which Java uses as the default file's name.
+pub fn defaultSaveFile(env: ?*anyopaque) ?*anyopaque {
+    const env_raw = env orelse return null;
+    return sudoku_new_jstring_utf(env_raw, save_defaults.DEFAULT_SAVE_FILE);
+}
+
 /// Core's sentence for a boot a refused settings read stopped, or nothing when startup did not
 /// fail: Java keeps its own copy for a page that never loaded. Returned as a sentinel-ended slice
 /// so the JNI surface can hand it to Java without a copy.

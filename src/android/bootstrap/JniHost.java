@@ -61,12 +61,11 @@ public final class JniHost {
 
     private static native String logIdentityNative();
 
-    private static native String defaultFolderNameNative();
-
     /** Core's default folder name; the caller chooses the parent folder. */
-    public static String defaultFolderName() {
-        return defaultFolderNameNative();
-    }
+    public static native String defaultFolderName();
+
+    /** Core's default save file name. */
+    public static native String defaultSaveFile();
 
     public static String logIdentity() {
         final String value = logIdentityNative();

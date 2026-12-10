@@ -16,8 +16,9 @@ const wire = @import("wire.zig");
 const flow = @import("../core/flow/mod.zig");
 const config_store = @import("../core/config_store.zig");
 const file_policy = @import("../core/file_policy.zig");
-const save_target = @import("../core/save_target.zig");
-const SaveTarget = save_target.SaveTarget;
+const save_handle = @import("../core/save_handle.zig");
+const save_defaults = @import("../core/save_defaults.zig");
+const SaveHandle = save_handle.SaveHandle;
 const startup_policy = @import("../core/startup/policy.zig");
 const flow_command = @import("../core/flow/command.zig");
 const flow_config = @import("../core/flow/config.zig");
@@ -265,24 +266,23 @@ pub fn writeEventJson(out: OutBuffer, ev: event_mod.Event, engine: *game_engine.
     try std.Io.Writer.flush(&jw.writer);
 }
 
-/// Flow the web runs outside a player command (`flowStart` payload): startup and the final snapshot.
+/// Flow the web runs outside a player command (`flowStart` payload): startup.
 pub const FlowStart = union(enum) {
-    autosave_flush,
     /// The host's current file, or null when it has none.
     startup: ?StartupFile,
 };
 
-/// Where the host serves its current file, and the stored target (folder, locator, bound kind)
+/// Where the host serves its current file, and the stored target (locator, default flag, scheme)
 /// the session restores it as.
 pub const StartupFile = struct {
     path: []const u8,
-    target: SaveTarget,
+    target: SaveHandle,
 };
 
 const JsonFlowStart = struct {
     flow: []const u8,
     path: ?[]const u8 = null,
-    target: ?JsonSaveTarget = null,
+    target: ?JsonSaveHandle = null,
 };
 
 /// Parse `{flow, path?, target?}`; slices live in `arena`.
@@ -290,7 +290,6 @@ pub fn parseFlowStart(arena: std.mem.Allocator, json_text: []const u8) !FlowStar
     const v = try std.json.parseFromSliceLeaky(JsonFlowStart, arena, json_text, .{});
     const kind = std.meta.stringToEnum(std.meta.Tag(FlowStart), v.flow) orelse return error.UnknownFlow;
     return switch (kind) {
-        .autosave_flush => .autosave_flush,
         .startup => {
             const path = v.path orelse return .{ .startup = null };
             const wire_target = v.target orelse return error.MissingField;
@@ -300,28 +299,43 @@ pub fn parseFlowStart(arena: std.mem.Allocator, json_text: []const u8) !FlowStar
     };
 }
 
-/// A `SaveTarget` on the wire: `{folder, locator, bound_folder?}`; `folder` names a `Folder` tag.
-const JsonSaveTarget = struct {
-    folder: save_target.Folder,
+/// A `SaveHandle` on the wire: `{locator, is_default, scheme?, uri?}`.
+const JsonSaveHandle = struct {
     locator: []const u8,
-    bound_folder: ?save_target.Folder = null,
+    is_default: bool = false,
+    scheme: ?[]const u8 = null,
+    uri: ?[]const u8 = null,
 
-    fn toTarget(self: JsonSaveTarget) SaveTarget {
-        return SaveTarget.init(self.folder, self.locator, self.bound_folder);
+    fn toTarget(self: JsonSaveHandle) SaveHandle {
+        const scheme = SaveHandle.fromWire(self.scheme, self.uri);
+        return SaveHandle.init(self.locator, self.is_default).withScheme(scheme);
     }
 };
 
-/// Parse a wire `SaveTarget` (`flowRead`'s payload); slices live in `arena`.
-pub fn parseSaveTarget(arena: std.mem.Allocator, json_text: []const u8) !SaveTarget {
-    const v = try std.json.parseFromSliceLeaky(JsonSaveTarget, arena, json_text, .{});
-    return v.toTarget();
+/// The file a read reports, as `flowRead` receives it: a `target` the session adopts, or only a
+/// `name` for a file the page keeps off the session.
+pub const ReadFileNames = struct {
+    target: ?SaveHandle,
+    name: ?[]const u8,
+};
+
+const JsonReadFile = struct {
+    target: ?JsonSaveHandle = null,
+    name: ?[]const u8 = null,
+};
+
+/// Parse `flowRead`'s payload `{target?, name?}`; slices live in `arena`.
+pub fn parseReadFile(arena: std.mem.Allocator, json_text: []const u8) !ReadFileNames {
+    const v = try std.json.parseFromSliceLeaky(JsonReadFile, arena, json_text, .{});
+    const target: ?SaveHandle = if (v.target) |t| t.toTarget() else null;
+    return .{ .target = target, .name = v.name };
 }
 
 const JsonFlowInput = struct {
     input: []const u8,
     name: ?[]const u8 = null,
     /// The file a step reports, with the kinds it lives in; a write that names only `name` is `other`.
-    target: ?JsonSaveTarget = null,
+    target: ?JsonSaveHandle = null,
     exists: ?bool = null,
     index: ?usize = null,
     ok: ?bool = null,
@@ -350,7 +364,7 @@ pub fn parseFlowInput(arena: std.mem.Allocator, json_text: []const u8) !flow.Inp
         },
         .pressed => .{ .pressed = v.index orelse return error.MissingField },
         .wrote => .{ .wrote = if (v.ok == true)
-            .{ .ok = try wroteTarget(v) }
+            try wroteFile(v)
         else if (v.exists == true)
             .exists
         else if (v.cancelled == true)
@@ -386,11 +400,11 @@ pub fn parseFlowInput(arena: std.mem.Allocator, json_text: []const u8) !flow.Inp
     };
 }
 
-/// The file a landed write reports: its `target`, else (an export, which has no host copy) the
-/// bare `name` in an unclassified place.
-fn wroteTarget(v: JsonFlowInput) !SaveTarget {
-    if (v.target) |target| return target.toTarget();
-    return SaveTarget.other(v.name orelse return error.MissingField);
+/// A landed write: with a `target` the session adopts it; with only a `name` (an export, or a file
+/// the page keeps off the session) the name is for the status line alone.
+fn wroteFile(v: JsonFlowInput) !flow.step.Wrote {
+    if (v.target) |target| return .{ .ok = target.toTarget() };
+    return .{ .unbound = v.name orelse return error.MissingField };
 }
 
 fn parseOutcome(v: JsonFlowInput) !flow.step.Outcome {
@@ -410,11 +424,11 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
     switch (step) {
         .resolve_default_target, .done, .reclaim_file, .copy_puzzle, .paste_puzzle => {},
         .save, .save_as, .autosave => |target| {
-            try std.Io.Writer.writeAll(w, ",\"name\":");
-            try writeJsonString(w, target.target.locator);
+            try std.Io.Writer.writeAll(w, ",\"target\":");
+            try std.json.Stringify.value(target.target, .{}, w);
             try std.Io.Writer.print(w, ",\"replace\":{any}", .{target.replace});
         },
-        .flush, .export_puzzle => |name| {
+        .export_puzzle => |name| {
             try std.Io.Writer.writeAll(w, ",\"name\":");
             try writeJsonString(w, name);
         },
@@ -464,7 +478,7 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try std.Io.Writer.writeAll(w, ",\"difficulty\":");
             try writeJsonString(w, @tagName(d));
         },
-        .forget_current_file => |f| {
+        .forget_locator => |f| {
             try std.Io.Writer.writeAll(w, ",\"path\":");
             try writeJsonString(w, f.path);
             try std.Io.Writer.print(w, ",\"delete\":{any}", .{f.delete});
@@ -544,6 +558,7 @@ pub fn writeGenTextJson(out: OutBuffer) !void {
 /// Core's dialog and status text keyed by constant name, so JS tests compare against core rather than copies.
 pub fn writeCoreTextJson(out: OutBuffer) !void {
     try writeTextTableJson(out, &.{
+        .{ .key = "DEFAULT_SAVE_FILE", .text = save_defaults.DEFAULT_SAVE_FILE },
         .{ .key = "ERROR_TITLE", .text = flow.step.ERROR_TITLE },
         .{ .key = "OK_LABEL", .text = flow.step.OK_LABEL },
         .{ .key = "SAVED_TO_FMT", .text = file_policy.SAVED_TO_FMT },
@@ -697,6 +712,17 @@ pub fn writeStateJson(out: OutBuffer, frame: frame_mod.Frame) !void {
     var jw: JsonWriter = undefined;
     JsonWriter.init(&mutable, &jw);
     try wire.writeGameSnapshotJson(&jw.writer, wire.GameSnapshot.fromFrame(frame));
+    try std.Io.Writer.flush(&jw.writer);
+}
+
+/// The session's current file as JSON (`getCurrentTarget`): the `SaveHandle` in its wire shape
+/// (`{locator, is_default, scheme[, uri]}`), or `null` when the session has no current file.
+pub fn writeCurrentTargetJson(out: OutBuffer, target: ?SaveHandle) !void {
+    var mutable = out;
+    out.reset();
+    var jw: JsonWriter = undefined;
+    JsonWriter.init(&mutable, &jw);
+    try std.json.Stringify.value(target, .{}, &jw.writer);
     try std.Io.Writer.flush(&jw.writer);
 }
 
@@ -855,6 +881,21 @@ test "the test-only Config field crosses the wire: in the table, set by set_conf
     var read_back = config.Config.default();
     try config_store.applyConfigJson(std.testing.allocator, &read_back, json);
     try std.testing.expect(read_back.test_probe);
+}
+
+test "writeCurrentTargetJson writes the session's target as the wire carries it, null when none" {
+    var buf: [256]u8 = undefined;
+    var len: u32 = 0;
+    const out: OutBuffer = .{ .buf = &buf, .len = &len };
+
+    try writeCurrentTargetJson(out, null);
+    try std.testing.expectEqualStrings("null", out.finishJson());
+
+    len = 0;
+    const picked = SaveHandle.other("picked.sud");
+    try writeCurrentTargetJson(out, picked);
+    const expected = "{\"locator\":\"picked.sud\",\"is_default\":false,\"scheme\":\"path\"}";
+    try std.testing.expectEqualStrings(expected, out.finishJson());
 }
 
 test "parseGenRequest reads the difficulty and log level by name" {
@@ -1084,14 +1125,13 @@ test "flow start parses each web flow" {
     const a = arena.allocator();
     try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"save\",\"path\":\"game.sud\"}"));
     try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"autosave\"}"));
-    try std.testing.expect((try parseFlowStart(a, "{\"flow\":\"autosave_flush\"}")) == .autosave_flush);
+    try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"autosave_flush\"}"));
     try std.testing.expect((try parseFlowStart(a, "{\"flow\":\"startup\"}")).startup == null);
-    const startup_json = "{\"flow\":\"startup\",\"path\":\"/current-file\",\"target\":{\"folder\":\"data_dir\",\"locator\":\"g.sud\",\"bound_folder\":\"other\"}}";
+    const startup_json = "{\"flow\":\"startup\",\"path\":\"/current-file\",\"target\":{\"locator\":\"g.sud\",\"is_default\":true}}";
     const startup = (try parseFlowStart(a, startup_json)).startup.?;
     try std.testing.expectEqualStrings("/current-file", startup.path);
     try std.testing.expectEqualStrings("g.sud", startup.target.locator);
-    try std.testing.expectEqual(save_target.Folder.data_dir, startup.target.folder);
-    try std.testing.expectEqual(@as(?save_target.Folder, .other), startup.target.bound_folder);
+    try std.testing.expect(startup.target.is_default);
     try std.testing.expectError(error.MissingField, parseFlowStart(a, "{\"flow\":\"startup\",\"path\":\"/current-file\"}"));
     try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"copy\"}"));
     try std.testing.expectError(error.UnknownFlow, parseFlowStart(a, "{\"flow\":\"nope\"}"));
@@ -1102,20 +1142,23 @@ test "flow input parses every step result" {
     defer arena.deinit();
     const a = arena.allocator();
     try std.testing.expectEqual(@as(usize, 2), (try parseFlowInput(a, "{\"input\":\"pressed\",\"index\":2}")).pressed);
-    const default_input = "{\"input\":\"default_target\",\"target\":{\"folder\":\"default\",\"locator\":\"d.sud\",\"bound_folder\":\"other\"}}";
+    const default_input = "{\"input\":\"default_target\",\"target\":{\"locator\":\"d.sud\",\"is_default\":true}}";
     const default_target = (try parseFlowInput(a, default_input)).default_target;
     try std.testing.expectEqualStrings("d.sud", default_target.locator);
-    try std.testing.expectEqual(save_target.Folder.default, default_target.folder);
-    try std.testing.expectEqual(@as(?save_target.Folder, .other), default_target.bound_folder);
+    try std.testing.expect(default_target.is_default);
     try std.testing.expectError(error.MissingField, parseFlowInput(a, "{\"input\":\"default_target\",\"name\":\"d.sud\"}"));
-    const hosted = "{\"input\":\"wrote\",\"ok\":true,\"name\":\"w.sud\",\"target\":{\"folder\":\"data_dir\",\"locator\":\"w.sud\",\"bound_folder\":null}}";
+    const hosted = "{\"input\":\"wrote\",\"ok\":true,\"name\":\"w.sud\",\"target\":{\"locator\":\"w.sud\",\"is_default\":false}}";
     const hosted_target = (try parseFlowInput(a, hosted)).wrote.ok;
-    try std.testing.expectEqual(save_target.Folder.data_dir, hosted_target.folder);
-    try std.testing.expectEqual(@as(?save_target.Folder, null), hosted_target.bound_folder);
-    const bad_folder = "{\"input\":\"default_target\",\"target\":{\"folder\":\"nope\",\"locator\":\"x\"}}";
-    try std.testing.expectError(error.InvalidEnumTag, parseFlowInput(a, bad_folder));
+    try std.testing.expect(!hosted_target.is_default);
+    const bad_flag = "{\"input\":\"default_target\",\"target\":{\"is_default\":\"nope\",\"locator\":\"x\"}}";
+    try std.testing.expectError(error.UnexpectedToken, parseFlowInput(a, bad_flag));
     const written = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":true,\"name\":\"w.sud\"}")).wrote;
-    try std.testing.expectEqualStrings("w.sud", written.ok.locator);
+    try std.testing.expectEqualStrings("w.sud", written.unbound);
+    const read_target = try parseReadFile(a, "{\"target\":{\"locator\":\"r.sud\"}}");
+    try std.testing.expectEqualStrings("r.sud", read_target.target.?.locator);
+    const read_name = try parseReadFile(a, "{\"name\":\"r.sud\"}");
+    try std.testing.expect(read_name.target == null);
+    try std.testing.expectEqualStrings("r.sud", read_name.name.?);
     const not_current = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":false,\"written_not_current\":true,\"reason\":\"settings_unwritable\"}")).wrote.written_not_current;
     try std.testing.expectEqual(flow_forget.Refusal.settings_unwritable, not_current);
     try std.testing.expectError(error.UnknownInput, parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":false,\"written_not_current\":true,\"reason\":\"no_such_cause\"}"));
@@ -1152,11 +1195,9 @@ test "step JSON carries the tag and its payload" {
     try writeStepJson(out, .{ .prompt_message = .{ .type = .information, .title = "T", .text = "Q?", .buttons = &.{ "A", "B" } } });
     try std.testing.expectEqualStrings("{\"step\":\"prompt_message\",\"type\":\"information\",\"title\":\"T\",\"text\":\"Q?\",\"buttons\":[\"A\",\"B\"],\"default\":1,\"dismiss\":null}", out.finishJson());
     try writeStepJson(out, .{ .save_as = flow.step.GameWrite.named("a.sud", false) });
-    try std.testing.expectEqualStrings("{\"step\":\"save_as\",\"name\":\"a.sud\",\"replace\":false}", out.finishJson());
+    try std.testing.expectEqualStrings("{\"step\":\"save_as\",\"target\":{\"locator\":\"a.sud\",\"is_default\":false,\"scheme\":\"path\"},\"replace\":false}", out.finishJson());
     try writeStepJson(out, .{ .autosave = flow.step.GameWrite.named("a.sud", true) });
-    try std.testing.expectEqualStrings("{\"step\":\"autosave\",\"name\":\"a.sud\",\"replace\":true}", out.finishJson());
-    try writeStepJson(out, .{ .flush = "sudoku.sud" });
-    try std.testing.expectEqualStrings("{\"step\":\"flush\",\"name\":\"sudoku.sud\"}", out.finishJson());
+    try std.testing.expectEqualStrings("{\"step\":\"autosave\",\"target\":{\"locator\":\"a.sud\",\"is_default\":false,\"scheme\":\"path\"},\"replace\":true}", out.finishJson());
     try writeStepJson(out, .{ .export_puzzle = "p.txt" });
     try std.testing.expectEqualStrings("{\"step\":\"export_puzzle\",\"name\":\"p.txt\"}", out.finishJson());
     try writeStepJson(out, .reclaim_file);
@@ -1170,7 +1211,7 @@ test "step JSON carries the tag and its payload" {
     var shown_engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer shown_engine.deinit();
     shown_engine.setSelected(.{ .row = 1, .col = 2 });
-    var shown = flow.step.showGame(&shown_engine, config.Config.default(), null, SaveTarget.other("g.sud"));
+    var shown = flow.step.showGame(&shown_engine, config.Config.default(), null, SaveHandle.other("g.sud"));
     try writeStepJson(out, shown);
     const shown_json = out.finishJson();
     try std.testing.expect(std.mem.startsWith(u8, shown_json, "{\"step\":\"show_game\",\"text\":null,\"file\":\"g.sud\",\"state\":{"));
@@ -1188,8 +1229,8 @@ test "step JSON carries the tag and its payload" {
     try std.testing.expectEqualStrings("{\"step\":\"paste_puzzle\"}", out.finishJson());
     try writeStepJson(out, .{ .generate_game = .hard });
     try std.testing.expectEqualStrings("{\"step\":\"generate_game\",\"difficulty\":\"hard\"}", out.finishJson());
-    try writeStepJson(out, .{ .forget_current_file = .{ .path = "/current-file", .delete = true } });
-    try std.testing.expectEqualStrings("{\"step\":\"forget_current_file\",\"path\":\"/current-file\",\"delete\":true}", out.finishJson());
+    try writeStepJson(out, .{ .forget_locator = .{ .path = "/current-file", .delete = true } });
+    try std.testing.expectEqualStrings("{\"step\":\"forget_locator\",\"path\":\"/current-file\",\"delete\":true}", out.finishJson());
     var cfg = config.Config.default();
     cfg.theme = .light;
     try writeStepJson(out, .{ .persist_config = cfg });
@@ -1197,4 +1238,17 @@ test "step JSON carries the tag and its payload" {
     try std.testing.expect(std.mem.startsWith(u8, json, "{\"step\":\"persist_config\",\"config\":{\"difficulty\":"));
     try std.testing.expect(std.mem.indexOf(u8, json, "\"theme\":\"light\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "current_file") == null);
+}
+
+test "a target on the wire carries its scheme and a media store uri" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const media = "{\"flow\":\"startup\",\"path\":\"/current-file\",\"target\":{\"locator\":\"g.sud\",\"is_default\":false,\"scheme\":\"media_store\",\"uri\":\"content://media/external/file/42\"}}";
+    const startup = (try parseFlowStart(a, media)).startup.?;
+    try std.testing.expectEqualStrings("content://media/external/file/42", startup.target.scheme.media_store);
+
+    const path = "{\"flow\":\"startup\",\"path\":\"/current-file\",\"target\":{\"locator\":\"g.sud\",\"is_default\":false,\"scheme\":\"path\"}}";
+    const path_startup = (try parseFlowStart(a, path)).startup.?;
+    try std.testing.expectEqual(save_handle.Scheme.path, path_startup.target.scheme);
 }

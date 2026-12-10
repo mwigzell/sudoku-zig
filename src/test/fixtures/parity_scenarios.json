@@ -6,7 +6,6 @@
   },
   "steps_not_received": {
     "native": {
-      "flush": "The terminal writes the game after every command, so there is no closing write.",
       "paste_puzzle": "The terminal's Paste carries its line with the command.",
       "reclaim_file": "Terminal writes never answer taken, so core never asks to reclaim a file."
     },
@@ -315,7 +314,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [{"row": 0, "col": 0, "value": 4, "given": false, "marks": 0}]
       }
     },
@@ -349,7 +348,7 @@
       "steps": [{"toggle_pencil_mode": true}, {"fill": {"row": 0, "col": 0, "digit": 4}}, {"fill": {"row": 0, "col": 0, "digit": 7}}],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [{"row": 0, "col": 0, "value": 0, "given": false, "marks": 72}]
       }
     },
@@ -369,7 +368,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "legend": {"undo": true, "redo": true},
         "probes": [{"row": 0, "col": 0, "value": 0, "given": false, "marks": 8}]
       }
@@ -392,7 +391,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [
           {"row": 0, "col": 0, "value": 5, "given": false, "marks": 0},
           {"row": 0, "col": 1, "value": 0, "given": false, "marks": 0},
@@ -422,7 +421,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [
           {"row": 0, "col": 0, "value": 0, "given": false, "marks": 16},
           {"row": 0, "col": 1, "value": 0, "given": false, "marks": 16},
@@ -445,7 +444,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [
           {"row": 0, "col": 0, "value": 4, "given": false, "marks": 0},
           {"row": 0, "col": 1, "value": 8, "given": false, "marks": 0}
@@ -468,7 +467,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [
           {"row": 0, "col": 0, "value": 0, "given": false, "marks": 8},
           {"row": 0, "col": 1, "value": 0, "given": false, "marks": 128}
@@ -490,13 +489,13 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [{"row": 4, "col": 5, "value": 0, "given": false, "marks": 66}]
       }
     },
     {
-      "name": "select_deselect_writes_nothing",
-      "summary": "Selecting and deselecting a cell runs through core and never writes the game file, with Auto Save on.",
+      "name": "select_deselect_writes_the_game",
+      "summary": "Selecting and deselecting a cell runs through core and writes the game file each time, with Auto Save on, because the saved game holds the selection.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
@@ -506,7 +505,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": [],
+        "written": ["sudoku.sud", "sudoku.sud"],
         "nothing_selected": true
       }
     },
@@ -611,7 +610,28 @@
       }
     },
     {
+      "name": "web_open_binds_nothing",
+      "summary": "On the web, Opening a saved game binds no file: the load and the next move both write the default file.",
+      "not_on": {"native": "Native Open binds the opened file.", "android": "Android Open binds the opened file."},
+      "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
+      "answers": [],
+      "steps": [
+        {"open": {"name": "game.sud", "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079", "moves": [{"row": 0, "col": 3, "digit": 6}]}},
+        {"fill": {"row": 0, "col": 2, "digit": 4}}
+      ],
+      "expect": {"questions": 0, "written": ["sudoku.sud", "sudoku.sud"]}
+    },
+    {
+      "name": "web_save_as_binds_nothing",
+      "summary": "On the web, Save As writes the player's file once and binds nothing: the next Save writes the default file.",
+      "not_on": {"native": "Native Save As binds the saved file.", "android": "Android Save As binds the saved file."},
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [{"save_as": "other.sud"}, {"fill": {"row": 0, "col": 0, "digit": 4}}, {"save": true}],
+      "expect": {"questions": 0, "errors": 0, "written": ["other.sud", "sudoku.sud"]}
+    },
+    {
       "name": "open_restores_selection",
+      "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
       "summary": "Opening a saved game restores the selection the save was left with.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
@@ -668,7 +688,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [
           {"row": 0, "col": 0, "value": 0, "given": false, "marks": 16},
           {"row": 0, "col": 1, "value": 0, "given": false, "marks": 16},
@@ -691,7 +711,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud"],
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [{"row": 0, "col": 0, "value": 0, "given": false, "marks": 0}]
       }
     },
@@ -724,6 +744,7 @@
     },
     {
       "name": "open_then_move_continues_file",
+      "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
       "summary": "Opening a saved game with Auto Save on continues that file: the load and the next move both write it without asking.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
       "answers": [],
@@ -804,6 +825,7 @@
     },
     {
       "name": "new_after_open_asks_before_replacing",
+      "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
       "summary": "New after Open writes the new game immediately, asking once before replacing the opened file; the next move autosaves without asking.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
       "answers": [true],
@@ -1038,6 +1060,7 @@
     },
     {
       "name": "save_bound_file_continues",
+      "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
       "summary": "Save after Open writes the opened file without asking.",
       "steps": [
         {
@@ -1053,6 +1076,7 @@
     },
     {
       "name": "save_after_new_on_opened_file_asks",
+      "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
       "summary": "After Open then New, Save names the opened file but asks before replacing it; Cancel writes nothing.",
       "steps": [
         {
@@ -1126,6 +1150,7 @@
     },
     {
       "name": "save_as_picked",
+      "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
       "summary": "Save As writes the file the player names and makes it the current file.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [{"save_as": "other.sud"}, {"fill": {"row": 0, "col": 0, "digit": 4}}, {"save": true}],
@@ -1263,15 +1288,6 @@
       "steps": [{"toggle_auto_save": true}, {"fill": {"row": 0, "col": 0, "digit": 4}}],
       "answers": [false],
       "expect": {"questions": 1, "written": ["new.sud"]}
-    },
-    {
-      "name": "flush_on_close",
-      "summary": "With Auto Save on, closing the app writes the current file once more.",
-      "config": {"auto_save": true},
-      "not_on": {"native": "The terminal writes the game after every command; there is no closing write."},
-      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"close": true}],
-      "expect": {"errors": 0}
     },
     {
       "name": "export_cancelled",

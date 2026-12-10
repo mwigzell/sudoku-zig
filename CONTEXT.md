@@ -4,8 +4,6 @@
 
 A playable Sudoku game as a WASM module compiled from Zig, running in the browser with a thin vanilla JS shell. A terminal front-end (AsciiRenderer) proves the architecture first; every front-end entry shares the same portable GameEngine core. (Note: a true TUI is an ncurses front-end — not implemented yet.)
 
-See `.scratch/sudoku/prd.md` for full PRD and user stories.
-
 ## Coding Standards
 See `AGENTS.md` ("Coding standards") for all coding, testing, TDD methodology, and project architecture guidelines.
 
@@ -67,7 +65,7 @@ One draw's state, built by core from one builder (`frame.build(engine, status)`)
 _Avoid_: front ends working out the region or the selection; a new `render` argument per piece of state
 
 **Selected cell** (`GameEngine.selected`):
-Core's selected cell, or none; session state, never saved. A select (web and Android: tap, arrow keys), a fill, clear or mark, and Undo or Redo of a single-cell change set it; Hint, a refused move, Solve and its Undo or Redo leave it; a deselect (tap the selected cell again, Esc, Edit → Deselect Cell) and every load clear it. Web and Android mark it, Show Region or not; Show Region adds its row, column and box. The terminal has no select or deselect command, so it marks the selected cell only while Show Region is on (ADR-0019).
+Core's selected cell, or none; saved with the game and restored on load. A select (web and Android: tap, arrow keys), a fill, clear or mark, and Undo or Redo of a single-cell change set it; Hint, a refused move, Solve and its Undo or Redo leave it; a deselect (tap the selected cell again, Esc, Edit → Deselect Cell) and every load clear it. Web and Android mark it, Show Region or not; Show Region adds its row, column and box. The terminal has no select or deselect command, so it marks the selected cell only while Show Region is on (ADR-0019).
 _Avoid_: a selection kept by the shell or the page; Hint reading its target from the selection
 
 **Event**:
@@ -137,7 +135,7 @@ The digits 1–9 not placed in a cell's row, column or box (`Board.candidates`) 
 _Avoid_: storing a second mark set or saving candidates; treating them as the player's marks (`mark_bits`)
 
 **Pencil** (`is_pencil`, `toggle_pencil_mode`):
-Core session state, off at each start and not saved: it shows and hides the marks. In the manual game — Auto Pencil off — it also makes a digit in the selected cell toggle that mark instead of filling; with Auto Pencil on a digit always fills, because the marks are the board's candidates. Web and Android: the pad's Pencil button and P. The terminal keeps no switch; it marks with the `pencil` command (`p A1 5`).
+Core state saved with the game and restored on load, off on a fresh board: it shows and hides the marks. In the manual game — Auto Pencil off — it also makes a digit in the selected cell toggle that mark instead of filling; with Auto Pencil on a digit always fills, because the marks are the board's candidates. Web and Android: the pad's Pencil button and P. The terminal keeps no switch; it marks with the `pencil` command (`p A1 5`).
 What a digit does is decided in one place, the engine's `.fill` arm: it hands the digit to the mark toggle only while `is_pencil` is on and Auto Pencil is off. The engine takes `auto_pencil` beside the other fields it plays by (`useConfig`).
 _Avoid_: a front-end-held switch flag; reading "mode" as the Auto Pencil setting
 
@@ -195,28 +193,20 @@ A puzzle as 81 characters, one per cell, row by row: the digits 1 to 9 for fille
 ### Files
 
 **Current file**:
-The file the current game belongs to (`FileSession`), set by Open, Save and Save As, and written by autosave.
-
-**Real file**:
-The file the app saves to and restores from. Native: the visible file. Web and Android: the host's copy in the **data dir** whenever a bound file is in play (always on Android). Core names it by a **Save target**.
-
-**Bound file**:
-On web and Android, the player's own file (a browser file handle or an Android document), written with the same bytes as the real file by the page or bridge. A mirror for the player: nothing restores from it, and core holds only its kind, never its locator.
+The file the current game belongs to (`FileSession`), set by Open, Save and Save As, and written by autosave. It is the one source of truth: front ends read it through core and mirror it, never keep their own.
 
 **Default file / default folder**:
-`sudoku.sud` in the default folder (`Documents/Sudoku` on desktop, `Download/Sudoku` on Android). Autosave writes it when there is no current file. Core owns the file name and the **default folder name** `Sudoku` (`save_defaults.zig`); each platform chooses only the parent folder (Android reads the name through `JniHost.defaultFolderName`). A picked file counts as the default file by platform: Android by folder and name (ownership not required), web by name alone because the browser never reveals a folder; on web `other` therefore means an unknown place, not a known one.
+`sudoku.sud` in the default folder (the data dir on native: `~/.local/share/Sudoku` or `~/Library/Application Support/Sudoku`; `Documents/Sudoku` on web; `Download/Sudoku` on Android). Autosave writes it when there is no current file. Core owns the file name and the **default folder name** `Sudoku` (`save_defaults.zig`); each platform chooses only the parent folder (Android reads both names through `JniHost`). Each platform decides whether a file it reports is its default file, in its own terms, and reports that as the handle's `is_default`; core only reads it.
 
 **Data dir**:
 The app's private folder beside `config.json`, not browsed by the player.
 
-**Restore copy**:
-The real file when it sits in the data dir: the host's private copy of the game, which Auto Restore reads at startup.
-
-**Save target**:
-Where the real file lives: a kind of place (the default folder, the data dir, or other) and an opaque locator in it. The platform reports the kind and core never rewrites the locator. Core does no I/O, so it cannot learn a file's folder from its path: the platform classifies and reports, and core holds the kind and applies the rules. Other is the safe value for a place a platform cannot classify. The bound file's kind rides along with it; its locator does not.
+**Save handle**:
+The file the app saves to and restores from, as one value (`SaveHandle`): an opaque `locator`, an `is_default` flag and a `scheme`. The one handle is held in the **Current file**; there is no second copy of the game (no mirror, no restore copy), so autosave makes one write and Auto Restore reads the same file. The scheme says how the platform reaches the file: `path` (native and web: a path or a name) or `media_store` (Android: the document's Uri, opaque to core). Core does no I/O and never rewrites the locator: the platform builds the handle and says whether it is its default file, and core carries it and applies the rules.
+_Avoid_: save target, real file, bound file, restore copy
 
 **Picker**:
-The platform's own file chooser (browser or Android). It asks its own replace question. On Android every picker starts in the bound file's folder, else in the default folder; the player can still browse away.
+The platform's own file chooser (browser or Android). It asks its own replace question. On Android every picker starts in the current file's folder, else in the default folder; the player can still browse away.
 
 **Lane**:
 Whether the next write continues the current file (continuation: no question) or starts fresh (detached: "Replace file?" when the file exists). Save As always starts a new lane.
@@ -250,7 +240,7 @@ _Avoid_: folding session I/O into GameEngine
 Carries out the native file and config steps: name the default target, `save` / `save_as` / `autosave` (`saveGame`), `export_puzzle`, `restore`, `open` / `import_puzzle` (the typed path), forget the current file, persist the Config and the current-file pointer. Owns the `FileTransport` and `ConfigPersist`; supplies the delete to core's forget (`src/core/flow/forget.zig`), which owns the order of the two writes; a pointer write the settings store refuses answers `written_not_current` with its cause, since the bytes are on disk either way, and a loaded game it cannot remember draws the game and shows core's `LOADED_SETTINGS_*` sentence (`src/core/flow/command.zig`); decides nothing.
 _Avoid_: policy here (which file, when to ask, what status to show — core decides)
 
-**Web app shell** (`page.html`, `glue.js` and the `src/wasm/` modules, one concern each, grouped by role: `menus/` (menubar and each menu), `flows/` (`step_runner.js`, the step handlers `steps.js` / `web_steps.js` / `android_steps.js`, `startup.js`, `autosave.js`, `session.js`), `dialogs/`, `gen/` (worker generation and progress), with `app_boot.js`, `app_wire.js`, `board.js`, `status_bar.js`, `host_api.js`, `files.js`, `clipboard.js`, `client_log.js` at the top):
+**Web app shell** (`page.html`, `glue.js` and the `src/wasm/` modules, one concern each, grouped by role: `menus/` (menubar and each menu), `flows/` (`step_runner.js`, the step handlers `steps.js` / `web_steps.js` / `android_steps.js`, `startup.js`, `session.js`), `dialogs/`, `gen/` (worker generation and progress), with `app_boot.js`, `app_wire.js`, `board.js`, `status_bar.js`, `host_api.js`, `files.js`, `clipboard.js`, `client_log.js` at the top):
 JS owns fetch, DOM, file UX, and user acknowledgement. Calls wasm exports; never parses SUD0 or projects a terminal screen. Gameplay goes through `exec(action_json)`; file and config commands run core flows. File → Settings is generated from the **Config table**; every Config control sends `set_config`. A tap, an arrow key, tapping the selected cell again or Esc sends `select` / `deselect` to core; the page draws the selection and its region from core's snapshot, and **Edit → Hint** sends the selected cell as the hint target when there is one. A refused `/current-file` write names its cause in the host's `X-Sudoku-Refusal` header: a save's answer carries `written_not_current` with that cause, so core's `WRITTEN_SETTINGS_*` sentence is the only status the player sees, and a refusal with no header keeps the host's body plus core's failure prompt. A forget's answer carries that header value the same way; the page passes it on untouched, because the wasm boundary is the only place a kind is judged — an unknown one ends the flow on core's failure prompt.
 _Avoid_: reintroducing a wasm REPL or ASCII screen feed
 
@@ -368,8 +358,8 @@ The run host's edit that flips one checkbox in the issue body (an issue step or 
 _Avoid_: marking done, closing (closing is accept)
 
 **Parity**:
-The check that compares the front ends against each other on the same scenarios. It observes shared contracts: a `CommandTag`, a flow `Step` kind, a fixture `expect` field, a runner step. It does not observe adapter classification: each adapter decides the `SaveTarget` and its `Folder` in its own terms (native path compare, web `folderOf`, Android `boundKind`), so `Folder` is not a parity-checked value. Each adapter's classification is proved in that adapter's own tests (Zig, JS fakes, Android scenarios); core proves what it does with each `Folder`.
-_Avoid_: expecting parity to prove `Folder` or `SaveTarget` classification
+The check that compares the front ends against each other on the same scenarios. It observes shared contracts: a `CommandTag`, a flow `Step` kind, a fixture `expect` field, a runner step. It does not observe adapter classification: each adapter decides a `SaveHandle`'s `is_default` in its own terms, so `is_default` is not a parity-checked value. Each adapter's answer is proved in that adapter's own tests (Zig, JS fakes, Android scenarios); core proves what it does with each answer.
+_Avoid_: expecting parity to prove a `SaveHandle`'s `is_default`
 
 **Parity window**:
 A step-scoped, issue-declared period in which `verify` runs with `-Dparity=off`, because the first arm of a change to a parity-observed contract is red even when correct, so a cross-arm change cannot be green arm by arm. A windowed step is handed `zig build verify -Dparity=off -Dparity-off-issue=<N>`; every later step and the whole-branch review run plain `zig build verify`, the proof parity is back on. See `docs/agents/sandcastle.md` ("The parity window"). It names an open issue, ends at the first post-window issue step (plain verify), and the whole-branch review runs plain verify too and must prove parity restored — it is recorded in ADR-0022.

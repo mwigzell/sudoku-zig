@@ -3,6 +3,8 @@
 // Each run records the steps core issued and the shell's answers; the transcripts are written
 // for the web and Android runs (`src/wasm/flows/parity.test.mjs`) to compare against. Inside a
 // declared parity window the arms differ on purpose, so the run stops and says why.
+// Every allocation here runs under `std.testing.allocator`.
+// leak-checked-by: parity scenarios: native shell meets every shared scenario and writes its transcripts
 const std = @import("std");
 const shell = @import("../../native/shell/shell.zig");
 const facade_mod = @import("../../core/renderer/facade.zig");
@@ -17,9 +19,11 @@ const cell = @import("../../core/board/cell.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const game_engine = @import("../../core/engine/game_engine.zig");
 const config_store = @import("../../core/config_store.zig");
-const SaveTarget = @import("../../core/save_target.zig").SaveTarget;
+const SaveHandle = @import("../../core/save_handle.zig").SaveHandle;
 const test_defaults = @import("../config_defaults.zig");
 const MemoryTransport = @import("../support/memory_transport.zig").MemoryTransport;
+const save_defaults = @import("../../core/save_defaults.zig");
+const storage = @import("../../native/shell/storage.zig");
 
 const SCENARIOS_PATH = "src/test/fixtures/parity_scenarios.json";
 const TRANSCRIPTS_DIR = ".zig-cache/parity";
@@ -114,7 +118,6 @@ const Step = struct {
     export_cancel: ?bool = null,
     paste_fails: ?bool = null,
     copy_fails: ?bool = null,
-    close: ?bool = null,
 };
 
 /// A scenario's Config overrides: a JSON object of saved Config members (see `scenarioConfig`).
@@ -345,7 +348,7 @@ const Recorder = struct {
             },
             // The terminal types Save As's file; a picker suggests one. Only what was written is compared.
             .save_as => |w| event.replace = w.replace,
-            .flush, .export_puzzle => |name| event.name = try self.baseName(name),
+            .export_puzzle => |name| event.name = try self.baseName(name),
             .show_game => |g| {
                 event.status = if (g.frame.status) |s| (if (s.len == 0) null else try self.text(s)) else null;
                 event.file = if (g.file) |f| try self.baseName(f.locator) else null;
@@ -353,7 +356,7 @@ const Recorder = struct {
             },
             .generate_game => |d| event.difficulty = @tagName(d),
             // The web host serves the current file at a fixed address, so restoring and forgetting it compare without its name.
-            .forget_current_file => |f| event.delete = f.delete,
+            .forget_locator => |f| event.delete = f.delete,
             .show_status => |s| event.text = try self.text(s),
             .resolve_default_target, .reclaim_file, .copy_puzzle, .paste_puzzle, .restore, .open, .import_puzzle, .persist_config, .done => {},
         }
@@ -429,13 +432,19 @@ fn savedGame(gpa: std.mem.Allocator, cfg: config.Config, file: SavedFile) ![]u8 
     return engine.toSaveFormat(gpa);
 }
 
-fn putFile(gpa: std.mem.Allocator, cfg: config.Config, transport: *MemoryTransport, file: SavedFile) !void {
+/// Stores a scenario file where the shell finds it by name. Native keeps the default file in the
+/// data dir, so a file with the default name is stored there too.
+fn putFile(gpa: std.mem.Allocator, cfg: config.Config, transport: *MemoryTransport, data_dir: []const u8, file: SavedFile) !void {
     if (file.missing) return;
     const bytes = try savedGame(gpa, cfg, file);
     defer gpa.free(bytes);
     const path = try std.fmt.allocPrint(gpa, FOLDER_PREFIX ++ "{s}", .{file.name});
     defer gpa.free(path);
     try transport.put(path, bytes);
+    if (!std.mem.eql(u8, file.name, save_defaults.DEFAULT_SAVE_FILE)) return;
+    const default_path = try std.fmt.allocPrint(gpa, "{s}/{s}", .{ data_dir, file.name });
+    defer gpa.free(default_path);
+    try transport.put(default_path, bytes);
 }
 
 /// First empty cell and the lowest digit that does not repeat in its row, column or box.
@@ -519,11 +528,8 @@ const Rig = struct {
     out: *std.Io.Writer,
 
     fn launch(self: Rig, cfg: config.Config) !shell.Sudoku {
-        var app = try shell.Sudoku.init(cfg, self.recorder.asFacade(), self.transport.asTransport(), self.out, .{
-            .io = self.io,
-            .data_dir = self.data_dir,
-            .visible_save_dir = MemoryTransport.DIR,
-        });
+        const persist = storage.ConfigPersist.init(self.io, self.data_dir);
+        var app = try shell.Sudoku.init(cfg, self.recorder.asFacade(), self.transport.asTransport(), self.out, persist);
         app.step_observer = self.recorder.observer();
         return app;
     }
@@ -558,7 +564,7 @@ fn finalState(arena: std.mem.Allocator, app: *shell.Sudoku, recorder: *Recorder)
         .undo = legend.undo,
         .redo = legend.redo,
         .rewind = legend.rewind,
-        .file = if (app.file_session.currentFile()) |f| try arena.dupe(u8, f.displayName()) else null,
+        .file = if (app.file_session.saveHandle()) |f| try arena.dupe(u8, f.displayName()) else null,
         .status = recorder.last_status,
         .selected = recorder.last_selected,
         .region = recorder.last_region,
@@ -602,12 +608,12 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
     const settings_dir = if (scenario.world.settings_fail) UNWRITABLE_DATA_DIR else data_dir;
     const rig = Rig{ .io = io, .data_dir = settings_dir, .recorder = &recorder, .transport = &transport, .out = &out.writer };
 
-    for (scenario.files) |file| try putFile(gpa, cfg, &transport, file);
-    if (scenario.current_file) |file| try putFile(gpa, cfg, &transport, file);
+    for (scenario.files) |file| try putFile(gpa, cfg, &transport, settings_dir, file);
+    if (scenario.current_file) |file| try putFile(gpa, cfg, &transport, settings_dir, file);
 
     var app = try rig.launch(cfg);
     defer app.deinit();
-    const remembered: ?SaveTarget = if (scenario.current_file) |f| SaveTarget.other(f.name) else null;
+    const remembered: ?SaveHandle = if (scenario.current_file) |f| SaveHandle.other(f.name) else null;
     try app.runStartupFlow(remembered);
     if (scenario.expect.solved_after_startup) |solved| {
         try std.testing.expectEqual(solved, app.engine.state.board.isSolved());
@@ -623,16 +629,15 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
         if (step.relaunch != null) {
             const written = transport.written.items;
             if (written.len == 0) return error.NothingToRelaunch;
-            const path = try gpa.dupe(u8, std.fs.path.basename(written[written.len - 1]));
+            const path = try gpa.dupe(u8, written[written.len - 1]);
             defer gpa.free(path);
             const next = try rig.launch(app.cfg);
             app.deinit();
             app = next;
-            try app.runStartupFlow(SaveTarget.other(path));
+            try app.runStartupFlow(SaveHandle.other(path));
             continue;
         }
-        if (step.close != null) return error.CloseIsNotANativeStep;
-        if (step.open) |file| try putFile(gpa, cfg, &transport, file);
+        if (step.open) |file| try putFile(gpa, cfg, &transport, settings_dir, file);
         if (step.import) |text| try transport.put(FOLDER_PREFIX ++ IMPORT_NAME, text);
         try Rig.run(&app, &recorder, try stepCommand(step, app.engine.eventBoard(), app.cfg));
     }
@@ -660,7 +665,7 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
     // The forget's answer is the scenario's expectation too, so a front end that records the step
     // but not what it did fails here and not only in the transcript comparison.
     if (expect.forget) |want| {
-        const kind = @tagName(@as(std.meta.Tag(flow_mod.Step), .forget_current_file));
+        const kind = @tagName(@as(std.meta.Tag(flow_mod.Step), .forget_locator));
         var answered: usize = 0;
         for (events) |e| {
             if (!std.mem.eql(u8, e.step, kind)) continue;
@@ -712,7 +717,7 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
 fn checkEveryCommandCovered(parsed: Scenarios) !void {
     var seen = std.EnumSet(command.CommandTag).empty;
     for (parsed.scenarios) |scenario| for (scenario.steps) |step| {
-        if (step.relaunch != null or step.close != null) continue;
+        if (step.relaunch != null) continue;
         seen.insert(std.meta.activeTag(try stepCommand(step, null, config.Config.default())));
     };
     for (std.meta.tags(command.CommandTag)) |tag| {

@@ -1,0 +1,47 @@
+// Parked scenario, not compiled and not in the suite: a restore after the app lost access to its remembered
+// file. It expects the old write-time dialog ("choose the file again" on the first change); the startup prompt
+// for a restore that cannot read the file replaces that, so rewrite it for that prompt when it is built.
+// See the open issue "Restore when the app can no longer read its remembered file: ask the player to choose it
+// again". Move the method, the helper and the constant back into FileBridgeTest.java when it returns.
+
+    private static final String APP_DATA_ON_DEVICE = "/data/local/tmp/sudoku-app-data.tar";
+
+    @Test
+    public void aRestoredBindingWithoutPermissionAsksToChooseTheFileAgainAndKeepsSavingThere() throws IOException {
+        writeAutoSaveConfig(true);
+        launchApp();
+        startEasyGame();
+        need(By.text("File"), UI_WAIT_MS).click();
+        need(By.res("file-save-as"), UI_WAIT_MS).click();
+        saveInCreatePicker(CHOSEN_NAME);
+        final String chosenPath = awaitChosenNamePath();
+        final String chosenName = chosenPath.substring(chosenPath.lastIndexOf('/') + 1);
+        assertEquals(chosenName, awaitBoundName());
+        final String savedHash = fileHash(chosenPath);
+
+        reinstallKeepingAppData();
+        launchApp();
+        tappedCells.clear();
+        // Selecting a cell is written like any other change, so the lost permission shows on the tap.
+        tapAnEmptyCell();
+        final String question = need(By.res(ASK_TEXT), UI_WAIT_MS).getText();
+        assertTrue("the question names the file: " + question, question.contains(chosenName));
+        assertTrue("the prompt is the question, not an error", device.hasObject(By.res(ASK_OK)));
+
+        need(By.res(ASK_OK), UI_WAIT_MS).click();
+        needPickerItem(chosenName).click();
+        final String pickedHash = awaitFileHashOtherThan(chosenPath, savedHash);
+        assertEquals("the binding stays", chosenName, awaitBoundName());
+        awaitStoredIsDefault(false);
+
+        fillAnEmptyCell();
+        awaitFileHashOtherThan(chosenPath, pickedHash);
+        assertFalse("later autosaves write without asking", device.hasObject(By.res(ASK_TEXT)));
+    }
+
+    /** Reinstall, then put the app's private data back as Auto Backup does: the binding returns, its permission does not. */
+    private void reinstallKeepingAppData() throws IOException {
+        sh("am force-stop " + APP + "\n" + "run-as " + APP + " tar cf - files shared_prefs > " + APP_DATA_ON_DEVICE + "\n");
+        reinstallApp();
+        sh("run-as " + APP + " tar xf - < " + APP_DATA_ON_DEVICE + "\n" + "rm -f " + APP_DATA_ON_DEVICE + "\n");
+    }

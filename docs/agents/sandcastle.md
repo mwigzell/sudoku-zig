@@ -135,12 +135,12 @@ defect — no evidence, a failed run, another commit, a dirty tree, or a require
 not name — and the close path reuses that check, so an accept cannot skip it. `drop` ignores evidence
 entirely, and `archive.mts` copies the file into the accepted record.
 
-**Push: the whole suite.** A push waits for `zig build push-gate` (`scripts/push-gate.sh`): plain
-`zig build verify`, then `zig build verify-slow` (see `docs/agents/verify-slow.md`), then the whole device suite unfiltered — cheapest
+**Push: the device-free suite.** A push waits for `zig build push-gate` (`scripts/push-gate.sh`): plain
+`zig build verify`, then `zig build verify-slow` (see `docs/agents/verify-slow.md`) — cheapest
 first, stopped at the first failure, each lane's status written to
-`.zig-cache/push-gate/<commit>.json`. A filtered run proves a method, which is what a close owes; the
-commit a push lands owes the suite, and a missing device fails that lane rather than skipping it. See
-`docs/agents/push-gate.md`.
+`.push-gate/<commit>.json`. A filtered device run proves a method, which is what a close owes; the
+whole device suite and the memory check run once per release, in `zig build push-gate -- --release`,
+and a missing device fails that lane rather than skipping it (never skipped). See `docs/agents/push-gate.md`.
 
 ## What a verdict must say
 

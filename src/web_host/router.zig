@@ -19,11 +19,10 @@ pub const RouteResult = enum {
     prompt_dialog,
     client_log,
     session,
-    save_target,
+    save_handle,
     host_api,
     generate,
     clipboard,
-    autosave,
     files,
     steps,
     web_steps,
@@ -34,6 +33,7 @@ pub const RouteResult = enum {
     menu_bar,
     theme,
     file_menu,
+    web_file_menu,
     step_runner,
     android_bridge,
     generating,
@@ -85,11 +85,10 @@ pub const Router = struct {
         if (std.mem.eql(u8, path, "/dialogs/prompt_dialog.js")) return .prompt_dialog;
         if (std.mem.eql(u8, path, "/client_log.js")) return .client_log;
         if (std.mem.eql(u8, path, "/flows/session.js")) return .session;
-        if (std.mem.eql(u8, path, "/save_target.js")) return .save_target;
+        if (std.mem.eql(u8, path, "/save_handle.js")) return .save_handle;
         if (std.mem.eql(u8, path, "/host_api.js")) return .host_api;
         if (std.mem.eql(u8, path, "/gen/generate.js")) return .generate;
         if (std.mem.eql(u8, path, "/clipboard.js")) return .clipboard;
-        if (std.mem.eql(u8, path, "/flows/autosave.js")) return .autosave;
         if (std.mem.eql(u8, path, "/files.js")) return .files;
         if (std.mem.eql(u8, path, "/flows/steps.js")) return .steps;
         if (std.mem.eql(u8, path, "/flows/web_steps.js")) return .web_steps;
@@ -100,6 +99,7 @@ pub const Router = struct {
         if (std.mem.eql(u8, path, "/menus/menu_bar.js")) return .menu_bar;
         if (std.mem.eql(u8, path, "/menus/theme.js")) return .theme;
         if (std.mem.eql(u8, path, "/menus/file_menu.js")) return .file_menu;
+        if (std.mem.eql(u8, path, "/menus/web_file_menu.js")) return .web_file_menu;
         if (std.mem.eql(u8, path, "/flows/step_runner.js")) return .step_runner;
         if (std.mem.eql(u8, path, "/android_bridge.js")) return .android_bridge;
         if (std.mem.eql(u8, path, "/dialogs/generating.js")) return .generating;
@@ -150,11 +150,10 @@ pub const Router = struct {
             .prompt_dialog => embed.prompt_dialog_js,
             .client_log => embed.client_log_js,
             .session => embed.session_js,
-            .save_target => embed.save_target_js,
+            .save_handle => embed.save_handle_js,
             .host_api => embed.host_api_js,
             .generate => embed.generate_js,
             .clipboard => embed.clipboard_js,
-            .autosave => embed.autosave_js,
             .files => embed.files_js,
             .steps => embed.steps_js,
             .web_steps => embed.web_steps_js,
@@ -165,6 +164,7 @@ pub const Router = struct {
             .menu_bar => embed.menu_bar_js,
             .theme => embed.theme_js,
             .file_menu => embed.file_menu_js,
+            .web_file_menu => embed.web_file_menu_js,
             .step_runner => embed.step_runner_js,
             .android_bridge => embed.android_bridge_js,
             .generating => embed.generating_js,
@@ -196,7 +196,7 @@ pub const Router = struct {
             .build_info, .host_config => "application/json",
             .site_webmanifest => "application/manifest+json",
             .brand_favicon_16, .brand_favicon_32, .brand_apple_touch_icon, .brand_android_chrome_192, .brand_android_chrome_512, .brand_splash_mark_256, .brand_about_variant_96 => "image/png",
-            .glue, .gen_client, .gen_worker, .app_boot, .app_wire, .status_bar, .play_pad, .prompt_dialog, .client_log, .session, .save_target, .host_api, .generate, .clipboard, .autosave, .files, .steps, .web_steps, .android_steps, .startup, .board, .menu, .menu_bar, .theme, .file_menu, .step_runner, .android_bridge, .generating, .gen_progress_rows, .region, .marks, .shortcuts, .help, .settings => "text/javascript",
+            .glue, .gen_client, .gen_worker, .app_boot, .app_wire, .status_bar, .play_pad, .prompt_dialog, .client_log, .session, .save_handle, .host_api, .generate, .clipboard, .files, .steps, .web_steps, .android_steps, .startup, .board, .menu, .menu_bar, .theme, .file_menu, .web_file_menu, .step_runner, .android_bridge, .generating, .gen_progress_rows, .region, .marks, .shortcuts, .help, .settings => "text/javascript",
         };
     }
 };

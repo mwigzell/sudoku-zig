@@ -25,16 +25,14 @@ pub const prompt_dialog_js: []const u8 = @embedFile("../wasm/dialogs/prompt_dial
 pub const client_log_js: []const u8 = @embedFile("../wasm/client_log.js");
 /// Web session and current-file label (`/session.js`).
 pub const session_js: []const u8 = @embedFile("../wasm/flows/session.js");
-/// The page's one SaveTarget constructor (`/save_target.js`).
-pub const save_target_js: []const u8 = @embedFile("../wasm/save_target.js");
+/// The page's one SaveHandle constructor (`/save_handle.js`).
+pub const save_handle_js: []const u8 = @embedFile("../wasm/save_handle.js");
 /// Host HTTP calls (`/host_api.js`).
 pub const host_api_js: []const u8 = @embedFile("../wasm/host_api.js");
 /// Generate step answerer (`/generate.js`).
 pub const generate_js: []const u8 = @embedFile("../wasm/gen/generate.js");
 /// Clipboard copy and paste (`/clipboard.js`).
 pub const clipboard_js: []const u8 = @embedFile("../wasm/clipboard.js");
-/// Autosave platform work (`/autosave.js`).
-pub const autosave_js: []const u8 = @embedFile("../wasm/flows/autosave.js");
 /// Browser file pickers, handles and download (`/files.js`).
 pub const files_js: []const u8 = @embedFile("../wasm/files.js");
 /// Step handlers web and Android share (`/flows/steps.js`).
@@ -55,6 +53,8 @@ pub const menu_bar_js: []const u8 = @embedFile("../wasm/menus/menu_bar.js");
 pub const theme_js: []const u8 = @embedFile("../wasm/menus/theme.js");
 /// File menu (`/file_menu.js`).
 pub const file_menu_js: []const u8 = @embedFile("../wasm/menus/file_menu.js");
+/// Browser File menu grouping (`/menus/web_file_menu.js`).
+pub const web_file_menu_js: []const u8 = @embedFile("../wasm/menus/web_file_menu.js");
 /// Android WebView bridge wrapper, loaded in the page head (`/android_bridge.js`).
 pub const android_bridge_js: []const u8 = @embedFile("../wasm/android_bridge.js");
 /// Core flow step runner (`/step_runner.js`).
@@ -128,8 +128,8 @@ test "embedded session.js is non-empty" {
     try std.testing.expect(session_js.len > 0);
 }
 
-test "embedded save_target.js is non-empty" {
-    try std.testing.expect(save_target_js.len > 0);
+test "embedded save_handle.js is non-empty" {
+    try std.testing.expect(save_handle_js.len > 0);
 }
 
 test "embedded host_api.js is non-empty" {
@@ -142,10 +142,6 @@ test "embedded generate.js is non-empty" {
 
 test "embedded clipboard.js is non-empty" {
     try std.testing.expect(clipboard_js.len > 0);
-}
-
-test "embedded autosave.js is non-empty" {
-    try std.testing.expect(autosave_js.len > 0);
 }
 
 test "embedded step handler modules are non-empty" {
@@ -176,6 +172,10 @@ test "embedded theme.js is non-empty" {
 
 test "embedded file_menu.js is non-empty" {
     try std.testing.expect(file_menu_js.len > 0);
+}
+
+test "embedded web_file_menu.js is non-empty" {
+    try std.testing.expect(web_file_menu_js.len > 0);
 }
 
 test "embedded android_bridge.js is non-empty" {

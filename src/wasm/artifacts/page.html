@@ -261,6 +261,49 @@
       font-weight: normal;
     }
 
+    /* Import and Export fly-outs (web only): hover, focus or tap on the trigger opens the panel. */
+    .menu-sub {
+      position: relative;
+    }
+
+    .menu-sub-trigger {
+      padding: 0.5rem 0.875rem;
+      color: var(--status-fg);
+      cursor: pointer;
+    }
+
+    .menu-sub-trigger::after {
+      content: "\25B8";
+      float: right;
+      padding-left: 1.5rem;
+      opacity: 0.6;
+    }
+
+    .menu-sub-trigger:hover,
+    .menu-sub:focus-within > .menu-sub-trigger {
+      background: var(--cell-bg);
+    }
+
+    .menu-subpanel {
+      display: none;
+      position: absolute;
+      top: 0;
+      left: 100%;
+      z-index: 6;
+      min-width: 10rem;
+      padding: 0.25rem 0;
+      border: 1px solid var(--overlay-border);
+      border-radius: 6px;
+      background: var(--overlay-bg);
+      box-shadow: var(--overlay-shadow);
+    }
+
+    .menu-sub:hover > .menu-subpanel,
+    .menu-sub:focus-within > .menu-subpanel {
+      display: flex;
+      flex-direction: column;
+    }
+
     .menu-separator {
       height: 1px;
       margin: 0.25rem 0;

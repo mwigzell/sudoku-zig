@@ -126,9 +126,9 @@ pub fn AsciiRenderer(StylerType: type) type {
         // Owned dialog paths for open and save-as; ImportData/SaveData/OpenData borrow them.
         open_path: ?[]u8 = null,
         save_as_path: ?[]u8 = null,
-        // Owned dialog path for the import command; not part of the save-target cache.
+        // Owned dialog path for the import command; not part of the save-handle cache.
         import_path: ?[]u8 = null,
-        // Owned dialog path for the export command; not part of the save-target cache.
+        // Owned dialog path for the export command; not part of the save-handle cache.
         export_path: ?[]u8 = null,
         paste_line: ?[]u8 = null,
         legend_line_width: usize = 0,
@@ -543,7 +543,7 @@ pub fn AsciiRenderer(StylerType: type) type {
                 }
             }
 
-            // Intercept import: prompt for a text file; no filename cache — import does not change the save target
+            // Intercept import: prompt for a text file; no filename cache — import does not change the save handle
             if (std.meta.activeTag(rsl.*) == .valid and
                 std.meta.activeTag(rsl.*.valid) == .import)
             {

@@ -5,24 +5,23 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-if [[ "$#" -ne 13 ]]; then
-  echo "usage: $0 <sdk_root> <min_api> <out_dir> <main_java> <jni_java> <manifest> <res_dir> <so_path> <aab_name> <version_code> <version_name> <symbols_so_path> <symbols_zip_name>" >&2
+if [[ "$#" -ne 12 ]]; then
+  echo "usage: $0 <sdk_root> <min_api> <out_dir> <java_dir> <manifest> <res_dir> <so_path> <aab_name> <version_code> <version_name> <symbols_so_path> <symbols_zip_name>" >&2
   exit 1
 fi
 
 SDK_ROOT="$1"
 MIN_API="$2"
 OUT_REL="$3"
-MAIN_JAVA="$4"
-JNI_JAVA="$5"
-MANIFEST_PATH="$6"
-RESOURCE_PATH="$7"
-SO_PATH="$8"
-AAB_NAME="$9"
-VERSION_CODE="${10}"
-VERSION_NAME="${11}"
-SYMBOLS_SO_PATH="${12}"
-SYMBOLS_ZIP_NAME="${13}"
+JAVA_DIR="$4"
+MANIFEST_PATH="$5"
+RESOURCE_PATH="$6"
+SO_PATH="$7"
+AAB_NAME="$8"
+VERSION_CODE="$9"
+VERSION_NAME="${10}"
+SYMBOLS_SO_PATH="${11}"
+SYMBOLS_ZIP_NAME="${12}"
 
 source "$ROOT/scripts/android-sdk-tools.sh"
 resolve_android_tools "$SDK_ROOT" "$MIN_API"
@@ -35,7 +34,7 @@ MODULE="$OUT/base"
 rm -rf "$OUT"
 mkdir -p "$CLASSES" "$MODULE/manifest" "$MODULE/dex" "$MODULE/lib/arm64-v8a"
 
-"$JAVAC" --release 17 -cp "$ANDROID_JAR" -d "$CLASSES" "$MAIN_JAVA" "$JNI_JAVA"
+"$JAVAC" --release 17 -cp "$ANDROID_JAR" -d "$CLASSES" "$JAVA_DIR"/*.java
 CLASS_FILES=()
 while IFS= read -r class_file; do
   CLASS_FILES+=("$class_file")

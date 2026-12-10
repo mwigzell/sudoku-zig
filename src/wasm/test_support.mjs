@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as glue from "./artifacts/glue.js";
-import * as saveTarget from "./save_target.js";
+import * as saveHandle from "./save_handle.js";
 import * as webSteps from "./flows/web_steps.js";
 import * as generating from "./dialogs/generating.js";
 import * as stepRunner from "./flows/step_runner.js";
@@ -53,17 +53,20 @@ export function loadCoreFlow({ autoSave = false, config = {} } = {}) {
 
 /**
  * Attach real `flowStart` / `flowNext` to a fake game once; returns the game.
- * `opened` opens a file under that name in the core first; `newGame` starts a New game there.
+ * `opened` opens a file under that name in the core first (with the media store `openedUri` when given);
+ * `newGame` starts a New game there.
  */
-export async function withCoreFlow(game, { opened = null, newGame = false, ...options } = {}) {
+export async function withCoreFlow(game, { opened = null, openedUri = null, newGame = false, ...options } = {}) {
   if (typeof game.flowStart === "function") return game;
   const core = await loadCoreFlow(options);
-  if (opened) openAs(core, opened);
+  if (opened) openAs(core, opened, openedUri);
   if (newGame) startNewGame(core);
   game.flowStart = (start) => core.flowStart(start);
   game.commandStart = (action) => core.commandStart(action);
   game.flowNext = (input) => core.flowNext(input);
   game.flowFail = (reason) => core.flowFail(reason);
+  game.getCurrentTarget = () => core.getCurrentTarget();
+  game.getCoreText = () => core.getCoreText();
   return game;
 }
 
@@ -81,8 +84,8 @@ function loadNow(game, action, answer) {
     if (step.step === "show_game") shown = step;
     const input = {
       show_game: { input: "ack" },
-      resolve_default_target: { input: "default_target", target: saveTarget.init("default", "sudoku.sud") },
-      autosave: { input: "wrote", ok: true, name: step.name },
+      resolve_default_target: { input: "default_target", target: saveHandle.init("sudoku.sud", true) },
+      autosave: { input: "wrote", ok: true, name: step.target?.locator, target: step.target },
     }[step.step];
     if (!input) break;
     step = game.flowNext(input);
@@ -97,15 +100,15 @@ export function startNewGame(game, line = PUZZLE_LINE, difficulty = "easy") {
 }
 
 /** Open saved-game `bytes` picked as `name` on a real wasm game; returns the `show_game` step. */
-export function openBytes(game, bytes, name = null) {
-  return loadNow(game, { action: "open" }, () => game.flowRead(bytes, name ? saveTarget.init("other", name) : null));
+export function openBytes(game, bytes, name = null, uri = null) {
+  return loadNow(game, { action: "open" }, () => game.flowRead(bytes, name ? { target: saveHandle.init(name, false, uri) } : null));
 }
 
 /** Open the game's own bytes under `name` on a real wasm game, as File -> Open does. */
-export function openAs(game, name) {
+export function openAs(game, name, uri = null) {
   const saved = game.toSaveFormat();
   if (!saved.ok) throw new Error(`toSaveFormat failed: ${saved.error}`);
-  return openBytes(game, saved.bytes, name);
+  return openBytes(game, saved.bytes, name, uri);
 }
 
 /**

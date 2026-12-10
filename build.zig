@@ -51,7 +51,7 @@ pub fn build(b: *std.Build) void {
         "--export=getAbout",            "--export=outPtr",           "--export=flowStart",
         "--export=flowNext",            "--export=setHostBuildInfo", "--export=commandStart",
         "--export=getGenText",          "--export=getCoreText",      "--export=logEnabled",
-        "--export=getConfigTable",
+        "--export=getConfigTable",      "--export=getCurrentTarget",
     });
     const mkdir_artifacts = b.addSystemCommand(&.{ "mkdir", "-p", "src/wasm/artifacts" });
     wasm_emit.step.dependOn(&mkdir_artifacts.step);
@@ -261,7 +261,7 @@ pub fn build(b: *std.Build) void {
     const push_gate = b.addSystemCommand(&.{ "bash", "scripts/push-gate.sh" });
     push_gate.addPassthruArgs();
     push_gate.has_side_effects = true;
-    const push_gate_step = b.step("push-gate", "Push gate: verify, verify-slow and the full device suite, cheapest first");
+    const push_gate_step = b.step("push-gate", "Push gate: verify and verify-slow; `-- --release` adds the device suite and the memory check");
     push_gate_step.dependOn(&push_gate.step);
 
     _ = android_build.addAndroidStep(b, .{

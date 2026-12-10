@@ -1,6 +1,5 @@
 // Process entry: resolve startup config, dispatch to the desktop web or terminal entry arm.
 const std = @import("std");
-const config = @import("core/config.zig");
 const shell = @import("native/shell/shell.zig");
 const logger = @import("core/logger.zig");
 const desktop_web = @import("native/desktop_web.zig");
@@ -26,14 +25,15 @@ fn armLabel(arm: EntryArm) []const u8 {
     };
 }
 
-fn selectEntryArm(cfg: config.Config) EntryArm {
-    if (cfg.renderers.preferred == .web) return .web;
+/// The arm this run uses, from `-r` alone (the renderer is never read from the settings file).
+fn armFor(overrides: startup_config.CliOverrides) EntryArm {
+    if (overrides.renderer == .web) return .web;
     return .terminal;
 }
 
 test {
     _ = .{ shell, desktop_web, desktop_terminal, web_host, open_browser, android_jni_host, wasm_wire, wasm_boundary, startup_config, config_store, cli };
-    _ = @import("core/save_target.zig");
+    _ = @import("core/save_handle.zig");
     // Layering gate: no file-scope import under `src/core/` may reach the native adapters.
     _ = @import("test/layering.zig");
     // The device gate is a host tool, so its own suite runs here rather than behind a device.
@@ -47,8 +47,15 @@ pub fn main(init: std.process.Init) shell.Error!void {
     var arg_it = std.process.Args.iterate(init.minimal.args);
     const overrides = cli.parseOverrides(&arg_it);
     const gpa = std.heap.page_allocator;
+    // The arm is known from the CLI alone, so it names its own data dir before config is read.
+    const arm = armFor(overrides);
+    log.info("entry arm: {s}", .{armLabel(arm)});
+
     // The platform convention is this entry's to resolve; core receives the path, or why there is none.
-    const computed_dir = shell_path.computeDataDir(gpa);
+    const computed_dir = switch (arm) {
+        .web => shell_path.computeWebDataDir(gpa),
+        .terminal => shell_path.computeDataDir(gpa),
+    };
     defer if (computed_dir) |dir| gpa.free(dir) else |_| {};
     const host_dir: startup_config.DataDir = if (computed_dir) |dir|
         .{ .resolved = dir }
@@ -58,28 +65,22 @@ pub fn main(init: std.process.Init) shell.Error!void {
     const cfg = try startup_config.resolveStartupConfig(gpa, init.io, host_dir, overrides);
     startup_config.applyLoggerFromStartup(cfg);
 
-    const arm = selectEntryArm(cfg);
-    log.info("entry arm: {s}", .{armLabel(arm)});
-
     const run_dir = startup_config.dataDirOrWorkingDir(host_dir);
-    if (arm == .web) {
-        desktop_web.run(init.io, cfg, run_dir);
-        return;
+    switch (arm) {
+        .web => desktop_web.run(init.io, cfg, run_dir),
+        .terminal => try desktop_terminal.run(init.io, gpa, cfg, run_dir),
     }
-
-    try desktop_terminal.run(init.io, gpa, cfg, run_dir);
 }
 
-test "selectEntryArm routes web renderer to desktop web entry" {
-    var cfg = config.Config.default();
-    cfg.renderers.preferred = .web;
-    try std.testing.expectEqual(EntryArm.web, selectEntryArm(cfg));
+test "armFor routes -r web to the desktop web entry" {
+    const overrides = startup_config.CliOverrides{ .renderer = .web };
+    try std.testing.expectEqual(EntryArm.web, armFor(overrides));
 }
 
-test "selectEntryArm routes non-web renderers to terminal entry" {
-    var cfg = config.Config.default();
-    cfg.renderers.preferred = .ansi;
-    try std.testing.expectEqual(EntryArm.terminal, selectEntryArm(cfg));
+test "armFor routes any other renderer, or none, to the terminal entry" {
+    const ascii = startup_config.CliOverrides{ .renderer = .ascii };
+    try std.testing.expectEqual(EntryArm.terminal, armFor(ascii));
+    try std.testing.expectEqual(EntryArm.terminal, armFor(.{}));
 }
 
 test "the startup seam fails only with errors this entry's main already carries" {

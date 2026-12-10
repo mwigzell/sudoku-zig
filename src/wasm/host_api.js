@@ -1,6 +1,6 @@
 // host_api.js — HTTP calls to the serving host: startup config, build facts, the Config and the current file.
 
-import * as saveTarget from "./save_target.js";
+import * as saveHandle from "./save_handle.js";
 
 /** @typedef {import("./types").Config} Config */
 /** @typedef {import("./types").PersistResult} PersistResult */
@@ -14,8 +14,10 @@ const CURRENT_FILE_EXISTS_PATH = "./current-file-exists";
 const FILENAME_HEADER = "X-Sudoku-Filename";
 /** Request header: the Folder the page asks the host to write (`data_dir` or `default`). */
 const FOLDER_HEADER = "X-Sudoku-Folder";
-/** Request header: the kind of the file the page has bound; absent when nothing is bound. */
-const BOUND_FOLDER_HEADER = "X-Sudoku-Bound-Folder";
+/** Request header: `true` when the media store file the page names is the platform's default file. */
+const DEFAULT_HEADER = "X-Sudoku-Default";
+/** Request header: the Uri of a media store file the page wrote; absent for a path file. */
+const URI_HEADER = "X-Sudoku-Uri";
 const DELETE_FILE_HEADER = "X-Sudoku-Delete-File";
 /** Response header naming which refusal stopped a pointer write, so core words it for the player. */
 const REFUSAL_HEADER = "X-Sudoku-Refusal";
@@ -61,7 +63,7 @@ export async function restore(path, fetchFn = globalThis.fetch) {
  * @param {typeof fetch} [fetchFn]
  * @returns {Promise<import("./types").PointerWriteResult>}
  */
-export async function forgetCurrentFile(deleteFile, fetchFn = globalThis.fetch) {
+export async function forgetLocator(deleteFile, fetchFn = globalThis.fetch) {
   /** @type {Record<string, string>} */
   const headers = {};
   if (deleteFile === true) headers[DELETE_FILE_HEADER] = "true";
@@ -121,47 +123,64 @@ async function refusalText(res) {
 }
 
 /**
- * The Folder the host's answer names; the Folder asked for when the answer has no body (a fake host).
- * @param {{ json?: () => Promise<{ folder?: unknown } | null> }} res
- * @param {import("./types").Folder} asked
- * @returns {Promise<import("./types").Folder>}
+ * Whether the host's answer says it wrote the default file; false when the answer has no body (a fake host).
+ * @param {{ json?: () => Promise<{ is_default?: unknown } | null> }} res
+ * @returns {Promise<boolean>}
  */
-async function wroteFolder(res, asked) {
-  if (typeof res.json !== "function") return asked;
+async function wroteDefault(res) {
+  if (typeof res.json !== "function") return false;
   const payload = await res.json();
-  return typeof payload?.folder === "string" ? /** @type {import("./types").Folder} */ (payload.folder) : asked;
+  return payload?.is_default === true;
 }
 
+/** @typedef {{ folder?: import("./types").Folder, isDefault?: boolean, uri?: string | null }} CurrentFileWhere */
+
 /**
- * Write SUD0 bytes as the host copy (`/current-file`). `folder` is the Folder asked for (`data_dir` keeps
- * it out of the visible folder), `boundFolder` the kind of the page's bound file (null when none); the
- * host answers the Folder it wrote.
- * A refused write names which settings repair applies in `reason` (the host's header) and keeps the
- * host's own sentence in `hostSaid`; the technical status stays in `error`, which is what core's log takes.
- * @param {Uint8Array} bytes
- * @param {typeof fetch} [fetchFn]
- * @param {string | null} [saveName]
- * @param {{ folder?: import("./types").Folder, boundFolder?: import("./types").Folder | null }} [where]
+ * POST to `/current-file`, naming the file by `saveName` in the headers; the host answers whether the file it
+ * recorded is the default file. A refused write names which settings repair applies in `reason` (the host's header) and keeps
+ * the host's own sentence in `hostSaid`; the technical status stays in `error`, which is what core's log takes.
+ * @param {BodyInit | undefined} body the bytes for the host to write; undefined for a pointer only
+ * @param {typeof fetch} fetchFn
+ * @param {string | null} saveName
+ * @param {CurrentFileWhere} where
  * @returns {Promise<import("./types").PointerWriteResult>}
  */
-export async function persistCurrentFileBytes(
-  bytes,
-  fetchFn = globalThis.fetch,
-  saveName = null,
-  { folder = saveTarget.FOLDER.DEFAULT, boundFolder = null } = {},
-) {
+async function postCurrentFile(body, fetchFn, saveName, { folder = saveHandle.FOLDER.DEFAULT, isDefault = false, uri = null }) {
   /** @type {Record<string, string>} */
   const headers = { "Content-Type": "application/octet-stream" };
   if (typeof saveName === "string" && saveName.length > 0) headers[FILENAME_HEADER] = saveName;
   headers[FOLDER_HEADER] = folder;
-  if (boundFolder) headers[BOUND_FOLDER_HEADER] = boundFolder;
-  const res = await fetchFn(CURRENT_FILE_PATH, {
-    method: "POST",
-    headers,
-    body: /** @type {BodyInit} */ (bytes),
-  });
+  if (isDefault) headers[DEFAULT_HEADER] = "true";
+  if (uri) headers[URI_HEADER] = uri;
+  const res = await fetchFn(CURRENT_FILE_PATH, { method: "POST", headers, body });
   if (!res.ok) return { ok: false, error: pointerErrorText(res, `current-file persist failed: ${res.status}`), hostSaid: await refusalText(res), reason: refusalReason(res) };
-  return { ok: true, folder: await wroteFolder(res, folder) };
+  return { ok: true, is_default: await wroteDefault(res) };
+}
+
+/**
+ * Write SUD0 bytes as the host copy (`/current-file`). `folder` is the Folder asked for (`data_dir` keeps
+ * it out of the visible folder), `isDefault` whether the platform says the file is its default.
+ * @param {Uint8Array} bytes
+ * @param {typeof fetch} [fetchFn]
+ * @param {string | null} [saveName]
+ * @param {CurrentFileWhere} [where]
+ * @returns {Promise<import("./types").PointerWriteResult>}
+ */
+export function persistCurrentFileBytes(bytes, fetchFn = globalThis.fetch, saveName = null, where = {}) {
+  return postCurrentFile(/** @type {BodyInit} */ (bytes), fetchFn, saveName, where);
+}
+
+/**
+ * Tell the host which media store file is now current, without sending bytes: the app's bridge wrote
+ * the player's file, which is the only copy of the game.
+ * @param {typeof fetch} fetchFn
+ * @param {import("./types").SaveHandle} target the SaveHandle the bridge answered; its locator, default flag and Uri go to the host
+ * @param {import("./types").Folder} folder the Folder asked of the host
+ * @returns {Promise<import("./types").PointerWriteResult>}
+ */
+export function persistCurrentFilePointer(fetchFn, target, folder) {
+  const where = { folder, isDefault: target.is_default, uri: target.scheme === "media_store" ? target.uri : null };
+  return postCurrentFile(undefined, fetchFn, target.locator, where);
 }
 
 /**

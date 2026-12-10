@@ -1,5 +1,6 @@
 // app_wire.js — DOM wiring for the web shell once startup/session are ready.
 
+import * as webFileMenu from "./menus/web_file_menu.js";
 import * as androidSteps from "./flows/android_steps.js";
 import * as promptDialogMod from "./dialogs/prompt_dialog.js";
 import * as webSteps from "./flows/web_steps.js";
@@ -97,7 +98,7 @@ function difficultyDialogFromDom(root, table) {
 
 /**
  * @typedef {Object} WiredSudokuApp
- * @property {(step: { text: string | null }) => void} showGame Redraw board, menus and status from the session.
+ * @property {(step: { text: string | null, file: string | null }) => void} showGame Redraw board, menus, status and file label from the session.
  * @property {FlowHandlers} steps The platform's step handlers every flow runs with.
  */
 
@@ -119,6 +120,8 @@ export function wireSudokuApp({
   const playPadEl = requireElement(root, "play-pad");
   const padControls = playPad.collectPlayPadControls(playPadEl);
   const menuControls = menuBarMod.collectMenuBarControls(root);
+  // Android keeps its flat Open and Save As: they bind the file through the bridge.
+  if (!win.AndroidFileBridge) webFileMenu.groupFileItems(menuControls, (tag) => root.createElement(tag));
 
   const promptDialog = createPromptDialog(root, win);
 
@@ -238,7 +241,7 @@ export function wireSudokuApp({
       regionMenu.sync();
       marksMenu.sync();
       statusBarMod.showStatusText(statusBar, step.text);
-      sessionMod.syncCurrentFileLabels(session, root);
+      sessionMod.showCurrentFileLabel(step.file, root);
     },
   };
 }

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import * as stepRunnerMod from "./step_runner.js";
 import * as clientLog from "../client_log.js";
 import * as hostApi from "../host_api.js";
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 import { asFake, loadCoreFlow, loadGame, openAs, PUZZLE_LINE, startNewGame, coreText, fillText } from "../test_support.mjs";
 
 /**
@@ -24,7 +24,7 @@ function recordPrompt(log, step, yes) {
 const STARTUP_START = /** @type {import("../types").FlowStart} */ ({
   flow: stepRunnerMod.FLOW_STARTUP,
   path: "/current-file",
-  target: saveTarget.init("data_dir", "game.sud"),
+  target: saveHandle.init("game.sud", false),
 });
 
 /**
@@ -32,9 +32,10 @@ const STARTUP_START = /** @type {import("../types").FlowStart} */ ({
  * @param {any} [options]
  * @returns {any}
  */
-function recordingHandlers({ exists = false, yes = false, write = (name) => ({ ok: true, name }), defaultName = "sudoku.sud" } = {}) {
+function recordingHandlers({ exists = false, yes = false, write = (name) => ({ ok: true, name, target: saveHandle.init(name, false) }), defaultName = "sudoku.sud", defaultIsDefault = true } = {}) {
   const log = [];
-  const writeStep = (step) => ({ name, replace }) => {
+  const writeStep = (step) => ({ target, replace }) => {
+    const name = target.locator;
     log.push([step, name, replace]);
     if (exists && !replace) return { ok: false, exists: true };
     return write(name);
@@ -43,7 +44,7 @@ function recordingHandlers({ exists = false, yes = false, write = (name) => ({ o
     log,
     resolveDefaultTarget: () => {
       log.push(["default"]);
-      return saveTarget.init("default", defaultName);
+      return saveHandle.init(defaultName, defaultIsDefault);
     },
     promptMessage: (step) => recordPrompt(log, step, yes),
     save: writeStep(stepRunner.STEP_SAVE),
@@ -73,8 +74,8 @@ const stepRunner = {
 };
 const DEFAULT = ["default"];
 
-/** Recording handlers whose default target is `game.sud`. */
-const saveHandlers = (options = {}) => recordingHandlers({ defaultName: "game.sud", ...options });
+/** Recording handlers whose default target is `game.sud`, a file the platform does not call its default. */
+const saveHandlers = (options = {}) => recordingHandlers({ defaultName: "game.sud", defaultIsDefault: false, ...options });
 
 const NOT_SAVED = coreText.WRITE_CANCELLED_MSG;
 const REPLACE_BUTTONS = [coreText.REPLACE_CONFIRM_CANCEL_LABEL, coreText.REPLACE_CONFIRM_OK_LABEL];
@@ -126,12 +127,32 @@ const REPLACE_ASK = ["ask", coreText.REPLACE_CONFIRM_TITLE, fillText(coreText.RE
 // The name the platform actually wrote becomes the status and the current file.
 {
   const core = await loadCoreFlow({ autoSave: true });
-  const handlers = saveHandlers({ write: () => ({ ok: true, name: "picked.sud" }) });
+  const handlers = saveHandlers({ write: () => ({ ok: true, name: "picked.sud", target: saveHandle.init("picked.sud", false) }) });
   await stepRunner.runCommand(core, SAVE_AS, handlers);
   assert.deepEqual(handlers.log.at(-1), ["status", fillText(coreText.SAVED_TO_FMT, "picked.sud")]);
   const autosave = recordingHandlers({ exists: true });
   await stepRunner.runCommand(core, FILL, autosave);
   assert.deepEqual(autosave.log, [["autosave", "picked.sud", false], ["autosave", "picked.sud", true]], "autosave continues the saved file");
+}
+
+// A write answered with a name and no target is shown by that name; the current file is not replaced.
+{
+  const core = await loadCoreFlow({ autoSave: true });
+  await stepRunner.runCommand(core, SAVE_AS, saveHandlers());
+  const named = saveHandlers({ write: () => ({ ok: true, name: "picked.sud" }) });
+  await stepRunner.runCommand(core, SAVE_AS, named);
+  assert.deepEqual(named.log.at(-1), ["status", fillText(coreText.SAVED_TO_FMT, "picked.sud")]);
+  const autosave = recordingHandlers();
+  await stepRunner.runCommand(core, FILL, autosave);
+  assert.deepEqual(autosave.log, [["autosave", "game.sud", false]], "autosave still follows the file it had");
+}
+
+// An export answered with a name and no target is shown by that name.
+{
+  const core = await loadCoreFlow();
+  const exported = saveHandlers({ write: () => ({ ok: true, name: "puzzle.txt" }) });
+  await stepRunner.runCommand(core, { action: "export" }, exported);
+  assert.deepEqual(exported.log.at(-1), ["status", fillText(coreText.EXPORTED_TO_FMT, "puzzle.txt")]);
 }
 
 // Each command issues its own step, so the platform needs no knowledge of the command.
@@ -306,7 +327,7 @@ function startupRecorder({ read, generated, yes = false } = {}) {
       log.push(["generate", difficulty]);
       return generated;
     },
-    forgetCurrentFile: (forget) => log.push(["forget", forget.path, forget.delete]),
+    forgetLocator: (forget) => log.push(["forget", forget.path, forget.delete]),
   };
 }
 
@@ -346,7 +367,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const game = await loadGame({ auto_restore: true });
   const handlers = {
     ...startupRecorder({ read: new Error("network down"), yes: true }),
-    forgetCurrentFile: () => ({ ok: false, reason: "store_said_no", error: "current-file forget failed: 500" }),
+    forgetLocator: () => ({ ok: false, reason: "store_said_no", error: "current-file forget failed: 500" }),
   };
   await stepRunner.runFlow(game, STARTUP_START, handlers);
   assert.deepEqual(handlers.log.at(-1), ["error", coreText.UNEXPECTED_INPUT_MSG], "core is the one that rejects an unknown kind");
@@ -435,13 +456,23 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
 
   const opened = await stepRunner.runCommand(game, { action: "open" }, handlers((path) => {
     picks.push(path);
-    return { ok: true, bytes, name: "game.sud" };
+    return { ok: true, bytes, name: "game.sud", target: saveHandle.init("game.sud", false) };
   }));
   assert.deepEqual(opened, { kind: "done" });
   assert.deepEqual(picks, [null]);
   assert.equal(shown[0].loaded, true);
   assert.equal(shown[0].file, "game.sud");
   assert.equal(shown[0].text, fillText(coreText.OPENED_FMT, "game.sud"));
+
+  // A pick answered with a name and no target labels the game by that name and adopts no file.
+  const named = [];
+  await stepRunner.runCommand(await loadGame(), { action: "open" }, {
+    open: () => ({ ok: true, bytes, name: "picked.sud" }),
+    showGame: (step) => named.push(step),
+    ...prompts,
+  });
+  assert.equal(named[0].file, null);
+  assert.equal(named[0].text, fillText(coreText.OPENED_FMT, "picked.sud"));
 
   const loadEnded = { kind: stepRunner.STEP_SHOW_STATUS, text: coreText.LOAD_ENDED_STATUS };
   assert.deepEqual(await stepRunner.runCommand(game, { action: "import" }, handlers(() => ({ ok: false, cancelled: true }))), loadEnded);
@@ -505,7 +536,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const headers = { get: (name) => (name === "X-Sudoku-Failure" ? "OutOfMemory" : null) };
   const handlers = {
     ...startupRecorder({ read: new Error("network down"), yes: true }),
-    forgetCurrentFile: (forget) => hostApi.forgetCurrentFile(forget.delete, async () => asFake({ ok: false, status: 500, headers })),
+    forgetLocator: (forget) => hostApi.forgetLocator(forget.delete, async () => asFake({ ok: false, status: 500, headers })),
   };
   try {
     await stepRunner.runFlow(game, STARTUP_START, handlers);

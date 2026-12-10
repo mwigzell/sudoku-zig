@@ -6,8 +6,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import * as androidStepsMod from "./android_steps.js";
-import * as autosaveMod from "./autosave.js";
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 import * as sessionMod from "./session.js";
 import * as startupMod from "./startup.js";
 import * as stepRunnerMod from "./step_runner.js";
@@ -24,7 +23,6 @@ import { fakeSettingsDialog, generatingModalStub, loadGame, settleFlow } from ".
 // The scenario drives the real shell with hand-rolled fakes that carry only the slice each seam reads,
 // so the seams' parameter types are loosened here.
 const androidSteps = /** @type {any} */ (androidStepsMod);
-const autosave = /** @type {any} */ (autosaveMod);
 const webSteps = /** @type {any} */ (webStepsMod);
 const board = /** @type {any} */ (boardMod);
 const fileMenu = /** @type {any} */ (fileMenuMod);
@@ -95,6 +93,9 @@ const refusalHeaders = (reason) => ({ get: (name) => (name === REFUSAL_HEADER ? 
 
 const baseName = (path) => (typeof path === "string" ? path.split("/").pop() : path);
 
+/** Status text with every path cut to its file name: arms name files in their own terms (a folder, a bare name). */
+const baseNamesIn = (text) => (typeof text === "string" ? text.replace(/\S*\/(?=[^/\s])/g, "") : text);
+
 /** Drop null and undefined fields: the native transcript leaves them out. */
 function compact(value) {
   if (Array.isArray(value)) return value.map(compact);
@@ -115,26 +116,25 @@ function describeStep(step) {
       break;
     case stepRunner.STEP_SAVE:
     case stepRunner.STEP_AUTOSAVE:
-      Object.assign(event, { name: baseName(step.name), replace: step.replace });
+      Object.assign(event, { name: baseName(step.target.locator), replace: step.replace });
       break;
     case stepRunner.STEP_SAVE_AS:
       event.replace = step.replace;
       break;
-    case stepRunner.STEP_FLUSH:
     case stepRunner.STEP_EXPORT_PUZZLE:
       event.name = baseName(step.name);
       break;
     case stepRunner.STEP_SHOW_GAME:
-      Object.assign(event, { status: step.text || null, file: baseName(step.file ?? null), loaded: step.loaded ? true : null });
+      Object.assign(event, { status: baseNamesIn(step.text) || null, file: baseName(step.file ?? null), loaded: step.loaded ? true : null });
       break;
     case stepRunner.STEP_GENERATE_GAME:
       event.difficulty = step.difficulty;
       break;
-    case stepRunner.STEP_FORGET_CURRENT_FILE:
+    case stepRunner.STEP_FORGET_LOCATOR:
       event.delete = step.delete;
       break;
     case stepRunner.STEP_SHOW_STATUS:
-      event.text = step.text;
+      event.text = baseNamesIn(step.text);
       break;
     default:
       if (step.ok === false) Object.assign(event, { step: STEP_FLOW_FAILED, error: step.error });
@@ -209,7 +209,7 @@ async function savedGame(file) {
   await stepRunner.runCommand(game, { action: "new", difficulty: "easy" }, {
     generateGame: async () => ({ ok: true, line: file.puzzle_line }),
     showGame() {},
-    resolveDefaultTarget: () => saveTarget.init("default", DEFAULT_SAVE_NAME),
+    resolveDefaultTarget: () => saveHandle.init(DEFAULT_SAVE_NAME, true),
     autosave: async () => ({ ok: true }),
   });
   for (const m of file.moves ?? []) assert.equal(game.exec({ action: "fill", row: m.row, col: m.col, digit: m.digit }).ok, true);
@@ -278,7 +278,8 @@ async function makeWorld(scenario) {
     if (url === CURRENT_FILE && init.method === "POST") {
       const bytes = toBytes(init.body);
       if (headers[FOLDER_HEADER] === "data_dir") {
-        world.restoreCopies.set(name, bytes);
+        // A pointer write carries no body: the file stays where the bridge holds it.
+        if (init.body !== undefined) world.restoreCopies.set(name, bytes);
         return { ok: true, status: 204 };
       }
       return world.writeFile(name, bytes).ok ? { ok: true, status: 204 } : { ok: false, status: 500 };
@@ -358,6 +359,11 @@ function browserWindow(world) {
   return win;
 }
 
+/** The SaveHandle the Java bridge answers for a file it bound, by name. */
+function boundTarget(name) {
+  return { locator: name, is_default: false, scheme: "media_store", uri: mediaUri(name) };
+}
+
 /** The Java file bridge's behaviour (`MainActivity.AndroidFileBridge`) over the world's folder. */
 function androidBridge(world) {
   const base64 = (b64) => Uint8Array.from(Buffer.from(b64, "base64"));
@@ -365,8 +371,10 @@ function androidBridge(world) {
     if (world.taken.has(name)) return { ok: false, reason: "taken", name };
     const out = world.writeFile(name, base64(b64));
     if (out.ok && bind) world.bound = name;
-    return out;
+    return out.ok && bind ? { ...out, target: boundTarget(name) } : out;
   };
+  /** The file core's target names, by its Uri; null when it names none. */
+  const targetFile = (target) => (target?.scheme === "media_store" ? target.uri.slice(MEDIA_URI_PREFIX.length) : null);
   const createPicked = (b64, suggested, { bind }) => {
     const pick = world.takePick(suggested);
     if (pick === CANCEL) return { ok: false, cancelled: true };
@@ -377,16 +385,29 @@ function androidBridge(world) {
     if (pick === CANCEL) return { ok: false, cancelled: true };
     if (world.failReads.has(pick)) return { ok: false, error: FAILED_REASON };
     if (bind) world.bound = pick;
-    return { ok: true, base64: Buffer.from(world.files.get(pick)).toString("base64"), name: pick };
+    const read = { ok: true, base64: Buffer.from(world.files.get(pick)).toString("base64"), name: pick };
+    return bind ? { ...read, target: boundTarget(pick) } : read;
   };
   return {
-    currentSudokuFileName: () => world.bound ?? "",
-    save: (b64, name) => (world.bound ? write(world.bound, b64, { bind: true }) : createPicked(b64, name, { bind: true })),
+    save: (b64, name, target) => {
+      const bound = targetFile(target);
+      return bound ? write(bound, b64, { bind: true }) : createPicked(b64, name, { bind: true });
+    },
     saveAs: (b64, name) => createPicked(b64, name, { bind: true }),
-    autosave: (b64, name) => {
-      if (world.bound) return write(world.bound, b64, { bind: true });
+    autosave: (b64, name, target) => {
+      const bound = targetFile(target);
+      if (bound) return write(bound, b64, { bind: true });
       if (world.taken.has(name)) return { ok: false, reason: "taken", name };
       return write(name, b64, { bind: true });
+    },
+    readCurrentFile: (target) => {
+      const file = targetFile(target);
+      if (!file || !world.files.has(file)) return { ok: false };
+      return { ok: true, base64: Buffer.from(world.files.get(file)).toString("base64") };
+    },
+    targetFileExists: (target) => {
+      const file = targetFile(target);
+      return file !== null && world.files.has(file);
     },
     defaultFileExists: (name) => world.files.has(name) && !world.taken.has(name),
     reclaimFile: (b64) => {
@@ -400,6 +421,10 @@ function androidBridge(world) {
     importPuzzle: () => readPicked({ bind: false }),
   };
 }
+
+const MEDIA_URI_PREFIX = "content://parity/";
+/** The Uri the fake bridge gives the file `name`. */
+const mediaUri = (name) => `${MEDIA_URI_PREFIX}${name}`;
 
 function makeBtn() {
   return {
@@ -481,9 +506,8 @@ async function launch(platform, cfg, world, ui) {
     legend: game.getLegend(),
     config: game.getConfig(),
     config_table: game.getConfigTable(),
-    default_save_filename: world.current ?? DEFAULT_SAVE_NAME,
     startup_save_path: world.current ? CURRENT_FILE : null,
-    startup_target: world.current ? saveTarget.init("data_dir", world.current) : null,
+    startup_target: world.current ? saveHandle.init(world.current, false, world.bound === world.current ? mediaUri(world.current) : null) : null,
   };
   const session = sessionMod.createWebSessionFromStartup(boot);
   const win = browserWindow(world);
@@ -545,7 +569,6 @@ async function launch(platform, cfg, world, ui) {
     steps,
     createElement: settingsDialog.createElement,
   });
-  autosave.wireFlushOnClose(game, steps, { win });
   return { platform, game, session, steps, controls, difficultyButtons, settingsField: settingsDialog.field, settingsBtn, win, recorder, marks };
 }
 
@@ -637,11 +660,6 @@ async function runStep(run, world, ui, step) {
   if (step.set_log_level) return setting("log_level", step.set_log_level);
   if (step.toggle_auto_restore) return setting("auto_restore");
   if (step.toggle_auto_new) return setting("auto_new");
-  if (step.close) {
-    if (run.platform === WEB) run.win.dispatch("pagehide");
-    else run.win[autosave.FLUSH_ON_CLOSE_HOOK]();
-    return settleFlow();
-  }
   const move = step.fill ?? step.clear ?? (step.fill_first_empty ? firstEmptyLegalFill(game.getState()) : null);
   if (!move) throw new Error(`step not carried out on ${run.platform}: ${JSON.stringify(step)}`);
   return playKey(run, ui, move, step.clear ? "Delete" : String(move.digit));
@@ -670,8 +688,8 @@ function finalState(run, ui) {
     undo: legend.undo,
     redo: legend.redo,
     rewind: legend.rewind,
-    file: baseName(session.boundFilename),
-    status: ui.statusEl.textContent || null,
+    file: baseName(game.getCurrentTarget()?.locator ?? null),
+    status: baseNamesIn(ui.statusEl.textContent) || null,
     // The page draws the selection and its region from the session's snapshot.
     selected: session.state.selected,
     region: session.state.region,
@@ -696,7 +714,7 @@ function checkExpect(expect, events, world, run, final) {
   if (expect.errors !== undefined) assert.equal(prompts.filter((p) => p.buttons.length === 1).length, expect.errors, "errors shown");
   if (expect.written) assert.deepEqual(world.written, expect.written, "files written");
   if (expect.forget !== undefined) {
-    const answers = events.filter((e) => e.step === stepRunner.STEP_FORGET_CURRENT_FILE).map((e) => e.answer?.forgot ?? null);
+    const answers = events.filter((e) => e.step === stepRunner.STEP_FORGET_LOCATOR).map((e) => e.answer?.forgot ?? null);
     assert.deepEqual(answers, [expect.forget], "what the forget answered");
   }
   for (const [key, want] of Object.entries(expect.settings ?? {})) assert.equal(world.settings?.[key], want, `stored ${key}`);
@@ -789,8 +807,20 @@ const noteKinds = (entry, transcript) => {
   }
 };
 
+/** A transcript with its status texts cut to file names, so a folder an arm names does not count as a difference. */
+const withBaseNames = (t) => ({
+  events: t.events.map((e) => ({
+    ...e,
+    ...(e.text === undefined ? {} : { text: baseNamesIn(e.text) }),
+    ...(e.status === undefined ? {} : { status: baseNamesIn(e.status) }),
+  })),
+  final: { ...t.final, ...(t.final.status === undefined ? {} : { status: baseNamesIn(t.final.status) }) },
+});
+
 /** Where a transcript first departs from the reference: an event index, else the end state. */
-function firstDifference(got, reference) {
+function firstDifference(gotRaw, referenceRaw) {
+  const got = withBaseNames(gotRaw);
+  const reference = withBaseNames(referenceRaw);
   const at = got.events.findIndex((e, i) => JSON.stringify(e) !== JSON.stringify(reference.events[i]));
   if (at >= 0) return { event: at, got: got.events[at], want: reference.events[at] };
   if (got.events.length !== reference.events.length) {
@@ -803,6 +833,9 @@ function firstDifference(got, reference) {
   if (fields.length === 0) return {};
   return { final: Object.fromEntries(fields.map((k) => [k, { got: got.final[k], want: reference.final[k] }])) };
 }
+
+/** True when `firstDifference` finds anything between two transcripts. */
+const firstDifferenceFound = (got, reference) => Object.keys(firstDifference(got, reference)).length > 0;
 
 // The comparison must flag a `final.marks` divergence: after both arms read core's drawing rule,
 // the only way they can differ is one arm being fed a different source (the player's own planes).
@@ -857,7 +890,7 @@ async function checkParity() {
     for (const [platform, transcript] of Object.entries(ran)) {
       if (!reference || reference === transcript) continue;
       const got = native ? withoutNativeOnlyGaps(transcript) : transcript;
-      if (JSON.stringify(got) === JSON.stringify(reference)) continue;
+      if (!firstDifferenceFound(got, reference)) continue;
       failures.push(`${scenario.name} on ${platform} differs from ${label}: ${JSON.stringify(firstDifference(got, reference))}`);
     }
   }

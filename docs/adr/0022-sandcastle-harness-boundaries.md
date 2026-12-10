@@ -22,7 +22,7 @@ A cross-arm refactor exposed a second gap: parity compares the front ends **agai
 - The tracker is written only by the run host, never by an agent session: the host ticks the issue step it just accepted and the acceptance criteria the whole-branch review proved. The human's accept command closes the issue. An agent never accepts or drops a run, never ticks, and never closes the issue it worked on.
 - The whole-branch review judges the issue's acceptance criteria with evidence per criterion; an unevidenced or invented criterion stops the run.
 - The harness's own tests run in `zig build verify`, so the gate covers the tool that produces the gate.
-- The Android device lane stays outside `verify`: the gate has no device, so the lane is held at the two boundaries a branch passes — the **close gate** (`zig build android-gate`, the branch's derived scenarios recorded in `android-evidence.json`, which accept refuses without before it merges) and the **push gate** (`zig build push-gate`, the whole device suite) — never by pretending `verify` covers it, and never by a proof nobody recorded. The lane's own decision record follows separately; the operating detail is `docs/agents/sandcastle.md` and `docs/agents/push-gate.md`.
+- The Android device lane stays outside `verify`: the gate has no device, so the lane is held at the two boundaries a branch passes — the **close gate** (`zig build android-gate`, the branch's derived scenarios recorded in `android-evidence.json`, which accept refuses without before it merges) and the **release gate** (`zig build push-gate -- --release`, the whole device suite and the memory check) — never by pretending `verify` covers it, and never by a proof nobody recorded. The lane's own decision record follows separately; the operating detail is `docs/agents/sandcastle.md` and `docs/agents/push-gate.md`.
 
 These are opinions, not options. Anything a project can configure must be a **project fact** (paths, commands, syntax), never a harness policy choice.
 
@@ -31,7 +31,7 @@ These are opinions, not options. Anything a project can configure must be a **pr
 - Generic modules receive a typed `ProjectConfig` (verify command, standards file and section, step and criterion syntax, tracker, agent/model, docs paths).
 - Generic modules contain no repo literals (`zig`, `sudoku`, `parity`, `AGENTS.md`), read no project file by ambient path, use no `process.cwd()`, and spawn no subprocess. `main.mts` owns `gh`, `bwrap`, `npm` and the agent; one project adapter builds the config.
 - A boundary test fails on a repo literal or an adapter import inside a generic module.
-- Rejected: extracting the harness into a separate project **now**. There is one consumer; the harness and this repo's issue format, standards file and verify command evolve together, and a pinned package would break that lockstep (or be path-linked back into it). Extraction triggers, either of them: a second repository uses the harness, or the harness needs a release cadence independent of this repo. The seam exists so extraction is a move, not a rewrite.
+- Rejected: packaging the harness as a separate project **now**. The boundary is designed up front (the typed `ProjectConfig`, the boundary test, the one adapter); only the packaging waits, because the harness and this repo's issue format, standards file and verify command evolve together, and a pinned package would break that lockstep (or be path-linked back into it). Packaging is revisited when that lockstep no longer holds: the harness needs a release cadence independent of this repo, or another repository adopts it. Either way it is a move, not a rewrite.
 
 ### 3. A parity window is the only sanctioned way to run a cross-arm refactor
 
@@ -46,7 +46,7 @@ These are opinions, not options. Anything a project can configure must be a **pr
 
 - Harness changes and project changes move in one commit stream; there is no version to pin and no release to wait for.
 - A cross-arm refactor is planned as a window: arms inside it, integration at the window edge, parity proven again for every later step and at the final review.
-- The generic modules are reusable if a second consumer arrives; extraction becomes relocation plus a package boundary.
+- The generic modules are reusable by design; packaging them is relocation plus a package boundary.
 - Adding a project fact means adding a `ProjectConfig` field and its adapter; changing harness policy needs this ADR, not a config flag.
 
 ## References

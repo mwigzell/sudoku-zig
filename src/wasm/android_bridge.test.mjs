@@ -22,51 +22,64 @@ function runInWindow(win) {
 // ── Java bridge present: AndroidFileBridge exists at once and parses the Java strings ──
 {
   const calls = [];
-  const wrote = (step) => (base64, name) => {
-    calls.push([step, base64, name]);
+  const wrote = (step) => (base64, name, target) => {
+    calls.push([step, base64, name, target]);
     return JSON.stringify({ ok: true, name });
   };
   const native = {
     save: wrote("save"),
     saveAs: wrote("saveAs"),
-    autosave: (base64, name) => {
-      calls.push(["autosave", base64, name]);
+    autosave: (base64, name, target) => {
+      calls.push(["autosave", base64, name, target]);
       return JSON.stringify({ ok: false, reason: "taken", name });
     },
     reclaimFile: (base64) => {
       calls.push(["reclaimFile", base64]);
       return JSON.stringify({ ok: true, name: "sudoku.sud" });
     },
-    open: () => JSON.stringify({ ok: false, cancelled: true }),
+    open: (target) => {
+      calls.push(["open", target]);
+      return JSON.stringify({ ok: false, cancelled: true });
+    },
     importPuzzle: () => JSON.stringify({ ok: true, name: "p.txt", base64: "QQ==" }),
     exportPuzzle: wrote("exportPuzzle"),
-    currentSudokuFileName: () => null,
+    readCurrentFile: (target) => {
+      calls.push(["readCurrentFile", target]);
+      return JSON.stringify({ ok: true, name: "g.sud", base64: "QQ==" });
+    },
+    targetFileExists: (text) => text === heldText,
     defaultFileExists: (name) => name === "sudoku.sud",
     notifyWebBootReady: () => calls.push(["ready"]),
   };
   const win = runInWindow({ __SudokuAndroidBridge: native });
   const bridge = win.AndroidFileBridge;
-  assert.deepEqual(bridge.save("QQ==", "a.sud"), { ok: true, name: "a.sud" });
-  assert.deepEqual(bridge.saveAs("QQ==", "b.sud"), { ok: true, name: "b.sud" });
-  assert.deepEqual(bridge.autosave("QQ==", "sudoku.sud"), {
+  const held = { locator: "a.sud", is_default: false, scheme: "media_store", uri: "content://media/external/file/42" };
+  const heldText = JSON.stringify(held);
+  assert.deepEqual(bridge.save("QQ==", "a.sud", held), { ok: true, name: "a.sud" });
+  assert.deepEqual(bridge.saveAs("QQ==", "b.sud", null), { ok: true, name: "b.sud" });
+  assert.deepEqual(bridge.autosave("QQ==", "sudoku.sud", null), {
     ok: false,
     reason: "taken",
     name: "sudoku.sud",
   });
   assert.deepEqual(bridge.reclaimFile(undefined), { ok: true, name: "sudoku.sud" });
-  assert.deepEqual(bridge.open(), { ok: false, cancelled: true });
+  assert.deepEqual(bridge.open(held), { ok: false, cancelled: true });
   assert.deepEqual(bridge.importPuzzle(), { ok: true, name: "p.txt", base64: "QQ==" });
   assert.deepEqual(bridge.exportPuzzle("QQ==", "sudoku.txt"), { ok: true, name: "sudoku.txt" });
-  assert.equal(bridge.currentSudokuFileName(), "");
+  assert.deepEqual(bridge.readCurrentFile(held), { ok: true, name: "g.sud", base64: "QQ==" });
+  assert.equal(bridge.targetFileExists(held), true);
+  assert.equal(bridge.targetFileExists(null), false);
   assert.equal(bridge.defaultFileExists("sudoku.sud"), true);
   assert.equal(bridge.defaultFileExists(undefined), false);
   bridge.notifyWebBootReady();
   assert.deepEqual(calls, [
-    ["save", "QQ==", "a.sud"],
-    ["saveAs", "QQ==", "b.sud"],
-    ["autosave", "QQ==", "sudoku.sud"],
+    ["save", "QQ==", "a.sud", heldText],
+    ["saveAs", "QQ==", "b.sud", ""],
+    ["autosave", "QQ==", "sudoku.sud", ""],
     ["reclaimFile", ""],
-    ["exportPuzzle", "QQ==", "sudoku.txt"],
+    ["open", heldText],
+    ["exportPuzzle", "QQ==", "sudoku.txt", undefined],
+    ["readCurrentFile", heldText],
     ["ready"],
   ]);
 }

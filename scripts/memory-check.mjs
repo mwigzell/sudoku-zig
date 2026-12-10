@@ -15,6 +15,21 @@ const DEFAULT_SAVE_FILE = "/sdcard/Download/Sudoku/sudoku.sud";
 const RENDERER_PROCESS = "webview:sandboxed_process";
 const DEVTOOLS_PORT = 9333;
 const DEFAULT_GAMES = 20;
+/**
+ * Growth allowed between the first checkpoint (after warm-up) and the last, per measurement.
+ * The 20-game baseline grew Java heap 712 KB, native heap 152 KB, wasm 64 KB, fds 0, CLOSE_WAIT 0.
+ * Java heap swings with garbage collection (-1140 to +2160 KB between two checkpoints), so its limit is wide.
+ * The WebView's own "other KB" (partition_alloc) grows per move and is not ours, so it is not limited.
+ */
+const GROWTH_LIMITS = Object.freeze({
+  "Java heap KB": 4096,
+  "native heap KB": 1024,
+  "wasm KB": 256,
+  fds: 5,
+  CLOSE_WAIT: 0,
+});
+/** Rows needed to compare: the start row, a warm-up checkpoint and a later one. */
+const MIN_ROWS_TO_CHECK = 3;
 const CHECK_EVERY_GAMES = 5;
 /** Wrong digits played (and undone) per game, and the undo/redo run after each solve. */
 const WRONG_MOVES_PER_GAME = 5;
@@ -28,6 +43,11 @@ const GENERATE_WAIT_MS = 90000;
 const HINT_WAIT_MS = 5000;
 /** The digit in core's placement hint ("G1 takes 4."). */
 const PLACEMENT_DIGIT = /takes (\d)\./;
+/** The win dialog's text; its button 0 is "Keep" (stay on the solved board), button 1 "New game". */
+const WIN_PROMPT_TEXT = "You solved the puzzle.";
+const WIN_KEEP_BUTTON = 0;
+/** Every other prompt is answered with its second, default button. */
+const DEFAULT_PROMPT_BUTTON = 1;
 /** /proc/net/tcp state for CLOSE_WAIT, and 127.0.0.1 in its hex address form. */
 const TCP_CLOSE_WAIT = "08";
 const LOOPBACK_HEX = "0100007F:";
@@ -112,12 +132,13 @@ async function waitFor(cdp, expression, timeoutMs, what) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-/** Answers an open prompt with its first button, logging what it asked. */
+/** Answers an open prompt with its default (second) button, or "Keep" on the win dialog; logs what it asked. */
 async function answerPrompt(cdp) {
   const text = await evaluate(cdp, "__mc.open('#prompt-dialog-button-1') ? document.querySelector('#prompt-dialog-text').textContent : ''");
   if (!text) return false;
   console.log(`answering prompt: ${text}`);
-  await evaluate(cdp, "__mc.click('#prompt-dialog-button-1')");
+  const button = text === WIN_PROMPT_TEXT ? WIN_KEEP_BUTTON : DEFAULT_PROMPT_BUTTON;
+  await evaluate(cdp, `__mc.click('#prompt-dialog-button-${button}')`);
   await sleep(STEP_MS);
   return true;
 }
@@ -249,6 +270,19 @@ async function measure(cdp, pid, games, moves, smapsDir) {
   };
 }
 
+/** Throws naming each limited measurement that grew past its limit between the first checkpoint and the last. */
+function checkGrowth(rows) {
+  if (rows.length < MIN_ROWS_TO_CHECK) throw new Error(`need ${MIN_ROWS_TO_CHECK} rows to check growth, have ${rows.length}`);
+  const warm = rows[1];
+  const last = rows[rows.length - 1];
+  const grew = Object.entries(GROWTH_LIMITS)
+    .map(([name, limit]) => ({ name, limit, growth: last[name] - warm[name] }))
+    .filter(({ growth, limit }) => !(growth <= limit));
+  if (grew.length === 0) return;
+  const lines = grew.map(({ name, growth, limit }) => `${name} grew ${growth}, limit ${limit}`);
+  throw new Error(`growth past the limit between ${warm.games} and ${last.games} games: ${lines.join("; ")}`);
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const autoSave = !args.includes("--no-autosave");
@@ -274,6 +308,7 @@ async function main() {
         console.table(rows);
       }
     }
+    checkGrowth(rows);
   } finally {
     cdp.close();
     adb("forward", "--remove", `tcp:${DEVTOOLS_PORT}`);

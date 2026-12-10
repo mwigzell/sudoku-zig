@@ -1,7 +1,7 @@
 // startup.test.mjs — web startup: host config boot and the core startup flow.
 
 import assert from "node:assert/strict";
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 import * as sessionMod from "./session.js";
 import * as startupMod from "./startup.js";
 import * as webStepsMod from "./web_steps.js";
@@ -51,8 +51,8 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
 
 // ── initializeWebSession: host config boot + host startup policy payload ──
 {
-  const stored = saveTarget.init("data_dir", "sudoku_save.sud", "other");
-  const hostCfg = { config: PLAYER_CONFIG, default_save_filename: "sudoku_save.sud", startup_save_path: "/current-file", startup_target: stored };
+  const stored = saveHandle.init("sudoku_save.sud", false);
+  const hostCfg = { config: PLAYER_CONFIG, startup_save_path: "/current-file", startup_target: stored };
   const bootCalls = [];
   const buildInfoCalls = [];
   const game = bootGame(PLAYER_CONFIG, { bootCalls, buildInfoCalls });
@@ -69,11 +69,10 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
   assert.equal(out.config_table, configTable);
   assert.equal(out.startup_save_path, "/current-file");
   assert.deepEqual(out.startup_target, stored, "the stored target reaches the boot payload");
-  assert.equal(out.default_save_filename, "sudoku_save.sud");
 }
 
 {
-  const hostCfg = { config: PLAYER_CONFIG, default_save_filename: "sudoku_save.sud", startup_save_path: null, startup_target: null };
+  const hostCfg = { config: PLAYER_CONFIG, startup_save_path: null, startup_target: null };
   const out = await startupMod.initializeWebSession(bootGame(PLAYER_CONFIG), {
     fetchFn: asFake(async () => ({ ok: true, json: async () => hostCfg })),
   });
@@ -129,9 +128,8 @@ async function runStartupScenario({ config = {}, currentFile = null, answers = [
     legend: game.getLegend(),
     config: game.getConfig(),
     config_table: game.getConfigTable(),
-    default_save_filename: currentFile?.name ?? "sudoku.sud",
     startup_save_path: currentFile ? HOST_CURRENT_FILE : null,
-    startup_target: currentFile ? saveTarget.init("data_dir", currentFile.name) : null,
+    startup_target: currentFile ? saveHandle.init(currentFile.name, false) : null,
   };
   const session = sessionMod.createWebSessionFromStartup(boot);
   const promptDialog = {
@@ -162,7 +160,7 @@ async function runStartupScenario({ config = {}, currentFile = null, answers = [
   assert.equal(run.outcome.kind, "done");
   assert.deepEqual(run.shown, [{ text: WELCOME_STATUS, file: null }]);
   assert.equal(run.calls.length, 0);
-  assert.equal(run.session.boundFilename, null);
+  assert.equal(run.game.getCurrentTarget(), null);
 }
 
 {
@@ -175,7 +173,7 @@ async function runStartupScenario({ config = {}, currentFile = null, answers = [
   assert.equal(run.outcome.kind, "done");
   assert.equal(run.shown.length, 1);
   assert.equal(run.shown[0].file, "game.sud");
-  assert.equal(run.session.boundFilename, "game.sud");
+  assert.equal(run.game.getCurrentTarget()?.locator, "game.sud");
   assert.equal(run.session.state.cells[0].value, 5);
   assert.equal(run.asked.length, 0);
   assert.equal(run.generateCalls.length, 0);
@@ -312,8 +310,8 @@ for (const deleteIt of [true, false]) {
   assert.doesNotThrow(() => startupMod.assertWebBootConfig(PLAYER_CONFIG, configTable));
 }
 
-for (const key of ["config", "default_save_filename", "startup_save_path", "startup_target"]) {
-  const hostCfg = { config: PLAYER_CONFIG, default_save_filename: "sudoku_save.sud", startup_save_path: null, startup_target: null };
+for (const key of ["config", "startup_save_path", "startup_target"]) {
+  const hostCfg = { config: PLAYER_CONFIG, startup_save_path: null, startup_target: null };
   delete hostCfg[key];
   assert.throws(() => startupMod.assertHostStartupConfig(hostCfg), new RegExp(`missing ${key}`));
 }

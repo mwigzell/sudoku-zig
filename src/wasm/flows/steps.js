@@ -4,7 +4,7 @@ import * as clipboardMod from "../clipboard.js";
 import * as files from "../files.js";
 import * as generate from "../gen/generate.js";
 import * as hostApi from "../host_api.js";
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 import * as sessionMod from "./session.js";
 import * as statusBar from "../status_bar.js";
 
@@ -40,18 +40,9 @@ export function stepContext(game, session, options = {}) {
     genWorker: options.genWorker,
     clipboard: options.clipboard ?? win.navigator?.clipboard,
     download: options.download ?? ((bytes, name) => files.downloadBytes(bytes, name, doc)),
-    pick: options.pick ?? ((s, opts) => files.pickBytes(doc, s, opts)),
+    pick: options.pick ?? ((opts) => files.pickBytes(doc, opts)),
     exportText: options.exportText ?? files.persistPuzzleText,
   };
-}
-
-/**
- * `fetchFn` for writes that must outlive a closing page.
- * @param {typeof fetch} fetchFn
- * @returns {typeof fetch}
- */
-export function keepaliveFetch(fetchFn) {
-  return (url, init = {}) => fetchFn(url, { ...init, keepalive: true });
 }
 
 /**
@@ -65,30 +56,35 @@ function showRefusal(ctx, refused) {
 }
 
 /**
- * Fetch the saved game, let `writeUserFile` (when given) write the player's file, then keep the
- * host copy; the written file becomes the session's file. Without `writeUserFile` the host copy
- * is the player's file.
+ * Fetch the saved game, let `writeUserFile` (when given) write the player's file, then tell the host
+ * the file now current; the written file becomes the session's file. When the platform names the
+ * file by a Uri the host is told the pointer only, since that file is the only copy; otherwise the host
+ * writes the bytes, and without `writeUserFile` that host file is the player's file.
  * A pointer write the settings store refused answers core with the refusal kind it names, since the
  * bytes landed and core words that outcome; any other failure passes the host's words through.
  * @param {StepContext} ctx
  * @param {((bytes: Uint8Array) => Promise<WriteResult>) | null} writeUserFile
  * @param {string} name the file core named, kept when the platform names none
- * @param {{ folder: import("../types").Folder, bound?: () => import("../types").Folder | null, fetchFn?: typeof fetch }} options
- *   `folder` is the Folder asked of the host; `bound` reads the kind of the page's bound file once the
- *   player's file is written (a picker-bound file is `other`); the result carries the one SaveTarget
+ * @param {{ folder: import("../types").Folder }} options
+ *   `folder` is the Folder asked of the host; the result carries the one SaveHandle: the platform's own
+ *   when its answer carries one, else web's bare-name handle
  * @returns {Promise<WriteResult>}
  */
-export async function writeGame(ctx, writeUserFile, name, { folder, bound = () => null, fetchFn = ctx.fetchFn }) {
+export async function writeGame(ctx, writeUserFile, name, { folder }) {
   const serialized = ctx.game.toSaveFormat();
   if (!serialized.ok) return serialized;
   let written = name;
+  /** @type {import("../types").SaveHandle | undefined} */
+  let bridgeTarget;
   if (writeUserFile) {
     const saved = await writeUserFile(serialized.bytes);
     if (!saved?.ok) return saved ?? { ok: false };
     if (typeof saved.name === "string" && saved.name.length > 0) written = saved.name;
+    bridgeTarget = saved.target;
   }
-  const boundFolder = bound();
-  const hosted = await hostApi.persistCurrentFileBytes(serialized.bytes, fetchFn, written, { folder, boundFolder });
+  const hosted = bridgeTarget
+    ? await hostApi.persistCurrentFilePointer(ctx.fetchFn, bridgeTarget, folder)
+    : await hostApi.persistCurrentFileBytes(serialized.bytes, ctx.fetchFn, written, { folder });
   if (hosted.ok === false) {
     // A refuse the host named is core's to word: the answer carries the kind and no text of the
     // page's own. Any other failure shows the host's words, and the reason still travels to core.
@@ -96,9 +92,8 @@ export async function writeGame(ctx, writeUserFile, name, { folder, bound = () =
     showRefusal(ctx, hosted);
     return { ok: false, error: hosted.error };
   }
-  ctx.session.boundFilename = written;
-  sessionMod.syncCurrentFileLabels(ctx.session);
-  const target = saveTarget.init(hosted.folder ?? folder, written, boundFolder);
+  sessionMod.showCurrentFileLabel(written);
+  const target = bridgeTarget ?? saveHandle.init(written, hosted.is_default === true);
   return { ok: true, name: written, target };
 }
 
@@ -110,12 +105,13 @@ export async function writeGame(ctx, writeUserFile, name, { folder, bound = () =
 export function sharedSteps(ctx) {
   const { game, session, win, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, download, exportText } = ctx;
   return {
-    resolveDefaultTarget: () => saveTarget.init(saveTarget.FOLDER.DEFAULT, session.default_save_filename),
+    // The default file's name is core's constant, never the current file's name.
+    resolveDefaultTarget: () => saveHandle.init(game.getCoreText().DEFAULT_SAVE_FILE, true),
     promptMessage: (step) => (promptDialog ? promptDialog.show(step) : step.dismiss ?? step.default),
     exportPuzzle: async (name) => {
       const exported = game.toPuzzle();
       if (!exported.ok) return exported;
-      const saved = await exportText(exported.bytes, session, name, { win, download });
+      const saved = await exportText(exported.bytes, name, { win, download });
       return saved.ok ? { ok: true, name: saved.filename } : saved;
     },
     copyPuzzle: () => clipboardMod.startCopyPuzzleOnClick(game, { clipboard, doc }),
@@ -125,20 +121,19 @@ export function sharedSteps(ctx) {
     },
     restore: (path) => hostApi.restore(path, fetchFn),
     showGame: (step) => {
-      session.boundFilename = step.file ?? null;
       sessionMod.applySessionOutcomeStatus(session, statusEl, {
         state: step.state,
         legend: step.legend,
         config: step.config,
         msg: step.text ?? null,
       });
+      sessionMod.showCurrentFileLabel(step.file);
     },
     generateGame: (difficulty) => generate.generateWithModal(game, /** @type {import("../types").GeneratingModal} */ (generatingModal), { difficulty, genWorker }),
     // A refused forget is reported to core, which words the status line; the page adds nothing.
-    forgetCurrentFile: (forget) => hostApi.forgetCurrentFile(forget.delete, fetchFn),
+    forgetLocator: (forget) => hostApi.forgetLocator(forget.delete, fetchFn),
     persistConfig: (config) => hostApi.persistConfig(config, fetchFn),
     showStatus: (text) => {
-      sessionMod.syncCurrentFileLabels(session);
       if (statusEl) statusBar.showStatusText(statusEl, text);
     },
   };

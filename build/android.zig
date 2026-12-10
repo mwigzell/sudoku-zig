@@ -24,8 +24,6 @@ const AndroidBundleStepDesc = "Build a release-signed Android App Bundle for Goo
 const BootstrapRoot = "src/android/bootstrap";
 const ManifestPath = BootstrapRoot ++ "/AndroidManifest.xml";
 const ResourcePath = BootstrapRoot ++ "/res";
-const JavaSourceMain = BootstrapRoot ++ "/MainActivity.java";
-const JavaSourceJni = BootstrapRoot ++ "/JniHost.java";
 const JniHelpersC = "src/android/jni_helpers.c";
 const TestOutDir = "zig-out/android-test";
 const TestManifestPath = "src/android/test/AndroidManifest.xml";
@@ -168,8 +166,7 @@ pub fn addAndroidStep(b: *std.Build, deps: struct {
         sdk_root,
         b.fmt("{d}", .{android_api_level}),
         OutDir,
-        JavaSourceMain,
-        JavaSourceJni,
+        BootstrapRoot,
         ManifestPath,
         ResourcePath,
         SoPathDebug,
@@ -242,8 +239,7 @@ pub fn addAndroidStep(b: *std.Build, deps: struct {
         sdk_root,
         b.fmt("{d}", .{android_api_level}),
         BundleOutDir,
-        JavaSourceMain,
-        JavaSourceJni,
+        BootstrapRoot,
         ManifestPath,
         ResourcePath,
         SoPathRelease,

@@ -1,7 +1,7 @@
 // step_runner.js — carries out core flow steps on the web: core (wasm) decides
 // what happens next; handlers only do the platform work and report back.
 
-import * as saveTarget from "../save_target.js";
+import * as saveHandle from "../save_handle.js";
 
 /** @typedef {import("../types").GameApi} GameApi */
 /** @typedef {import("../types").FlowStart} FlowStart */
@@ -16,7 +16,6 @@ export const STEP_PROMPT_MESSAGE = "prompt_message";
 export const STEP_SAVE = "save";
 export const STEP_SAVE_AS = "save_as";
 export const STEP_AUTOSAVE = "autosave";
-export const STEP_FLUSH = "flush";
 export const STEP_EXPORT_PUZZLE = "export_puzzle";
 export const STEP_RECLAIM_FILE = "reclaim_file";
 export const STEP_COPY_PUZZLE = "copy_puzzle";
@@ -26,12 +25,11 @@ export const STEP_OPEN = "open";
 export const STEP_IMPORT_PUZZLE = "import_puzzle";
 export const STEP_SHOW_GAME = "show_game";
 export const STEP_GENERATE_GAME = "generate_game";
-export const STEP_FORGET_CURRENT_FILE = "forget_current_file";
+export const STEP_FORGET_LOCATOR = "forget_locator";
 export const STEP_PERSIST_CONFIG = "persist_config";
 export const STEP_SHOW_STATUS = "show_status";
 export const STEP_DONE = "done";
 
-export const FLOW_AUTOSAVE_FLUSH = "autosave_flush";
 export const FLOW_STARTUP = "startup";
 
 /** Input names core's `flowNext` reads (`boundary.zig` `parseFlowInput`). */
@@ -130,15 +128,15 @@ function outcomeInput(input, result) {
 }
 
 /**
- * The target a read reports: the handler's own, else a chosen file's name in an unclassified place
- * (`other`, the kind core holds until a platform reports one); null when the read names no file.
+ * The file a read reports: the handler's target (the session adopts it), else only the chosen
+ * file's name (core labels the game with it and the current file stays); null when it names no file.
  * @param {import("../types").PickResult & { ok: true }} result
- * @returns {import("../types").SaveTarget | null}
+ * @returns {{ target: import("../types").SaveHandle } | { name: string } | null}
  */
-function readTarget(result) {
-  if (result.target) return result.target;
+function readFile(result) {
+  if (result.target) return { target: result.target };
   if (typeof result.name !== "string" || result.name.length === 0) return null;
-  return saveTarget.init(saveTarget.FOLDER.OTHER, result.name);
+  return { name: result.name };
 }
 
 /**
@@ -148,7 +146,7 @@ function readTarget(result) {
  * @returns {FlowStep}
  */
 function readAnswer(game, result) {
-  if (result?.ok === true) return game.flowRead(result.bytes, readTarget(result));
+  if (result?.ok === true) return game.flowRead(result.bytes, readFile(result));
   if (result?.cancelled === true) return game.flowNext({ input: INPUT_READ, ok: false, cancelled: true });
   return game.flowNext(failedInput(INPUT_READ, result));
 }
@@ -269,14 +267,9 @@ async function stepThrough(game, first, handlers) {
       case STEP_SAVE:
       case STEP_SAVE_AS:
       case STEP_AUTOSAVE: {
-        const target = { name: step.name, replace: step.replace === true };
+        const write = { target: step.target, replace: step.replace === true };
         const handler = GAME_WRITE_HANDLERS[step.step];
-        step = game.flowNext(wroteInput(await settle(() => handlers[handler](target)), target.name));
-        break;
-      }
-      case STEP_FLUSH: {
-        const name = step.name;
-        step = game.flowNext(wroteInput(await settle(() => handlers.flush(name)), name));
+        step = game.flowNext(wroteInput(await settle(() => handlers[handler](write)), write.target.locator));
         break;
       }
       case STEP_EXPORT_PUZZLE: {
@@ -308,11 +301,11 @@ async function stepThrough(game, first, handlers) {
         step = game.flowNext(generatedInput(await settle(() => handlers.generateGame(difficulty))));
         break;
       }
-      case STEP_FORGET_CURRENT_FILE: {
+      case STEP_FORGET_LOCATOR: {
         const forget = { path: step.path, delete: step.delete === true };
         // Core owns the outcome: a refusal ends the flow on core's sentence, any other failure is logged.
         // A handler that answers nothing reads as a failure with no reason (forgotInput tolerates undefined).
-        const answer = /** @type {import("../types").PointerWriteResult} */ (await settle(() => handlers.forgetCurrentFile(forget)));
+        const answer = /** @type {import("../types").PointerWriteResult} */ (await settle(() => handlers.forgetLocator(forget)));
         step = game.flowNext(forgotInput(answer));
         break;
       }

@@ -5,6 +5,7 @@ const std = @import("std");
 const shell = @import("../../native/shell/shell.zig");
 const host_mod = @import("../../native/host.zig");
 const file_transport = @import("../../native/shell/file_transport.zig");
+const storage = @import("../../native/shell/storage.zig");
 const config = @import("../../core/config.zig");
 const config_store = @import("../../core/config_store.zig");
 const game_engine = @import("../../core/engine/game_engine.zig");
@@ -201,14 +202,14 @@ test "core_e2e: given_save_as_failure_when_attempted_then_current_file_kept" {
     defer host.deinit();
     var facade = try host.facade();
     defer facade.deinit();
-    var app = try Sudoku.init(cfg, facade, file_transport.NativeTransport.make(io), host.writer(), .{ .io = io, .data_dir = data_path, .visible_save_dir = data_path });
+    var app = try Sudoku.init(cfg, facade, file_transport.NativeTransport.make(io), host.writer(), storage.ConfigPersist.init(io, data_path));
     defer app.deinit();
 
     try app.showGame();
     while (true) if (try app.turn()) break;
 
-    const current = try config_store.loadCurrentFile(std.testing.allocator, io, data_path);
-    defer if (current) |p| std.testing.allocator.free(p);
+    const current = try config_store.loadSaveHandle(std.testing.allocator, io, data_path);
+    defer if (current) |h| h.deinit(std.testing.allocator);
     try std.testing.expect(current == null);
 }
 
@@ -467,7 +468,8 @@ test "core_e2e: given_open_when_ok_status_then_non_blocking_next_line_is_command
     try sudoku.showGame();
     while (true) if (try sudoku.turn()) break;
     const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
-    const opened_status = " is open.";
+    // The open status up to its file name, which this test does not pin.
+    const opened_status = std.mem.sliceTo(game_engine.OPENED_FMT, '{');
     // 1. Status message is displayed ...
     try std.testing.expect(std.mem.indexOf(u8, contents, opened_status) != null);
     // 2. ... without the interactive ack prompt ...
@@ -604,7 +606,7 @@ test "core_e2e: given_settings_when_difficulty_changed_then_config_persists" {
     var facade = try host.facade();
     defer facade.deinit();
     const transport = file_transport.NativeTransport.make(io);
-    var app = try Sudoku.init(cfg, facade, transport, host.writer(), .{ .io = io, .data_dir = data_path, .visible_save_dir = data_path });
+    var app = try Sudoku.init(cfg, facade, transport, host.writer(), storage.ConfigPersist.init(io, data_path));
     defer app.deinit();
 
     try app.showGame();
@@ -629,7 +631,7 @@ test "core_e2e: given_settings_when_warning_changed_then_config_persists" {
     var facade = try host.facade();
     defer facade.deinit();
     const transport = file_transport.NativeTransport.make(io);
-    var app = try Sudoku.init(cfg, facade, transport, host.writer(), .{ .io = io, .data_dir = data_path, .visible_save_dir = data_path });
+    var app = try Sudoku.init(cfg, facade, transport, host.writer(), storage.ConfigPersist.init(io, data_path));
     defer app.deinit();
 
     try app.showGame();
@@ -662,7 +664,7 @@ test "core_e2e: given_settings_when_auto_flags_changed_then_config_persists" {
     var facade = try host.facade();
     defer facade.deinit();
     const transport = file_transport.NativeTransport.make(io);
-    var app = try Sudoku.init(cfg, facade, transport, host.writer(), .{ .io = io, .data_dir = data_path, .visible_save_dir = data_path });
+    var app = try Sudoku.init(cfg, facade, transport, host.writer(), storage.ConfigPersist.init(io, data_path));
     defer app.deinit();
 
     try app.showGame();

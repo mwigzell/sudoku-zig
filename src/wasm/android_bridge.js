@@ -9,19 +9,24 @@
   const native = /** @type {Record<string, (...args: string[]) => any>} */ (bridge);
   /** @param {unknown} value */
   const text = (value) => String(value || "");
+  /** The SaveHandle core holds, as the JSON the Java side reads its Uri from; "" when there is none. */
+  const targetText = (/** @type {unknown} */ target) => (target ? JSON.stringify(target) : "");
 
   /** @type {import("./types").AndroidFileBridge} */
   win.AndroidFileBridge = {
-    save: (base64, suggestedName) => JSON.parse(native.save(text(base64), text(suggestedName))),
-    saveAs: (base64, suggestedName) => JSON.parse(native.saveAs(text(base64), text(suggestedName))),
-    autosave: (base64, suggestedName) => JSON.parse(native.autosave(text(base64), text(suggestedName))),
+    save: (base64, suggestedName, target) =>
+      JSON.parse(native.save(text(base64), text(suggestedName), targetText(target))),
+    saveAs: (base64, suggestedName, target) =>
+      JSON.parse(native.saveAs(text(base64), text(suggestedName), targetText(target))),
+    autosave: (base64, suggestedName, target) =>
+      JSON.parse(native.autosave(text(base64), text(suggestedName), targetText(target))),
+    targetFileExists: (target) => native.targetFileExists(targetText(target)) === true,
     defaultFileExists: (suggestedName) => native.defaultFileExists(text(suggestedName)) === true,
     reclaimFile: (base64) => JSON.parse(native.reclaimFile(text(base64))),
-    open: () => JSON.parse(native.open()),
+    open: (target) => JSON.parse(native.open(targetText(target))),
     importPuzzle: () => JSON.parse(native.importPuzzle()),
     exportPuzzle: (base64, suggestedName) => JSON.parse(native.exportPuzzle(text(base64), text(suggestedName))),
-    currentSudokuFileName: () => text(native.currentSudokuFileName()),
-    currentBoundKind: () => /** @type {import("./types").Folder | ""} */ (text(native.currentBoundKind())),
+    readCurrentFile: (target) => JSON.parse(native.readCurrentFile(targetText(target))),
     setSystemBars: (themeName) => native.setSystemBars(String(themeName || "dark")),
     notifyWebBootReady: () => native.notifyWebBootReady(),
     bootFailedText: () => text(native.bootFailedText()),

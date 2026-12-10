@@ -3,7 +3,7 @@
 const std = @import("std");
 const step_mod = @import("step.zig");
 const file_session_mod = @import("file_session.zig");
-const SaveTarget = @import("../save_target.zig").SaveTarget;
+const SaveHandle = @import("../save_handle.zig").SaveHandle;
 const logger = @import("../logger.zig");
 
 const log = logger.Logger(.flow);
@@ -61,7 +61,8 @@ pub const ExportFlow = struct {
             .exporting => switch (self.target) {
                 .file => switch (input) {
                     .wrote => |wrote| return switch (wrote) {
-                        .ok => |written| self.exported(written),
+                        .ok => |written| self.exported(written.locator),
+                        .unbound => |name| self.exported(name),
                         .cancelled => self.finish(.done),
                         .failed => |reason| self.failedWith(EXPORT_FAILED_MSG, reason),
                         // An export writes no pointer, so a save-only answer is an input no export sent.
@@ -81,9 +82,9 @@ pub const ExportFlow = struct {
         }
     }
 
-    fn exported(self: *ExportFlow, written: SaveTarget) Step {
-        const text = std.fmt.bufPrint(&self.text_buf, EXPORTED_TO_FMT, .{written.locator}) catch
-            return self.finish(.{ .show_status = written.locator });
+    fn exported(self: *ExportFlow, name: []const u8) Step {
+        const text = std.fmt.bufPrint(&self.text_buf, EXPORTED_TO_FMT, .{name}) catch
+            return self.finish(.{ .show_status = name });
         return self.finish(.{ .show_status = text });
     }
 
@@ -108,7 +109,7 @@ test "export writes the named file and reports where" {
     var flow = ExportFlow.toFile("puzzle.txt");
     try testing.expectEqualStrings("puzzle.txt", flow.next(.start).export_puzzle);
     const expected = std.fmt.comptimePrint(EXPORTED_TO_FMT, .{"/docs/puzzle.txt"});
-    const wrote: step_mod.Wrote = .{ .ok = SaveTarget.other("/docs/puzzle.txt") };
+    const wrote: step_mod.Wrote = .{ .ok = SaveHandle.other("/docs/puzzle.txt") };
     try testing.expectEqualStrings(expected, flow.next(.{ .wrote = wrote }).show_status);
     try testing.expect(flow.next(.start) == .done);
 }

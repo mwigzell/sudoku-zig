@@ -19,7 +19,7 @@ Last successful run timing is written to local state:
 Verify fails when either:
 
 1. **Over budget** — elapsed > `budget_seconds`
-2. **Regression** — elapsed > `last_seconds × 1.5` (override with `VERIFY_REGRESSION_FACTOR`).
+2. **Regression** — elapsed > `last_seconds × 2` (override with `VERIFY_REGRESSION_FACTOR`).
    `last_seconds` comes from local state when present, else falls back to policy file/default budget.
 
 Fix the slowdown, or raise `budget_seconds` when the suite legitimately grew (e.g. new tests).

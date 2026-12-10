@@ -37,25 +37,25 @@ const hostApi = hostApiMod;
       return { ok: true, status: 204 };
     },
     "picked.sud",
-    { folder: "data_dir", boundFolder: "other" },
+    { folder: "data_dir", isDefault: true },
   );
   assert.equal(out.ok, true);
   assert.equal(calls[0].init.headers["X-Sudoku-Folder"], "data_dir", "the copy stays out of the visible folder");
-  assert.equal(calls[0].init.headers["X-Sudoku-Bound-Folder"], "other", "the page's bound kind travels with the write");
+  assert.equal(calls[0].init.headers["X-Sudoku-Default"], "true", "the platform's default flag travels with the write");
 }
 
-// The host answers the Folder it wrote; it may differ from the one asked for.
+// The host answers whether the file it wrote is the default file.
 {
-  const answer = { ok: true, status: 200, json: async () => ({ ok: true, folder: "data_dir" }) };
+  const answer = { ok: true, status: 200, json: async () => ({ ok: true, is_default: true }) };
   const out = await hostApi.persistCurrentFileBytes(new Uint8Array([3]), async () => answer, "a.sud", { folder: "default" });
-  assert.deepEqual(out, { ok: true, folder: "data_dir" });
+  assert.deepEqual(out, { ok: true, is_default: true });
 }
 
-// Nothing bound sends no bound header.
+// A file the platform does not call default sends no default header.
 {
   const calls = [];
   await hostApi.persistCurrentFileBytes(new Uint8Array([3]), async (url, init) => (calls.push(init), { ok: true, status: 204 }), "a.sud");
-  assert.equal(calls[0].headers["X-Sudoku-Bound-Folder"], undefined);
+  assert.equal(calls[0].headers["X-Sudoku-Default"], undefined);
   assert.equal(calls[0].headers["X-Sudoku-Folder"], "default");
 }
 
@@ -98,18 +98,18 @@ const hostApi = hostApiMod;
 // a body alone (or a bare 500) carries no reason and core only logs it.
 {
   const headers = { get: (name) => (name === "X-Sudoku-Refusal" ? "settings_unwritable" : null) };
-  const refused = await hostApi.forgetCurrentFile(true, async () => ({ ok: false, status: 500, headers }));
+  const refused = await hostApi.forgetLocator(true, async () => ({ ok: false, status: 500, headers }));
   assert.deepEqual(refused, { ok: false, error: "current-file forget failed: 500", reason: "settings_unwritable" });
 }
 
 {
-  const refused = await hostApi.forgetCurrentFile(true, async () => ({ ok: false, status: 500 }));
+  const refused = await hostApi.forgetLocator(true, async () => ({ ok: false, status: 500 }));
   assert.deepEqual(refused, { ok: false, error: "current-file forget failed: 500", reason: null }, "a refusal with no reason names none");
 }
 
 {
   const calls = [];
-  const forgot = await hostApi.forgetCurrentFile(true, async (url, init) => {
+  const forgot = await hostApi.forgetLocator(true, async (url, init) => {
     calls.push({ url, init });
     return { ok: true, status: 204 };
   });
@@ -123,7 +123,7 @@ const hostApi = hostApiMod;
 // so judging one is core's job, not this module's.
 {
   const headers = { get: (name) => (name === "X-Sudoku-Refusal" ? "store_said_no" : null) };
-  const refused = await hostApi.forgetCurrentFile(true, async () => ({ ok: false, status: 500, headers }));
+  const refused = await hostApi.forgetLocator(true, async () => ({ ok: false, status: 500, headers }));
   assert.equal(refused.reason, "store_said_no", "an unheard kind still reaches core verbatim");
   const refusedWrite = await hostApi.persistCurrentFileBytes(new Uint8Array([6]), async () => ({ ok: false, status: 500, headers }), "refused.sud");
   assert.equal(refusedWrite.reason, "store_said_no", "the write arm carries it the same way");
@@ -133,7 +133,7 @@ const hostApi = hostApiMod;
 // page hands core is the cause itself, not only the status code.
 {
   const headers = { get: (name) => (name === "X-Sudoku-Failure" ? "OutOfMemory" : null) };
-  const failed = await hostApi.forgetCurrentFile(true, async () => ({ ok: false, status: 500, headers }));
+  const failed = await hostApi.forgetLocator(true, async () => ({ ok: false, status: 500, headers }));
   assert.deepEqual(failed, { ok: false, error: "current-file forget failed: 500 (OutOfMemory)", reason: null });
   const failedWrite = await hostApi.persistCurrentFileBytes(
     new Uint8Array([7]),
@@ -141,4 +141,28 @@ const hostApi = hostApiMod;
     "unexplained.sud",
   );
   assert.equal(failedWrite.error, "current-file persist failed: 500 (OutOfMemory)", "the write arm carries it the same way");
+}
+
+// A media store file's Uri travels with the write; a path file sends no Uri header.
+{
+  const calls = [];
+  const record = async (url, init) => (calls.push(init), { ok: true, status: 204 });
+  const uri = "content://media/external/file/42";
+  await hostApi.persistCurrentFileBytes(new Uint8Array([3]), record, "a.sud", { folder: "data_dir", uri });
+  await hostApi.persistCurrentFileBytes(new Uint8Array([3]), record, "a.sud", { folder: "data_dir" });
+  assert.equal(calls[0].headers["X-Sudoku-Uri"], uri);
+  assert.equal(calls[1].headers["X-Sudoku-Uri"], undefined);
+}
+
+// A pointer write names the media store file and sends the host no bytes.
+{
+  const calls = [];
+  const record = async (url, init) => (calls.push(init), { ok: true, status: 204 });
+  const uri = "content://media/external/file/42";
+  const out = await hostApi.persistCurrentFilePointer(record, { locator: "a.sud", is_default: false, scheme: "media_store", uri }, "data_dir");
+  assert.equal(out.ok, true);
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].body, undefined);
+  assert.equal(calls[0].headers["X-Sudoku-Uri"], uri);
+  assert.equal(calls[0].headers["X-Sudoku-Filename"], "a.sud");
 }

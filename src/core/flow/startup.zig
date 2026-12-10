@@ -10,8 +10,8 @@ const file_session_mod = @import("file_session.zig");
 const save_mod = @import("save.zig");
 const forget_mod = @import("forget.zig");
 const startup_config = @import("../startup/config.zig");
-const save_target = @import("../save_target.zig");
-const SaveTarget = save_target.SaveTarget;
+const save_handle = @import("../save_handle.zig");
+const SaveHandle = save_handle.SaveHandle;
 const logger = @import("../logger.zig");
 const SavePolicy = @import("../file_policy.zig").SavePolicy;
 
@@ -35,7 +35,7 @@ const RESTORE_CANCELLED_REASON = "the restore read was cancelled";
 /// target. `current` is only borrowed for `init`, which hands it to the session to copy.
 pub const CurrentFile = struct {
     path: []const u8,
-    current: SaveTarget,
+    current: SaveHandle,
 };
 
 /// Fixed-size copy of a string the flow hands out in later steps.
@@ -92,7 +92,8 @@ pub const StartupFlow = struct {
             flow.has_current = true;
             flow.path.set(file.path);
             // The remembered file is the lane autosave follows, even when Auto Restore skips the read.
-            flow.session.setCurrentFile(file.current);
+            flow.session.setSaveHandle(file.current);
+            log.debug("remembered file: {s} is_default={}", .{ file.current.locator, file.current.is_default });
         }
         return flow;
     }
@@ -205,7 +206,7 @@ pub const StartupFlow = struct {
                     else => return self.fail(UNEXPECTED_INPUT_MSG),
                 };
                 self.phase = .forgetting;
-                return .{ .forget_current_file = .{ .path = self.path.get(), .delete = yes } };
+                return .{ .forget_locator = .{ .path = self.path.get(), .delete = yes } };
             },
             .forgetting => return switch (input) {
                 .forgot => |forgot| switch (forgot) {
@@ -237,11 +238,11 @@ pub const StartupFlow = struct {
 
     /// The new game's first write: its current file, else the platform's default target.
     fn startNewGameWrite(self: *StartupFlow) Step {
-        if (self.session.currentFile()) |current| return self.beginNewGameWrite(current);
+        if (self.session.saveHandle()) |current| return self.beginNewGameWrite(current);
         return .resolve_default_target;
     }
 
-    fn beginNewGameWrite(self: *StartupFlow, target: SaveTarget) Step {
+    fn beginNewGameWrite(self: *StartupFlow, target: SaveHandle) Step {
         self.write = save_mod.SaveFlow.newGame(self.session, target, SavePolicy.fromConfig(self.cfg));
         self.phase = .saving_new;
         const step = self.write.next(.start);
@@ -254,13 +255,13 @@ pub const StartupFlow = struct {
             self.text.set(s);
             break :blk self.text.get();
         } else null;
-        const label: ?SaveTarget = if (self.restored) self.session.currentFile() else null;
+        const label: ?SaveHandle = if (self.restored) self.session.saveHandle() else null;
         return step_mod.showGame(self.engine, self.cfg.*, shown, label);
     }
 
     /// Idle board with the welcome line; `phase` says what follows once it is drawn.
     fn showIdle(self: *StartupFlow, phase: Phase) Step {
-        self.session.setCurrentFile(null);
+        self.session.setSaveHandle(null);
         self.session.apply(.startup_idle);
         self.phase = phase;
         return step_mod.showGame(self.engine, self.cfg.*, startup_policy.IDLE_STARTUP_STATUS, null);
@@ -268,7 +269,7 @@ pub const StartupFlow = struct {
 
     fn restoreFailed(self: *StartupFlow, reason: []const u8) Step {
         // Read the name before `showIdle` clears the session's file.
-        const followed = self.session.currentFile() orelse SaveTarget.other("");
+        const followed = self.session.saveHandle() orelse SaveHandle.other("");
         const name = followed.displayName();
         log.err("restore of {s} failed: {s}", .{ name, reason });
         const text = std.fmt.bufPrint(&self.text.buf, RESTORE_FAILED_FMT, .{name}) catch RESTORE_FAILED_TITLE;
@@ -337,7 +338,7 @@ const Harness = struct {
 const restore_opts = Options{ .auto_restore = true, .auto_new = false, .difficulty = .easy };
 const test_file = CurrentFile{
     .path = "/data/game.sud",
-    .current = SaveTarget.other("/data/game.sud"),
+    .current = SaveHandle.other("/data/game.sud"),
 };
 
 test "startup with nothing to restore and no auto new shows the idle board" {
@@ -360,29 +361,27 @@ test "startup restore reads the file, shows the game and continues it" {
     const shown = f.next(.{ .read = .{ .file = .{ .bytes = bytes } } });
     try std.testing.expectEqualStrings("/data/game.sud", shown.show_game.file.?.locator);
     try std.testing.expectEqual(Step.done, f.next(.ack));
-    try std.testing.expectEqualStrings("/data/game.sud", h.session.currentFile().?.locator);
+    try std.testing.expectEqualStrings("/data/game.sud", h.session.saveHandle().?.locator);
     try std.testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, h.session.write_context);
 }
 
-test "startup restore keeps the kinds the platform remembered for the file" {
+test "startup restore keeps the default flag the platform remembered for the file" {
     var h = try Harness.init();
     defer h.deinit();
     const bytes = try Harness.saveBytes(open_line);
     defer std.testing.allocator.free(bytes);
     const remembered = CurrentFile{
         .path = "/current-file",
-        .current = SaveTarget.init(.data_dir, "game.sud", .other),
+        .current = SaveHandle.defaultFile("game.sud"),
     };
     var f = h.flow(restore_opts, remembered);
     // The remembered file is the lane autosave follows, even before the read.
-    try std.testing.expectEqual(save_target.Folder.data_dir, h.session.currentFile().?.folder);
+    try std.testing.expect(h.session.saveHandle().?.is_default);
     _ = f.next(.start);
     const shown = f.next(.{ .read = .{ .file = .{ .bytes = bytes } } }).show_game;
-    try std.testing.expectEqual(save_target.Folder.data_dir, shown.file.?.folder);
-    try std.testing.expectEqual(@as(?save_target.Folder, .other), shown.file.?.bound_folder);
-    const current = h.session.currentFile().?;
-    try std.testing.expectEqual(save_target.Folder.data_dir, current.folder);
-    try std.testing.expectEqual(@as(?save_target.Folder, .other), current.bound_folder);
+    try std.testing.expect(shown.file.?.is_default);
+    const current = h.session.saveHandle().?;
+    try std.testing.expect(current.is_default);
     try std.testing.expectEqualStrings("game.sud", current.locator);
 }
 
@@ -433,7 +432,7 @@ test "startup restore of a solved game asks, and New game writes the new game" {
     try std.testing.expect(!first.replace);
     const replace = f.next(.{ .wrote = .exists }).autosave;
     try std.testing.expect(replace.replace);
-    const wrote = f.next(.{ .wrote = .{ .ok = SaveTarget.other("/data/game.sud") } });
+    const wrote = f.next(.{ .wrote = .{ .ok = SaveHandle.other("/data/game.sud") } });
     try std.testing.expectEqualStrings(std.fmt.comptimePrint(policy.SAVED_TO_FMT, .{"/data/game.sud"}), wrote.show_status);
     try std.testing.expect(!h.engine.state.board.isSolved());
     try std.testing.expectEqual(policy.WriteContext.continuation, h.session.write_context);
@@ -446,7 +445,7 @@ test "startup new with auto save off writes nothing and leaves the load detached
     _ = f.next(.start);
     _ = f.next(.{ .generated = .{ .line = open_line } });
     try std.testing.expectEqual(Step.done, f.next(.ack));
-    try std.testing.expectEqualStrings("/data/game.sud", h.session.currentFile().?.locator);
+    try std.testing.expectEqualStrings("/data/game.sud", h.session.saveHandle().?.locator);
     try std.testing.expectEqual(@import("../file_policy.zig").WriteContext.detached, h.session.write_context);
 }
 
@@ -481,7 +480,7 @@ test "a generated game onto a remembered file asks before replacing, and Keep st
     try std.testing.expect(f.next(.{ .wrote = .exists }) == .prompt_message);
     const ended = f.next(.{ .pressed = step_mod.QUESTION_CANCEL });
     try std.testing.expectEqualStrings(policy.WRITE_CANCELLED_MSG, ended.show_status);
-    try std.testing.expectEqualStrings("/data/game.sud", h.session.currentFile().?.locator);
+    try std.testing.expectEqualStrings("/data/game.sud", h.session.saveHandle().?.locator);
     try std.testing.expectEqual(policy.WriteContext.detached, h.session.write_context);
 }
 
@@ -523,10 +522,10 @@ test "startup restore failure shows idle, asks to delete, then forgets the file"
         try std.testing.expectEqualStrings(RESTORE_FAILED_TITLE, asked.prompt_message.title);
         try std.testing.expectEqualStrings(std.fmt.comptimePrint(RESTORE_FAILED_FMT, .{"game.sud"}), asked.prompt_message.text);
         const forget = f.next(.{ .pressed = if (delete) step_mod.QUESTION_OK else step_mod.QUESTION_CANCEL });
-        try std.testing.expectEqualStrings("/data/game.sud", forget.forget_current_file.path);
-        try std.testing.expectEqual(delete, forget.forget_current_file.delete);
+        try std.testing.expectEqualStrings("/data/game.sud", forget.forget_locator.path);
+        try std.testing.expectEqual(delete, forget.forget_locator.delete);
         try std.testing.expectEqual(Step.done, f.next(.{ .forgot = .forgotten }));
-        try std.testing.expect(h.session.currentFile() == null);
+        try std.testing.expect(h.session.saveHandle() == null);
     }
 }
 
@@ -542,7 +541,7 @@ test "a refused forget ends startup on core's sentence for that refusal" {
         _ = f.next(.{ .read = .{ .failed = "readAll: FileNotFound" } });
         _ = f.next(.ack);
         const forget = f.next(.{ .pressed = step_mod.QUESTION_OK });
-        try std.testing.expect(forget == .forget_current_file);
+        try std.testing.expect(forget == .forget_locator);
         const ended = f.next(.{ .forgot = .{ .refused = case[0] } });
         try std.testing.expectEqualStrings(case[1], ended.show_status);
         try std.testing.expect(step_mod.isTerminal(ended));
@@ -597,10 +596,10 @@ test "startup new generates at the saved difficulty, shows the game and writes i
     const shown = f.next(.{ .generated = .{ .line = open_line } });
     try std.testing.expect(shown.show_game.file == null);
     try std.testing.expect(f.next(.ack) == .resolve_default_target);
-    const write = f.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).autosave;
+    const write = f.next(.{ .default_target = SaveHandle.other("sudoku.sud") }).autosave;
     try std.testing.expectEqualStrings("sudoku.sud", write.target.locator);
     try std.testing.expect(!write.replace);
-    const wrote = f.next(.{ .wrote = .{ .ok = SaveTarget.other("sudoku.sud") } });
+    const wrote = f.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } });
     try std.testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"}), wrote.show_status);
 }
 
@@ -651,7 +650,7 @@ test "startup new over an existing default file replaces it without asking" {
     const save_defaults = @import("../save_defaults.zig");
     var h = try Harness.init();
     defer h.deinit();
-    const target = SaveTarget.init(.default, save_defaults.DEFAULT_SAVE_FILE, null);
+    const target = SaveHandle.defaultFile(save_defaults.DEFAULT_SAVE_FILE);
     const current = CurrentFile{ .path = save_defaults.DEFAULT_SAVE_FILE, .current = target };
     var f = h.flow(.{ .auto_restore = false, .auto_new = true, .difficulty = .easy }, current);
     _ = f.next(.start);
