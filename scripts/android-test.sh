@@ -122,7 +122,8 @@ APP_APK_ON_DEVICE="/data/local/tmp/sudoku-app.apk"
 FAILURE_DIR="/data/local/tmp/sudoku-test-failure"
 # Present from backup until a complete restore; holds whether the save folder existed before the run.
 RESTORE_PENDING="$BACKUP/restore-pending"
-RUN_LIMIT_SECONDS=700
+# The full suite (34 tests) needs about 800 s on the emulator; this only guards a hung device.
+RUN_LIMIT_SECONDS=1200
 
 "$ADB" install -r "$APP_APK" >/dev/null
 "$ADB" shell am force-stop "$APP_PACKAGE"
