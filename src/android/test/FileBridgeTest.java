@@ -67,7 +67,9 @@ public final class FileBridgeTest {
     private static final Pattern DEFAULT_OR_RENAMED = Pattern.compile("sudoku( \\(\\d+\\))?\\.sud");
     /** Name typed into the create picker; the picker may add " (1)" if its folder already has one. */
     private static final String CHOSEN_NAME = "bridge-test.sud";
-    private static final String CHOSEN_NAME_LIKE = "bridge-test%.sud";
+    /** A puzzle export is a text file; the name tells it from a saved game. */
+    private static final String EXPORT_NAME = "bridge-test-puzzle.txt";
+    private static final String CHOSEN_NAME_LIKE = "bridge-test%";
     /** Auto Save on; `%b` is Auto Restore. */
     private static final String AUTO_SAVE_CONFIG_FMT =
         "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"system\",\"show_region\":false,"
@@ -785,6 +787,24 @@ public final class FileBridgeTest {
         save.click();
         awaitFileHashOtherThan(chosenPath, chosenHash);
         assertEquals("Save wrote the handle's file, not a second one", 0, defaultOrRenamedEntries().size());
+    }
+
+    @Test
+    public void exportingAPuzzleLeavesTheBoundFileAlone() throws IOException {
+        writeAutoSaveConfig(true);
+        launchApp();
+        startEasyGame();
+        awaitStoredIsDefault(true);
+        final String boundBefore = awaitBoundName();
+
+        need(By.text("File"), UI_WAIT_MS).click();
+        need(By.res("file-export"), UI_WAIT_MS).click();
+        saveInCreatePicker(EXPORT_NAME);
+        final String exportedPath = awaitChosenNamePath();
+        assertTrue("the puzzle is a text file: " + exportedPath, exportedPath.endsWith(".txt"));
+
+        assertEquals("the export bound no file", boundBefore, awaitBoundName());
+        awaitStoredIsDefault(true);
     }
 
     @Test

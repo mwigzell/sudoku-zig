@@ -171,7 +171,7 @@ for (const bound of ["", "sudoku.sud"]) {
 {
   // Open reads through the bridge's saved-game picker; closing it is a cancel.
   const bytes = new Uint8Array([2, 4, 6, 8]);
-  const opened = { ok: true, name: "bridge.sud", base64: Buffer.from(bytes).toString("base64"), is_default: true };
+  const opened = { ok: true, name: "bridge.sud", base64: Buffer.from(bytes).toString("base64"), target: saveHandle.init("bridge.sud", true) };
   const answers = [opened, { ok: false, cancelled: true }];
   const bridge = { open: async () => answers.shift() };
   const steps = androidSteps.androidSteps({ getCurrentTarget: () => null }, {}, bridge);
@@ -200,7 +200,7 @@ for (const bound of ["", "sudoku.sud"]) {
   const picked = await steps.importPuzzle(null);
   assert.equal(new TextDecoder().decode(picked.bytes), puzzle);
   assert.equal(picked.name, "picked.txt");
-  assert.deepEqual(picked.target, saveHandle.init("picked.txt", false));
+  assert.equal(picked.target, undefined, "an import binds no file");
   assert.deepEqual(await steps.exportPuzzle("sudoku.txt"), { ok: true, name: "written.txt" });
   assert.deepEqual(exported, [[puzzle, "sudoku.txt"]]);
 }
@@ -214,8 +214,8 @@ console.log("android_steps.test.mjs OK");
   const hostUris = [];
   const hostBodies = [];
   const bridge = {
-    autosave: (_b64, suggestedName) => ({ ok: true, name: suggestedName, uri }),
-    open: () => ({ ok: true, name: "bridge.sud", base64: Buffer.from([2]).toString("base64"), uri }),
+    autosave: (_b64, suggestedName) => ({ ok: true, name: suggestedName, target: saveHandle.init(suggestedName, false, uri) }),
+    open: () => ({ ok: true, name: "bridge.sud", base64: Buffer.from([2]).toString("base64"), target: saveHandle.init("bridge.sud", false, uri) }),
     targetFileExists: (target) => target.scheme === "media_store",
     defaultFileExists: () => false,
   };
@@ -251,4 +251,13 @@ console.log("android_steps.test.mjs OK");
   const read = await steps.restore("./current-file");
   assert.deepEqual(read, { ok: true, bytes: new Uint8Array([4, 2]) });
   assert.deepEqual(hostFetches, []);
+}
+
+{
+  // An open answer carries core's whole SaveHandle as `target`; the page hands it on unchanged.
+  const target = { locator: "bridge.sud", is_default: false, scheme: "media_store", uri: "content://media/external/file/9" };
+  const bridge = { open: () => ({ ok: true, name: "bridge.sud", base64: Buffer.from([2]).toString("base64"), target }) };
+  const steps = androidSteps.androidSteps({ getCurrentTarget: () => null }, {}, bridge);
+  const picked = await steps.open(null);
+  assert.deepEqual(picked.target, target);
 }

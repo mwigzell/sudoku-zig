@@ -359,6 +359,11 @@ function browserWindow(world) {
   return win;
 }
 
+/** The SaveHandle the Java bridge answers for a file it bound, by name. */
+function boundTarget(name) {
+  return { locator: name, is_default: false, scheme: "media_store", uri: mediaUri(name) };
+}
+
 /** The Java file bridge's behaviour (`MainActivity.AndroidFileBridge`) over the world's folder. */
 function androidBridge(world) {
   const base64 = (b64) => Uint8Array.from(Buffer.from(b64, "base64"));
@@ -366,7 +371,7 @@ function androidBridge(world) {
     if (world.taken.has(name)) return { ok: false, reason: "taken", name };
     const out = world.writeFile(name, base64(b64));
     if (out.ok && bind) world.bound = name;
-    return out.ok && bind ? { ...out, uri: mediaUri(name) } : out;
+    return out.ok && bind ? { ...out, target: boundTarget(name) } : out;
   };
   /** The file core's target names, by its Uri; null when it names none. */
   const targetFile = (target) => (target?.scheme === "media_store" ? target.uri.slice(MEDIA_URI_PREFIX.length) : null);
@@ -381,7 +386,7 @@ function androidBridge(world) {
     if (world.failReads.has(pick)) return { ok: false, error: FAILED_REASON };
     if (bind) world.bound = pick;
     const read = { ok: true, base64: Buffer.from(world.files.get(pick)).toString("base64"), name: pick };
-    return bind ? { ...read, uri: mediaUri(pick) } : read;
+    return bind ? { ...read, target: boundTarget(pick) } : read;
   };
   return {
     save: (b64, name, target) => {

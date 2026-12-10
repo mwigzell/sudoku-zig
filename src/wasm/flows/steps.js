@@ -65,27 +65,26 @@ function showRefusal(ctx, refused) {
  * @param {StepContext} ctx
  * @param {((bytes: Uint8Array) => Promise<WriteResult>) | null} writeUserFile
  * @param {string} name the file core named, kept when the platform names none
- * @param {{ folder: import("../types").Folder, isDefault?: () => boolean }} options
- *   `folder` is the Folder asked of the host; `isDefault` reads whether the platform says the player's file
- *   is its default, once that file is written; the result carries the one SaveHandle
+ * @param {{ folder: import("../types").Folder }} options
+ *   `folder` is the Folder asked of the host; the result carries the one SaveHandle: the platform's own
+ *   when its answer carries one, else web's bare-name handle
  * @returns {Promise<WriteResult>}
  */
-export async function writeGame(ctx, writeUserFile, name, { folder, isDefault = () => false }) {
+export async function writeGame(ctx, writeUserFile, name, { folder }) {
   const serialized = ctx.game.toSaveFormat();
   if (!serialized.ok) return serialized;
   let written = name;
-  /** @type {string | null} */
-  let uri = null;
+  /** @type {import("../types").SaveHandle | undefined} */
+  let bridgeTarget;
   if (writeUserFile) {
     const saved = await writeUserFile(serialized.bytes);
     if (!saved?.ok) return saved ?? { ok: false };
     if (typeof saved.name === "string" && saved.name.length > 0) written = saved.name;
-    if (typeof saved.uri === "string" && saved.uri.length > 0) uri = saved.uri;
+    bridgeTarget = saved.target;
   }
-  const where = { folder, isDefault: isDefault(), uri };
-  const hosted = uri
-    ? await hostApi.persistCurrentFilePointer(ctx.fetchFn, written, { ...where, uri })
-    : await hostApi.persistCurrentFileBytes(serialized.bytes, ctx.fetchFn, written, where);
+  const hosted = bridgeTarget
+    ? await hostApi.persistCurrentFilePointer(ctx.fetchFn, bridgeTarget, folder)
+    : await hostApi.persistCurrentFileBytes(serialized.bytes, ctx.fetchFn, written, { folder });
   if (hosted.ok === false) {
     // A refuse the host named is core's to word: the answer carries the kind and no text of the
     // page's own. Any other failure shows the host's words, and the reason still travels to core.
@@ -94,7 +93,7 @@ export async function writeGame(ctx, writeUserFile, name, { folder, isDefault = 
     return { ok: false, error: hosted.error };
   }
   sessionMod.showCurrentFileLabel(written);
-  const target = saveHandle.init(written, hosted.is_default === true, uri);
+  const target = bridgeTarget ?? saveHandle.init(written, hosted.is_default === true);
   return { ok: true, name: written, target };
 }
 

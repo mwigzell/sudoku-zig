@@ -458,14 +458,19 @@ public final class MainActivity extends Activity {
         }, remaining);
     }
 
-    /** A save succeeded; `is_default` says whether `uri` is the platform's default file. */
-    private BridgeResult savedTo(String name, Uri uri) {
-        return BridgeResult.saved(name, uri, isDefaultFile(uri));
+    /** The handle for the file at `uri` that the call just bound as current. */
+    private SaveHandle boundHandle(String name, Uri uri) {
+        return SaveHandle.made(name, uri, isDefaultFile(uri));
     }
 
-    /** An open succeeded; `is_default` says whether `uri` is the platform's default file. */
+    /** A save to `uri` succeeded and bound it. */
+    private BridgeResult savedTo(String name, Uri uri) {
+        return BridgeResult.saved(name, boundHandle(name, uri));
+    }
+
+    /** An open of `uri` succeeded and bound it. */
     private BridgeResult openedFrom(String name, String base64, Uri uri) {
-        return BridgeResult.opened(name, base64, uri, isDefaultFile(uri));
+        return BridgeResult.opened(name, base64, boundHandle(name, uri));
     }
 
     /**
@@ -616,6 +621,7 @@ public final class MainActivity extends Activity {
             final byte[] bytes = readAllBytes(uri);
             if (bytes == null) return BridgeResult.failed(BridgeFailure.OPEN);
             final String base64 = Base64.encodeToString(bytes, Base64.NO_WRAP);
+            if (!bindsFile) return BridgeResult.opened(name, base64, null);
             return openedFrom(name, base64, uri);
         } catch (IOException err) {
             return BridgeResult.failed(BridgeFailure.OPEN, err);
@@ -719,7 +725,7 @@ public final class MainActivity extends Activity {
         if (!bindsFile) {
             final BridgeResult failed = writeBytes(uri, bytes);
             // A picker-created file cannot be gone; map it so GONE never reaches the bridge.
-            if (failed == null) return savedTo(name, uri);
+            if (failed == null) return BridgeResult.saved(name, null);
             return failed.isGone() ? BridgeResult.failed(BridgeFailure.SAVE) : failed;
         }
         rememberPersistedPermission(result);

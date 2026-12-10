@@ -10,7 +10,8 @@ import org.json.JSONObject;
 
 /**
  * Core's SaveHandle as the page hands it over the bridge: one JSON string per call (`save_handle.zig`).
- * Java never builds one; it reads the file a target names and reports results as plain fields.
+ * Java reads the target the page sends, and builds one for a file it just saved or opened, so the answer
+ * carries the whole handle and the page never rebuilds it from loose fields.
  */
 final class SaveHandle {
     private static final String LOG_IDENTITY = "SudokuSaveHandle";
@@ -38,6 +39,33 @@ final class SaveHandle {
         this.isDefault = isDefault;
         this.scheme = scheme;
         this.uri = uri;
+    }
+
+    /**
+     * The handle for a file the bridge just saved or opened.
+     *
+     * @param name the file's display name, which is its locator
+     * @param uri the file's media store or document Uri
+     * @param isDefault whether the file is the platform's default file
+     * @return the media store handle for that file
+     */
+    static SaveHandle made(String name, Uri uri, boolean isDefault) {
+        return new SaveHandle(name, isDefault, SCHEME_MEDIA_STORE, uri.toString());
+    }
+
+    /**
+     * This handle as core's SaveHandle JSON, the shape the page hands back to core unchanged.
+     *
+     * @return the JSON text
+     * @throws JSONException when a member cannot be encoded
+     */
+    String toJson() throws JSONException {
+        final JSONObject wire = new JSONObject();
+        wire.put(KEY_LOCATOR, locator);
+        wire.put(KEY_IS_DEFAULT, isDefault);
+        wire.put(KEY_SCHEME, scheme);
+        if (!uri.isEmpty()) wire.put(KEY_URI, uri);
+        return wire.toString();
     }
 
     /**

@@ -211,7 +211,7 @@ export type SaveHandle =
  * `taken` that this install may not write the file, `writtenNotCurrent` that the bytes landed but
  * the settings store refused to name them the current file (core words that outcome). */
 export type WriteResult =
-  | { ok: true; name?: string; uri?: string; target?: SaveHandle }
+  | { ok: true; name?: string; target?: SaveHandle }
   | {
       ok: false;
       exists?: boolean;
@@ -286,7 +286,7 @@ export type FlowOutcome = { kind: "show_status"; text: string } | { kind: "done"
 /** What an Android bridge save or open reports; `taken` means this install may not write the file (an earlier
  * install created it, or its permission is gone). */
 export type AndroidBridgeResult =
-  | { ok: true; name?: string; base64?: string; is_default?: boolean; uri?: string }
+  | { ok: true; name?: string; base64?: string; target?: SaveHandle }
   | { ok: false; cancelled?: boolean; reason?: "cancelled" | "taken"; name?: string; error?: string };
 
 /** Android WebView file bridge (`android_bridge.js` over the Java `__SudokuAndroidBridge`); absent elsewhere. */

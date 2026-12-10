@@ -51,8 +51,8 @@ function base64ToBytes(base64) {
 function bridgeWrote(out, name) {
   if (out?.ok === true) {
     const named = typeof out.name === "string" && out.name.length > 0 ? { name: out.name } : {};
-    const hosted = typeof out.uri === "string" && out.uri.length > 0 ? { uri: out.uri } : {};
-    return { ok: true, ...named, ...hosted };
+    const bound = out.target ? { target: out.target } : {};
+    return { ok: true, ...named, ...bound };
   }
   if (out?.reason === BRIDGE_TAKEN) return { ok: false, taken: { name: out.name ?? name } };
   if (out?.cancelled === true || out?.reason === BRIDGE_CANCELLED) return { ok: false, cancelled: true };
@@ -74,13 +74,8 @@ export function androidSteps(game, session, bridge, options = {}) {
    * @param {string} name
    */
   const writeThroughBridge = (call, name) => {
-    let isDefault = false;
-    const writeUserFile = async (/** @type {Uint8Array} */ bytes) => {
-      const out = await call(bytesToBase64(bytes));
-      isDefault = out?.ok === true && out.is_default === true;
-      return bridgeWrote(out, name);
-    };
-    return steps.writeGame(ctx, writeUserFile, name, { folder: FOLDER.DATA_DIR, isDefault: () => isDefault });
+    const writeUserFile = async (/** @type {Uint8Array} */ bytes) => bridgeWrote(await call(bytesToBase64(bytes)), name);
+    return steps.writeGame(ctx, writeUserFile, name, { folder: FOLDER.DATA_DIR });
   };
   /**
    * Read the file the bridge's picker returns.
@@ -94,8 +89,7 @@ export function androidSteps(game, session, bridge, options = {}) {
       return { ok: false, error: out?.error };
     }
     if (typeof out.base64 !== "string" || typeof out.name !== "string") return { ok: false, error: INVALID_PAYLOAD_REASON };
-    const target = saveHandle.init(out.name, out.is_default === true, out.uri ?? null);
-    return { ok: true, bytes: base64ToBytes(out.base64), name: out.name, target };
+    return { ok: true, bytes: base64ToBytes(out.base64), name: out.name, target: out.target };
   };
 
   const shared = steps.sharedSteps(ctx);

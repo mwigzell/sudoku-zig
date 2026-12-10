@@ -1,6 +1,5 @@
 package com.wigzell.sudoku_zig;
 
-import android.net.Uri;
 import android.util.Log;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -16,15 +15,14 @@ final class BridgeResult {
     private static final String KEY_ERROR = "error";
     private static final String KEY_REASON = "reason";
     private static final String KEY_NAME = "name";
-    private static final String KEY_IS_DEFAULT = "is_default";
-    private static final String KEY_URI = "uri";
+    private static final String KEY_TARGET = "target";
     private static final String KEY_BASE64 = "base64";
     /** Bridge reason: this install may not write the file (an earlier install created it, or its permission is gone). */
     private static final String REASON_TAKEN = "taken";
     private static final String JSON_FAILED_FALLBACK = "{\"" + KEY_OK + "\":false}";
 
     /** The bound file's backing is gone. Internal: a caller unbinds and falls back; it never reaches the page. */
-    static final BridgeResult GONE = new BridgeResult(false, false, null, null, null, null, null, false);
+    static final BridgeResult GONE = new BridgeResult(false, false, null, null, null, null, null);
 
     private final boolean ok;
     private final boolean cancelled;
@@ -36,52 +34,48 @@ final class BridgeResult {
     private final String name;
     /** The file's bytes, Base64; null unless the call read a file. */
     private final String base64;
-    /** The file's MediaStore or document Uri text; null when the call produced no file. */
-    private final String uri;
-    /** Whether the file is the platform's default file. */
-    private final boolean isDefault;
+    /** Core's SaveHandle for the file this call bound as current; null when it bound none (cancel, failure, puzzle import or export). */
+    private final SaveHandle target;
 
     private BridgeResult(
-        boolean ok, boolean cancelled, String error, String reason, String name, String base64, String uri,
-        boolean isDefault) {
+        boolean ok, boolean cancelled, String error, String reason, String name, String base64, SaveHandle target) {
         this.ok = ok;
         this.cancelled = cancelled;
         this.error = error;
         this.reason = reason;
         this.name = name;
         this.base64 = base64;
-        this.uri = uri;
-        this.isDefault = isDefault;
+        this.target = target;
     }
 
-    /** A save succeeded: `uri` now holds the game. */
-    static BridgeResult saved(String name, Uri uri, boolean isDefault) {
-        return new BridgeResult(true, false, null, null, name, null, uri.toString(), isDefault);
+    /** A save succeeded: `target` (null for a puzzle export, which binds no file) now holds the data. */
+    static BridgeResult saved(String name, SaveHandle target) {
+        return new BridgeResult(true, false, null, null, name, null, target);
     }
 
-    /** A saved game was read from `uri`. */
-    static BridgeResult opened(String name, String base64, Uri uri, boolean isDefault) {
-        return new BridgeResult(true, false, null, null, name, base64, uri.toString(), isDefault);
+    /** A file was read: a saved game bound as `target`, or a puzzle import when `target` is null. */
+    static BridgeResult opened(String name, String base64, SaveHandle target) {
+        return new BridgeResult(true, false, null, null, name, base64, target);
     }
 
     /** The player backed out of a picker. */
     static BridgeResult cancelled() {
-        return new BridgeResult(false, true, null, null, null, null, null, false);
+        return new BridgeResult(false, true, null, null, null, null, null);
     }
 
     /** The call failed for `kind`. */
     static BridgeResult failed(BridgeFailure kind) {
-        return new BridgeResult(false, false, kind.wire, null, null, null, null, false);
+        return new BridgeResult(false, false, kind.wire, null, null, null, null);
     }
 
     /** The call failed for `kind` with `cause`, which the page logs beside the kind. */
     static BridgeResult failed(BridgeFailure kind, Throwable cause) {
-        return new BridgeResult(false, false, kind.wire + ": " + cause, null, null, null, null, false);
+        return new BridgeResult(false, false, kind.wire + ": " + cause, null, null, null, null);
     }
 
     /** This install may not write the file named `name`. */
     static BridgeResult taken(String name) {
-        return new BridgeResult(false, false, null, REASON_TAKEN, name, null, null, false);
+        return new BridgeResult(false, false, null, REASON_TAKEN, name, null, null);
     }
 
     /** Whether this is {@link #GONE}. */
@@ -99,10 +93,7 @@ final class BridgeResult {
             if (reason != null) out.put(KEY_REASON, reason);
             if (name != null) out.put(KEY_NAME, name);
             if (base64 != null) out.put(KEY_BASE64, base64);
-            if (uri != null) {
-                out.put(KEY_IS_DEFAULT, isDefault);
-                out.put(KEY_URI, uri);
-            }
+            if (target != null) out.put(KEY_TARGET, new JSONObject(target.toJson()));
         } catch (JSONException err) {
             Log.e(LOG_IDENTITY, "bridge result JSON failed: " + err);
             return JSON_FAILED_FALLBACK;

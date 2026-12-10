@@ -174,12 +174,13 @@ export function persistCurrentFileBytes(bytes, fetchFn = globalThis.fetch, saveN
  * Tell the host which media store file is now current, without sending bytes: the app's bridge wrote
  * the player's file, which is the only copy of the game.
  * @param {typeof fetch} fetchFn
- * @param {string} saveName the file's name, which the host stores as the pointer's locator
- * @param {CurrentFileWhere & { uri: string }} where `uri` names the media store file
+ * @param {import("./types").SaveHandle} target the SaveHandle the bridge answered; its locator, default flag and Uri go to the host
+ * @param {import("./types").Folder} folder the Folder asked of the host
  * @returns {Promise<import("./types").PointerWriteResult>}
  */
-export function persistCurrentFilePointer(fetchFn, saveName, where) {
-  return postCurrentFile(undefined, fetchFn, saveName, where);
+export function persistCurrentFilePointer(fetchFn, target, folder) {
+  const where = { folder, isDefault: target.is_default, uri: target.scheme === "media_store" ? target.uri : null };
+  return postCurrentFile(undefined, fetchFn, target.locator, where);
 }
 
 /**

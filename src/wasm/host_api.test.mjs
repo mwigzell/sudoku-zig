@@ -159,7 +159,7 @@ const hostApi = hostApiMod;
   const calls = [];
   const record = async (url, init) => (calls.push(init), { ok: true, status: 204 });
   const uri = "content://media/external/file/42";
-  const out = await hostApi.persistCurrentFilePointer(record, "a.sud", { folder: "data_dir", isDefault: false, uri });
+  const out = await hostApi.persistCurrentFilePointer(record, { locator: "a.sud", is_default: false, scheme: "media_store", uri }, "data_dir");
   assert.equal(out.ok, true);
   assert.equal(calls[0].method, "POST");
   assert.equal(calls[0].body, undefined);
