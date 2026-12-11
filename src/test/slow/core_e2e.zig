@@ -226,6 +226,7 @@ test "core_e2e: given_a_game_when_new_then_board_and_history_reset" {
         "m",
         "5", // menu → New
         "2", // difficulty dialog → Medium (fresh generated puzzle)
+        "2", // generated puzzle offer → Continue
         "1", // Replace file? → Replace (the new game overwrites the default file)
         "quit",
     };
@@ -764,6 +765,7 @@ test "core_e2e: given_a_game_when_new_with_puzzle_then_board_replaced_history_cl
         "m",
         "5",
         "2",
+        "2", // generated puzzle offer → Continue
         "1", // Replace file? → Replace (the new game overwrites the default file)
         "quit",
     };
@@ -793,6 +795,7 @@ test "core_e2e: given_a_game_when_new_without_puzzle_then_generates_at_difficult
         "m",
         "5",
         "1",
+        "2", // generated puzzle offer → Continue
         "1", // Replace file? → Replace (the new game overwrites the default file)
         "quit",
     };
