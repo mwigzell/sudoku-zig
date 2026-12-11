@@ -377,6 +377,12 @@ _Avoid_: the agent accepting, ticking acceptance criteria or closing the issue
 The person who decides accept or drop, triages issues, can stop a run at any moment, and is the only actor who may commission or settle one. Not an agent session or the model's role.
 _Avoid_: "the user" (ambiguous with the player)
 
+### Page layout
+
+**Layout floor**:
+The smallest device the page layout is designed for: 360x720 in portrait, 720x360 in landscape. Nothing below it is calculated.
+_Avoid_: board floor (the board's minimum width is one of its parts, not the concept)
+
 ## Architectural Decisions
 
 See `docs/adr/` for numbered ADRs as cross-cutting decisions are recorded (e.g., ADR-0010 structured wasm boundary, ADR-0011 layer ownership, ADR-0014 persistent settings and in-app editing, ADR-0013 Android entry options, ADR-0019 core owns the selection and the frame, ADR-0023 core owns the status line).
