@@ -55,7 +55,8 @@ fn countSearch(work: *board.Board, start: usize, limit: usize, count: *usize) vo
 }
 
 fn search(work: *board.Board, start: usize) bool {
-    const slot = nextEmpty(work, start) orelse return true;
+    _ = start;
+    const slot = nextEmptyMRV(work) orelse return true;
     var digit: u8 = 1;
     while (digit <= 9) : (digit += 1) {
         const val = cell.rawToCellValue(digit);
@@ -66,7 +67,7 @@ fn search(work: *board.Board, start: usize) bool {
             work.refreshConflictsForCell(slot.row, slot.col);
             continue;
         }
-        if (search(work, slot.idx + 1)) return true;
+        if (search(work, 0)) return true;
         work.setCell(slot.row, slot.col, .zero) catch unreachable;
         work.refreshConflictsForCell(slot.row, slot.col);
     }
@@ -115,17 +116,6 @@ fn nextEmptyMRV(work: *board.Board) ?SearchSlot {
         }
     }
     return best;
-}
-
-fn nextEmpty(work: *const board.Board, start: usize) ?struct { row: u4, col: u4, idx: usize } {
-    var i = start;
-    while (i < board.CELL_COUNT) : (i += 1) {
-        const row: u4 = @intCast(@divTrunc(i, board.DIMENSION_SIZE));
-        const col: u4 = @intCast(@mod(i, board.DIMENSION_SIZE));
-        if (work.isGiven(row, col)) continue;
-        if (work.getCellValue(row, col) == .zero) return .{ .row = row, .col = col, .idx = i };
-    }
-    return null;
 }
 
 const easy = "003020600900305001001806400008102900700000008006708200002609500800203009005010300";
