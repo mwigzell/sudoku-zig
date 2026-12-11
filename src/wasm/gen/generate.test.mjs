@@ -190,6 +190,7 @@ for (const [platform, makeSteps] of PLATFORMS) {
   let shownRows = [];
   modal.waitForContinue = async () => {
     shownRows = progressRowsEl._children.filter((c) => c.classList?._set?.has("gen-progress-row") && !c.hidden).map((c) => c.textContent);
+    return "continue";
   };
   const session = { legend: { new: true }, state: game.getState() };
   const outcome = await stepRunner.runCommand(game, { action: "new", difficulty: "easy" }, makeSteps(game, session, { generatingModal: modal }));

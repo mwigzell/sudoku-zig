@@ -8,6 +8,7 @@ const game_engine = @import("../engine/game_engine.zig");
 const frame_mod = @import("../frame.zig");
 const forget_mod = @import("forget.zig");
 const SaveHandle = @import("../save_handle.zig").SaveHandle;
+const board_mod = @import("../board/board.zig");
 
 /// What a prompt is about; front ends mark it with its icon.
 pub const MessageType = enum { information, warning, @"error" };
@@ -99,6 +100,8 @@ pub const Step = union(enum) {
     show_game: ShowGame,
     /// Generate a puzzle at this difficulty and report it.
     generate_game: puzzle_gen.Difficulty,
+    /// A generated puzzle is ready; offer Retry or Continue; answered with `pressed` (`GENERATED_RETRY`, `GENERATED_CONTINUE`).
+    generated_ready: GeneratedReady,
     /// Stop restoring this current file at startup; answered with `forgot`.
     forget_locator: ForgetLocator,
     /// Store this Config in `config.json`.
@@ -189,6 +192,92 @@ pub const Forgot = union(enum) {
     refused: forget_mod.Refusal,
     /// The platform could not carry the forget out and named no refusal; core logs the reason.
     failed: []const u8,
+};
+
+/// Button indices of the Generating dialog: Cancel, Retry, Continue.
+pub const GENERATED_CANCEL: usize = 0;
+pub const GENERATED_RETRY: usize = 1;
+pub const GENERATED_CONTINUE: usize = 2;
+
+/// Which Generating dialog buttons the player can press; core decides, every arm draws it.
+pub const GeneratingDialog = struct {
+    cancel: bool,
+    retry: bool,
+    @"continue": bool,
+
+    /// While a puzzle is generating only Cancel works.
+    pub fn running() GeneratingDialog {
+        return .{ .cancel = true, .retry = false, .@"continue" = false };
+    }
+
+    /// Once a puzzle is ready Cancel is grey; Retry and Continue work.
+    pub fn ready() GeneratingDialog {
+        return .{ .cancel = false, .retry = true, .@"continue" = true };
+    }
+
+    /// The labels of the enabled buttons, in dialog order, written into `out`; returns the used part.
+    pub fn enabledLabels(self: GeneratingDialog, out: *[GENERATING_BUTTON_COUNT][]const u8) []const []const u8 {
+        var n: usize = 0;
+        if (self.cancel) {
+            out[n] = GENERATED_CANCEL_LABEL;
+            n += 1;
+        }
+        if (self.retry) {
+            out[n] = GENERATED_RETRY_LABEL;
+            n += 1;
+        }
+        if (self.@"continue") {
+            out[n] = GENERATED_CONTINUE_LABEL;
+            n += 1;
+        }
+        return out[0..n];
+    }
+};
+
+pub const GENERATING_BUTTON_COUNT: usize = 3;
+pub const GENERATED_CANCEL_LABEL: []const u8 = "Cancel";
+pub const GENERATED_RETRY_LABEL: []const u8 = "Retry";
+pub const GENERATED_CONTINUE_LABEL: []const u8 = "Continue";
+
+/// The puzzle on offer after generation, with the dialog's enabled buttons.
+pub const GeneratedReady = struct {
+    /// The generated puzzle, one line.
+    line: []const u8,
+    /// The buttons the player can press.
+    dialog: GeneratingDialog,
+
+    /// The offer as a prompt for a front end with no Generating modal: the enabled buttons (see `GeneratingDialog.ready`), Retry then Continue.
+    pub fn prompt() PromptMessage {
+        return .{
+            .type = .information,
+            .title = puzzle_gen.GENERATING_TITLE,
+            .text = puzzle_gen.GENERATING_DONE_MSG,
+            .buttons = &.{ GENERATED_RETRY_LABEL, GENERATED_CONTINUE_LABEL },
+        };
+    }
+
+    /// The dialog answer (`GENERATED_RETRY` or `GENERATED_CONTINUE`) for the button index pressed on `prompt()`.
+    pub fn answerFor(pressed_index: usize) usize {
+        return if (pressed_index == 0) GENERATED_RETRY else GENERATED_CONTINUE;
+    }
+};
+
+/// The puzzle a flow is offering, copied because the adapter's slice may not outlive its step.
+pub const GeneratedOffer = struct {
+    buf: [board_mod.CELL_COUNT]u8 = undefined,
+    len: usize = 0,
+
+    /// Keep `puzzle` and return the `generated_ready` step that offers it.
+    pub fn make(self: *GeneratedOffer, puzzle: []const u8) Step {
+        self.len = @min(puzzle.len, self.buf.len);
+        @memcpy(self.buf[0..self.len], puzzle[0..self.len]);
+        return .{ .generated_ready = .{ .line = self.line(), .dialog = GeneratingDialog.ready() } };
+    }
+
+    /// The puzzle on offer.
+    pub fn line(self: *const GeneratedOffer) []const u8 {
+        return self.buf[0..self.len];
+    }
 };
 
 /// Outcome of a `generate` step.

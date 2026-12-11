@@ -41,9 +41,9 @@
         "puzzle_line": "483921657967345821251876493548132976729504138136798245372689514814253769695417382",
         "moves": [{"row": 4, "col": 4, "digit": 6}]
       },
-      "answers": [true],
+      "answers": [true, true],
       "steps": [{"relaunch": true}],
-      "expect": {"questions": 1, "solved_after_startup": false, "written": ["startup.sud"], "probes": []}
+      "expect": {"questions": 2, "solved_after_startup": false, "written": ["startup.sud"], "probes": []}
     },
     {
       "name": "auto_save_toggle_then_autosave",
@@ -828,7 +828,7 @@
       "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
       "summary": "New after Open writes the new game immediately, asking once before replacing the opened file; the next move autosaves without asking.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
-      "answers": [true],
+      "answers": [true, true],
       "steps": [
         {
           "open": {
@@ -841,7 +841,7 @@
         {"fill": {"row": 0, "col": 0, "digit": 4}}
       ],
       "expect": {
-        "questions": 1,
+        "questions": 2,
         "written": ["game.sud", "game.sud", "game.sud"],
         "legend": {"undo": true},
         "probes": [
@@ -873,13 +873,20 @@
       "name": "startup_new_game",
       "summary": "With Auto New on and Auto Save off, startup generates a new game and writes nothing.",
       "config": {"auto_new": true, "difficulty": "medium"},
-      "expect": {"questions": 0, "errors": 0, "written": []}
+      "expect": {"questions": 1, "errors": 0, "written": []}
+    },
+    {
+      "name": "startup_generated_retry",
+      "summary": "With Auto New on, Retry on the generated puzzle generates another at the same difficulty; Continue shows it.",
+      "config": {"auto_new": true, "difficulty": "medium"},
+      "answers": [false, true],
+      "expect": {"questions": 2, "errors": 0, "written": []}
     },
     {
       "name": "startup_new_game_auto_saves",
       "summary": "With Auto New and Auto Save on, a fresh install's generated game is written to the default file before the first move.",
       "config": {"auto_new": true, "auto_save": true, "difficulty": "medium"},
-      "expect": {"questions": 0, "errors": 0, "solved_after_startup": false, "written": ["sudoku.sud"]}
+      "expect": {"questions": 1, "errors": 0, "solved_after_startup": false, "written": ["sudoku.sud"]}
     },
     {
       "name": "startup_new_onto_a_remembered_file_asks",
@@ -889,8 +896,8 @@
         "name": "mine.sud",
         "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
       },
-      "answers": [true],
-      "expect": {"questions": 1, "written": ["mine.sud"], "probes": []}
+      "answers": [true, true],
+      "expect": {"questions": 2, "written": ["mine.sud"], "probes": []}
     },
     {
       "name": "startup_new_onto_an_existing_default_file_declined",
@@ -902,8 +909,8 @@
           "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
         }
       ],
-      "answers": [false],
-      "expect": {"questions": 1, "written": [], "probes": []}
+      "answers": [true, false],
+      "expect": {"questions": 2, "written": [], "probes": []}
     },
     {
       "name": "startup_new_onto_an_existing_default_file_replaces",
@@ -915,7 +922,7 @@
           "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
         }
       ],
-      "expect": {"questions": 0, "written": ["sudoku.sud"]}
+      "expect": {"questions": 1, "written": ["sudoku.sud"]}
     },
     {
       "name": "startup_generation_failed",
@@ -973,6 +980,14 @@
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"new": "medium"}],
       "expect": {"errors": 0, "legend": {"undo": false}}
+    },
+    {
+      "name": "new_generated_retry",
+      "summary": "New: Retry on the generated puzzle generates another at the chosen difficulty; Continue replaces the board.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": [false, true],
+      "steps": [{"new": "medium"}],
+      "expect": {"questions": 2, "errors": 0, "legend": {"undo": false}}
     },
     {
       "name": "new_puzzle_line",
@@ -1088,8 +1103,8 @@
         {"new": "easy"},
         {"save": true}
       ],
-      "answers": [false],
-      "expect": {"questions": 1, "written": []}
+      "answers": [true, false],
+      "expect": {"questions": 2, "written": []}
     },
     {
       "name": "save_default_exists_asks",

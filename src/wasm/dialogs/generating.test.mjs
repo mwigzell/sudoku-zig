@@ -68,16 +68,39 @@ function makeContinueBtn() {
   const continueBtn = makeContinueBtn();
   const modal = wireModal({ genText, el, continueBtn, spinnerEl, msgEl });
 
-  const running = generating.runWithGeneratingDialog(modal, asFake(async () => ({ ok: true, value: 42 })));
-  await flushDialogPaint();
+  const out = /** @type {any} */ (await generating.runWithGeneratingDialog(modal, asFake(async () => ({ ok: true, value: 42 }))));
+  assert.equal(out.ok, true);
+  assert.equal(out.value, 42);
+  assert.equal(el.hidden, false, "the dialog stays open for core's generated_ready step");
   assert.equal(continueBtn.disabled, false);
   assert.equal(spinnerEl.hidden, true, "runWithGeneratingDialog hides spinner when done");
   assert.equal(msgEl.textContent, genText.done);
+  const choice = modal.waitForContinue();
   continueBtn.click();
-  const out = /** @type {any} */ (await running);
-  assert.equal(out.ok, true);
-  assert.equal(out.value, 42);
-  assert.equal(el.hidden, true);
+  assert.equal(await choice, "continue");
+}
+
+{
+  // Retry: grey while busy, lit with Continue on success (Cancel grey); pressing it answers `retry`.
+  const el = { hidden: true };
+  const continueBtn = makeContinueBtn();
+  const cancelBtn = makeContinueBtn();
+  const retryBtn = makeContinueBtn();
+  const modal = wireModal({ genText, el, continueBtn, cancelBtn, retryBtn, spinnerEl: { hidden: true } });
+  modal.open();
+  assert.equal(retryBtn.disabled, true, "Retry is grey while generating");
+  assert.equal(cancelBtn.disabled, false);
+  modal.close();
+
+  let runs = 0;
+  await generating.runWithGeneratingDialog(modal, asFake(async () => ({ ok: true, value: ++runs })));
+  assert.equal(cancelBtn.disabled, true, "Cancel is grey on success");
+  assert.equal(retryBtn.disabled, false, "Retry is lit on success");
+  assert.equal(continueBtn.disabled, false);
+  const choice = modal.waitForContinue();
+  retryBtn.click();
+  assert.equal(await choice, "retry");
+  assert.equal(runs, 1, "the dialog does not run the task again: core asks for that");
 }
 
 {

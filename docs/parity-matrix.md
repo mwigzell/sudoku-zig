@@ -23,6 +23,7 @@ Each event is one step core issued, with the fields that matter for it, and the 
 | `export_puzzle` | `name`; the answer |
 | `show_game` | status text, the file core names, `loaded` |
 | `generate_game` | difficulty; `generated` (`line`, `cancelled`, `failed`) |
+| `generated_ready` | `enabled`, the Generating dialog's lit buttons by label; the button `pressed` (Retry, Continue) |
 | `open`, `import_puzzle`, `paste_puzzle`, `restore` | `read` (`file`, `cancelled`, `failed`) |
 | `forget_locator` | `delete` |
 | `show_status` | `text` |
@@ -37,7 +38,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 
 | Field | Meaning |
 |---|---|
-| `questions` | Prompts with more than one button. |
+| `questions` | Prompts with more than one button, and each `generated_ready` offer. |
 | `errors` | Prompts with one button. |
 | `solved_after_startup` | Board solved once the startup flow finished. |
 | `written` | Player files written, in order, by bare name. |
@@ -107,6 +108,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `export_names_default_and_reports` | Export writes the puzzle text to the default export file and reports it; the game file is only written by autosave. | native, web, android | — |
 | `startup_idle` | With nothing to restore and Auto New off, startup shows the empty board and its idle status. | native, web, android | — |
 | `startup_new_game` | With Auto New on and Auto Save off, startup generates a new game and writes nothing. | native, web, android | — |
+| `startup_generated_retry` | With Auto New on, Retry on the generated puzzle generates another at the same difficulty; Continue shows it. | native, web, android | — |
 | `startup_new_game_auto_saves` | With Auto New and Auto Save on, a fresh install's generated game is written to the default file before the first move. | native, web, android | — |
 | `startup_new_onto_a_remembered_file_asks` | With Auto Save on, Auto New without restore onto a file the player named earlier asks once before replacing it, then writes the new game. | native, web, android | — |
 | `startup_new_onto_an_existing_default_file_replaces` | With Auto Save and Always Replace on, a new game at startup replaces the existing default file without asking. | native, web, android | — |
@@ -117,6 +119,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `startup_restore_failed_delete_settings_unwritable` | A current file that is no saved game, with a settings file that reads and refuses writes: Delete is refused before the save is touched, so startup ends on that cause's sentence. | native, web, android | — |
 | `startup_restore_failed_keep` | A current file that is no saved game: startup asks, and Keep forgets it without deleting. | native, web, android | — |
 | `startup_restore_missing` | A current file that is gone: startup reports the failed restore and asks whether to delete it. | native, web, android | — |
+| `new_generated_retry` | New: Retry on the generated puzzle generates another at the chosen difficulty; Continue replaces the board. | native, web, android | — |
 | `new_generated` | New generates a game at the chosen difficulty and replaces the board. | native, web, android | — |
 | `new_puzzle_line` | New with a puzzle line typed on the command loads it without generating. | native | web: Web and Android New always generates; only the terminal can type a puzzle line.; android: Web and Android New always generates; only the terminal can type a puzzle line. |
 | `new_cancelled` | Cancelling generation keeps the board as it was. | web, android | native: Terminal generation always produces a puzzle and has no cancel. |

@@ -478,6 +478,15 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try std.Io.Writer.writeAll(w, ",\"difficulty\":");
             try writeJsonString(w, @tagName(d));
         },
+        .generated_ready => |ready| {
+            try std.Io.Writer.writeAll(w, ",\"enabled\":[");
+            var labels: [flow.step.GENERATING_BUTTON_COUNT][]const u8 = undefined;
+            for (ready.dialog.enabledLabels(&labels), 0..) |label, i| {
+                if (i > 0) try std.Io.Writer.writeAll(w, ",");
+                try writeJsonString(w, label);
+            }
+            try std.Io.Writer.print(w, "],\"retry\":{d},\"continue\":{d}", .{ flow.step.GENERATED_RETRY, flow.step.GENERATED_CONTINUE });
+        },
         .forget_locator => |f| {
             try std.Io.Writer.writeAll(w, ",\"path\":");
             try writeJsonString(w, f.path);

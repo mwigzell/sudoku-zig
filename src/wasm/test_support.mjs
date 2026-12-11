@@ -84,6 +84,7 @@ function loadNow(game, action, answer) {
     if (step.step === "show_game") shown = step;
     const input = {
       show_game: { input: "ack" },
+      generated_ready: { input: "pressed", index: step.continue },
       resolve_default_target: { input: "default_target", target: saveHandle.init("sudoku.sud", true) },
       autosave: { input: "wrote", ok: true, name: step.target?.locator, target: step.target },
     }[step.step];
@@ -198,6 +199,7 @@ export function generatingModalStub(/** @type {{ progressRowsEl?: any }} */ { pr
       el,
       continueBtn,
       cancelBtn,
+      retryBtn: makeContinueBtn(),
       spinnerEl: { hidden: true },
       msgEl: { textContent: "" },
       progressRowsEl,

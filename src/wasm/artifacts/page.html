@@ -529,6 +529,7 @@
     }
 
     #generating-modal-continue:disabled,
+    #generating-modal-retry:disabled,
     #generating-modal-cancel:disabled {
       opacity: 0.45;
       cursor: default;
@@ -732,6 +733,7 @@
     #prompt-dialog-buttons button,
     #new-difficulty-cancel,
     #generating-modal-cancel,
+    #generating-modal-retry,
     #generating-modal-continue {
       font: inherit;
       padding: 0.375rem 0.875rem;
@@ -1043,6 +1045,7 @@
       <div id="generating-progress-rows" aria-live="polite"></div>
       <div id="generating-modal-actions">
         <button type="button" id="generating-modal-cancel" disabled>Cancel</button>
+        <button type="button" id="generating-modal-retry" disabled>Retry</button>
         <button type="button" id="generating-modal-continue" disabled>Continue</button>
       </div>
     </div>

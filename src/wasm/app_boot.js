@@ -52,6 +52,7 @@ export async function bootSudokuWebApp(root = document) {
       titleEl: requireElement(root, "generating-modal-title"),
       continueBtn: /** @type {HTMLButtonElement} */ (root.getElementById("generating-modal-continue")),
       cancelBtn: /** @type {HTMLButtonElement} */ (root.getElementById("generating-modal-cancel")),
+      retryBtn: /** @type {HTMLButtonElement} */ (root.getElementById("generating-modal-retry")),
       spinnerEl: requireElement(root, "generating-spinner"),
       msgEl: requireElement(root, "generating-modal-msg"),
       progressRowsEl: requireElement(root, "generating-progress-rows"),

@@ -101,8 +101,10 @@ pub const CommandFlow = struct {
     won_msg: ?[]const u8 = null,
     /// The win dialog's New game was chosen: the next game writes like a New command, not a move autosave.
     after_win_new: bool = false,
+    /// The generated puzzle on offer in the Generating dialog.
+    offer: step_mod.GeneratedOffer = .{},
 
-    const Phase = enum { start, gathering, writing, showing, won_showing, won, generating_after_win, resolving_new, writing_new, persisting, autosaving, clearing, finished };
+    const Phase = enum { start, gathering, writing, showing, won_showing, won, generating_after_win, offering, resolving_new, writing_new, persisting, autosaving, clearing, finished };
     const Write = union(enum) { save: SaveFlow, @"export": ExportFlow };
 
     /// Run `cmd` on `engine` under `cfg`; `session` is the file the follow-up autosave writes.
@@ -146,7 +148,7 @@ pub const CommandFlow = struct {
                 if (self.cfg.auto_new and pressed == step_mod.QUESTION_OK) {
                     self.after_win_new = true;
                     self.phase = .generating_after_win;
-                    return .{ .generate_game = self.cfg.difficulty };
+                    return self.generateStep();
                 }
                 return self.showWonBoard();
             },
@@ -156,12 +158,13 @@ pub const CommandFlow = struct {
                     else => return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG)),
                 };
                 switch (generated) {
-                    .line => |line| return self.load(.new_game, line),
+                    .line => |line| return self.offerGenerated(line),
                     // Backing out of the next game keeps the solved board on screen.
                     .cancelled => return self.showWonBoard(),
                     .failed => |reason| return self.failed(step_mod.GENERATE_FAILED_MSG, reason),
                 }
             },
+            .offering => return self.answerOffer(input),
             .resolving_new => {
                 const resolved = switch (input) {
                     .default_target => |t| t,
@@ -180,13 +183,44 @@ pub const CommandFlow = struct {
         }
     }
 
+    /// Offer the generated puzzle in the Generating dialog: Retry or Continue.
+    fn offerGenerated(self: *CommandFlow, line: []const u8) Step {
+        self.phase = .offering;
+        return self.offer.make(line);
+    }
+
+    /// Retry generates again; Continue loads the puzzle. Cancel is grey, so any other answer is an error.
+    fn answerOffer(self: *CommandFlow, input: Input) Step {
+        const pressed = switch (input) {
+            .pressed => |i| i,
+            else => return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG)),
+        };
+        if (pressed == step_mod.GENERATED_RETRY) {
+            self.phase = if (self.after_win_new) .generating_after_win else .gathering;
+            return self.generateStep();
+        }
+        if (pressed != step_mod.GENERATED_CONTINUE) {
+            return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
+        }
+        return self.load(.new_game, self.offer.line());
+    }
+
+    /// The `generate_game` step for this flow: a New command's own difficulty, else the configured one.
+    fn generateStep(self: *CommandFlow) Step {
+        const difficulty = switch (self.cmd) {
+            .new => |data| data.difficulty orelse self.cfg.difficulty,
+            else => self.cfg.difficulty,
+        };
+        return .{ .generate_game = difficulty };
+    }
+
     /// Ask the platform for what a load needs, unless the command already carries it.
     fn gather(self: *CommandFlow) Step {
         const step: Step = switch (self.cmd) {
             .new => |data| if (data.puzzle) |line|
                 return self.load(.new_game, line)
             else
-                .{ .generate_game = data.difficulty orelse self.cfg.difficulty },
+                self.generateStep(),
             .open => |data| .{ .open = data.path },
             .import => |data| .{ .import_puzzle = data.path },
             .paste => |data| if (data.line) |line| return self.load(.paste, line) else .paste_puzzle,
@@ -208,7 +242,7 @@ pub const CommandFlow = struct {
             .new => {
                 if (input != .generated) return self.finish(unexpected);
                 return switch (input.generated) {
-                    .line => |line| self.load(.new_game, line),
+                    .line => |line| self.offerGenerated(line),
                     .cancelled => self.finish(.{ .show_status = LOAD_ENDED_STATUS }),
                     .failed => |reason| self.failed(step_mod.GENERATE_FAILED_MSG, reason),
                 };
@@ -374,6 +408,13 @@ const testing = std.testing;
 const puzzle_gen = @import("../puzzle_gen/mod.zig");
 const save_handle = @import("../save_handle.zig");
 const SaveHandle = save_handle.SaveHandle;
+
+/// Test helper: the platform reports a generated puzzle and the player presses Continue.
+fn generateAndContinue(flow: *CommandFlow) Step {
+    const offered = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
+    std.debug.assert(offered == .generated_ready);
+    return flow.next(.{ .pressed = step_mod.GENERATED_CONTINUE });
+}
 
 fn testEngine(cfg: config.Config) !game_engine.GameEngine {
     return game_engine.GameEngine.init(puzzle_gen.PuzzleGen.easy(), cfg);
@@ -709,7 +750,7 @@ test "new generates at the chosen difficulty, which the game then keeps" {
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
     try testing.expectEqual(puzzle_gen.Difficulty.easy, flow.next(.start).generate_game);
-    const shown = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } }).show_game;
+    const shown = generateAndContinue(&flow).show_game;
     try testing.expect(shown.loaded);
     try testing.expectEqual(puzzle_gen.Difficulty.easy, shown.config.difficulty);
 }
@@ -725,7 +766,7 @@ test "new with autosave on writes the new game immediately and reports where" {
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
     _ = flow.next(.start);
-    _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
+    _ = generateAndContinue(&flow);
     // The new game is written when it exists, not when the player first moves.
     const first_write = flow.next(.ack).autosave;
     try testing.expectEqualStrings("game.sud", first_write.target.locator);
@@ -743,7 +784,7 @@ test "new with autosave on and no current file asks for the default target, then
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
     _ = flow.next(.start);
-    _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
+    _ = generateAndContinue(&flow);
     // No current file: the flow asks the platform for its default target, then writes there.
     try testing.expect(flow.next(.ack) == .resolve_default_target);
     const default_answer: step_mod.Input = .{ .default_target = SaveHandle.other("sudoku.sud") };
@@ -765,7 +806,7 @@ test "new with autosave off writes nothing and stays detached" {
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
     _ = flow.next(.start);
-    _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
+    _ = generateAndContinue(&flow);
     // Auto Save off: the new game is shown but not written; the load stays detached.
     try testing.expect(flow.next(.ack) == .done);
     try testing.expectEqual(@import("../file_policy.zig").WriteContext.detached, session.write_context);
@@ -789,7 +830,7 @@ test "the win dialog's New game writes the next game like a New command, not a m
     try testing.expect(flow.next(.ack) == .prompt_message);
     // New game (the default) generates the next game.
     try testing.expect(flow.next(.{ .pressed = step_mod.QUESTION_OK }) == .generate_game);
-    _ = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } }).show_game;
+    _ = generateAndContinue(&flow).show_game;
     // The next game must be written like a New command: to the current file, reporting where it landed.
     const next_write = flow.next(.ack).autosave;
     try testing.expectEqualStrings("game.sud", next_write.target.locator);
@@ -835,6 +876,21 @@ test "save as suggests the current file; export and copy hand over the puzzle" {
     try testing.expect(copied.next(.start) == .copy_puzzle);
     try testing.expectEqualStrings(export_mod.COPIED_MSG, copied.next(.{ .copied = .ok }).show_status);
     try testing.expectEqualStrings("game.sud", session.saveHandle().?.locator);
+}
+
+test "New: retry generates again at the difficulty the command asked for" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .hard } });
+    try testing.expectEqual(puzzle_gen.Difficulty.hard, flow.next(.start).generate_game);
+    const offered = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
+    try testing.expect(offered.generated_ready.dialog.retry and !offered.generated_ready.dialog.cancel);
+    const again = flow.next(.{ .pressed = step_mod.GENERATED_RETRY });
+    try testing.expectEqual(puzzle_gen.Difficulty.hard, again.generate_game);
+    const shown = generateAndContinue(&flow);
+    try testing.expect(shown == .show_game);
 }
 
 test "stopping generation ends New by clearing the status; a wrong answer is an error" {

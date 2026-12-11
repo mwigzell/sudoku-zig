@@ -108,6 +108,10 @@ pub const Sudoku = struct {
                     break :blk .ack;
                 },
                 .generate_game => |difficulty| .{ .generated = .{ .line = self.generate(difficulty) } },
+                .generated_ready => blk: {
+                    const index = try self.renderer.promptMessage(flow_mod.step.GeneratedReady.prompt());
+                    break :blk .{ .pressed = flow_mod.step.GeneratedReady.answerFor(index) };
+                },
                 .forget_locator => |forget| .{ .forgot = self.storage.forgetLocator(forget) },
                 .persist_config => |cfg| .{ .persisted = self.storage.persistConfig(cfg) },
                 .copy_puzzle => .{ .copied = self.printPuzzle() },
@@ -353,7 +357,8 @@ test "new shows core's generation progress through the renderer" {
         .renderers = .{ .preferred = .ascii, .fallback = .ascii },
         .log_level = .info,
     };
-    const responses = [_][]const u8{ "m", "5", "1", "quit" };
+    // The empty answer takes the Continue default on the generated-puzzle offer.
+    const responses = [_][]const u8{ "m", "5", "1", "", "quit" };
     var host = host_mod.Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -381,6 +386,7 @@ test "new command with auto_save enabled does not print saved-to status" {
         "m",
         "5",
         "2",
+        "",
         "quit",
     };
     var host = host_mod.Host.createForTest(cfg, &responses);
@@ -575,8 +581,8 @@ test "startup: an accepted new game is written and shows core's saved-to line be
 
     try app.runStartupFlow(SaveHandle.other("startup.sud"));
 
-    // One question (the solved prompt); the write itself is a continuation and does not ask.
-    try std.testing.expectEqual(@as(usize, 1), facade_impl.replace_prompts);
+    // Two questions (the solved prompt, then the generated-puzzle offer); the write itself is a continuation and does not ask.
+    try std.testing.expectEqual(@as(usize, 2), facade_impl.replace_prompts);
     try std.testing.expectEqualStrings(std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{MemoryTransport.DIR ++ "/startup.sud"}), facade_impl.last_render_msg.?);
     try std.testing.expect(!app.engine.state.board.isSolved());
 }

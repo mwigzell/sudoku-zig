@@ -14,7 +14,7 @@ function waitForDialogPaint() {
 /**
  * Wire Continue dismiss; disabled until `setReady(true)`.
  * `genText` is core's dialog text (`game.getGenText()`); `createElement` defaults to the page's `document`.
- * @param {{ genText: import("../types").GenText, el: HTMLElement, titleEl: HTMLElement, continueBtn: HTMLButtonElement, cancelBtn: HTMLButtonElement, spinnerEl: HTMLElement, msgEl: HTMLElement, progressRowsEl: HTMLElement, createElement?: (tag: string) => HTMLElement }} elements
+ * @param {{ genText: import("../types").GenText, el: HTMLElement, titleEl: HTMLElement, continueBtn: HTMLButtonElement, cancelBtn: HTMLButtonElement, retryBtn?: HTMLButtonElement, spinnerEl: HTMLElement, msgEl: HTMLElement, progressRowsEl: HTMLElement, createElement?: (tag: string) => HTMLElement }} elements
  */
 export function wireGeneratingModal({
   genText,
@@ -22,12 +22,14 @@ export function wireGeneratingModal({
   titleEl,
   continueBtn,
   cancelBtn,
+  retryBtn,
   spinnerEl,
   msgEl,
   progressRowsEl,
   createElement,
 }) {
-  /** @type {(() => void) | null} */
+  /** Which button ended the wait for the player's answer. @typedef {"continue" | "retry"} Choice */
+  /** @type {((choice: Choice) => void) | null} */
   let continueResolve = null;
   /** @type {(() => void) | null} */
   let cancelHandler = null;
@@ -58,14 +60,22 @@ export function wireGeneratingModal({
   const setButtonsDisabled = (disabled) => {
     continueBtn.disabled = disabled;
     if (cancelBtn) cancelBtn.disabled = disabled;
+    if (retryBtn) retryBtn.disabled = disabled;
+  };
+
+  /** Answer the pending wait with the button the player pressed. @param {Choice} choice */
+  const answer = (choice) => {
+    if (!continueResolve) return;
+    continueResolve(choice);
+    continueResolve = null;
   };
 
   continueBtn.addEventListener("click", () => {
-    if (continueBtn.disabled) return;
-    if (continueResolve) {
-      continueResolve();
-      continueResolve = null;
-    }
+    if (!continueBtn.disabled) answer("continue");
+  });
+
+  retryBtn?.addEventListener("click", () => {
+    if (!retryBtn.disabled) answer("retry");
   });
 
   cancelBtn?.addEventListener("click", () => {
@@ -106,6 +116,7 @@ export function wireGeneratingModal({
     setReady(ready) {
       continueBtn.disabled = !ready;
       if (cancelBtn) cancelBtn.disabled = true;
+      if (retryBtn) retryBtn.disabled = !ready;
       if (ready) {
         showSpinner(false);
         setMessage(genText.done);
@@ -127,8 +138,9 @@ export function wireGeneratingModal({
     setCancelHandler(fn) {
       cancelHandler = fn ?? null;
     },
+    /** Resolves with the button the player pressed once generation succeeded. @returns {Promise<Choice>} */
     waitForContinue() {
-      return new Promise((/** @type {(value?: unknown) => void} */ resolve) => {
+      return new Promise((resolve) => {
         continueResolve = resolve;
       });
     },
@@ -136,7 +148,8 @@ export function wireGeneratingModal({
 }
 
 /**
- * Open modal, run gen task, enable Continue on success, close after Continue.
+ * Open modal, run gen task. On success the modal stays open with Retry and Continue lit, for core's
+ * `generated_ready` step to wait on; on cancel or failure it closes.
  * @param {import("../types").GeneratingModal} modal
  * @param {(cancelRef: import("../types").CancelRef) => Promise<import("../types").GenerateResult>} task
  * @returns {Promise<import("../types").GenerateResult>}
@@ -161,7 +174,5 @@ export async function runWithGeneratingDialog(modal, task) {
     return result;
   }
   modal.setReady(true);
-  await modal.waitForContinue();
-  modal.close();
   return result;
 }

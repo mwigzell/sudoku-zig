@@ -149,6 +149,7 @@ async function runStartupScenario({ config = {}, currentFile = null, answers = [
       generateCalls.push(difficulty);
       return generated.shift() ?? { ok: false, error: "no generation scripted" };
     },
+    generatedReady: async () => "continue",
   };
   const outcome = await startupMod.runStartupFlow(game, boot, steps, (step) => shown.push({ text: step.text, file: step.file }));
   return { game, session, outcome, calls, shown, asked, errors, generateCalls, fetchFn, statusEl };

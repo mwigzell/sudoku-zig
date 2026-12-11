@@ -327,6 +327,7 @@ function startupRecorder({ read, generated, yes = false } = {}) {
       log.push(["generate", difficulty]);
       return generated;
     },
+    generatedReady: () => "continue",
     forgetLocator: (forget) => log.push(["forget", forget.path, forget.delete]),
   };
 }
@@ -384,6 +385,18 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const cancelled = startupRecorder({ generated: { ok: false, cancelled: true } });
   await stepRunner.runFlow(await loadGame({ auto_new: true }), { flow: stepRunner.FLOW_STARTUP }, cancelled);
   assert.deepEqual(cancelled.log, [["generate", "easy"], ["show", WELCOME, null]]);
+
+  // Retry on the offered puzzle makes core ask for another one at the same difficulty.
+  const choices = ["retry", "continue"];
+  const retried = startupRecorder();
+  retried.generateGame = (difficulty) => {
+    retried.log.push(["generate", difficulty]);
+    return { ok: true, line };
+  };
+  retried.generatedReady = () => choices.shift();
+  await stepRunner.runFlow(await loadGame({ auto_new: true, difficulty: "medium" }), { flow: stepRunner.FLOW_STARTUP }, retried);
+  assert.deepEqual(retried.log.slice(0, 2), [["generate", "medium"], ["generate", "medium"]]);
+  assert.notEqual(retried.log[2][1], WELCOME);
 
   const failed = startupRecorder({ generated: { ok: false } });
   const outcome = await stepRunner.runFlow(await loadGame({ auto_new: true }), { flow: stepRunner.FLOW_STARTUP }, failed);

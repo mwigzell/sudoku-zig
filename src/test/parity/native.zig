@@ -189,6 +189,8 @@ const Event = struct {
     title: ?[]const u8 = null,
     text: ?[]const u8 = null,
     buttons: ?[]const []const u8 = null,
+    /// The Generating dialog's enabled buttons, by label.
+    enabled: ?[]const []const u8 = null,
     /// The button dismissing the prompt answers, if any.
     dismiss: ?usize = null,
     name: ?[]const u8 = null,
@@ -355,6 +357,10 @@ const Recorder = struct {
                 event.loaded = if (g.loaded) true else null;
             },
             .generate_game => |d| event.difficulty = @tagName(d),
+            .generated_ready => |ready| {
+                var labels: [flow_mod.step.GENERATING_BUTTON_COUNT][]const u8 = undefined;
+                event.enabled = try self.arena.dupe([]const u8, ready.dialog.enabledLabels(&labels));
+            },
             // The web host serves the current file at a fixed address, so restoring and forgetting it compare without its name.
             .forget_locator => |f| event.delete = f.delete,
             .show_status => |s| event.text = try self.text(s),
@@ -653,9 +659,12 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
 fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const Event, written: []const []const u8, app: *shell.Sudoku, recorder: *const Recorder, final: Final) !void {
     var questions: usize = 0;
     var errors: usize = 0;
-    for (events) |e| if (e.buttons) |b| {
+    for (events) |e| {
+        // The generated-puzzle offer is a question: it carries its enabled buttons, not a prompt's.
+        if (e.enabled != null) questions += 1;
+        const b = e.buttons orelse continue;
         if (b.len == 1) errors += 1 else questions += 1;
-    };
+    }
     if (expect.questions) |want| try std.testing.expectEqual(want, questions);
     if (expect.errors) |want| try std.testing.expectEqual(want, errors);
     if (expect.written) |want| {

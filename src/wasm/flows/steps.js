@@ -130,6 +130,13 @@ export function sharedSteps(ctx) {
       sessionMod.showCurrentFileLabel(step.file);
     },
     generateGame: (difficulty) => generate.generateWithModal(game, /** @type {import("../types").GeneratingModal} */ (generatingModal), { difficulty, genWorker }),
+    // The Generating modal stayed open, lit for Retry and Continue; the player's press answers core.
+    generatedReady: async () => {
+      const modal = /** @type {import("../types").GeneratingModal} */ (generatingModal);
+      const choice = await modal.waitForContinue();
+      modal.close();
+      return choice;
+    },
     // A refused forget is reported to core, which words the status line; the page adds nothing.
     forgetLocator: (forget) => hostApi.forgetLocator(forget.delete, fetchFn),
     persistConfig: (config) => hostApi.persistConfig(config, fetchFn),

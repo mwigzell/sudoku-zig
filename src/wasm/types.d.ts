@@ -89,6 +89,15 @@ export type PromptStep = {
   default: number;
   dismiss: number | null;
 };
+/** Core's `generated_ready` step: the enabled buttons by label, and the answer index core takes for Retry and Continue. */
+export type GeneratedReadyStep = {
+  step: "generated_ready";
+  enabled: string[];
+  retry: number;
+  continue: number;
+};
+/** The button the player pressed on the Generating dialog once a puzzle was ready. */
+export type GeneratedChoice = "retry" | "continue";
 /** The shared prompt dialog; `show` resolves with the index of the button pressed. */
 export type PromptDialog = {
   show: (step: PromptStep) => Promise<number>;
@@ -189,6 +198,7 @@ export type FlowStep =
       loaded?: true;
     }
   | { step: "generate_game"; difficulty: string }
+  | GeneratedReadyStep
   | { step: "forget_locator"; path: string; delete: boolean }
   | { step: "persist_config"; config: Config }
   | { step: "show_status"; text: string }
@@ -254,6 +264,7 @@ export type SharedHandlers = Pick<
   | "restore"
   | "showGame"
   | "generateGame"
+  | "generatedReady"
   | "forgetLocator"
   | "persistConfig"
   | "showStatus"
@@ -275,6 +286,7 @@ export type FlowHandlers = {
   importPuzzle: (path: string | null) => PickResult | Promise<PickResult>;
   showGame: (step: ShowGameStep) => void | Promise<void>;
   generateGame: (difficulty: string) => GenerateResult | Promise<GenerateResult>;
+  generatedReady: (step: GeneratedReadyStep) => GeneratedChoice | Promise<GeneratedChoice>;
   forgetLocator: (forget: { path: string; delete: boolean }) => PointerWriteResult | void | Promise<PointerWriteResult | void>;
   persistConfig: (config: Config) => PersistResult | Promise<PersistResult>;
   showStatus: (text: string) => void;

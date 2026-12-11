@@ -67,6 +67,8 @@ pub const StartupFlow = struct {
     /// The new game's write once its board has been acknowledged, if Auto Save is on.
     write: save_mod.SaveFlow = undefined,
     phase: Phase = .start,
+    /// The generated puzzle on offer in the Generating dialog.
+    offer: step_mod.GeneratedOffer = .{},
 
     const Phase = enum {
         start,
@@ -74,6 +76,7 @@ pub const StartupFlow = struct {
         showing_restored,
         asking_solved,
         generating,
+        offering_generated,
         showing_new,
         resolving_new,
         saving_new,
@@ -167,7 +170,18 @@ pub const StartupFlow = struct {
                     .cancelled => return if (self.restored) self.finish(.done) else self.showIdle(.showing_idle),
                     .failed => |msg| return self.generateFailed(msg),
                 };
-                return switch (self.engine.newFromOneLinePuzzle(line)) {
+                self.phase = .offering_generated;
+                return self.offer.make(line);
+            },
+            .offering_generated => {
+                const pressed = switch (input) {
+                    .pressed => |p| p,
+                    else => return self.fail(UNEXPECTED_INPUT_MSG),
+                };
+                if (pressed == step_mod.GENERATED_RETRY) return self.generate();
+                // Cancel is grey once a puzzle is ready; only Retry and Continue answer.
+                if (pressed != step_mod.GENERATED_CONTINUE) return self.fail(UNEXPECTED_INPUT_MSG);
+                return switch (self.engine.newFromOneLinePuzzle(self.offer.line())) {
                     .error_msg => |msg| self.generateFailed(msg),
                     .ok => |ok| self.showGame(.showing_new, ok.msg),
                 };
@@ -297,6 +311,13 @@ pub const StartupFlow = struct {
 // --- tests ---
 
 const solved_line = "534678912672195348198342567859761423426853791713924856961537284287419635345286179";
+/// Test helper: the platform reports a generated puzzle and the player presses Continue.
+fn generatedThenContinue(f: *StartupFlow, line: []const u8) Step {
+    const offered = f.next(.{ .generated = .{ .line = line } });
+    std.debug.assert(offered == .generated_ready);
+    return f.next(.{ .pressed = step_mod.GENERATED_CONTINUE });
+}
+
 const open_line = "530070000600195000098000060800060003400803001700020006060000280000419005000080079";
 
 /// The Config fields startup reads, set per test.
@@ -424,7 +445,7 @@ test "startup restore of a solved game asks, and New game writes the new game" {
     const asked = f.next(.ack);
     try std.testing.expectEqualStrings(startup_policy.RESTORE_SOLVED_TITLE, asked.prompt_message.title);
     try std.testing.expectEqual(puzzle_gen.Difficulty.easy, f.next(.{ .pressed = step_mod.QUESTION_OK }).generate_game);
-    const shown = f.next(.{ .generated = .{ .line = open_line } });
+    const shown = generatedThenContinue(&f, open_line);
     try std.testing.expect(shown.show_game.frame.status != null);
     // The generated game is written when its board is acknowledged, before any move.
     const first = f.next(.ack).autosave;
@@ -443,7 +464,7 @@ test "startup new with auto save off writes nothing and leaves the load detached
     defer h.deinit();
     var f = h.flow(.{ .auto_restore = false, .auto_new = true, .auto_save = false, .difficulty = .easy }, test_file);
     _ = f.next(.start);
-    _ = f.next(.{ .generated = .{ .line = open_line } });
+    _ = generatedThenContinue(&f, open_line);
     try std.testing.expectEqual(Step.done, f.next(.ack));
     try std.testing.expectEqualStrings("/data/game.sud", h.session.saveHandle().?.locator);
     try std.testing.expectEqual(@import("../file_policy.zig").WriteContext.detached, h.session.write_context);
@@ -460,7 +481,7 @@ test "startup restore of a solved game with auto save off writes nothing" {
     _ = f.next(.{ .read = .{ .file = .{ .bytes = bytes } } });
     _ = f.next(.ack);
     _ = f.next(.{ .pressed = step_mod.QUESTION_OK });
-    _ = f.next(.{ .generated = .{ .line = open_line } });
+    _ = generatedThenContinue(&f, open_line);
     // Auto Save off: startup ends on the generated board with no write and a detached load, so
     // the solved file on disk still asks on the next launch.
     try std.testing.expectEqual(Step.done, f.next(.ack));
@@ -473,7 +494,7 @@ test "a generated game onto a remembered file asks before replacing, and Keep st
     defer h.deinit();
     var f = h.flow(.{ .auto_restore = false, .auto_new = true, .difficulty = .easy }, test_file);
     _ = f.next(.start);
-    _ = f.next(.{ .generated = .{ .line = open_line } });
+    _ = generatedThenContinue(&f, open_line);
     const write = f.next(.ack).autosave;
     try std.testing.expectEqualStrings("/data/game.sud", write.target.locator);
     try std.testing.expect(!write.replace);
@@ -593,7 +614,7 @@ test "startup new generates at the saved difficulty, shows the game and writes i
     defer h.deinit();
     var f = h.flow(.{ .auto_restore = false, .auto_new = true, .difficulty = .hard }, null);
     try std.testing.expectEqual(puzzle_gen.Difficulty.hard, f.next(.start).generate_game);
-    const shown = f.next(.{ .generated = .{ .line = open_line } });
+    const shown = generatedThenContinue(&f, open_line);
     try std.testing.expect(shown.show_game.file == null);
     try std.testing.expect(f.next(.ack) == .resolve_default_target);
     const write = f.next(.{ .default_target = SaveHandle.other("sudoku.sud") }).autosave;
@@ -601,6 +622,20 @@ test "startup new generates at the saved difficulty, shows the game and writes i
     try std.testing.expect(!write.replace);
     const wrote = f.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } });
     try std.testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"}), wrote.show_status);
+}
+
+test "startup new: a generated puzzle is offered; Retry generates again, Continue shows it" {
+    var h = try Harness.init();
+    defer h.deinit();
+    var f = h.flow(.{ .auto_restore = false, .auto_new = true, .difficulty = .hard }, null);
+    try std.testing.expectEqual(puzzle_gen.Difficulty.hard, f.next(.start).generate_game);
+    const offered = f.next(.{ .generated = .{ .line = open_line } });
+    try std.testing.expectEqualStrings(open_line, offered.generated_ready.line);
+    try std.testing.expectEqual(step_mod.GeneratingDialog.ready(), offered.generated_ready.dialog);
+    const again = f.next(.{ .pressed = step_mod.GENERATED_RETRY });
+    try std.testing.expectEqual(puzzle_gen.Difficulty.hard, again.generate_game);
+    const shown = generatedThenContinue(&f, open_line);
+    try std.testing.expect(shown.show_game.file == null);
 }
 
 test "startup new cancelled shows the idle board" {
@@ -627,7 +662,7 @@ test "startup new with an invalid generated line is a generation failure" {
     defer h.deinit();
     var f = h.flow(.{ .auto_restore = false, .auto_new = true, .difficulty = .easy }, null);
     _ = f.next(.start);
-    _ = f.next(.{ .generated = .{ .line = "123" } });
+    _ = generatedThenContinue(&f, "123");
     try std.testing.expect(f.next(.ack) == .prompt_message);
 }
 
@@ -654,7 +689,7 @@ test "startup new over an existing default file replaces it without asking" {
     const current = CurrentFile{ .path = save_defaults.DEFAULT_SAVE_FILE, .current = target };
     var f = h.flow(.{ .auto_restore = false, .auto_new = true, .difficulty = .easy }, current);
     _ = f.next(.start);
-    _ = f.next(.{ .generated = .{ .line = open_line } });
+    _ = generatedThenContinue(&f, open_line);
     const first = f.next(.ack).autosave;
     try std.testing.expect(!first.replace);
     const replace = f.next(.{ .wrote = .exists }).autosave;

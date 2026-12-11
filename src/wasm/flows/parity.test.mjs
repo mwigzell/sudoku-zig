@@ -130,6 +130,9 @@ function describeStep(step) {
     case stepRunner.STEP_GENERATE_GAME:
       event.difficulty = step.difficulty;
       break;
+    case stepRunner.STEP_GENERATED_READY:
+      event.enabled = step.enabled;
+      break;
     case stepRunner.STEP_FORGET_LOCATOR:
       event.delete = step.delete;
       break;
@@ -208,6 +211,7 @@ async function savedGame(file) {
   const game = await loadGame();
   await stepRunner.runCommand(game, { action: "new", difficulty: "easy" }, {
     generateGame: async () => ({ ok: true, line: file.puzzle_line }),
+    generatedReady: async () => "continue",
     showGame() {},
     resolveDefaultTarget: () => saveHandle.init(DEFAULT_SAVE_NAME, true),
     autosave: async () => ({ ok: true }),
@@ -464,9 +468,9 @@ const createElement = (tag) => ({
   select() {},
 });
 
-/** A generating dialog the player continues as soon as the puzzle is ready. */
-function autoContinueModal() {
-  return { ...generatingModalStub(), waitForContinue: async () => {} };
+/** A generating dialog answered from the scenario's answers: yes presses Continue, no presses Retry. */
+function scriptedModal(answers) {
+  return { ...generatingModalStub(), waitForContinue: async () => ((answers.shift() ?? true) ? "continue" : "retry") };
 }
 
 /** First empty cell and the lowest digit that does not repeat in its row, column or box. */
@@ -530,7 +534,7 @@ async function launch(platform, cfg, world, ui) {
     fetchFn: world.fetchFn,
     statusEl: ui.statusEl,
     promptDialog: ui.promptDialog,
-    generatingModal: autoContinueModal(),
+    generatingModal: scriptedModal(ui.answers),
     win,
     doc,
     clipboard,
@@ -710,7 +714,8 @@ function finalState(run, ui) {
 /** The scenario's own expectations, checked as the native run checks them. */
 function checkExpect(expect, events, world, run, final) {
   const prompts = events.filter((e) => e.step === stepRunner.STEP_PROMPT_MESSAGE);
-  if (expect.questions !== undefined) assert.equal(prompts.filter((p) => p.buttons.length > 1).length, expect.questions, "questions asked");
+  const offers = events.filter((e) => e.step === stepRunner.STEP_GENERATED_READY);
+  if (expect.questions !== undefined) assert.equal(prompts.filter((p) => p.buttons.length > 1).length + offers.length, expect.questions, "questions asked");
   if (expect.errors !== undefined) assert.equal(prompts.filter((p) => p.buttons.length === 1).length, expect.errors, "errors shown");
   if (expect.written) assert.deepEqual(world.written, expect.written, "files written");
   if (expect.forget !== undefined) {
@@ -749,6 +754,7 @@ async function runScenario(scenario, platform) {
   const world = await makeWorld(scenario);
   const answers = [...(scenario.answers ?? [])];
   const ui = {
+    answers,
     statusEl: { textContent: "", className: "" },
     promptDialog: {
       show: async (step) => {
@@ -769,10 +775,13 @@ async function runScenario(scenario, platform) {
     }
     if (scenario.puzzle_line) {
       run.recorder.recording = false;
+      // The setup New is not part of the scenario: it must not consume the scenario's answers.
+      const scenarioAnswers = answers.splice(0);
       const generatePuzzle = run.game.generatePuzzle;
       run.game.generatePuzzle = () => ({ ok: true, line: scenario.puzzle_line });
       await stepRunner.runCommand(run.game, { action: "new", difficulty: "easy" }, run.steps);
       run.game.generatePuzzle = generatePuzzle;
+      answers.push(...scenarioAnswers);
       run.recorder.recording = true;
       world.written.length = 0;
     }

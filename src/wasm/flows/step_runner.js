@@ -25,6 +25,7 @@ export const STEP_OPEN = "open";
 export const STEP_IMPORT_PUZZLE = "import_puzzle";
 export const STEP_SHOW_GAME = "show_game";
 export const STEP_GENERATE_GAME = "generate_game";
+export const STEP_GENERATED_READY = "generated_ready";
 export const STEP_FORGET_LOCATOR = "forget_locator";
 export const STEP_PERSIST_CONFIG = "persist_config";
 export const STEP_SHOW_STATUS = "show_status";
@@ -299,6 +300,12 @@ async function stepThrough(game, first, handlers) {
       case STEP_GENERATE_GAME: {
         const difficulty = step.difficulty;
         step = game.flowNext(generatedInput(await settle(() => handlers.generateGame(difficulty))));
+        break;
+      }
+      case STEP_GENERATED_READY: {
+        // Core names the answer index of each button; the handler reports which one the player pressed.
+        const choice = await handlers.generatedReady(step);
+        step = game.flowNext({ input: INPUT_PRESSED, index: choice === "retry" ? step.retry : step.continue });
         break;
       }
       case STEP_FORGET_LOCATOR: {
