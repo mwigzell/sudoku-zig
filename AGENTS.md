@@ -1,3 +1,5 @@
+There are 100 front ends to this project that you cannot see. Do NOT code a solution in the adapter: the other front ends need the solution in the core.
+
 # Agent Configuration
 
 ## Key project locations
@@ -171,7 +173,7 @@ The `Facade` vtable (`src/core/renderer/facade.zig`, ADR-0009) is the **terminal
 - HITL: Human in the loop
 *The user is the architect; the agent is the junior coder. This project's goal is learning Zig.*
 
-- **One cycle per session.** One test, one minimal code addition, stop. Always pause after a single red→green cycle.
+- **One cycle per session (ready-for-human only).** One test, one minimal code addition, stop. Pause after a single red→green cycle only when the issue is `ready-for-human`. On a `ready-for-agent` issue, continue through the issue's steps and stop only at a real decision or blocker.
 - Never write huge chunks of code. Keep functions small and manageable.
 - Before starting any work, enumerate your plan so the user knows what you are planning and where you are.
 - Do not keep an internal numbered list ("2a", "2b") and run through it AFK. Every iteration requires explicit user direction to proceed.
