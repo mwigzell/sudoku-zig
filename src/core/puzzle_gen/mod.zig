@@ -132,8 +132,11 @@ pub const PuzzleGen = struct {
     /// Live play only: keep trying real generators until one succeeds.
     fn generateForPlay(diff: Difficulty, out: *[81]u8) void {
         const progress = playProgressCallback();
+        log.info("generation started ({s})", .{@tagName(diff)});
+        var round: u32 = 0;
         while (true) {
             if (checkPlayAbort()) return;
+            round += 1;
             reportProgress(progress.callback, progress.ctx, .round) catch |err| return noteAborted(err);
             var prng = std.Random.DefaultPrng.init(runtimeSeed());
             generateInto(diff, prng.random(), out, progress.callback, progress.ctx) catch |err| switch (err) {
@@ -148,9 +151,11 @@ pub const PuzzleGen = struct {
                             continue;
                         },
                     };
+                    log.info("generation finished: dig-hole found a puzzle (round {d})", .{round});
                     return;
                 },
             };
+            log.info("generation finished: fast strip found a puzzle (round {d})", .{round});
             return;
         }
     }
@@ -208,8 +213,7 @@ pub const PuzzleGen = struct {
             if (countGivensBoard(&puzzle) != target) continue;
             const givens = countGivensBoard(&puzzle);
             try reportProgress(progress, progress_ctx, .{ .strip = .{ .givens = givens, .target = target } });
-            try reportProgress(progress, progress_ctx, .{ .uniqueness_check = .{ .givens = givens } });
-            if (try solver.countSolutions(puzzle, 2) != 1) continue;
+            if (!try checkUnique(puzzle, givens, progress, progress_ctx)) continue;
             const line = serial.toPuzzle(puzzle);
             @memcpy(out, &line);
             return;
@@ -267,8 +271,7 @@ pub const PuzzleGen = struct {
             }
             const givens = countGivensBoard(&puzzle);
             if (givens < range.min or givens > range.max) continue;
-            try reportProgress(progress, progress_ctx, .{ .uniqueness_check = .{ .givens = givens } });
-            if (try solver.countSolutions(puzzle, 2) != 1) continue;
+            if (!try checkUnique(puzzle, givens, progress, progress_ctx)) continue;
             const line = serial.toPuzzle(puzzle);
             @memcpy(out, &line);
             return;
@@ -293,6 +296,8 @@ pub const GenProgressEvent = union(enum) {
     carve: struct { givens: usize, target: usize, step: u8 },
     /// Imminent `countSolutions` — usually the slow stretch.
     uniqueness_check: struct { givens: usize },
+    /// Outcome of an attempt's final `countSolutions`: whether the puzzle has exactly one solution.
+    uniqueness_result: struct { givens: usize, unique: bool },
 };
 
 pub const GenProgressFn = *const fn (event: GenProgressEvent, ctx: ?*anyopaque) void;
@@ -301,6 +306,20 @@ fn reportProgress(progress: ?GenProgressFn, ctx: ?*anyopaque, event: GenProgress
     if (PuzzleGen.checkPlayAbort()) return error.GenAborted;
     if (progress) |cb| cb(event, ctx);
     if (PuzzleGen.checkPlayAbort()) return error.GenAborted;
+}
+
+/// An attempt's final uniqueness check: reports the check, counts solutions, reports the outcome.
+/// Returns whether `puzzle` has exactly one solution; the outcome stays on the dialog until the next attempt.
+fn checkUnique(
+    puzzle: board.Board,
+    givens: usize,
+    progress: ?GenProgressFn,
+    progress_ctx: ?*anyopaque,
+) !bool {
+    try reportProgress(progress, progress_ctx, .{ .uniqueness_check = .{ .givens = givens } });
+    const unique = try solver.countSolutions(puzzle, 2) == 1;
+    try reportProgress(progress, progress_ctx, .{ .uniqueness_result = .{ .givens = givens, .unique = unique } });
+    return unique;
 }
 
 /// Compact `(phase, a, b)` for the wasm host import; the phase picks the web dialog row, the text comes from `formatProgressEvent`.
@@ -312,6 +331,7 @@ pub fn encodeProgressWire(event: GenProgressEvent) struct { phase: u32, a: u32, 
         .strip => |s| .{ .phase = 3, .a = @intCast(s.givens), .b = @intCast(s.target) },
         .carve => |c| .{ .phase = 4, .a = @intCast(c.givens), .b = @intCast(c.target) },
         .uniqueness_check => |u| .{ .phase = 5, .a = @intCast(u.givens), .b = 0 },
+        .uniqueness_result => |u| .{ .phase = 6, .a = @intCast(u.givens), .b = @intFromBool(u.unique) },
     };
 }
 
@@ -337,6 +357,10 @@ pub fn formatProgressEvent(event: GenProgressEvent, buf: []u8) ?[]const u8 {
         .strip => |s| std.fmt.bufPrint(buf, "The puzzle has {d} clues; the target is {d} or fewer.", .{ s.givens, s.target }) catch |err| progressTextFailed(err),
         .carve => |c| std.fmt.bufPrint(buf, "Removing clues: {d} left, aiming for {d} or fewer.", .{ c.givens, c.target }) catch |err| progressTextFailed(err),
         .uniqueness_check => |u| std.fmt.bufPrint(buf, "Checking that the puzzle with {d} clues has only one solution.", .{u.givens}) catch |err| progressTextFailed(err),
+        .uniqueness_result => |u| blk: {
+            const verdict = if (u.unique) "exactly one solution" else "more than one solution";
+            break :blk std.fmt.bufPrint(buf, "The puzzle with {d} clues has {s}.", .{ u.givens, verdict }) catch |err| progressTextFailed(err);
+        },
     };
 }
 
@@ -442,6 +466,7 @@ test "puzzle_gen: encodeProgressWire covers all phases" {
         .{ .strip = .{ .givens = 40, .target = 36 } },
         .{ .carve = .{ .givens = 35, .target = 30, .step = 7 } },
         .{ .uniqueness_check = .{ .givens = 28 } },
+        .{ .uniqueness_result = .{ .givens = 24, .unique = true } },
     };
     const expected = [_]struct { phase: u32, a: u32, b: u32 }{
         .{ .phase = 0, .a = 0, .b = 0 },
@@ -450,6 +475,7 @@ test "puzzle_gen: encodeProgressWire covers all phases" {
         .{ .phase = 3, .a = 40, .b = 36 },
         .{ .phase = 4, .a = 35, .b = 30 },
         .{ .phase = 5, .a = 28, .b = 0 },
+        .{ .phase = 6, .a = 24, .b = 1 },
     };
     for (events, expected) |ev, want| {
         const got = encodeProgressWire(ev);
@@ -470,6 +496,14 @@ test "puzzle_gen: formatProgressEvent covers all variants" {
         "Checking that the puzzle with 27 clues has only one solution.",
         formatProgressEvent(.{ .uniqueness_check = .{ .givens = 27 } }, &buf).?,
     );
+    try std.testing.expectEqualStrings(
+        "The puzzle with 24 clues has exactly one solution.",
+        formatProgressEvent(.{ .uniqueness_result = .{ .givens = 24, .unique = true } }, &buf).?,
+    );
+    try std.testing.expectEqualStrings(
+        "The puzzle with 24 clues has more than one solution.",
+        formatProgressEvent(.{ .uniqueness_result = .{ .givens = 24, .unique = false } }, &buf).?,
+    );
 }
 
 test "puzzle_gen: every progress line reads as a sentence" {
@@ -481,6 +515,8 @@ test "puzzle_gen: every progress line reads as a sentence" {
         .{ .strip = .{ .givens = 81, .target = 45 } },
         .{ .carve = .{ .givens = 81, .target = 45, .step = 1 } },
         .{ .uniqueness_check = .{ .givens = 81 } },
+        .{ .uniqueness_result = .{ .givens = 81, .unique = true } },
+        .{ .uniqueness_result = .{ .givens = 81, .unique = false } },
     };
     var buf: [96]u8 = undefined;
     for (events) |ev| try sentence.expectSentence(formatProgressEvent(ev, &buf).?);
@@ -523,6 +559,27 @@ fn testAbortAfterTwo(ctx: ?*anyopaque) bool {
     const n: *usize = @ptrCast(@alignCast(ctx.?));
     n.* += 1;
     return n.* >= 3;
+}
+
+fn testLastEventRecorder(event: GenProgressEvent, ctx: ?*anyopaque) void {
+    const last: *?GenProgressEvent = @ptrCast(@alignCast(ctx.?));
+    last.* = event;
+}
+
+test "puzzle_gen: a successful attempt ends with its uniqueness outcome, in both carve methods" {
+    var out: [81]u8 = undefined;
+    var last: ?GenProgressEvent = null;
+    var prng = std.Random.DefaultPrng.init(7);
+    try PuzzleGen.generateInto(.easy, prng.random(), &out, testLastEventRecorder, @ptrCast(&last));
+    try std.testing.expect(last.? == .uniqueness_result);
+    try std.testing.expect(last.?.uniqueness_result.unique);
+    try std.testing.expectEqual(countGivens(&out), last.?.uniqueness_result.givens);
+
+    last = null;
+    try PuzzleGen.generateIntoDigHole(.easy, prng.random(), &out, testLastEventRecorder, @ptrCast(&last));
+    try std.testing.expect(last.? == .uniqueness_result);
+    try std.testing.expect(last.?.uniqueness_result.unique);
+    try std.testing.expectEqual(countGivens(&out), last.?.uniqueness_result.givens);
 }
 
 test "puzzle_gen: generateInto default returns legacy fixture line" {

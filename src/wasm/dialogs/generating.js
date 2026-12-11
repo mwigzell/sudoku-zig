@@ -1,5 +1,6 @@
 // generating.js — blocking “Generating…” modal; user dismisses via Continue when ready.
 
+import * as clientLog from "../client_log.js";
 import * as genProgressRows from "../gen/gen_progress_rows.js";
 
 /** Let the browser paint modal open/close before sync wasm work blocks the main thread. */
@@ -36,9 +37,14 @@ export function wireGeneratingModal({
     createElement ??
     (typeof document !== "undefined" ? (tag) => document.createElement(tag) : null);
 
-  /** @param {boolean} visible */
+  let spinning = false;
+
+  /** Show or hide the spinner; logs once per change, not per call. @param {boolean} visible */
   const showSpinner = (visible) => {
     if (spinnerEl) spinnerEl.hidden = !visible;
+    if (visible === spinning) return;
+    spinning = visible;
+    clientLog.clientLog("generating", "info", visible ? "spinner_start" : "spinner_stop");
   };
 
   /** @param {string} text */

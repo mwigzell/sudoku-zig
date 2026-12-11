@@ -54,6 +54,17 @@ import * as genProgressRows from "./gen_progress_rows.js";
 }
 
 {
+  // An attempt's outcome replaces its check on the last live row and stays until the next attempt.
+  let s = genProgressRows.createGenProgressRowState();
+  s = genProgressRows.applyGenProgressRowEvent(s, 5, "progress line 15");
+  s = genProgressRows.applyGenProgressRowEvent(s, 6, "progress line 16");
+  assert.equal(s.rows[3], "progress line 16");
+  assert.equal(s.rows[0], "");
+  s = genProgressRows.applyGenProgressRowEvent(s, 2, "progress line 17");
+  assert.equal(s.rows[3], "");
+}
+
+{
   let s = genProgressRows.createGenProgressRowState();
   s = genProgressRows.applyGenProgressRowEvent(s, 2, "progress line 10");
   s = genProgressRows.applyGenProgressRowEvent(s, 3, "progress line 11");

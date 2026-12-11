@@ -51,6 +51,7 @@ function rowIndexForPhase(phase) {
     case 4:
       return 2;
     case 5:
+    case 6:
       return 3;
     default:
       return 0;
