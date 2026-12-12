@@ -61,7 +61,7 @@ const COMPACT_GUTTER_PX = 8;
 const LANDSCAPE_MAX_ASPECT = 2;
 
 /** Window height from which landscape shows F above, under and below the board. */
-const LANDSCAPE_F_ROWS_MIN_HEIGHT_PX = 384;
+const LANDSCAPE_F_ROWS_MIN_HEIGHT_PX = 500;
 
 /** Share of the room a landscape board must take, in the dimension that limits it. */
 const LANDSCAPE_FILL_MIN = 0.8;
@@ -492,7 +492,7 @@ function landscapeFailures(layout, board) {
   if (status.top < below - EDGE_TOLERANCE_PX) failures.push("status bar overlaps the board or the pad");
   // F columns: left of the board, between it and the pad column, and right of the pad; the status bar runs from the board's left to the pad's right.
   const band = F_PER_BOARD * board.width;
-  // Compressed height: no F between the board and the status bar; from 384px up, one F band.
+  // Compressed height: no F between the board and the status bar; from 500px up, one F band.
   const gapBelow = layout.innerHeight >= LANDSCAPE_F_ROWS_MIN_HEIGHT_PX ? band : 0;
   if (Math.abs(status.top - below - gapBelow) > slack) {
     failures.push(`gap between the board and the status bar is ${(status.top - below).toFixed(1)}px; expected ${gapBelow.toFixed(1)}px`);

@@ -149,9 +149,10 @@ A, F, B, C ×9, B, F, P, E, P, E, P, E, F, A
 
 Reference render (compressed vertical): `docs/assets/layout-landscape-compressed-720x360.png`.
 
-From a window height of 384px (the 360px floor plus three F bands) the vertical is uncompressed: F also shows above the
-board, between the board and the status bar, and below the status bar, so F runs all around the board plate.
-Reference render: `docs/assets/layout-landscape-uncompressed-720x420.png`.
+A phone in landscape keeps all its height for the board. From a window height of 500px (owner's choice; a phone with a
+384px short side stays a phone) the vertical is uncompressed: F also shows above the board, between the board and the
+status bar, and below the status bar, so F runs all around the board plate.
+Reference render: `docs/assets/layout-landscape-uncompressed-720x520.png`.
 
 The game box keeps a fixed aspect ratio. Dragging a web window wider widens the box only until the aspect
 ratio stops it; beyond that the extra width is A.

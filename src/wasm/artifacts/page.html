@@ -1134,8 +1134,9 @@
         --f-v: calc(var(--board-size) * var(--f-v-ratio));
       }
 
-      /* Three F bands fit once the window is 24px taller than the 360px floor, so F goes all around the box. */
-      @media (min-height: 384px) {
+      /* A phone in landscape keeps all its height for the board; from 500px high it is a tablet or desktop window and
+         F goes all around the box. */
+      @media (min-height: 500px) {
         :root {
           --f-v-ratio: var(--f-outer-ratio);
         }
