@@ -1023,10 +1023,11 @@ test "web_host: the board has a floor so it cannot shrink into nothing" {
     try std.testing.expect(std.mem.indexOf(u8, embed.page_html, "min-width: var(--board-floor);") != null);
 }
 
-test "web_host: phones keep a side gutter under a full-width menubar" {
-    // The gutter is a shell side padding, so the menubar above it still spans the screen.
+test "web_host: phones keep a side gutter beside the game box" {
+    // The gutter is part of the body's side padding, so the whole game box sits inside it.
+    const body_padding = "padding-inline: calc(var(--page-inset) + var(--game-margin) + var(--shell-gutter-x));";
     try std.testing.expect(std.mem.indexOf(u8, embed.page_html, "--shell-gutter-x: 0.5rem;") != null);
-    try std.testing.expect(std.mem.indexOf(u8, embed.page_html, "padding: 0 var(--shell-gutter-x);") != null);
+    try std.testing.expect(std.mem.indexOf(u8, embed.page_html, body_padding) != null);
 }
 
 test "web_host: current file visibility contract exposes menu-bar filename slot" {
