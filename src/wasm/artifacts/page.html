@@ -1098,6 +1098,14 @@
       }
     }
 
+    /* Portrait tall enough for a second status line without shrinking the board: at 360 wide the stack needs about
+       575px with it (the system font on the Android WebView adds about 10px), and the 568px small phone keeps one. */
+    @media (orientation: portrait) and (min-height: 600px) {
+      :root {
+        --status-lines: 2;
+      }
+    }
+
     /* Portrait with room beside the board (width not compact): the plate F shows left and right of the board, status bar
        and pad. The menubar stays the full width of the box. */
     @media (orientation: portrait) and (min-width: calc(26rem + 2.02px)) {
