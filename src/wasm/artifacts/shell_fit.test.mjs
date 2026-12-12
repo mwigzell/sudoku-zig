@@ -60,6 +60,9 @@ const COMPACT_GUTTER_PX = 8;
 /** Landscape box is never wider than this multiple of the window height (--box-aspect in the page's CSS). */
 const LANDSCAPE_MAX_ASPECT = 2;
 
+/** Window height from which portrait shows F between and around the stacked parts: the shortest the pad's last row fits on the Android WebView. */
+const PORTRAIT_F_ROWS_MIN_HEIGHT_PX = 590;
+
 /** Window height from which landscape shows F above, under and below the board. */
 const LANDSCAPE_F_ROWS_MIN_HEIGHT_PX = 384;
 
@@ -421,7 +424,11 @@ async function measure(cdp) {
       const r = el.getBoundingClientRect();
       regions[selector] = { top: r.top, left: r.left, bottom: r.bottom, right: r.right, width: r.width, height: r.height };
     }
+    const padBox = document.querySelector('#play-pad').getBoundingClientRect();
+    const keyBottoms = [...document.querySelectorAll('#play-pad .play-pad-btn')].map((el) => el.getBoundingClientRect().bottom);
     return {
+      // How far the lowest key hangs below the pad's own box: positive means the pad clips its last row.
+      padOverflow: Math.max(...keyBottoms) - padBox.bottom,
       scrollHeight: scrolling.scrollHeight,
       scrollWidth: scrolling.scrollWidth,
       innerWidth: window.innerWidth,
@@ -568,6 +575,9 @@ function fitFailures(layout, scrollY) {
       failures.push(`${selector} runs past the viewport right (right ${rect.right} > ${innerWidth})`);
     }
   }
+  if (layout.padOverflow > EDGE_TOLERANCE_PX) {
+    failures.push(`the pad's keys hang ${layout.padOverflow.toFixed(1)}px below the pad's box: its last row is clipped`);
+  }
   if (scrollY !== 0) failures.push(`document scrolls on demand (scrollY ${scrollY} after scrollTo(0, 40))`);
   // Stacked parts are separated by one F band, a fixed share of the board.
   // Below the board the status bar owns the space: it is centred on it, and centred on the board's column.
@@ -575,7 +585,8 @@ function fitFailures(layout, scrollY) {
   if (board && innerWidth > innerHeight) {
     failures.push(...landscapeFailures(layout, board));
   } else if (board) {
-    const band = F_PER_BOARD * board.width;
+    // Compressed vertically (a short window): no F between or around the stacked parts.
+    const band = innerHeight >= PORTRAIT_F_ROWS_MIN_HEIGHT_PX ? F_PER_BOARD * board.width : 0;
     const above = board.top - layout.regions["#menu-bar"].bottom;
     if (Math.abs(above - band) > EDGE_TOLERANCE_PX) {
       failures.push(`band above the board is ${above.toFixed(1)}px; it must be F (${band.toFixed(1)}px)`);

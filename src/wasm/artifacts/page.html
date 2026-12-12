@@ -55,6 +55,8 @@
       --f-outer-ratio: 0.03;
       /* F beside the board and the other parts, a share of the board: 0 where the width is compact (and in landscape). */
       --f-side-ratio: 0;
+      /* F above, between and below the stacked parts, a share of the board: 0 where the height is compressed. */
+      --f-v-ratio: var(--f-outer-ratio);
       --f-side: calc(var(--board-size) * var(--f-side-ratio));
       /* Padding inside the pad (and the gap in landscape), a share of the board: 0.35rem at the floor board. */
       --pad-space-ratio: 0.021;
@@ -1042,6 +1044,7 @@
     @media (orientation: portrait) {
       :root {
         --pad-bottom: calc(var(--board-min) * var(--f-outer-ratio));
+        --f-v: calc(var(--board-size) * var(--f-v-ratio));
       }
 
       body {
@@ -1085,24 +1088,32 @@
         flex: 0 1 auto;
       }
 
-      /* F between the stacked parts: the same band as the outer F. */
+      /* F between the stacked parts: the same band as the outer F, 0 while the height is compressed. */
       .board-frame {
-        margin-top: calc(var(--board-size) * var(--f-outer-ratio));
+        margin-top: var(--f-v);
       }
 
       /* The status bar sits inside the box, flush with its sides, with square corners. */
       #status-bar {
         width: 100%;
         min-width: 0;
-        margin-top: calc(var(--board-size) * var(--f-outer-ratio));
+        margin-top: var(--f-v);
         border-inline: none;
         border-radius: 0;
       }
 
       #play-pad {
         width: 100%;
-        margin-top: calc(var(--board-size) * var(--f-outer-ratio));
-        margin-bottom: calc(var(--board-size) * var(--f-outer-ratio));
+        margin-top: var(--f-v);
+        margin-bottom: var(--f-v);
+      }
+    }
+
+    /* Compressed vertically: a window this short has no room for the F bands between and around the stacked parts
+       (590px is where the pad's last row stops clipping on the Android WebView, with its system font). */
+    @media (orientation: portrait) and (max-height: 589.98px) {
+      :root {
+        --f-v-ratio: 0;
       }
     }
 
@@ -1546,14 +1557,14 @@
         (box.paddingY ?? 0);
       // Portrait: the box hugs its parts, so the room is the page less what is not the play area (menubar, outline),
       // and the plate F below the pad is a share of the board like the pad.
-      const fPerBoard = parseFloat(rootStyle.getPropertyValue("--f-outer-ratio")) || 0;
+      const fVertical = parseFloat(rootStyle.getPropertyValue("--f-v-ratio")) || 0;
       const chromeY = app.getBoundingClientRect().height - playArea.getBoundingClientRect().height;
       const room = landscape.matches
-        ? (roomForBox - blockOf(statusBar)) / (1 + 3 * (parseFloat(rootStyle.getPropertyValue("--f-v-ratio")) || 0))
+        ? (roomForBox - blockOf(statusBar)) / (1 + 3 * fVertical)
         // F bands that scale with the board: above the board, below the pad, and the pad's top margin (which
         // replaces one of the pad's inner gaps counted in padPerBoard).
         : (roomForBox - chromeY - blockOf(statusBar)) /
-          (1 + padPerBoard + 3 * fPerBoard - parseFloat(rootStyle.getPropertyValue("--pad-gap-ratio")));
+          (1 + padPerBoard + 3 * fVertical - parseFloat(rootStyle.getPropertyValue("--pad-gap-ratio")));
       const fSide = parseFloat(rootStyle.getPropertyValue("--f-side-ratio")) || 0;
       const wide = landscape.matches
         ? boardForWidth(box.width)
