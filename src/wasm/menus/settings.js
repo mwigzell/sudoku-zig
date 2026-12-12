@@ -139,6 +139,15 @@ function controlValue(input) {
 }
 
 /**
+ * The menubar gear is a shortcut: it presses the Settings menu item, so one handler opens Settings.
+ * @param {HTMLElement | null | undefined} gearBtn
+ * @param {HTMLElement | null | undefined} settingsBtn
+ */
+export function wireSettingsGear(gearBtn, settingsBtn) {
+  gearBtn?.addEventListener("click", () => settingsBtn?.click());
+}
+
+/**
  * File → Settings dialog: one control per config table row; each change runs `set_config` through core,
  * then the dialog re-syncs from the Config core shows, or from the session's when core refused it.
  * @param {HTMLElement | null} settingsBtn

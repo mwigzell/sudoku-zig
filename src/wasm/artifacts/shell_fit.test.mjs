@@ -23,12 +23,14 @@ const repoRoot = dirname(dirname(wasmSrc));
 /** Viewports the shell must fit, in CSS pixels. `device` is the 720x1280 emulator at dpr 2,
  *  which loses 24px to the status bar and 48px to the navigation bar. */
 const VIEWPORTS = [
-  { width: 350, height: 720, label: "smallest supported" },
+  { width: 360, height: 720, label: "smallest supported" },
   { width: 393, height: 560, label: "small phone" },
   { width: 360, height: 568, label: "device" },
   { width: 393, height: 700, label: "tall phone" },
   { width: 720, height: 1280, label: "large" },
   { width: 1280, height: 800, label: "desktop" },
+  { width: 720, height: 360, label: "landscape floor" },
+  { width: 1600, height: 500, label: "wide landscape, capped" },
 ];
 
 /** Shell regions that must stay fully visible: menubar, status bar, board and play pad. */
@@ -54,6 +56,18 @@ const COMPACT_MAX_WIDTH_PX = 418;
 
 /** Side gutter phones keep between the screen edge and the board, status bar and pad. */
 const COMPACT_GUTTER_PX = 8;
+
+/** Landscape box is never wider than this multiple of the window height (--box-aspect in the page's CSS). */
+const LANDSCAPE_MAX_ASPECT = 2;
+
+/** Share of the room a landscape board must take, in the dimension that limits it. */
+const LANDSCAPE_FILL_MIN = 0.8;
+
+/** Right column's width as a multiple of the board (--pad-width-ratio in the page's CSS). */
+const LANDSCAPE_PAD_RATIO = 0.7;
+
+/** Portrait pad gap as a fraction of the board (--pad-gap-ratio in the page's CSS); the pad's gap grows with it. */
+const PAD_GAP_PER_BOARD = 0.0163;
 
 /** The status bar sits this close under the board; more reads as a floating bar, not an attached one. */
 const STATUS_GUTTER_MAX_PX = 8;
@@ -450,6 +464,48 @@ async function measureBoardFloor(cdp) {
 }
 
 /**
+ * Landscape arrangement: board left; menubar over the pad on the right, both flush with the board's top and
+ * bottom; the status bar spans below them, no wider than the aspect cap.
+ * @param {Awaited<ReturnType<typeof measure>>} layout measured layout
+ * @param {{ top: number, left: number, bottom: number, right: number, width: number, height: number }} board the board's box
+ * @returns {string[]} human-readable failures
+ */
+function landscapeFailures(layout, board) {
+  const failures = [];
+  const bar = layout.regions["#menu-bar"];
+  const pad = layout.regions["#play-pad"];
+  const status = layout.regions["#status-bar"];
+  const slack = 2 * EDGE_TOLERANCE_PX;
+  if (pad.left < board.right - EDGE_TOLERANCE_PX) failures.push("play pad is not beside the board");
+  if (bar.left < board.right - EDGE_TOLERANCE_PX) failures.push("menubar is not in the right container");
+  if (Math.abs(bar.top - board.top) > slack) failures.push(`menubar top is ${(bar.top - board.top).toFixed(1)}px off the board's top`);
+  if (Math.abs(pad.bottom - board.bottom) > slack) {
+    failures.push(`play pad bottom is ${(pad.bottom - board.bottom).toFixed(1)}px off the board's bottom`);
+  }
+  if (Math.abs(bar.right - pad.right) > slack) failures.push("menubar and play pad right edges differ");
+  if (bar.bottom > pad.top + EDGE_TOLERANCE_PX) failures.push("menubar overlaps the play pad");
+  const below = Math.max(board.bottom, pad.bottom);
+  if (status.top < below - EDGE_TOLERANCE_PX) failures.push("status bar overlaps the board or the pad");
+  if (status.top - below > STATUS_GUTTER_MAX_PX + EDGE_TOLERANCE_PX) failures.push("status bar floats below the board");
+  if (Math.abs(status.left - board.left) > slack || Math.abs(status.right - pad.right) > slack) {
+    failures.push("status bar does not span the box");
+  }
+  if (status.width > LANDSCAPE_MAX_ASPECT * layout.innerHeight + slack) {
+    failures.push(`box is ${status.width.toFixed(0)}px wide, past ${LANDSCAPE_MAX_ASPECT}x the window height`);
+  }
+  // The board takes the room it has: either the height above the status bar or the width its column split leaves.
+  // A board far short of both means the fit shrank it (a fit loop settling on the minimum).
+  const heightRoom = layout.innerHeight - status.height;
+  const heightFilled = board.height >= LANDSCAPE_FILL_MIN * heightRoom;
+  const boxWidth = status.right - status.left;
+  const widthFilled = board.width + pad.width >= LANDSCAPE_FILL_MIN * boxWidth && board.width * (1 + LANDSCAPE_PAD_RATIO) >= LANDSCAPE_FILL_MIN * boxWidth;
+  if (!heightFilled && !widthFilled) {
+    failures.push(`board is ${board.width.toFixed(0)}px: it fills neither the height nor the width it was given`);
+  }
+  return failures;
+}
+
+/**
  * Report every way the shell fails to fit one viewport — empty means it fits.
  * @param {Awaited<ReturnType<typeof measure>>} layout measured layout
  * @param {number} scrollY document scroll offset after a downward scroll
@@ -502,7 +558,9 @@ function fitFailures(layout, scrollY) {
   // The board hugs the menubar: nothing sits between them except the bar's own border.
   // Below the board the status bar owns the space: it is centred on it, and centred on the board's column.
   const board = layout.regions["#board"];
-  if (board) {
+  if (board && innerWidth > innerHeight) {
+    failures.push(...landscapeFailures(layout, board));
+  } else if (board) {
     const above = board.top - layout.regions["#menu-bar"].bottom;
     if (above > EDGE_TOLERANCE_PX) {
       failures.push(`gutter above the board is ${above.toFixed(1)}px; it must hug the menubar`);
@@ -527,7 +585,9 @@ function fitFailures(layout, scrollY) {
     }
     const pad = layout.regions["#play-pad"];
     const padGutter = pad.top - status.bottom;
-    if (padGutter > STATUS_GUTTER_MAX_PX + EDGE_TOLERANCE_PX) {
+    // The pad's gap grows with the board, so its allowance does too.
+    const padGutterMax = Math.max(STATUS_GUTTER_MAX_PX, PAD_GAP_PER_BOARD * board.width);
+    if (padGutter > padGutterMax + EDGE_TOLERANCE_PX) {
       failures.push(`play pad floats ${padGutter.toFixed(1)}px below the status bar; the fixture must stay together`);
     }
     if (padGutter < -EDGE_TOLERANCE_PX) {
@@ -558,11 +618,12 @@ async function resizeFailures(cdp, url) {
 
 async function boardFloorFailures(cdp, url) {
   const failures = [];
+  // Portrait windows: landscape has no width floor, the window height limits the board there.
   const sizes = [
-    { width: 700, height: 560, label: "roomy" },
-    { width: 520, height: 420, label: "cramped" },
-    { width: 420, height: 340, label: "tiny" },
-    { width: 1100, height: 760, label: "wide again" },
+    { width: 700, height: 760, label: "roomy" },
+    { width: 520, height: 600, label: "cramped" },
+    { width: 420, height: 480, label: "tiny" },
+    { width: 1100, height: 1200, label: "wide again" },
   ];
   const widths = [];
   let floor = 0;

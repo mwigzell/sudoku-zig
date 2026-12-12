@@ -117,3 +117,13 @@ async function settingsHarness() {
 }
 
 console.log("settings.test.mjs OK");
+
+// ── The gear presses the Settings menu item ──
+{
+  let handler;
+  let pressed = 0;
+  const gear = { addEventListener: (_type, fn) => (handler = fn) };
+  settings.wireSettingsGear(asFake(gear), asFake({ click: () => pressed++ }));
+  handler();
+  assert.equal(pressed, 1);
+}

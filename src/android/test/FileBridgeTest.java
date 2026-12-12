@@ -138,6 +138,7 @@ public final class FileBridgeTest {
     private static final long MARK_SCREEN_READ_GAP_MS = 1_000;
     // Page ids: the prompt dialog (core's question, its cancel button on the left, its answer on the right)
     // and the file label in the menu bar.
+    private static final String MENU_TOGGLE = "menu-toggle";
     private static final String ASK_TEXT = "prompt-dialog-text";
     private static final String ASK_OK = "prompt-dialog-button-1";
     private static final String ASK_CANCEL = "prompt-dialog-button-0";
@@ -613,7 +614,7 @@ public final class FileBridgeTest {
     public void anIdleStartupForgetsTheBoundFileSoNewWritesTheDefault() throws IOException {
         launchApp();
         startEasyGame();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
         final String chosenPath = awaitChosenNamePath();
@@ -638,7 +639,7 @@ public final class FileBridgeTest {
         writeAutoSaveConfig(true);
         launchApp();
         startEasyGame();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
         final String chosenPath = awaitChosenNamePath();
@@ -668,7 +669,7 @@ public final class FileBridgeTest {
         writeAutoSaveConfig(true);
         launchApp();
         startEasyGame();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
         final String chosenPath = awaitChosenNamePath();
@@ -704,7 +705,7 @@ public final class FileBridgeTest {
         // The app writes its default file: that is what puts an entry in the default folder for the picker to show.
         fillAnEmptyCell();
         awaitDefaultEntry();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         needPickerItem(DEFAULT_NAME);
         device.pressBack();
@@ -718,7 +719,7 @@ public final class FileBridgeTest {
         writeAutoSaveConfig(false);
         launchApp();
         startEasyGame();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         needPickerItem(DEFAULT_NAME);
         assertFalse("the picker is in the default folder, not the folder above it",
@@ -736,7 +737,7 @@ public final class FileBridgeTest {
         awaitDefaultEntry();
         assertEquals(DEFAULT_NAME, awaitFileLabel(DEFAULT_NAME));
 
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         need(By.res(PICKER_SAVE), UI_WAIT_MS);
         SystemClock.sleep(LONG_PICK_MS);
@@ -748,13 +749,13 @@ public final class FileBridgeTest {
         assertEquals("the label follows the bound file", chosenName, awaitFileLabel(chosenName));
         awaitStoredIsDefault(false);
 
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-open"), UI_WAIT_MS).click();
         final UiObject2 listed = needPickerItem(DEFAULT_NAME);
         SystemClock.sleep(LONG_PICK_MS);
         listed.click();
         assertEquals("a slow Open loads the picked file", DEFAULT_NAME, awaitFileLabel(DEFAULT_NAME));
-        need(By.text("Edit"), UI_WAIT_MS).click();
+        openMenu("Edit");
         need(By.res("edit-solve"), UI_WAIT_MS).click();
         awaitStoredIsDefault(true);
     }
@@ -763,7 +764,7 @@ public final class FileBridgeTest {
     public void saveIsUnavailableWhileAutoSaveIsOn() throws IOException {
         launchApp();
         startEasyGame();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         assertFalse("Save is disabled while Auto Save is on", need(By.res("file-save"), UI_WAIT_MS).isEnabled());
     }
 
@@ -772,7 +773,7 @@ public final class FileBridgeTest {
         writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
         launchApp();
         startEasyGame();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
         final String chosenPath = awaitChosenNamePath();
@@ -782,7 +783,7 @@ public final class FileBridgeTest {
         SystemClock.sleep(NO_WRITE_WAIT_MS);
         assertEquals("a move does not write the file while Auto Save is off", chosenHash, fileHash(chosenPath));
 
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         final UiObject2 save = need(By.res("file-save"), UI_WAIT_MS);
         assertTrue("Save is on offer while Auto Save is off", save.isEnabled());
         save.click();
@@ -798,7 +799,7 @@ public final class FileBridgeTest {
         awaitStoredIsDefault(true);
         final String boundBefore = awaitBoundName();
 
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-export"), UI_WAIT_MS).click();
         saveInCreatePicker(EXPORT_NAME);
         final String exportedPath = awaitChosenNamePath();
@@ -815,7 +816,7 @@ public final class FileBridgeTest {
         startEasyGame();
         fillAnEmptyCell();
         awaitDefaultEntry();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
         final String chosenPath = awaitChosenNamePath();
@@ -823,12 +824,12 @@ public final class FileBridgeTest {
         final String chosenHash = fileHash(chosenPath);
         final String defaultHash = fileHash(DEFAULT_PATH);
 
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-open"), UI_WAIT_MS).click();
         needPickerItem(DEFAULT_NAME).click();
         awaitFileLabel(DEFAULT_NAME);
         // Solve fills the board with correct digits and autosaves it: a real move, not a guessed digit.
-        need(By.text("Edit"), UI_WAIT_MS).click();
+        openMenu("Edit");
         need(By.res("edit-solve"), UI_WAIT_MS).click();
         awaitStoredIsDefault(true);
         awaitFileHashOtherThan(DEFAULT_PATH, defaultHash);
@@ -844,17 +845,17 @@ public final class FileBridgeTest {
         try {
             launchApp();
             startEasyGame();
-            need(By.text("File"), UI_WAIT_MS).click();
+            openMenu("File");
             need(By.res("file-save-as"), UI_WAIT_MS).click();
             need(By.res(PICKER_SAVE), UI_WAIT_MS);
             // A dark mode change is not in the manifest's configChanges: the page is destroyed and created again.
             sh("cmd uimode night yes\n");
             saveInCreatePicker(CHOSEN_NAME);
             need(By.res("board"), UI_WAIT_MS);
-            need(By.text("File"), UI_WAIT_MS);
+            need(By.res(MENU_TOGGLE), UI_WAIT_MS);
             awaitNoChosenNameFile();
 
-            need(By.text("File"), UI_WAIT_MS).click();
+            openMenu("File");
             need(By.res("file-save-as"), UI_WAIT_MS).click();
             need(By.res(PICKER_SAVE), UI_WAIT_MS);
         } finally {
@@ -882,7 +883,7 @@ public final class FileBridgeTest {
         final String sameNamePath = OTHER_FOLDER + "/" + DEFAULT_NAME;
         sh("cp " + DEFAULT_PATH + " " + sameNamePath + "\n");
         try {
-            need(By.text("File"), UI_WAIT_MS).click();
+            openMenu("File");
             need(By.res("file-open"), UI_WAIT_MS).click();
             needPickerItem(DEFAULT_NAME);
             // Back goes up one folder: out of the default folder into the one holding the same-named copy.
@@ -890,7 +891,7 @@ public final class FileBridgeTest {
             needPickerItem(SAVE_FOLDER_NAME);
             needPickerItem(DEFAULT_NAME).click();
             awaitFileLabel(DEFAULT_NAME);
-            need(By.text("Edit"), UI_WAIT_MS).click();
+            openMenu("Edit");
             need(By.res("edit-solve"), UI_WAIT_MS).click();
             awaitStoredIsDefault(false);
         } finally {
@@ -911,7 +912,7 @@ public final class FileBridgeTest {
         sh("logcat -c\n");
         // Remember an empty cell before Solve, so it is known non-given (Solve fills it, so it can be cleared).
         final int[] cell = firstEmptyCellCenter();
-        need(By.text("Edit"), UI_WAIT_MS).click();
+        openMenu("Edit");
         need(By.res("edit-solve"), UI_WAIT_MS).click();
         // Solve fills the board quietly; clear the remembered cell and undo the clear to win by play, which offers Keep / New game.
         clearAndRefillCell(cell);
@@ -938,7 +939,7 @@ public final class FileBridgeTest {
         sh("logcat -c\n");
         // Remember an empty cell before Solve, so it is known non-given (Solve fills it, so it can be cleared).
         final int[] cell = firstEmptyCellCenter();
-        need(By.text("Edit"), UI_WAIT_MS).click();
+        openMenu("Edit");
         need(By.res("edit-solve"), UI_WAIT_MS).click();
         // Solve fills the board quietly; clear the remembered cell and undo the clear to win by play, which offers Keep / New game.
         clearAndRefillCell(cell);
@@ -1016,11 +1017,17 @@ public final class FileBridgeTest {
     private void launchApp() throws IOException {
         sh("am start -W -n " + APP + "/.MainActivity\n");
         need(By.res("board"), UI_WAIT_MS);
-        need(By.text("File"), UI_WAIT_MS);
+        need(By.res(MENU_TOGGLE), UI_WAIT_MS);
+    }
+
+    /** Press the hamburger so the menu titles show, then open the titled menu. */
+    private void openMenu(String title) {
+        need(By.res(MENU_TOGGLE), UI_WAIT_MS).click();
+        need(By.text(title), UI_WAIT_MS).click();
     }
 
     private void startEasyGame() {
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-new"), UI_WAIT_MS).click();
         need(By.text("Easy").clickable(true), UI_WAIT_MS).click();
         continueGeneration();

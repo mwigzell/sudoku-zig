@@ -40,6 +40,29 @@ The plate F flows out and around the other parts wherever there is room, so the 
 When space is squeezed F is the first thing to give: it shrinks to nothing before the board, pad or status
 bar lose size.
 
+## Compact and expanded
+
+Each axis can compact on its own by losing its F space: with no room to spare, F does not show along that
+axis. Often a phone is compact only horizontally, and still has room vertically for F bands. A tablet or a very
+large phone is expanded on an axis when there is room, and F shows along it. Each sequence below that can
+compact gives both forms.
+
+Not yet defined: when a device counts as compact or expanded on each axis, and what an expanded horizontal or
+vertical looks like beyond F showing. Today compact is a single width query (`max-width: calc(26rem + 2px)`,
+418px in `page.html`) that tightens spacing and the board floor on both axes together; height is not a trigger.
+
+### F size (draft values)
+
+Where F shows, it is a fixed band, 0 in compact mode. Values to look at, not decided:
+
+| Band | Expanded | Compact |
+|---|---|---|
+| Outer: between the box edge and the parts, all four sides (including around the pad) | 0.75rem | 0 |
+| Between stacked parts (menubar, board, status bar, pad) | 0.5rem | 0 |
+| Landscape: between the left container (board) and the right container | 0.75rem | 0 |
+
+The bands are the same on both axes of an expanded layout; compacting an axis sets that axis's bands to 0.
+
 ## Portrait
 
 Two passes.
@@ -55,16 +78,28 @@ A, M, F, B, C, B, F, D, F, P, E, P, E, P, E, P, F, A
 
 ### Horizontal
 
-Draft, to confirm. Left to right at board level. The board fills the width, so no F sits between A and B:
+Draft, to confirm. Left to right at board level. In compact mode the board fills the width, so no F sits between A and B:
 
 ```
 A, B, C ×9, B, A
 ```
 
-Draft, to confirm. Through the pad row, five keys across, also width-bound:
+Outside compact mode, F shows beside the board:
+
+```
+A, F, B, C ×9, B, F, A
+```
+
+Draft, to confirm. Through the pad row, five keys across. In compact mode it is also width-bound:
 
 ```
 A, P, E, P, E, P, E, P, E, P, E, P, A
+```
+
+Outside compact mode:
+
+```
+A, F, P, E, P, E, P, E, P, E, P, E, P, F, A
 ```
 
 ## Landscape
@@ -74,11 +109,17 @@ background: on Android the game box fills the device (aspect ratio allowing), so
 
 ### Vertical, through the left container
 
-Draft, to confirm. Landscape height is the binding constraint for the board, so no plate F above it or
+Draft, to confirm. In compact mode landscape height is the binding constraint for the board, so no plate F above it or
 between it and the status bar may take height from the board:
 
 ```
 A, B, C ×9, B, D, A
+```
+
+Outside compact mode, F shows above the board and around the status bar:
+
+```
+A, F, B, C ×9, B, F, D, F, A
 ```
 
 ### Vertical, through the right container

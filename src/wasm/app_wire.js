@@ -225,6 +225,8 @@ export function wireSudokuApp({
     steps,
   });
 
+  settings.wireSettingsGear(root.querySelector("#settings-gear"), menuControls.settings);
+
   shortcuts.wireShortcuts(root, win.navigator);
 
   if (win.matchMedia?.("(pointer: fine)")?.matches === true) {

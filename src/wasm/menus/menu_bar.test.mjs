@@ -462,6 +462,41 @@ function makeFakeControls() {
   assert.ok(!/<button[^>]*role="separator"/.test(panel));
 }
 
+// ── The menu titles sit behind the hamburger: it shows and hides them, and closeAll collapses them ──
+{
+  const bar = { dataset: {} };
+  const listeners = {};
+  const toggle = {
+    attrs: {},
+    setAttribute(name, value) {
+      this.attrs[name] = value;
+    },
+    addEventListener(type, fn) {
+      listeners[type] = fn;
+    },
+  };
+  const root = {
+    querySelector(sel) {
+      if (sel === "#menu-toggle") return toggle;
+      if (sel === "#menu-bar") return bar;
+      return null;
+    },
+    querySelectorAll: () => [],
+    addEventListener() {},
+  };
+  const dropdowns = menuBar.wireMenuDropdowns(asFake(root));
+  assert.equal(bar.dataset.expanded, "false", "the titles start hidden");
+  assert.equal(toggle.attrs["aria-expanded"], "false");
+  listeners.click({ stopPropagation() {} });
+  assert.equal(bar.dataset.expanded, "true", "the hamburger shows the titles");
+  assert.equal(toggle.attrs["aria-expanded"], "true");
+  listeners.click({ stopPropagation() {} });
+  assert.equal(bar.dataset.expanded, "false", "the hamburger hides them again");
+  listeners.click({ stopPropagation() {} });
+  dropdowns.closeAll();
+  assert.equal(bar.dataset.expanded, "false", "closeAll collapses the titles");
+}
+
 // ── The menubar is opaque: page content must never show through it ──
 {
   const html = readFileSync(new URL("../artifacts/page.html", import.meta.url), "utf8");
