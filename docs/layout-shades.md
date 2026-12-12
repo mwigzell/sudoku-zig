@@ -147,6 +147,7 @@ cells of the row:
 A, F, B, C ×9, B, F, P, E, P, E, P, E, F, A
 ```
 
+A phone (window under 500px high) also gives up the page margin on its short side: no A strip above or below the box.
 Reference render (compressed vertical): `docs/assets/layout-landscape-compressed-720x360.png`.
 
 A phone in landscape keeps all its height for the board. From a window height of 500px (owner's choice; a phone with a

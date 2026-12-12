@@ -1142,6 +1142,15 @@
         }
       }
 
+      /* Phone detection: the same landscape phone gives up the page margin on its short side (top and bottom); the
+         system's bottom safe area stays. */
+      @media (max-height: 499.98px) {
+        body {
+          padding-top: 0;
+          padding-bottom: env(safe-area-inset-bottom, 0px);
+        }
+      }
+
       /* The game box: shell and play area dissolve so the menubar, board, pad and status bar are one grid. */
       #app {
         display: grid;
@@ -1172,7 +1181,8 @@
         display: contents;
       }
 
-      /* The titles sit at the right edge here, so the last two panels open leftwards from their title's right edge. */
+      /* The titles sit at the right edge here, so the last three panels open leftwards from their title's right edge. */
+      .menu[data-menu="edit"] .menu-panel,
       .menu[data-menu="view"] .menu-panel,
       .menu[data-menu="help"] .menu-panel {
         left: auto;

@@ -720,7 +720,7 @@ async function overlayFailures(cdp, url) {
       box.top < -EDGE_TOLERANCE_PX || box.left < -EDGE_TOLERANCE_PX ||
       box.bottom > height + EDGE_TOLERANCE_PX || box.right > width + EDGE_TOLERANCE_PX;
     if (outside) {
-      failures.push(`${box.name} is outside the ${width}x${height} viewport (top ${box.top.toFixed(0)}, bottom ${box.bottom.toFixed(0)})`);
+      failures.push(`${box.name} is outside the ${width}x${height} viewport (left ${box.left.toFixed(0)}, right ${box.right.toFixed(0)}, top ${box.top.toFixed(0)}, bottom ${box.bottom.toFixed(0)})`);
     }
     if (box.scrolls && box.overflowY !== "auto" && box.overflowY !== "scroll") {
       failures.push(`${box.name} is taller than its box but does not scroll inside itself`);
