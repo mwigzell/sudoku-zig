@@ -319,6 +319,9 @@
       border-radius: 6px;
       background: var(--overlay-bg);
       box-shadow: var(--overlay-shadow);
+      /* A panel taller than the room below the menubar scrolls inside itself (4rem: the menubar and a margin). */
+      max-height: calc(100dvh - 4rem);
+      overflow-y: auto;
     }
 
     .menu-panel[hidden] {
@@ -673,6 +676,16 @@
       background: var(--cell-bg);
       color: var(--status-fg);
       cursor: pointer;
+    }
+
+    /* A dialog taller than its viewport scrolls inside itself: the full-screen wrapper gives the 100%. */
+    .prompt-dialog,
+    .about-dialog,
+    .settings-dialog,
+    .generating-dialog {
+      max-height: 100%;
+      overflow-y: auto;
+      box-sizing: border-box;
     }
 
     .prompt-dialog,
