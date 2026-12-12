@@ -656,6 +656,9 @@ async function boardFloorFailures(cdp, url) {
 /** The one gate size for menus, dialogs and the key text: the smallest landscape window. */
 const GATE_VIEWPORT = { width: 720, height: 360, label: "landscape floor" };
 
+/** Where the menus are checked: a phone in landscape has its menu icon greyed, so the menus open at the portrait phone. */
+const MENU_VIEWPORT = { width: 360, height: 568, label: "portrait phone" };
+
 /** Smallest pad key text, in px: 1rem. */
 const PAD_FONT_FLOOR_PX = 16;
 
@@ -672,11 +675,13 @@ const DIALOG_BOX_SELECTOR = ".prompt-dialog, .about-dialog, .settings-dialog, .g
  * @param {string} url shell page url
  * @returns {Promise<string[]>} human-readable failures
  */
-async function overlayFailures(cdp, url) {
+async function overlayFailures(cdp, url, viewport) {
   drainPageErrors();
-  await openShell(cdp, url, GATE_VIEWPORT);
+  await openShell(cdp, url, viewport);
   const expression = `(async () => {
-    const out = { boxes: [], padFont: 0, viewport: { width: innerWidth, height: innerHeight } };
+    const toggle = document.getElementById("menu-toggle");
+    const menusDisabled = getComputedStyle(toggle).pointerEvents === "none";
+    const out = { boxes: [], padFont: 0, menusDisabled, viewport: { width: innerWidth, height: innerHeight } };
     const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
     const record = async (name, box) => {
       const r = box.getBoundingClientRect();
@@ -686,9 +691,9 @@ async function overlayFailures(cdp, url) {
         scrolls: box.scrollHeight > box.clientHeight + 1, overflowY,
       });
     };
-    document.getElementById("menu-toggle").click();
+    if (!menusDisabled) toggle.click();
     await settle();
-    for (const trigger of document.querySelectorAll(".menu-trigger")) {
+    for (const trigger of menusDisabled ? [] : document.querySelectorAll(".menu-trigger")) {
       // The menubar opens a title on mousedown (drag-release), so the gate presses it the way a pointer does.
       trigger.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
       await settle();
@@ -717,8 +722,9 @@ async function overlayFailures(cdp, url) {
   const failures = [];
   const { width, height } = result.viewport;
   const opened = new Set(result.boxes.map((box) => box.name));
-  for (const expected of ["menu File", "menu Edit", "menu View", "menu Help", "settings", ...UNHIDDEN_DIALOGS]) {
-    if (!opened.has(expected)) failures.push(`${expected} did not open at the gate size`);
+  const menus = result.menusDisabled ? [] : ["menu File", "menu Edit", "menu View", "menu Help"];
+  for (const expected of [...menus, "settings", ...UNHIDDEN_DIALOGS]) {
+    if (!opened.has(expected)) failures.push(`${expected} did not open at ${width}x${height}`);
   }
   for (const box of result.boxes) {
     const outside =
@@ -793,7 +799,7 @@ try {
     failedViewports += 1;
     report.push(`  - ${failure}`);
   }
-  for (const failure of await overlayFailures(cdp, url)) {
+  for (const failure of [...await overlayFailures(cdp, url, GATE_VIEWPORT), ...await overlayFailures(cdp, url, MENU_VIEWPORT)]) {
     failedViewports += 1;
     report.push(`  - ${failure}`);
   }
