@@ -409,7 +409,7 @@ async function openShell(cdp, url, viewport) {
 /**
  * Measure the shell in the loaded page.
  * @param {Awaited<ReturnType<typeof connectCdp>>} cdp client
- * @returns {Promise<{ scrollHeight: number, scrollWidth: number, innerWidth: number, innerHeight: number, regions: Record<string, { top: number, left: number, bottom: number, right: number, width: number, height: number } | null> }>}
+ * @returns {Promise<{ scrollHeight: number, padOverflow: number, scrollWidth: number, innerWidth: number, innerHeight: number, regions: Record<string, { top: number, left: number, bottom: number, right: number, width: number, height: number } | null> }>}
  */
 async function measure(cdp) {
   const expression = `(() => {

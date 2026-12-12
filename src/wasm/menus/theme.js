@@ -45,6 +45,7 @@ function publishAndroidSystemBars(effectiveTheme, win = /** @type {Window & type
 export const SYSTEM_BARS_HIDDEN_PROPERTY = "--system-bars-hidden";
 
 /** What the page last told Android, so the bridge is called only when the answer changes. */
+/** @type {boolean | null} */
 let lastBarsHidden = null;
 
 /**
