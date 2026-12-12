@@ -60,7 +60,7 @@ const COMPACT_GUTTER_PX = 8;
 /** Landscape box is never wider than this multiple of the window height (--box-aspect in the page's CSS). */
 const LANDSCAPE_MAX_ASPECT = 2;
 
-/** Window height from which landscape shows F above, under and below the board. */
+/** Landscape phone detection: from this window height up it is a tablet, which gets the F bands above, under and below the board. */
 const LANDSCAPE_F_ROWS_MIN_HEIGHT_PX = 500;
 
 /** Share of the room a landscape board must take, in the dimension that limits it. */

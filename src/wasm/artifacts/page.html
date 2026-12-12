@@ -994,7 +994,7 @@
 
     /* Group-fit trigger: switch when the default menu+board+status stack can no longer
        fit at minimum board size plus default outer/shell spacing. */
-    /* Phones: menu bar, full-width board, status bar and pad must fit 360x568 without the page scrolling. */
+    /* Phone detection (portrait): a short side of 26rem + 2px or less is a phone. Phones: menu bar, full-width board, status bar and pad must fit 360x568 without the page scrolling. */
     @media (max-width: calc(26rem + 2px)) {
       :root {
         /* Lengths, not bare 0: they are summed in calc(). */
@@ -1106,8 +1106,8 @@
       }
     }
 
-    /* Portrait with room beside the board (width not compact): the plate F shows left and right of the board, status bar
-       and pad. The menubar stays the full width of the box. */
+    /* Tablet F bars (portrait): not a phone (see phone detection above), so the plate F shows left and right of the
+       board, status bar and pad. The menubar stays the full width of the box. */
     @media (orientation: portrait) and (min-width: calc(26rem + 2.02px)) {
       :root {
         --f-side-ratio: var(--f-outer-ratio);
@@ -1134,8 +1134,8 @@
         --f-v: calc(var(--board-size) * var(--f-v-ratio));
       }
 
-      /* A phone in landscape keeps all its height for the board; from 500px high it is a tablet or desktop window and
-         F goes all around the box. */
+      /* Phone detection: a landscape window under 500px high is a phone and keeps all its height for the board.
+         This rule switches in only for tablets (and desktop windows): the tablet F bands above, under and below the board. */
       @media (min-height: 500px) {
         :root {
           --f-v-ratio: var(--f-outer-ratio);
