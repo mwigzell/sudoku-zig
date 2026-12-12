@@ -66,11 +66,11 @@ const LANDSCAPE_FILL_MIN = 0.8;
 /** Right column's width as a multiple of the board (--pad-width-ratio in the page's CSS). */
 const LANDSCAPE_PAD_RATIO = 0.7;
 
-/** Portrait pad gap as a fraction of the board (--pad-gap-ratio in the page's CSS); the pad's gap grows with it. */
-const PAD_GAP_PER_BOARD = 0.0163;
-
-/** The status bar sits this close under the board; more reads as a floating bar, not an attached one. */
+/** Landscape: the status bar sits this close under the board; more reads as a floating bar, not an attached one. */
 const STATUS_GUTTER_MAX_PX = 8;
+
+/** Portrait F band between stacked parts as a fraction of the board (--f-outer-ratio in the page's CSS). */
+const F_PER_BOARD = 0.03;
 
 /** How long a resize gets to settle before its page errors are read. */
 const RESIZE_SETTLE_MS = 350;
@@ -558,15 +558,16 @@ function fitFailures(layout, scrollY) {
     }
   }
   if (scrollY !== 0) failures.push(`document scrolls on demand (scrollY ${scrollY} after scrollTo(0, 40))`);
-  // The board hugs the menubar: nothing sits between them except the bar's own border.
+  // Stacked parts are separated by one F band, a fixed share of the board.
   // Below the board the status bar owns the space: it is centred on it, and centred on the board's column.
   const board = layout.regions["#board"];
   if (board && innerWidth > innerHeight) {
     failures.push(...landscapeFailures(layout, board));
   } else if (board) {
+    const band = F_PER_BOARD * board.width;
     const above = board.top - layout.regions["#menu-bar"].bottom;
-    if (above > EDGE_TOLERANCE_PX) {
-      failures.push(`gutter above the board is ${above.toFixed(1)}px; it must hug the menubar`);
+    if (Math.abs(above - band) > EDGE_TOLERANCE_PX) {
+      failures.push(`band above the board is ${above.toFixed(1)}px; it must be F (${band.toFixed(1)}px)`);
     }
     for (const selector of BAR_SELECTORS) {
       const rect = layout.regions[selector];
@@ -577,24 +578,16 @@ function fitFailures(layout, scrollY) {
         failures.push(`${selector} is not centred on the board (left gap ${leftGap}, right gap ${rightGap})`);
       }
     }
-    // The status bar is attached to the board: a small gutter, never a floating gap.
+    // Board, status bar and pad are separated by the same F band.
     const status = layout.regions["#status-bar"];
     const gutter = status.top - board.bottom;
-    if (gutter > STATUS_GUTTER_MAX_PX + EDGE_TOLERANCE_PX) {
-      failures.push(`status bar floats ${gutter.toFixed(1)}px below the board; it must stay attached`);
-    }
-    if (gutter < -EDGE_TOLERANCE_PX) {
-      failures.push(`status bar overlaps the board (top ${gutter.toFixed(1)}px above its bottom edge)`);
+    if (Math.abs(gutter - band) > EDGE_TOLERANCE_PX) {
+      failures.push(`band between the board and the status bar is ${gutter.toFixed(1)}px; it must be F (${band.toFixed(1)}px)`);
     }
     const pad = layout.regions["#play-pad"];
     const padGutter = pad.top - status.bottom;
-    // The pad's gap grows with the board, so its allowance does too.
-    const padGutterMax = Math.max(STATUS_GUTTER_MAX_PX, PAD_GAP_PER_BOARD * board.width);
-    if (padGutter > padGutterMax + EDGE_TOLERANCE_PX) {
-      failures.push(`play pad floats ${padGutter.toFixed(1)}px below the status bar; the fixture must stay together`);
-    }
-    if (padGutter < -EDGE_TOLERANCE_PX) {
-      failures.push(`play pad overlaps the status bar by ${(status.bottom - pad.top).toFixed(1)}px`);
+    if (Math.abs(padGutter - band) > EDGE_TOLERANCE_PX) {
+      failures.push(`band between the status bar and the pad is ${padGutter.toFixed(1)}px; it must be F (${band.toFixed(1)}px)`);
     }
   }
   return failures;

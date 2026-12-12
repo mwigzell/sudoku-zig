@@ -1066,10 +1066,16 @@
         flex: 0 1 auto;
       }
 
+      /* F between the stacked parts: the same band as the outer F. */
+      .board-frame {
+        margin-top: calc(var(--board-size) * var(--f-outer-ratio));
+      }
+
       /* The status bar sits inside the box, flush with its sides, with square corners. */
       #status-bar {
         width: 100%;
         min-width: 0;
+        margin-top: calc(var(--board-size) * var(--f-outer-ratio));
         border-inline: none;
         border-radius: 0;
       }
@@ -1081,6 +1087,7 @@
         background: var(--pad-bg);
         /* Outlined on all four sides; where its sides lie on the box's lines, the box's line is drawn over them. */
         border: 1px solid var(--frame-border);
+        margin-top: calc(var(--board-size) * var(--f-outer-ratio));
         margin-bottom: calc(var(--board-size) * var(--f-outer-ratio));
       }
     }
@@ -1485,7 +1492,10 @@
       const chromeY = app.getBoundingClientRect().height - playArea.getBoundingClientRect().height;
       const room = landscape.matches
         ? roomForBox - blockOf(statusBar)
-        : (roomForBox - chromeY - blockOf(statusBar)) / (1 + padPerBoard + fPerBoard);
+        // F bands that scale with the board: above the board, below the pad, and the pad's top margin (which
+        // replaces one of the pad's inner gaps counted in padPerBoard).
+        : (roomForBox - chromeY - blockOf(statusBar)) /
+          (1 + padPerBoard + 3 * fPerBoard - parseFloat(rootStyle.getPropertyValue("--pad-gap-ratio")));
       const fSide = parseFloat(rootStyle.getPropertyValue("--f-side-ratio")) || 0;
       const wide = landscape.matches
         ? boardForWidth(box.width)
