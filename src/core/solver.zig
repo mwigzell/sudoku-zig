@@ -16,7 +16,7 @@ pub fn solve(b: board.Board) SolveError!SolveResult {
     var work = b;
     work.validate();
     if (work.conflict_bits != 0) return error.Conflict;
-    if (search(&work, 0)) return .{ .solution = board.toFlat(work) };
+    if (search(&work)) return .{ .solution = board.toFlat(work) };
     return .none;
 }
 
@@ -26,12 +26,11 @@ pub fn countSolutions(b: board.Board, limit: usize) SolveError!usize {
     work.validate();
     if (work.conflict_bits != 0) return error.Conflict;
     var count: usize = 0;
-    countSearch(&work, 0, limit, &count);
+    countSearch(&work, limit, &count);
     return count;
 }
 
-fn countSearch(work: *board.Board, start: usize, limit: usize, count: *usize) void {
-    _ = start;
+fn countSearch(work: *board.Board, limit: usize, count: *usize) void {
     if (count.* >= limit) return;
     const slot = nextEmptyMRV(work) orelse {
         count.* += 1;
@@ -47,15 +46,14 @@ fn countSearch(work: *board.Board, start: usize, limit: usize, count: *usize) vo
             work.refreshConflictsForCell(slot.row, slot.col);
             continue;
         }
-        countSearch(work, 0, limit, count);
+        countSearch(work, limit, count);
         work.setCell(slot.row, slot.col, .zero) catch unreachable;
         work.refreshConflictsForCell(slot.row, slot.col);
         if (count.* >= limit) return;
     }
 }
 
-fn search(work: *board.Board, start: usize) bool {
-    _ = start;
+fn search(work: *board.Board) bool {
     const slot = nextEmptyMRV(work) orelse return true;
     var digit: u8 = 1;
     while (digit <= 9) : (digit += 1) {
@@ -67,7 +65,7 @@ fn search(work: *board.Board, start: usize) bool {
             work.refreshConflictsForCell(slot.row, slot.col);
             continue;
         }
-        if (search(work, 0)) return true;
+        if (search(work)) return true;
         work.setCell(slot.row, slot.col, .zero) catch unreachable;
         work.refreshConflictsForCell(slot.row, slot.col);
     }

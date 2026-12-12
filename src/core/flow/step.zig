@@ -201,8 +201,11 @@ pub const GENERATED_CONTINUE: usize = 2;
 
 /// Which Generating dialog buttons the player can press; core decides, every arm draws it.
 pub const GeneratingDialog = struct {
+    /// Whether Cancel can be pressed.
     cancel: bool,
+    /// Whether Retry can be pressed.
     retry: bool,
+    /// Whether Continue can be pressed.
     @"continue": bool,
 
     /// While a puzzle is generating only Cancel works.
@@ -234,10 +237,17 @@ pub const GeneratingDialog = struct {
     }
 };
 
+/// How many buttons the Generating dialog has: Cancel, Retry, Continue.
 pub const GENERATING_BUTTON_COUNT: usize = 3;
+/// Label of the Generating dialog's Cancel button.
 pub const GENERATED_CANCEL_LABEL: []const u8 = "Cancel";
+/// Label of the Generating dialog's Retry button.
 pub const GENERATED_RETRY_LABEL: []const u8 = "Retry";
+/// Label of the Generating dialog's Continue button.
 pub const GENERATED_CONTINUE_LABEL: []const u8 = "Continue";
+
+/// Index of Retry among the buttons of `GeneratedReady.prompt()`; Continue follows it.
+const PROMPT_RETRY_INDEX: usize = 0;
 
 /// The puzzle on offer after generation, with the dialog's enabled buttons.
 pub const GeneratedReady = struct {
@@ -258,13 +268,15 @@ pub const GeneratedReady = struct {
 
     /// The dialog answer (`GENERATED_RETRY` or `GENERATED_CONTINUE`) for the button index pressed on `prompt()`.
     pub fn answerFor(pressed_index: usize) usize {
-        return if (pressed_index == 0) GENERATED_RETRY else GENERATED_CONTINUE;
+        return if (pressed_index == PROMPT_RETRY_INDEX) GENERATED_RETRY else GENERATED_CONTINUE;
     }
 };
 
 /// The puzzle a flow is offering, copied because the adapter's slice may not outlive its step.
 pub const GeneratedOffer = struct {
+    /// The puzzle's bytes, one line, owned by the offer.
     buf: [board_mod.CELL_COUNT]u8 = undefined,
+    /// How many bytes of `buf` are the puzzle.
     len: usize = 0,
 
     /// Keep `puzzle` and return the `generated_ready` step that offers it.
