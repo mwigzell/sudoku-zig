@@ -35,12 +35,13 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 4. Gate: `zig build verify` before push; Android scenarios (`zig build android-test`) only at the branch push, not earlier.
 
 ## Known gaps (issue #184)
-Status bar clips to one line at 360x720; status bar height/text, board-to-pad gap and outer margins are not scaled; no landscape
-key-height floor below 360 high; steps 7-11 (status lines, F bands, scrolling dropdowns/dialogs, 720x360 gate, manifest) not started.
+The status bar is one line (`--status-lines: 1`) in both orientations; a longer message is cut off (not decided). Portrait has no
+space between the menubar, board, status bar and pad (a three-gap split of the free height was tried and removed); the owner has
+not chosen a fixed spacing. The portrait pad's last row still clips on the Android WebView below ~545px height.
 
 ## Game box (portrait) decisions
-- `#app` is the box; `#app::after` draws its 1px `--frame-border` outline over the parts (rule: the box is drawn over the sub-boxes).
-- Parts (menubar, board, status bar, pad) are exactly box-wide. F (`--plate-bg`) shows only in horizontal bands: board/status, status/pad, below the pad (`--f-outer-ratio` of the board). A, F, P are three distinct shades.
+- `#app` is the box. It has no outline (owner, after seeing it on a device: the lines looked like the layout tool's). The pad keeps its own 1px outline.
+- Parts (menubar, board, status bar, pad) are exactly box-wide and stacked with no gap. F (`--plate-bg`) shows beside the board from 418px width (`--f-side-ratio`, owner wants the side gutters). A, F, P are three distinct shades.
 - Compact keeps the 8px phone side gutter (`--shell-gutter-x`) as window background A beside the box. Owner: keep it; it may be used for accessibility later.
 - "Play bar" = the pad (`#play-pad`).
 - Static-server check: the agent browser serves a stale page on the first load after an edit; load twice (new query string) and verify with computed styles.

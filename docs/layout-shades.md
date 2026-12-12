@@ -24,7 +24,7 @@ separately.
 
 ## Game box
 
-One box with one outline, the same all the way round. Portrait is a single container with the parts stacked.
+One box, drawn with no outline of its own (the pad has its own). Portrait is a single container with the parts stacked.
 Landscape is a vertical stack of two containers inside the box: a top container, itself a horizontal stack of a
 left container (board) and a right container (menubar stacked on the play pad, no line between them yet), and
 a bottom container (status bar, full width). That is four containers in all. Parts inside the box line up
@@ -68,20 +68,19 @@ The bands are the same on both axes of an expanded layout; compacting an axis se
 Two passes.
 
 The **compressed-width portrait** image is portrait with the width axis compact (e.g. 360x720): the game box fills the width
-between the A strips, no F beside the board, and F shows only in the horizontal bands between board, status bar, pad and the
-box bottom.
+between the A strips and no F beside the board. The parts are stacked with no F between them.
 Reference render: `docs/assets/layout-portrait-compressed-360x720.png`.
 
 The **uncompressed portrait** image is portrait with room beside the board (e.g. 600x900): F shows left and right of the
-board, status bar and pad as well as in the horizontal bands. Reference render: `docs/assets/layout-portrait-uncompressed-600x900.png`.
+board, status bar and pad. Reference render: `docs/assets/layout-portrait-uncompressed-600x900.png`.
 
 ### Vertical
 
-Top to bottom through the board's centre column and through three pad buttons. Portrait is not height-bound,
-so F bands may show between parts:
+Top to bottom through the board's centre column and through three pad buttons. The parts are stacked with no F
+between them:
 
 ```
-A, M, F, B, C, B, F, D, F, P, E, P, E, P, E, P, F, A
+A, M, B, C, B, D, P, E, P, E, P, E, P, A
 ```
 
 ### Horizontal
