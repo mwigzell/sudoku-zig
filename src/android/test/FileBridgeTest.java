@@ -15,6 +15,7 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
+import android.os.RemoteException;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Xml;
@@ -162,6 +163,8 @@ public final class FileBridgeTest {
     /** How long a write the app must not make is given to show up before its absence is believed. */
     private static final long NO_WRITE_WAIT_MS = 3_000;
     private static final long POLL_MS = 250;
+    /** The gap between two reads that must agree before a value counts as settled. */
+    private static final long SETTLE_MS = 750;
     private static final long NODE_CACHE_WAIT_MS = 2_000;
 
     private UiDevice device;
@@ -864,6 +867,51 @@ public final class FileBridgeTest {
         backOutOfPicker();
     }
 
+    /** Open the About dialog from the Help menu and wait for its OK button. */
+    private void openAbout() {
+        openMenu("Help");
+        need(By.res("help-about"), UI_WAIT_MS).click();
+        need(By.res("about-modal-dismiss"), UI_WAIT_MS);
+    }
+
+    /** The board, the play pad and the open About dialog lie wholly on the screen as it is now. */
+    private void assertPageFitsScreen(String when) {
+        final Rect screen = new Rect(0, 0, device.getDisplayWidth(), device.getDisplayHeight());
+        for (String id : new String[] { "board", "play-pad", "about-modal-dismiss" }) {
+            final Rect bounds = need(By.res(id), UI_WAIT_MS).getVisibleBounds();
+            assertTrue(id + " is not fully on the screen " + when + ": " + bounds + " in " + screen, screen.contains(bounds));
+        }
+    }
+
+    /** Rotating to landscape and back with a dialog open keeps the dialog, the game and a layout that fits. */
+    @Test
+    public void rotatingWithADialogOpenKeepsTheGameAndTheLayoutFits() throws IOException, RemoteException {
+        launchApp();
+        startEasyGame();
+        fillAnEmptyCell();
+        // Opening and closing a dialog alone changes what the board shows, so the baseline is taken after one round.
+        openAbout();
+        need(By.res("about-modal-dismiss"), UI_WAIT_MS).click();
+        final int filledBefore = settledFilledCellCount();
+        openAbout();
+        try {
+            device.setOrientationLeft();
+            device.waitForIdle();
+            assertTrue("the screen is not landscape", device.getDisplayWidth() > device.getDisplayHeight());
+            assertPageFitsScreen("in landscape");
+            final Rect board = need(By.res("board"), UI_WAIT_MS).getVisibleBounds();
+            final Rect pad = need(By.res("play-pad"), UI_WAIT_MS).getVisibleBounds();
+            assertTrue("the pad is not beside the board in landscape: " + pad + " vs " + board, pad.left >= board.right);
+            device.setOrientationNatural();
+            device.waitForIdle();
+            assertPageFitsScreen("back in portrait");
+        } finally {
+            device.unfreezeRotation();
+        }
+        need(By.res("about-modal-dismiss"), UI_WAIT_MS).click();
+        assertEquals("the game survives the rotation", filledBefore, settledFilledCellCount());
+    }
+
     @Test
     public void coreAndJsLogLinesReachLogcat() throws IOException {
         sh("logcat -c\n");
@@ -1184,7 +1232,7 @@ public final class FileBridgeTest {
             if (n.className.endsWith("TextView")) {
                 if (c >= 'A' && c <= 'I') columnX[c - 'A'] = n.bounds.centerX();
                 if (c >= '1' && c <= '9') rowY[c - '1'] = n.bounds.centerY();
-            } else if (c >= '1' && c <= '9') {
+            } else if (isFilledDigit(n)) {
                 filled.add(n.bounds);
             }
         }
@@ -1196,6 +1244,47 @@ public final class FileBridgeTest {
         }
         fail("the board has no empty cell");
         return null;
+    }
+
+    /** The digit count once it has stopped changing: two reads a moment apart agree, so a digit still being drawn is counted. */
+    private int settledFilledCellCount() throws IOException {
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        int previous = filledCellCount();
+        while (SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(SETTLE_MS);
+            final int now = filledCellCount();
+            if (now == previous) return now;
+            previous = now;
+        }
+        fail("the digit count on the board never settled");
+        return previous;
+    }
+
+    /** A board node that is a digit in a cell: a one-character node that is not a row or column label (a TextView). */
+    private static boolean isFilledDigit(SnapshotNode n) {
+        return n.text.length() == 1 && !n.className.endsWith("TextView") && n.text.charAt(0) >= '1' && n.text.charAt(0) <= '9';
+    }
+
+    /** How many cells of the board show a digit now, from one hierarchy snapshot. */
+    private int filledCellCount() throws IOException {
+        // A snapshot taken while the board redraws may lack it, so take another.
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        List<SnapshotNode> nodes;
+        Rect board;
+        do {
+            nodes = windowNodes();
+            board = null;
+            for (SnapshotNode n : nodes) {
+                if ("board".equals(n.resourceId)) board = n.bounds;
+            }
+            if (board == null) SystemClock.sleep(POLL_MS);
+        } while (board == null && SystemClock.uptimeMillis() < deadline);
+        assertNotNull("the board is not shown", board);
+        int count = 0;
+        for (SnapshotNode n : nodes) {
+            if (board.contains(n.bounds) && isFilledDigit(n)) count++;
+        }
+        return count;
     }
 
     /** Clear the cell Solve filled at `cell` and undo the clear, so the board returns to solved and the win dialog fires. */
