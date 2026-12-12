@@ -68,7 +68,7 @@ space between the menubar, board, status bar and pad (a three-gap split of the f
 not chosen a fixed spacing. The portrait pad's last row still clips on the Android WebView below ~545px height.
 
 ## Game box (portrait) decisions
-- `#app` is the box. It has no outline (owner, after seeing it on a device: the lines looked like the layout tool's). The pad keeps its own 1px outline.
+- `#app` is the box. It has no outline (owner, after seeing it on a device: the lines looked like the layout tool's). The pad keeps its own 1px outline, P dimmed toward the window color (`color-mix(in srgb, var(--pad-bg) 60%, var(--page-bg))`; the 60/40 is a placeholder, owner picks it later).
 - Parts (menubar, board, status bar, pad) are exactly box-wide and stacked with no gap. F (`--plate-bg`) shows beside the board on a tablet, short side 500px and up (`--f-side-ratio`, owner wants the side gutters). A, F, P are three distinct shades.
 - Compact keeps the 8px phone side gutter (`--shell-gutter-x`) as window background A beside the box. Owner: keep it; it may be used for accessibility later.
 - "Play bar" = the pad (`#play-pad`).

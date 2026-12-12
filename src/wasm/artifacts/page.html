@@ -464,7 +464,8 @@
       box-sizing: border-box;
       padding: var(--pad-space);
       background: var(--pad-bg);
-      border: 1px solid var(--frame-border);
+      /* The outline is P dimmed toward the window color, so it frames the pad without standing out. */
+      border: 1px solid color-mix(in srgb, var(--pad-bg) 60%, var(--page-bg));
     }
 
     #status-bar[data-more="true"] {
