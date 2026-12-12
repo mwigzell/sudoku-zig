@@ -67,6 +67,13 @@ The bands are the same on both axes of an expanded layout; compacting an axis se
 
 Two passes.
 
+The **compressed-width portrait** image is portrait with the width axis compact (e.g. 360x720): the game box fills the width
+between the A strips, no F beside the board, and F shows only in the horizontal bands between board, status bar, pad and the
+box bottom.
+
+The **uncompressed portrait** image is portrait with room beside the board (e.g. 600x900): F shows left and right of the
+board, status bar and pad as well as in the horizontal bands. Reference render: `docs/assets/layout-portrait-uncompressed-600x900.png`.
+
 ### Vertical
 
 Top to bottom through the board's centre column and through three pad buttons. Portrait is not height-bound,

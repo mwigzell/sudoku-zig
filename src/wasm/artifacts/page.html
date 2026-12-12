@@ -53,6 +53,9 @@
       --plate-bg: color-mix(in srgb, var(--page-bg) 91%, var(--page-fg));
       /* Outer F band as a share of the board: 8px at the 266px floor board. */
       --f-outer-ratio: 0.03;
+      /* F beside the board and the other parts, a share of the board: 0 where the width is compact (and in landscape). */
+      --f-side-ratio: 0;
+      --f-side: calc(var(--board-size) * var(--f-side-ratio));
       /* Padding inside the pad (and the gap in landscape), a share of the board: 0.35rem at the floor board. */
       --pad-space-ratio: 0.021;
       --pad-space: calc(var(--board-size) * var(--pad-space-ratio));
@@ -84,7 +87,7 @@
       --board-size: clamp(
         var(--board-min),
         min(
-          calc(100dvw - (2 * var(--page-inset)) - (2 * (var(--game-margin) + var(--shell-gutter-x)))),
+          calc((100dvw - (2 * var(--page-inset)) - (2 * (var(--game-margin) + var(--shell-gutter-x)))) / (1 + 2 * var(--f-side-ratio))),
           calc(100dvh - var(--v-chrome))
         ),
         100%
@@ -1030,7 +1033,7 @@
 
       #app {
         flex: 0 1 auto;
-        width: max(var(--board-size), var(--board-floor));
+        width: calc(max(var(--board-size), var(--board-floor)) + 2 * var(--f-side));
         height: auto;
         align-items: stretch;
         box-sizing: border-box;
@@ -1055,7 +1058,7 @@
 
       #game-shell {
         flex: 0 1 auto;
-        padding: 0;
+        padding: 0 var(--f-side);
         margin-bottom: 0;
       }
 
@@ -1079,6 +1082,14 @@
         /* Outlined on all four sides; where its sides lie on the box's lines, the box's line is drawn over them. */
         border: 1px solid var(--frame-border);
         margin-bottom: calc(var(--board-size) * var(--f-outer-ratio));
+      }
+    }
+
+    /* Portrait with room beside the board (width not compact): the plate F shows left and right of the board, status bar
+       and pad. The menubar stays the full width of the box. */
+    @media (orientation: portrait) and (min-width: calc(26rem + 2.02px)) {
+      :root {
+        --f-side-ratio: var(--f-outer-ratio);
       }
     }
 
@@ -1475,7 +1486,10 @@
       const room = landscape.matches
         ? roomForBox - blockOf(statusBar)
         : (roomForBox - chromeY - blockOf(statusBar)) / (1 + padPerBoard + fPerBoard);
-      const wide = landscape.matches ? boardForWidth(box.width) : contentSize(document.body).width;
+      const fSide = parseFloat(rootStyle.getPropertyValue("--f-side-ratio")) || 0;
+      const wide = landscape.matches
+        ? boardForWidth(box.width)
+        : contentSize(document.body).width / (1 + 2 * fSide);
       // The floor lives in CSS (min-width), so the board never shrinks into nothing.
       const size = Math.floor(Math.min(wide, room));
       if (size <= 0) return;
