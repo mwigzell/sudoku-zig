@@ -1044,7 +1044,6 @@
     @media (orientation: portrait) {
       :root {
         --pad-bottom: calc(var(--board-min) * var(--f-outer-ratio));
-        /* Each of the three gaps between the stacked parts: a third of the free height, set by the board script. */
         --f-v: 0px;
       }
 
@@ -1533,8 +1532,7 @@
         ? (roomForBox - blockOf(statusBar)) / (1 + 3 * fVertical)
         // F bands that scale with the board: above the board, below the pad, and the pad's top margin (which
         // replaces one of the pad's inner gaps counted in padPerBoard).
-        // The three gaps are not part of the sizing: the board takes the height first and the gaps share what is left.
-        : (roomForBox - chromeY - (blockOf(statusBar) - appliedGap)) /
+        : (roomForBox - chromeY - blockOf(statusBar)) /
           (1 + padPerBoard + 3 * fVertical - parseFloat(rootStyle.getPropertyValue("--pad-gap-ratio")));
       const fSide = parseFloat(rootStyle.getPropertyValue("--f-side-ratio")) || 0;
       const wide = landscape.matches
@@ -1545,35 +1543,9 @@
       if (size <= 0) return;
       const value = `${size}px`;
       // Writing the same size again would only re-notify the observers below.
-      if (value !== appliedSize) {
-        appliedSize = value;
-        document.documentElement.style.setProperty("--board-size", value);
-      }
-      applyGap(roomForBox);
-    }
-    /** Most one portrait gap may be, as a share of the board: a long window leaves the rest empty below the pad. */
-    const GAP_MAX_PER_BOARD = 0.1;
-    /** The gap between each pair of stacked parts in portrait, in px: set by applyGap, 0 before the first fit. */
-    let appliedGap = 0;
-    /**
-     * Portrait: share the height the parts leave over equally between the menubar and the board, the board and the
-     * status bar, and the status bar and the pad. Landscape has its own bands, so any portrait gap is removed there.
-     * @param {number} roomForBox height of the page's content box
-     */
-    function applyGap(roomForBox) {
-      const rootEl = document.documentElement;
-      const gapCount = 3;
-      let gap = 0;
-      if (!landscape.matches) {
-        // The box hugs its parts and their gaps, so what is free is the room less the box without its gaps.
-        const partsHeight = app.getBoundingClientRect().height - gapCount * appliedGap;
-        const shared = Math.floor((roomForBox - partsHeight) / gapCount);
-        gap = Math.max(0, Math.min(shared, Math.floor(parseFloat(appliedSize) * GAP_MAX_PER_BOARD)));
-      }
-      if (gap === appliedGap) return;
-      appliedGap = gap;
-      if (landscape.matches) rootEl.style.removeProperty("--f-v");
-      else rootEl.style.setProperty("--f-v", `${gap}px`);
+      if (value === appliedSize) return;
+      appliedSize = value;
+      document.documentElement.style.setProperty("--board-size", value);
     }
     let fitQueued = false;
     /** Fit after this frame: resizing inside an observer callback leaves notifications undelivered. */

@@ -60,9 +60,6 @@ const COMPACT_GUTTER_PX = 8;
 /** Landscape box is never wider than this multiple of the window height (--box-aspect in the page's CSS). */
 const LANDSCAPE_MAX_ASPECT = 2;
 
-/** How far the three portrait gaps may differ: the script floors each to a whole pixel and the board rounds. */
-const PORTRAIT_GAP_SPREAD_PX = 3;
-
 /** Window height from which landscape shows F above, under and below the board. */
 const LANDSCAPE_F_ROWS_MIN_HEIGHT_PX = 384;
 
@@ -585,7 +582,6 @@ function fitFailures(layout, scrollY) {
   if (board && innerWidth > innerHeight) {
     failures.push(...landscapeFailures(layout, board));
   } else if (board) {
-    const above = board.top - layout.regions["#menu-bar"].bottom;
     for (const selector of BAR_SELECTORS) {
       const rect = layout.regions[selector];
       if (!rect) continue;
@@ -594,15 +590,6 @@ function fitFailures(layout, scrollY) {
       if (Math.abs(leftGap) > EDGE_TOLERANCE_PX || Math.abs(rightGap) > EDGE_TOLERANCE_PX) {
         failures.push(`${selector} is not centred on the board (left gap ${leftGap}, right gap ${rightGap})`);
       }
-    }
-    // The free height is shared equally by the three gaps: menubar and board, board and status bar, status bar and pad.
-    const status = layout.regions["#status-bar"];
-    const pad = layout.regions["#play-pad"];
-    const gaps = [above, status.top - board.bottom, pad.top - status.bottom];
-    const widest = Math.max(...gaps);
-    const narrowest = Math.min(...gaps);
-    if (narrowest < -EDGE_TOLERANCE_PX || widest - narrowest > PORTRAIT_GAP_SPREAD_PX) {
-      failures.push(`the three gaps are ${gaps.map((gap) => gap.toFixed(1)).join(", ")}px; they must be equal`);
     }
   }
   return failures;
