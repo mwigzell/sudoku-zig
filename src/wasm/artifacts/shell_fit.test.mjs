@@ -34,7 +34,7 @@ const VIEWPORTS = [
 ];
 
 /** Shell regions that must stay fully visible: menubar, status bar, board and play pad. */
-const REGION_SELECTORS = ["#menu-bar", "#status-bar", "#board", "#play-pad"];
+const REGION_SELECTORS = ["#app", "#menu-bar", "#status-bar", "#board", "#play-pad"];
 
 /** Regions that share the board's column and must be centred on it. */
 const BAR_SELECTORS = ["#status-bar", "#play-pad"];
@@ -60,14 +60,14 @@ const COMPACT_GUTTER_PX = 8;
 /** Landscape box is never wider than this multiple of the window height (--box-aspect in the page's CSS). */
 const LANDSCAPE_MAX_ASPECT = 2;
 
+/** Window height from which landscape shows F above, under and below the board. */
+const LANDSCAPE_F_ROWS_MIN_HEIGHT_PX = 384;
+
 /** Share of the room a landscape board must take, in the dimension that limits it. */
 const LANDSCAPE_FILL_MIN = 0.8;
 
 /** Right column's width as a multiple of the board (--pad-width-ratio in the page's CSS). */
 const LANDSCAPE_PAD_RATIO = 0.7;
-
-/** Landscape: the status bar sits this close under the board; more reads as a floating bar, not an attached one. */
-const STATUS_GUTTER_MAX_PX = 8;
 
 /** Portrait F band between stacked parts as a fraction of the board (--f-outer-ratio in the page's CSS). */
 const F_PER_BOARD = 0.03;
@@ -486,9 +486,20 @@ function landscapeFailures(layout, board) {
   if (bar.bottom > pad.top + EDGE_TOLERANCE_PX) failures.push("menubar overlaps the play pad");
   const below = Math.max(board.bottom, pad.bottom);
   if (status.top < below - EDGE_TOLERANCE_PX) failures.push("status bar overlaps the board or the pad");
-  if (status.top - below > STATUS_GUTTER_MAX_PX + EDGE_TOLERANCE_PX) failures.push("status bar floats below the board");
+  // F columns: left of the board, between it and the pad column, and right of the pad; the status bar runs from the board's left to the pad's right.
+  const band = F_PER_BOARD * board.width;
+  // Compressed height: no F between the board and the status bar; from 384px up, one F band.
+  const gapBelow = layout.innerHeight >= LANDSCAPE_F_ROWS_MIN_HEIGHT_PX ? band : 0;
+  if (Math.abs(status.top - below - gapBelow) > slack) {
+    failures.push(`gap between the board and the status bar is ${(status.top - below).toFixed(1)}px; expected ${gapBelow.toFixed(1)}px`);
+  }
+  if (Math.abs(pad.left - board.right - band) > slack) {
+    failures.push(`band between the board and the pad is ${(pad.left - board.right).toFixed(1)}px; it must be F (${band.toFixed(1)}px)`);
+  }
+  const leftOfBoard = layout.regions["#app"].left;
+  if (Math.abs(board.left - leftOfBoard - band) > slack) failures.push("band left of the board is not F");
   if (Math.abs(status.left - board.left) > slack || Math.abs(status.right - pad.right) > slack) {
-    failures.push("status bar does not span the box");
+    failures.push("status bar is not flush with the board's left and the pad's right");
   }
   if (status.width > LANDSCAPE_MAX_ASPECT * layout.innerHeight + slack) {
     failures.push(`box is ${status.width.toFixed(0)}px wide, past ${LANDSCAPE_MAX_ASPECT}x the window height`);

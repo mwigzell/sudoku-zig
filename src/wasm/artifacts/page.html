@@ -1115,21 +1115,53 @@
         --pad-min-width: calc(var(--board-size) * var(--pad-width-ratio));
         /* The height, not a width floor, limits the board here. */
         --board-floor: 0px;
+        /* F left of the board, between it and the pad column, and right of the pad. */
+        --f-landscape: calc(var(--board-size) * var(--f-outer-ratio));
+        /* F above the board, under it and below the status bar: 0 while the height is compressed. */
+        --f-v-ratio: 0;
+        --f-v: calc(var(--board-size) * var(--f-v-ratio));
+      }
+
+      /* Three F bands fit once the window is 24px taller than the 360px floor, so F goes all around the box. */
+      @media (min-height: 384px) {
+        :root {
+          --f-v-ratio: var(--f-outer-ratio);
+        }
       }
 
       /* The game box: shell and play area dissolve so the menubar, board, pad and status bar are one grid. */
       #app {
         display: grid;
-        grid-template-columns: auto var(--pad-min-width);
+        /* F, board, F, the pad column, F: the plate F shows left of the board, between the board and the pad column and to the right of it.
+           The F rows above, under and below the board are 0 while the height is compact. */
+        grid-template-columns: var(--f-landscape) auto var(--f-landscape) var(--pad-min-width) var(--f-landscape);
         /* Right column: menubar over the pad; the board spans both rows. */
-        grid-template-rows: auto minmax(0, 1fr) auto;
+        grid-template-rows: var(--f-v) auto minmax(0, 1fr) var(--f-v) auto var(--f-v);
         align-content: start;
-        justify-content: center;
-        column-gap: var(--game-margin);
+        /* The box is as wide as its columns; the window background A is the rest. */
+        width: fit-content;
+        max-width: 100%;
+        margin-inline: auto;
         /* The box is as tall as its content, so the pad row is exactly the board's height less the menubar's. */
         flex: 0 1 auto;
-        padding: 0 calc(var(--game-margin) + var(--shell-gutter-x));
-        padding-bottom: max(var(--game-margin), env(safe-area-inset-bottom, 0px));
+        padding: 0;
+        position: relative;
+        background: var(--plate-bg);
+      }
+
+      /* The box's outline is drawn over its parts. */
+      #app::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 1px solid var(--frame-border);
+        pointer-events: none;
+        z-index: 3;
+      }
+
+      body {
+        /* The side bands (A) sit outside the box, so the board script reads the room from the body. */
+        padding-inline: calc(var(--page-inset) + var(--game-margin) + var(--shell-gutter-x));
       }
 
       #game-shell,
@@ -1138,20 +1170,20 @@
       }
 
       #menu-bar {
-        grid-column: 2;
-        grid-row: 1;
+        grid-column: 4;
+        grid-row: 2;
         width: 100%;
         min-width: 0;
       }
 
       #board {
-        grid-column: 1;
-        grid-row: 1 / 3;
+        grid-column: 2;
+        grid-row: 2 / 4;
       }
 
       #play-pad {
-        grid-column: 2;
-        grid-row: 2;
+        grid-column: 4;
+        grid-row: 3;
         width: 100%;
         min-width: var(--pad-min-width);
         margin-top: 0;
@@ -1199,10 +1231,14 @@
       #play-pad [data-play-key="9"] { grid-area: 5 / 2; }
       #play-pad [data-play-key="0"] { grid-area: 5 / 3; }
 
+      /* Under the board and pad with no F between: height is compact. Flush with the board's left and the pad's right, square. */
       #status-bar {
-        grid-column: 1 / -1;
-        grid-row: 3;
+        grid-column: 2 / 5;
+        grid-row: 5;
         width: 100%;
+        margin-top: 0;
+        border-inline: none;
+        border-radius: 0;
       }
     }
   </style>
@@ -1464,9 +1500,11 @@
     }
     /** Widest board that leaves the right column its proportional width: board + gap + ratio * board = width. */
     function boardForWidth(width) {
-      const gap = parseFloat(getComputedStyle(app).columnGap) || 0;
-      const ratio = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pad-width-ratio")) || 0;
-      return (width - gap) / (1 + ratio);
+      const rootStyle = getComputedStyle(document.documentElement);
+      const ratio = parseFloat(rootStyle.getPropertyValue("--pad-width-ratio")) || 0;
+      // Three F columns, each a share of the board.
+      const fRatio = parseFloat(rootStyle.getPropertyValue("--f-outer-ratio")) || 0;
+      return width / (1 + ratio + 3 * fRatio);
     }
     const landscape = window.matchMedia("(orientation: landscape)");
     let appliedSize = "";
@@ -1475,7 +1513,8 @@
       // Portrait: board, status bar and pad are one column, so the board takes what the other two leave.
       // Landscape: the pad sits beside the board, so it takes width, and only the status bar takes height.
       // Landscape: the menubar sits in the pad column, so the board runs the full height above the status bar.
-      const box = contentSize(landscape.matches ? app : playArea);
+      // The landscape box is as wide as its columns, so the room is the page's content box, not the box itself.
+      const box = landscape.matches ? { ...contentSize(document.body), paddingY: 0 } : contentSize(playArea);
       // Portrait: the pad's height is a fixed multiple of the board (three key rows and three gaps),
       // so the board is what is left after the status bar, divided by one plus that multiple.
       const rootStyle = getComputedStyle(document.documentElement);
@@ -1491,7 +1530,7 @@
       const fPerBoard = parseFloat(rootStyle.getPropertyValue("--f-outer-ratio")) || 0;
       const chromeY = app.getBoundingClientRect().height - playArea.getBoundingClientRect().height;
       const room = landscape.matches
-        ? roomForBox - blockOf(statusBar)
+        ? (roomForBox - blockOf(statusBar)) / (1 + 3 * (parseFloat(rootStyle.getPropertyValue("--f-v-ratio")) || 0))
         // F bands that scale with the board: above the board, below the pad, and the pad's top margin (which
         // replaces one of the pad's inner gaps counted in padPerBoard).
         : (roomForBox - chromeY - blockOf(statusBar)) /
