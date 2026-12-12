@@ -45,8 +45,19 @@
       /* The board never draws smaller than this, however small the window gets. */
       --board-floor: var(--board-min);
       --status-pad-y: 0.625rem;
-      --status-min-height: calc(0.9375rem * 1.45 + (2 * var(--status-pad-y)));
+      /* Text lines the status bar shows without scrolling: two when the height allows (portrait), one in landscape. */
+      --status-lines: 2;
+      --status-min-height: calc(var(--status-lines) * 0.9375rem * 1.45 + (2 * var(--status-pad-y)));
       --pad-bottom: 0.85rem;
+      /* Shade F, the game box plate: it shows where no part covers it. */
+      --plate-bg: color-mix(in srgb, var(--page-bg) 91%, var(--page-fg));
+      /* Outer F band as a share of the board: 8px at the 266px floor board. */
+      --f-outer-ratio: 0.03;
+      /* Padding inside the pad (and the gap in landscape), a share of the board: 0.35rem at the floor board. */
+      --pad-space-ratio: 0.021;
+      --pad-space: calc(var(--board-size) * var(--pad-space-ratio));
+      /* Shade P: the pad's surround, between the plate F and the keys. */
+      --pad-bg: color-mix(in srgb, var(--page-bg) 83%, var(--page-fg));
       --page-inset: 1rem;
       --game-margin: 0.75rem;
       /* Side gutter the shell adds inside the game margin; phones use it to keep the board off the glass. */
@@ -240,8 +251,28 @@
       background: var(--cell-bg);
     }
 
-    #menu-bar:not([data-expanded="true"]) .menu {
+    /* The titles are an overlay: a zero-width strip after the hamburger whose titles spill over the bar's label
+       and gear (hidden meanwhile) instead of pushing them aside. The hamburger itself stays uncovered. */
+    #menu-titles {
       display: none;
+      position: relative;
+      width: 0;
+      z-index: 4;
+      align-items: stretch;
+    }
+
+    /* Same surface as the dropdown panel, so the open titles read as a layer above the bar. */
+    #menu-titles .menu {
+      background: var(--overlay-bg);
+    }
+
+    #menu-bar[data-expanded="true"] #menu-titles {
+      display: flex;
+    }
+
+    #menu-bar[data-expanded="true"] #current-file-desktop,
+    #menu-bar[data-expanded="true"] #settings-gear {
+      visibility: hidden;
     }
 
     .menu {
@@ -251,6 +282,8 @@
 
     .menu-trigger {
       font: inherit;
+      /* Same size as the pad keys, so the bar reads as part of the same layout. */
+      font-size: var(--pad-font);
       padding: 0.5rem 0.875rem;
       border: none;
       border-radius: 0;
@@ -262,6 +295,11 @@
     .menu-trigger:hover,
     .menu[data-open="true"] .menu-trigger {
       background: var(--cell-bg);
+    }
+
+    /* The open title is marked like a selected item: its own background and a bolder face. */
+    .menu[data-open="true"] .menu-trigger {
+      font-weight: 600;
     }
 
     .menu-panel {
@@ -286,6 +324,7 @@
 
     .menu-panel button {
       font: inherit;
+      font-size: var(--pad-font);
       width: 100%;
       padding: 0.5rem 0.875rem;
       border: none;
@@ -314,6 +353,7 @@
     }
 
     .menu-sub-trigger {
+      font-size: var(--pad-font);
       padding: 0.5rem 0.875rem;
       color: var(--status-fg);
       cursor: pointer;
@@ -933,8 +973,9 @@
     /* Phones: menu bar, full-width board, status bar and pad must fit 360x568 without the page scrolling. */
     @media (max-width: calc(26rem + 2px)) {
       :root {
-        --page-inset: 0;
-        --game-margin: 0;
+        /* Lengths, not bare 0: they are summed in calc(). */
+        --page-inset: 0px;
+        --game-margin: 0px;
         /* Phones keep the board off the glass: a small side gutter, and none at the top. */
         --shell-gutter-x: 0.5rem;
         /* A phone can be narrower than the desktop floor; there the screen itself is the limit. */
@@ -974,15 +1015,80 @@
       }
     }
 
+    /* Portrait game box: #app is the box, as wide as the board and as tall as its parts. Its outline sits on the
+       board's own edge lines, so no double line shows; the plate F shows below the pad. */
+    @media (orientation: portrait) {
+      :root {
+        --pad-bottom: calc(var(--board-min) * var(--f-outer-ratio));
+      }
+
+      body {
+        justify-content: flex-start;
+        /* The box takes the room left after the side bands, so the board script reads its width from the body. */
+        padding-inline: calc(var(--page-inset) + var(--game-margin) + var(--shell-gutter-x));
+      }
+
+      #app {
+        flex: 0 1 auto;
+        width: max(var(--board-size), var(--board-floor));
+        height: auto;
+        align-items: stretch;
+        box-sizing: border-box;
+        position: relative;
+        background: var(--plate-bg);
+      }
+
+      /* The box's outline is drawn over its parts, so it is one unbroken line whatever the parts' own lines are. */
+      #app::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 1px solid var(--frame-border);
+        pointer-events: none;
+        z-index: 3;
+      }
+
+      #menu-bar {
+        width: 100%;
+        min-width: 0;
+      }
+
+      #game-shell {
+        flex: 0 1 auto;
+        padding: 0;
+        margin-bottom: 0;
+      }
+
+      #play-area {
+        flex: 0 1 auto;
+      }
+
+      /* The status bar sits inside the box, flush with its sides, with square corners. */
+      #status-bar {
+        width: 100%;
+        min-width: 0;
+        border-inline: none;
+        border-radius: 0;
+      }
+
+      #play-pad {
+        width: 100%;
+        box-sizing: border-box;
+        padding: var(--pad-space);
+        background: var(--pad-bg);
+        /* Outlined on all four sides; where its sides lie on the box's lines, the box's line is drawn over them. */
+        border: 1px solid var(--frame-border);
+        margin-bottom: calc(var(--board-size) * var(--f-outer-ratio));
+      }
+    }
+
     /* Last in the sheet so it overrides the portrait rules above. Landscape: the board and the pad share one row, the status bar spans below them. */
     @media (orientation: landscape) {
       :root {
         /* Rows in use; a sixth is expected later, so only this number and the placement below know five. */
         --pad-rows: 5;
-        /* Gap and padding inside the pad, proportional to the board (0.35rem at the 266px floor board). */
-        --pad-space: calc(var(--board-size) * 0.021);
-        /* Shade P: the pad's surround, between the page and the keys. */
-        --pad-bg: color-mix(in srgb, var(--cell-bg) 50%, var(--page-bg));
+        /* Landscape at the 720x360 floor has no height for a second line. */
+        --status-lines: 1;
         /* The right column is this fraction of the board's width (about 60 : 40 left to right), at every size.
            The box is as wide as the two columns, so a wider window leaves bands each side. */
         --pad-width-ratio: 0.7;
@@ -1090,6 +1196,7 @@
   <main id="app">
     <nav id="menu-bar" role="menubar" aria-label="Application menu">
       <button type="button" id="menu-toggle" aria-label="Menu" aria-haspopup="true" aria-expanded="false">☰</button>
+      <div id="menu-titles">
       <div class="menu" data-menu="file">
         <button type="button" class="menu-trigger" role="menuitem" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-file-panel">File</button>
         <div class="menu-panel" id="menu-file-panel" role="menu" hidden>
@@ -1134,6 +1241,7 @@
         <div class="menu-panel" id="menu-help-panel" role="menu" hidden>
           <button type="button" role="menuitem" id="help-about">About</button>
         </div>
+      </div>
       </div>
       <span id="current-file-desktop" aria-live="polite"></span>
       <button type="button" id="settings-gear" aria-label="Settings">⚙</button>
@@ -1354,15 +1462,20 @@
       // so the board is what is left after the status bar, divided by one plus that multiple.
       const rootStyle = getComputedStyle(document.documentElement);
       const padPerBoard = 3 * (parseFloat(rootStyle.getPropertyValue("--pad-row-ratio")) +
-        parseFloat(rootStyle.getPropertyValue("--pad-gap-ratio")));
+        parseFloat(rootStyle.getPropertyValue("--pad-gap-ratio"))) +
+        2 * parseFloat(rootStyle.getPropertyValue("--pad-space-ratio"));
       // The landscape box is as tall as its content, so its own height says nothing about the room: measure the
       // page's content box instead, less the box's own padding.
       const roomForBox = contentSize(document.body).height -
         (box.paddingY ?? 0);
+      // Portrait: the box hugs its parts, so the room is the page less what is not the play area (menubar, outline),
+      // and the plate F below the pad is a share of the board like the pad.
+      const fPerBoard = parseFloat(rootStyle.getPropertyValue("--f-outer-ratio")) || 0;
+      const chromeY = app.getBoundingClientRect().height - playArea.getBoundingClientRect().height;
       const room = landscape.matches
         ? roomForBox - blockOf(statusBar)
-        : (box.height - blockOf(statusBar)) / (1 + padPerBoard);
-      const wide = landscape.matches ? boardForWidth(box.width) : box.width;
+        : (roomForBox - chromeY - blockOf(statusBar)) / (1 + padPerBoard + fPerBoard);
+      const wide = landscape.matches ? boardForWidth(box.width) : contentSize(document.body).width;
       // The floor lives in CSS (min-width), so the board never shrinks into nothing.
       const size = Math.floor(Math.min(wide, room));
       if (size <= 0) return;

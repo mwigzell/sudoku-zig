@@ -522,9 +522,12 @@ function fitFailures(layout, scrollY) {
   }
   for (const selector of REGION_SELECTORS) {
     if (innerWidth <= COMPACT_MAX_WIDTH_PX && selector === "#menu-bar") {
+      // The menubar is the top of the game box, which is as wide as the board.
       const bar = layout.regions[selector];
-      if (bar && (bar.left > EDGE_TOLERANCE_PX || innerWidth - bar.right > EDGE_TOLERANCE_PX)) {
-        failures.push(`menubar is not full width on a phone (left ${bar.left.toFixed(1)}, right gap ${(innerWidth - bar.right).toFixed(1)})`);
+      const board = layout.regions["#board"];
+      if (bar && board && (Math.abs(bar.left - board.left) > EDGE_TOLERANCE_PX ||
+        Math.abs(bar.right - board.right) > EDGE_TOLERANCE_PX)) {
+        failures.push(`menubar is not as wide as the board (bar ${bar.left.toFixed(1)}..${bar.right.toFixed(1)}, board ${board.left.toFixed(1)}..${board.right.toFixed(1)})`);
       }
     }
     if (innerWidth <= COMPACT_MAX_WIDTH_PX && selector !== "#menu-bar") {
