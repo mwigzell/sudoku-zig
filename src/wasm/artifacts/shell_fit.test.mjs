@@ -60,8 +60,8 @@ const COMPACT_GUTTER_PX = 8;
 /** Landscape box is never wider than this multiple of the window height (--box-aspect in the page's CSS). */
 const LANDSCAPE_MAX_ASPECT = 2;
 
-/** Window height from which portrait shows F between and around the stacked parts: the shortest the pad's last row fits on the Android WebView. */
-const PORTRAIT_F_ROWS_MIN_HEIGHT_PX = 590;
+/** How far the three portrait gaps may differ: the script floors each to a whole pixel and the board rounds. */
+const PORTRAIT_GAP_SPREAD_PX = 3;
 
 /** Window height from which landscape shows F above, under and below the board. */
 const LANDSCAPE_F_ROWS_MIN_HEIGHT_PX = 384;
@@ -585,12 +585,7 @@ function fitFailures(layout, scrollY) {
   if (board && innerWidth > innerHeight) {
     failures.push(...landscapeFailures(layout, board));
   } else if (board) {
-    // Compressed vertically (a short window): no F between or around the stacked parts.
-    const band = innerHeight >= PORTRAIT_F_ROWS_MIN_HEIGHT_PX ? F_PER_BOARD * board.width : 0;
     const above = board.top - layout.regions["#menu-bar"].bottom;
-    if (Math.abs(above - band) > EDGE_TOLERANCE_PX) {
-      failures.push(`band above the board is ${above.toFixed(1)}px; it must be F (${band.toFixed(1)}px)`);
-    }
     for (const selector of BAR_SELECTORS) {
       const rect = layout.regions[selector];
       if (!rect) continue;
@@ -600,16 +595,14 @@ function fitFailures(layout, scrollY) {
         failures.push(`${selector} is not centred on the board (left gap ${leftGap}, right gap ${rightGap})`);
       }
     }
-    // Board, status bar and pad are separated by the same F band.
+    // The free height is shared equally by the three gaps: menubar and board, board and status bar, status bar and pad.
     const status = layout.regions["#status-bar"];
-    const gutter = status.top - board.bottom;
-    if (Math.abs(gutter - band) > EDGE_TOLERANCE_PX) {
-      failures.push(`band between the board and the status bar is ${gutter.toFixed(1)}px; it must be F (${band.toFixed(1)}px)`);
-    }
     const pad = layout.regions["#play-pad"];
-    const padGutter = pad.top - status.bottom;
-    if (Math.abs(padGutter - band) > EDGE_TOLERANCE_PX) {
-      failures.push(`band between the status bar and the pad is ${padGutter.toFixed(1)}px; it must be F (${band.toFixed(1)}px)`);
+    const gaps = [above, status.top - board.bottom, pad.top - status.bottom];
+    const widest = Math.max(...gaps);
+    const narrowest = Math.min(...gaps);
+    if (narrowest < -EDGE_TOLERANCE_PX || widest - narrowest > PORTRAIT_GAP_SPREAD_PX) {
+      failures.push(`the three gaps are ${gaps.map((gap) => gap.toFixed(1)).join(", ")}px; they must be equal`);
     }
   }
   return failures;
