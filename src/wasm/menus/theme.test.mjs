@@ -93,4 +93,23 @@ function makeThemeBtn() {
   assert.equal(persistCalls[0].theme, "light");
 }
 
+// The page's CSS decides whether Android hides its bars; the bridge hears only the changes.
+{
+  /** @type {boolean[]} */
+  const heard = [];
+  let cssValue = "";
+  const win = /** @type {any} */ ({
+    AndroidFileBridge: { setSystemBarsHidden: (/** @type {boolean} */ hidden) => heard.push(hidden) },
+    document: { documentElement: {} },
+    getComputedStyle: () => ({ getPropertyValue: () => cssValue }),
+  });
+  cssValue = " 1";
+  assert.equal(themeMod.syncSystemBarsHidden(win), true, "the first answer is sent");
+  assert.equal(themeMod.syncSystemBarsHidden(win), false, "the same answer is not sent again");
+  cssValue = "0";
+  assert.equal(themeMod.syncSystemBarsHidden(win), true, "a changed answer is sent");
+  assert.deepEqual(heard, [true, false]);
+  assert.equal(themeMod.syncSystemBarsHidden(/** @type {any} */ ({})), false, "outside Android nothing is called");
+}
+
 console.log("theme.test.mjs OK");

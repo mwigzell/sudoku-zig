@@ -912,6 +912,38 @@ public final class FileBridgeTest {
         assertEquals("the game survives the rotation", filledBefore, settledFilledCellCount());
     }
 
+    /** Whether the WebView reaches the screen's top and bottom, which it does only while the system bars are hidden. */
+    private boolean webViewFillsScreenHeight() {
+        final Rect page = need(By.clazz(WEB_VIEW), UI_WAIT_MS).getVisibleBounds();
+        return page.top == 0 && page.bottom == device.getDisplayHeight();
+    }
+
+    /** Poll until the WebView fills the screen's height (or no longer does), since the page reports its layout after the rotation. */
+    private void awaitSystemBars(boolean hidden, String when) {
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (webViewFillsScreenHeight() == hidden) return;
+            SystemClock.sleep(POLL_MS);
+        }
+        fail((hidden ? "the system bars stayed visible " : "the system bars stayed hidden ") + when);
+    }
+
+    /** A phone in landscape hides the status and navigation bars so the board gets the whole screen; portrait shows them again. */
+    @Test
+    public void aPhoneInLandscapeHidesTheSystemBars() throws IOException, RemoteException {
+        launchApp();
+        try {
+            device.setOrientationLeft();
+            device.waitForIdle();
+            awaitSystemBars(true, "in landscape");
+            device.setOrientationNatural();
+            device.waitForIdle();
+            awaitSystemBars(false, "back in portrait");
+        } finally {
+            device.unfreezeRotation();
+        }
+    }
+
     @Test
     public void coreAndJsLogLinesReachLogcat() throws IOException {
         sh("logcat -c\n");

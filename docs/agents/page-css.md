@@ -5,8 +5,16 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 ## Structure
 - One file: `<style>` block, then an inline board-size `<script>`, then the module script. Portrait rules first, then
   the one phone query (short side under 500px; the base rules are the tablet defaults it overrides), then `@media (orientation: landscape)` **last** so it overrides portrait.
-- Landscape: `#app` becomes a grid; `#game-shell` and `#play-area` use `display: contents`. Board column 1 (rows 1-2),
-  menubar column 2 row 1, pad column 2 row 2 (3 cols x `--pad-rows` 5), status bar spans row 3.
+- Landscape: `#app` becomes a grid; `#game-shell` and `#play-area` use `display: contents`. Columns: F, board, F (the
+  separator), pad column, F. Rows: F, menubar, board/pad, F, status bar, F. The board is column 2 (rows 2-3), the menubar
+  column 4 row 2, the pad column 4 row 3 (3 cols x `--pad-rows` 5), the status bar below.
+- **One phone query**, the only place a phone is detected: `(orientation: portrait) and (max-width: 499.98px), (orientation:
+  landscape) and (max-height: 499.98px)`. The base rules are the tablet defaults; this block overrides them. Do not repeat
+  the detection in another rule: set a variable in this block and let the rule read it. The gate has one constant for it
+  (`TABLET_MIN_SHORT_SIDE_PX`, 500). A test in `src/web_host/mod.zig` pins the query's text.
+- **Phone vs tablet:** the phone block zeroes `--f-side-ratio`, `--f-h-ratio`, `--f-v-ratio` and the page margins, sets
+  `--f-mid-ratio` to 0.15 (the landscape separator) and `--plate-bg` to `var(--page-bg)`, so F looks like the window.
+  The nested portrait rules in the block (body, `#app`, `#game-shell`, `#menu-bar`) are the portrait phone only.
 - Everything scales from `--board-size`, set by the inline script (`contentSize()`, `boardForWidth()`, `landscape`
   matchMedia). In landscape the room is `contentSize(document.body).height` minus box padding and status bar.
 
@@ -17,13 +25,30 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 - Landscape width: `--pad-width-ratio` 0.7 (right column = 0.7 x board). No aspect cap.
 - Floors: `--board-floor` (0 in compact and landscape), `--board-min`. Compact zeroes `--page-inset`, `--game-margin`,
   `--pad-bottom`, `--board-floor`; `--shell-gutter-x` 0.5rem.
-- Draft F sizes (doc only, no CSS yet): see `docs/layout-shades.md` "F size".
+- F: `--f-outer-ratio` 0.03 of the board, and `--f-side-ratio`, `--f-h-ratio`, `--f-mid-ratio`, `--f-v-ratio` start from it.
+  The landscape px values (`--f-landscape`, `--f-mid`, `--f-v`) are derived in the landscape block; `boardForWidth()` reads
+  the ratios. Table in `docs/layout-shades.md` "F size".
+- Menu title size: `--menu-title-scale` (set by `title_fit.js`, default 1) multiplies `--pad-font` in `.menu-trigger`.
 
 ## Menubar
 - `#menu-toggle` (hamburger), `#menu-titles` (zero-width overlay strip holding the four `.menu` titles; they spill over the label
   and gear, which get `visibility: hidden` while `#menu-bar[data-expanded="true"]`), `#current-file-desktop` (centred label),
   `#settings-gear` (presses File > Settings). Logic: `src/wasm/menus/menu_bar.js`, `settings.js`, wired in `app_wire.js`.
 - Drag-to-slide needs the mouse button held from the first press; hover alone never switched menus (not a regression).
+  Drag-release is a rule (`AGENTS.md`); do not replace the menus with another layout (stack, sheet, dialog) for tablet and
+  desktop. A vertical stack and a slide-out sheet were tried for phones and removed: both need panel positions the title
+  row cannot give, and the sheet covered the hamburger so a tap opened it and closed it at once.
+- In landscape the Edit, View and Help panels open leftwards from their title's right edge (File opens from its left).
+- **Title fit** (`src/wasm/menus/title_fit.js`): the page script calls `fitMenuTitles` after every board fit. It shows the
+  titles invisibly, measures how far the last title ends past the page's right edge, and steps `--menu-title-scale` down by
+  5% (floor 0.5) until the row fits. Emulator landscape (592x336) settles near 0.6; 720x360 near 0.85; 853x384 stays 1.
+- **System bars (Android):** the phone block sets `--system-bars-hidden: 1` in landscape (0 everywhere else). `theme.js`
+  `syncSystemBarsHidden()` reads it after each layout fit and calls the bridge's `setSystemBarsHidden` only when it
+  changes; `MainActivity` just hides or shows the status and navigation bars (a swipe from the edge shows them briefly).
+  The activity never decides what a phone is. Device scenario: `aPhoneInLandscapeHidesTheSystemBars`.
+- A new web module needs entries in `src/web_host/embed.zig`, `router.zig` and `mod.zig` (8 edits). The host serves only
+  its list: a missing entry fails the page import, no boot-ready signal arrives, and the app shows its generic "update
+  WebView" text, which hides the cause. Check the log for the file.
 - `#menu-bar` has `min-width: var(--board-floor)`; may be redundant now.
 
 ## Workflow
@@ -35,7 +60,10 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 4. Gate: `zig build verify` before push; Android scenarios (`zig build android-test`) only at the branch push, not earlier.
 
 ## Known gaps (issue #184)
-The status bar is one line (`--status-lines: 1`) in both orientations; a longer message is cut off (not decided). Portrait has no
+The status bar is two lines in portrait from `min-height: 600px`, otherwise one (`--status-lines`); in landscape it is one line.
+A longer message is cut off (not decided). The gate measures with desktop Chromium's font, which is wider than Android's:
+widths it reports (for example the portrait View panel at 360px) have not been confirmed on a device, and the emulator and
+the OnePlus show no portrait overflow. Portrait has no
 space between the menubar, board, status bar and pad (a three-gap split of the free height was tried and removed); the owner has
 not chosen a fixed spacing. The portrait pad's last row still clips on the Android WebView below ~545px height.
 

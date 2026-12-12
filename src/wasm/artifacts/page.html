@@ -52,6 +52,8 @@
       /* Shade F, the game box plate: it shows where no part covers it. */
       --plate-bg: color-mix(in srgb, var(--page-bg) 91%, var(--page-fg));
       /* Outer F band as a share of the board: 8px at the 266px floor board. */
+      /* 1 asks Android to hide its system bars; the phone block turns it on in landscape. */
+      --system-bars-hidden: 0;
       --f-outer-ratio: 0.03;
       /* The F bars are the tablet defaults, shares of the board; the one phone block (see "Phone detection") sets them to 0.
          Portrait: F beside the board, status bar and pad. */
@@ -1021,6 +1023,13 @@
         --plate-bg: var(--page-bg);
       }
 
+      /* A phone in landscape asks Android to hide its status and navigation bars (theme.js reads this and tells the bridge). */
+      @media (orientation: landscape) {
+        :root {
+          --system-bars-hidden: 1;
+        }
+      }
+
       @media (orientation: portrait) {
         body {
           padding: 0;
@@ -1484,6 +1493,7 @@
   <script type="module">
     import * as appBoot from "../app_boot.js";
     import * as titleFit from "../menus/title_fit.js";
+    import * as theme from "../menus/theme.js";
 
     // The play area is the only flexible region: the board takes what the status bar leaves of it, so the
     // document never has anything to scroll. The CSS clamp covers the first frame before this runs.
@@ -1557,10 +1567,11 @@
       appliedSize = value;
       document.documentElement.style.setProperty("--board-size", value);
     }
-    /** Fit the board, then the menu titles, whose size follows the board's. */
+    /** Fit the board, then the menu titles (their size follows the board's), then tell Android about its bars. */
     function fitLayout() {
       applyBoardSize();
       titleFit.fitMenuTitles(document);
+      theme.syncSystemBarsHidden();
     }
     let fitQueued = false;
     /** Fit after this frame: resizing inside an observer callback leaves notifications undelivered. */

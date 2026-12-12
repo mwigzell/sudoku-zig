@@ -381,6 +381,20 @@ public final class MainActivity extends Activity {
         controller.setSystemBarsAppearance(lightTheme ? lightMask : 0, lightMask);
     }
 
+    /**
+     * Hide or show the status and navigation bars. A swipe from the screen edge brings them back briefly; the page decides
+     * when (a phone in landscape), this only applies it.
+     */
+    private void applySystemBarsHidden(boolean hidden) {
+        final Window window = getWindow();
+        if (window == null) return;
+        final WindowInsetsController controller = window.getInsetsController();
+        if (controller == null) return;
+        controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        if (hidden) controller.hide(WindowInsets.Type.systemBars());
+        else controller.show(WindowInsets.Type.systemBars());
+    }
+
     /** Below API 35 the system bars draw their own colour; from 35 they are transparent and the root's colour shows. */
     @SuppressWarnings("deprecation") // Deprecated from API 35 only; the one way to colour the bars on API 30-34.
     private static void colourSystemBars(Window window, int color) {
@@ -917,6 +931,12 @@ public final class MainActivity extends Activity {
                 }
                 applySystemBarsTheme(resolved);
             });
+        }
+
+        /** Hide or show the system bars as the page asks. */
+        @JavascriptInterface
+        public void setSystemBarsHidden(boolean hidden) {
+            runOnUiThread(() -> applySystemBarsHidden(hidden));
         }
     }
 

@@ -28,6 +28,8 @@
     exportPuzzle: (base64, suggestedName) => JSON.parse(native.exportPuzzle(text(base64), text(suggestedName))),
     readCurrentFile: (target) => JSON.parse(native.readCurrentFile(targetText(target))),
     setSystemBars: (themeName) => native.setSystemBars(String(themeName || "dark")),
+    // The one wrapper that passes a boolean: the Java method takes a boolean, not a string.
+    setSystemBarsHidden: (hidden) => /** @type {any} */ (bridge).setSystemBarsHidden(hidden === true),
     notifyWebBootReady: () => native.notifyWebBootReady(),
     bootFailedText: () => text(native.bootFailedText()),
   };

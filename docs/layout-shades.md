@@ -42,28 +42,27 @@ bar lose size.
 
 ## Compact and expanded
 
-Each axis can compact on its own by losing its F space: with no room to spare, F does not show along that
-axis. Often a phone is compact only horizontally, and still has room vertically for F bands. A tablet or a very
-large phone is expanded on an axis when there is room, and F shows along it. Each sequence below that can
-compact gives both forms.
+Compact means a phone, detected once in `page.html` by one media query: the window's short side (the width in
+portrait, the height in landscape) is under 500px. A phone gives up the page margin and every outer F bar, on both axes
+together; a larger window is a tablet and gets the F bars. Each sequence below that can compact gives both forms.
 
-Not yet defined: when a device counts as compact or expanded on each axis, and what an expanded horizontal or
-vertical looks like beyond F showing. Compact means a phone, detected once in `page.html`: the window's short side (the
-width in portrait, the height in landscape) is under 500px. A phone gives up the page margin and every outer F bar, on
-both axes together; a larger window is a tablet and gets the F bars. In landscape a phone keeps one F, the separator
-between the board and the pad column (0.15 of the board).
+On a phone, F is drawn in the window's own color (`--plate-bg` is `--page-bg`), so it reads as window, not plate. In
+landscape a phone keeps one F, the separator between the board and the pad column (0.15 of the board). With the window
+color, it splits the two containers, and the menubar floats on the window.
 
 ### F size (draft values)
 
-Where F shows, it is a fixed band, 0 in compact mode. Values to look at, not decided:
+Where F shows, it is a share of the board's size, so it scales with the board. The ratios are CSS variables in `page.html`
+(`--f-outer-ratio` and the ones derived from it):
 
-| Band | Expanded | Compact |
+| Band | Tablet (expanded) | Phone (compact) |
 |---|---|---|
-| Outer: between the box edge and the parts, all four sides (including around the pad) | 0.75rem | 0 |
-| Between stacked parts (menubar, board, status bar, pad) | 0.5rem | 0 |
-| Landscape: between the left container (board) and the right container | 0.75rem | 0 |
+| Portrait, beside the board (`--f-side-ratio`) | 0.03 of the board | 0 |
+| Portrait, between stacked parts | 0 | 0 |
+| Landscape, outer columns (`--f-h-ratio`) and rows (`--f-v-ratio`) | 0.03 of the board | 0 |
+| Landscape, between the board and the pad column (`--f-mid-ratio`) | 0.03 of the board | 0.15 of the board |
 
-The bands are the same on both axes of an expanded layout; compacting an axis sets that axis's bands to 0.
+The landscape rows only show from a window height of 500px, which is the same line that makes a window a tablet.
 
 ## Portrait
 
@@ -150,6 +149,11 @@ A, F, B, C ×9, B, F, P, E, P, E, P, E, F, A
 ```
 
 A phone (window under 500px high) also gives up the page margin on its short side: no A strip above or below the box.
+Its one F is the separator between the board and the pad column, drawn in the window color:
+
+```
+A, B, C ×9, B, F, P, E, P, E, P, E, A
+```
 Reference render (compressed vertical): `docs/assets/layout-landscape-compressed-720x360.png`.
 
 A phone in landscape keeps all its height for the board. From a window height of 500px (owner's choice; a phone with a
