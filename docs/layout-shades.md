@@ -48,8 +48,10 @@ large phone is expanded on an axis when there is room, and F shows along it. Eac
 compact gives both forms.
 
 Not yet defined: when a device counts as compact or expanded on each axis, and what an expanded horizontal or
-vertical looks like beyond F showing. Today compact is a single width query (`max-width: calc(26rem + 2px)`,
-418px in `page.html`) that tightens spacing and the board floor on both axes together; height is not a trigger.
+vertical looks like beyond F showing. Compact means a phone, detected once in `page.html`: the window's short side (the
+width in portrait, the height in landscape) is under 500px. A phone gives up the page margin and every outer F bar, on
+both axes together; a larger window is a tablet and gets the F bars. In landscape a phone keeps one F, the separator
+between the board and the pad column (0.15 of the board).
 
 ### F size (draft values)
 

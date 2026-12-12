@@ -4,7 +4,7 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 
 ## Structure
 - One file: `<style>` block, then an inline board-size `<script>`, then the module script. Portrait rules first, then
-  `@media (max-width: calc(26rem + 2px))` (compact), then `@media (orientation: landscape)` **last** so it overrides portrait.
+  the one phone query (short side under 500px; the base rules are the tablet defaults it overrides), then `@media (orientation: landscape)` **last** so it overrides portrait.
 - Landscape: `#app` becomes a grid; `#game-shell` and `#play-area` use `display: contents`. Board column 1 (rows 1-2),
   menubar column 2 row 1, pad column 2 row 2 (3 cols x `--pad-rows` 5), status bar spans row 3.
 - Everything scales from `--board-size`, set by the inline script (`contentSize()`, `boardForWidth()`, `landscape`
@@ -41,7 +41,7 @@ not chosen a fixed spacing. The portrait pad's last row still clips on the Andro
 
 ## Game box (portrait) decisions
 - `#app` is the box. It has no outline (owner, after seeing it on a device: the lines looked like the layout tool's). The pad keeps its own 1px outline.
-- Parts (menubar, board, status bar, pad) are exactly box-wide and stacked with no gap. F (`--plate-bg`) shows beside the board from 418px width (`--f-side-ratio`, owner wants the side gutters). A, F, P are three distinct shades.
+- Parts (menubar, board, status bar, pad) are exactly box-wide and stacked with no gap. F (`--plate-bg`) shows beside the board on a tablet, short side 500px and up (`--f-side-ratio`, owner wants the side gutters). A, F, P are three distinct shades.
 - Compact keeps the 8px phone side gutter (`--shell-gutter-x`) as window background A beside the box. Owner: keep it; it may be used for accessibility later.
 - "Play bar" = the pad (`#play-pad`).
 - Static-server check: the agent browser serves a stale page on the first load after an edit; load twice (new query string) and verify with computed styles.

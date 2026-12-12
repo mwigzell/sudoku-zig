@@ -53,10 +53,14 @@
       --plate-bg: color-mix(in srgb, var(--page-bg) 91%, var(--page-fg));
       /* Outer F band as a share of the board: 8px at the 266px floor board. */
       --f-outer-ratio: 0.03;
-      /* F beside the board and the other parts, a share of the board: 0 where the width is compact (and in landscape). */
-      --f-side-ratio: 0;
-      /* F above, under and below the board in landscape, a share of the board: 0 where the height is compressed. */
-      --f-v-ratio: 0;
+      /* The F bars are the tablet defaults, shares of the board; the one phone block (see "Phone detection") sets them to 0.
+         Portrait: F beside the board, status bar and pad. */
+      --f-side-ratio: var(--f-outer-ratio);
+      /* Landscape: F left of the board and right of the pad, between the board and the pad column, and above, under and
+         below the board. */
+      --f-h-ratio: var(--f-outer-ratio);
+      --f-mid-ratio: var(--f-outer-ratio);
+      --f-v-ratio: var(--f-outer-ratio);
       --f-side: calc(var(--board-size) * var(--f-side-ratio));
       /* Padding inside the pad (and the gap in landscape), a share of the board: 0.35rem at the floor board. */
       --pad-space-ratio: 0.021;
@@ -992,10 +996,11 @@
       outline: none;
     }
 
-    /* Group-fit trigger: switch when the default menu+board+status stack can no longer
-       fit at minimum board size plus default outer/shell spacing. */
-    /* Phone detection (portrait): a short side of 26rem + 2px or less is a phone. Phones: menu bar, full-width board, status bar and pad must fit 360x568 without the page scrolling. */
-    @media (max-width: calc(26rem + 2px)) {
+    /* Phone detection, the one place it is written: a window whose short side is under 500px is a phone (the short
+       side is the width in portrait and the height in landscape). A phone has no room to spare, so it gives up the
+       tablet defaults: the page margin and every F bar go, and the F between the board and the pad column is the one
+       separator left (landscape). Menu bar, full-width board, status bar and pad must fit 360x568 without scrolling. */
+    @media (orientation: portrait) and (max-width: 499.98px), (orientation: landscape) and (max-height: 499.98px) {
       :root {
         /* Lengths, not bare 0: they are summed in calc(). */
         --page-inset: 0px;
@@ -1006,36 +1011,43 @@
         --board-floor: 0px;
         --status-pad-y: 0.45rem;
         --pad-bottom: var(--pad-gap);
+        --f-side-ratio: 0;
+        --f-h-ratio: 0;
+        --f-v-ratio: 0;
+        /* The separator between the board and the pad column, so the pad reads as its own container. */
+        --f-mid-ratio: 0.15;
       }
 
-      body {
-        padding: 0;
-        justify-content: flex-start;
-      }
+      @media (orientation: portrait) {
+        body {
+          padding: 0;
+          justify-content: flex-start;
+        }
 
-      #app {
-        width: 100%;
-        height: 100%;
-        align-items: stretch;
-        gap: 0;
-      }
+        #app {
+          width: 100%;
+          height: 100%;
+          align-items: stretch;
+          gap: 0;
+        }
 
-      #game-shell {
-        width: 100%;
-        flex: 1 1 auto;
-        align-items: center;
-        justify-content: flex-start;
-        gap: 0;
-        padding: 0 var(--shell-gutter-x);
-      }
+        #game-shell {
+          width: 100%;
+          flex: 1 1 auto;
+          align-items: center;
+          justify-content: flex-start;
+          gap: 0;
+          padding: 0 var(--shell-gutter-x);
+        }
 
-      /* Normal flow: with no document scroll the bar cannot leave the screen, so it needs no sticky. */
-      #menu-bar {
-        width: 100%;
-      }
+        /* Normal flow: with no document scroll the bar cannot leave the screen, so it needs no sticky. */
+        #menu-bar {
+          width: 100%;
+        }
 
-      .menu-trigger {
-        padding: 0.45rem 0.55rem;
+        .menu-trigger {
+          padding: 0.45rem 0.55rem;
+        }
       }
     }
 
@@ -1106,14 +1118,6 @@
       }
     }
 
-    /* Tablet F bars (portrait): not a phone (see phone detection above), so the plate F shows left and right of the
-       board, status bar and pad. The menubar stays the full width of the box. */
-    @media (orientation: portrait) and (min-width: calc(26rem + 2.02px)) {
-      :root {
-        --f-side-ratio: var(--f-outer-ratio);
-      }
-    }
-
     /* Last in the sheet so it overrides the portrait rules above. Landscape: the board and the pad share one row, the status bar spans below them. */
     @media (orientation: landscape) {
       :root {
@@ -1127,28 +1131,10 @@
         --pad-min-width: calc(var(--board-size) * var(--pad-width-ratio));
         /* The height, not a width floor, limits the board here. */
         --board-floor: 0px;
-        /* F left of the board, between it and the pad column, and right of the pad. */
-        --f-landscape: calc(var(--board-size) * var(--f-outer-ratio));
-        /* F above the board, under it and below the status bar: 0 while the height is compressed. */
-        --f-v-ratio: 0;
+        /* The F bars in px, from the ratios above (tablet defaults, 0 or the separator on a phone). */
+        --f-landscape: calc(var(--board-size) * var(--f-h-ratio));
+        --f-mid: calc(var(--board-size) * var(--f-mid-ratio));
         --f-v: calc(var(--board-size) * var(--f-v-ratio));
-      }
-
-      /* Phone detection: a landscape window under 500px high is a phone and keeps all its height for the board.
-         This rule switches in only for tablets (and desktop windows): the tablet F bands above, under and below the board. */
-      @media (min-height: 500px) {
-        :root {
-          --f-v-ratio: var(--f-outer-ratio);
-        }
-      }
-
-      /* Phone detection: the same landscape phone gives up the page margin on its short side (top and bottom); the
-         system's bottom safe area stays. */
-      @media (max-height: 499.98px) {
-        body {
-          padding-top: 0;
-          padding-bottom: env(safe-area-inset-bottom, 0px);
-        }
       }
 
       /* The game box: shell and play area dissolve so the menubar, board, pad and status bar are one grid. */
@@ -1156,7 +1142,7 @@
         display: grid;
         /* F, board, F, the pad column, F: the plate F shows left of the board, between the board and the pad column and to the right of it.
            The F rows above, under and below the board are 0 while the height is compact. */
-        grid-template-columns: var(--f-landscape) auto var(--f-landscape) var(--pad-min-width) var(--f-landscape);
+        grid-template-columns: var(--f-landscape) auto var(--f-mid) var(--pad-min-width) var(--f-landscape);
         /* Right column: menubar over the pad; the board spans both rows. */
         grid-template-rows: var(--f-v) auto minmax(0, 1fr) var(--f-v) auto var(--f-v);
         align-content: start;
@@ -1520,9 +1506,10 @@
     function boardForWidth(width) {
       const rootStyle = getComputedStyle(document.documentElement);
       const ratio = parseFloat(rootStyle.getPropertyValue("--pad-width-ratio")) || 0;
-      // Three F columns, each a share of the board.
-      const fRatio = parseFloat(rootStyle.getPropertyValue("--f-outer-ratio")) || 0;
-      return width / (1 + ratio + 3 * fRatio);
+      // Two outer F columns (0 while compressed) and the middle one between the board and the pad, shares of the board.
+      const fOuter = parseFloat(rootStyle.getPropertyValue("--f-h-ratio")) || 0;
+      const fMid = parseFloat(rootStyle.getPropertyValue("--f-mid-ratio")) || 0;
+      return width / (1 + ratio + 2 * fOuter + fMid);
     }
     const landscape = window.matchMedia("(orientation: landscape)");
     let appliedSize = "";
@@ -1543,9 +1530,9 @@
       // page's content box instead, less the box's own padding.
       const roomForBox = contentSize(document.body).height -
         (box.paddingY ?? 0);
-      // Portrait: the box hugs its parts, so the room is the page less what is not the play area (menubar, outline),
-      // and the plate F below the pad is a share of the board like the pad.
-      const fVertical = parseFloat(rootStyle.getPropertyValue("--f-v-ratio")) || 0;
+      // Portrait: the box hugs its parts, so the room is the page less what is not the play area (menubar, outline);
+      // its parts are stacked with no F between them. Landscape: F above, under and below the board, a share of it.
+      const fVertical = landscape.matches ? parseFloat(rootStyle.getPropertyValue("--f-v-ratio")) || 0 : 0;
       const chromeY = app.getBoundingClientRect().height - playArea.getBoundingClientRect().height;
       const room = landscape.matches
         ? (roomForBox - blockOf(statusBar)) / (1 + 3 * fVertical)

@@ -51,17 +51,14 @@ const PROFILE_RM_RETRY_MS = 100;
 /** Where Google Chrome installs on macOS; a Mac has no `google-chrome` on PATH. */
 const MACOS_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-/** Width at or below which the page switches to the phone layout (26rem + 2px in the page's CSS). */
-const COMPACT_MAX_WIDTH_PX = 418;
+/** Phone detection, as in the page's one phone media query: a window whose short side is under this is a phone. */
+const TABLET_MIN_SHORT_SIDE_PX = 500;
 
 /** Side gutter phones keep between the screen edge and the board, status bar and pad. */
 const COMPACT_GUTTER_PX = 8;
 
 /** Landscape box is never wider than this multiple of the window height (--box-aspect in the page's CSS). */
 const LANDSCAPE_MAX_ASPECT = 2;
-
-/** Landscape phone detection: from this window height up it is a tablet, which gets the F bands above, under and below the board. */
-const LANDSCAPE_F_ROWS_MIN_HEIGHT_PX = 500;
 
 /** Share of the room a landscape board must take, in the dimension that limits it. */
 const LANDSCAPE_FILL_MIN = 0.8;
@@ -71,6 +68,9 @@ const LANDSCAPE_PAD_RATIO = 0.7;
 
 /** Portrait F band between stacked parts as a fraction of the board (--f-outer-ratio in the page's CSS). */
 const F_PER_BOARD = 0.03;
+
+/** The F between the board and the pad column in compressed landscape, as a share of the board. */
+const LANDSCAPE_MID_COMPRESSED_PER_BOARD = 0.15;
 
 /** How long a resize gets to settle before its page errors are read. */
 const RESIZE_SETTLE_MS = 350;
@@ -491,14 +491,17 @@ function landscapeFailures(layout, board) {
   const below = Math.max(board.bottom, pad.bottom);
   if (status.top < below - EDGE_TOLERANCE_PX) failures.push("status bar overlaps the board or the pad");
   // F columns: left of the board, between it and the pad column, and right of the pad; the status bar runs from the board's left to the pad's right.
-  const band = F_PER_BOARD * board.width;
-  // Compressed height: no F between the board and the status bar; from 500px up, one F band.
-  const gapBelow = layout.innerHeight >= LANDSCAPE_F_ROWS_MIN_HEIGHT_PX ? band : 0;
+  // A phone (under 500px high) is compressed on both axes: no F columns and no F rows; from 500px up, one F band each.
+  const tablet = layout.innerHeight >= TABLET_MIN_SHORT_SIDE_PX;
+  const band = tablet ? F_PER_BOARD * board.width : 0;
+  const gapBelow = band;
+  // The F between the board and the pad stays while compressed, wider so the pad reads as its own container.
+  const midBand = (tablet ? F_PER_BOARD : LANDSCAPE_MID_COMPRESSED_PER_BOARD) * board.width;
   if (Math.abs(status.top - below - gapBelow) > slack) {
     failures.push(`gap between the board and the status bar is ${(status.top - below).toFixed(1)}px; expected ${gapBelow.toFixed(1)}px`);
   }
-  if (Math.abs(pad.left - board.right - band) > slack) {
-    failures.push(`band between the board and the pad is ${(pad.left - board.right).toFixed(1)}px; it must be F (${band.toFixed(1)}px)`);
+  if (Math.abs(pad.left - board.right - midBand) > slack) {
+    failures.push(`band between the board and the pad is ${(pad.left - board.right).toFixed(1)}px; it must be F (${midBand.toFixed(1)}px)`);
   }
   const leftOfBoard = layout.regions["#app"].left;
   if (Math.abs(board.left - leftOfBoard - band) > slack) failures.push("band left of the board is not F");
@@ -535,8 +538,9 @@ function fitFailures(layout, scrollY) {
   if (layout.scrollWidth > innerWidth + EDGE_TOLERANCE_PX) {
     failures.push(`document scrolls horizontally (scrollWidth ${layout.scrollWidth} > innerWidth ${innerWidth})`);
   }
+  const portraitPhone = innerWidth < innerHeight && innerWidth < TABLET_MIN_SHORT_SIDE_PX;
   for (const selector of REGION_SELECTORS) {
-    if (innerWidth <= COMPACT_MAX_WIDTH_PX && selector === "#menu-bar") {
+    if (portraitPhone && selector === "#menu-bar") {
       // The menubar is the top of the game box, which is as wide as the board.
       const bar = layout.regions[selector];
       const board = layout.regions["#board"];
@@ -545,7 +549,7 @@ function fitFailures(layout, scrollY) {
         failures.push(`menubar is not as wide as the board (bar ${bar.left.toFixed(1)}..${bar.right.toFixed(1)}, board ${board.left.toFixed(1)}..${board.right.toFixed(1)})`);
       }
     }
-    if (innerWidth <= COMPACT_MAX_WIDTH_PX && selector !== "#menu-bar") {
+    if (portraitPhone && selector !== "#menu-bar") {
       const inset = layout.regions[selector];
       if (inset && inset.left < COMPACT_GUTTER_PX - EDGE_TOLERANCE_PX) {
         failures.push(`${selector} touches the screen edge on a phone (left ${inset.left.toFixed(1)})`);
@@ -620,7 +624,8 @@ async function boardFloorFailures(cdp, url) {
   const sizes = [
     { width: 700, height: 760, label: "roomy" },
     { width: 520, height: 600, label: "cramped" },
-    { width: 420, height: 480, label: "tiny" },
+    // The narrowest portrait window that is not a phone: a phone has no floor, the screen is its limit.
+    { width: TABLET_MIN_SHORT_SIDE_PX, height: 520, label: "tiny" },
     { width: 1100, height: 1200, label: "wide again" },
   ];
   const widths = [];
