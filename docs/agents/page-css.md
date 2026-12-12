@@ -14,7 +14,7 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
   (`TABLET_MIN_SHORT_SIDE_PX`, 500). A test in `src/web_host/mod.zig` pins the query's text.
 - **Phone vs tablet:** the phone block zeroes `--f-side-ratio`, `--f-h-ratio`, `--f-v-ratio` and the page margins, sets
   `--f-mid-ratio` to 0.15 (the landscape separator) and `--plate-bg` to `var(--page-bg)`, so F looks like the window.
-  The nested portrait rules in the block (body, `#app`, `#game-shell`, `#menu-bar`) are the portrait phone only.
+  The one nested portrait rule in the block is the `.menu-trigger` padding (portrait phone only).
 - Everything scales from `--board-size`, set by the inline script (`contentSize()`, `boardForWidth()`, `landscape`
   matchMedia). In landscape the room is `contentSize(document.body).height` minus box padding and status bar.
 
@@ -22,11 +22,12 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 - Pad: `--pad-row-ratio` 0.103, `--pad-gap-ratio` 0.0163, `--pad-row-live`, `--pad-gap-live`, `--pad-space`.
 - Pad font: `--pad-font` = `max(1rem, board * 0.0464)` portrait, `* 0.056` landscape. Menu titles and dropdown items use it too.
   "Region" clips at 0.7 of the board digit size on a 360px phone; keep portrait at 0.58.
-- Landscape width: `--pad-width-ratio` 0.7 (right column = 0.7 x board). No aspect cap.
+- Landscape width: `--pad-width-ratio` 0.7 (right column = 0.7 x board). The box is `fit-content` wide (its columns) and
+  centred; there is no aspect ratio or cap, the window's extra width is A.
 - Floors: `--board-floor` (0 in compact and landscape), `--board-min`. Compact zeroes `--page-inset`, `--game-margin`,
   `--pad-bottom`, `--board-floor`; `--shell-gutter-x` 0.5rem.
 - F: `--f-outer-ratio` 0.03 of the board, and `--f-side-ratio`, `--f-h-ratio`, `--f-mid-ratio`, `--f-v-ratio` start from it.
-  The landscape px values (`--f-landscape`, `--f-mid`, `--f-v`) are derived in the landscape block; `boardForWidth()` reads
+  The landscape px values (`--f-h`, `--f-mid`, `--f-v`) are derived in the landscape block; `boardForWidth()` reads
   the ratios. Table in `docs/layout-shades.md` "F size".
 - Menu title size: `--menu-title-scale` (set by `title_fit.js`, default 1) multiplies `--pad-font` in `.menu-trigger`.
 
@@ -49,7 +50,9 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 - A new web module needs entries in `src/web_host/embed.zig`, `router.zig` and `mod.zig` (8 edits). The host serves only
   its list: a missing entry fails the page import, no boot-ready signal arrives, and the app shows its generic "update
   WebView" text, which hides the cause. Check the log for the file.
-- `#menu-bar` has `min-width: var(--board-floor)`; may be redundant now.
+- `#menu-bar` has no min-width of its own; the portrait and landscape blocks set `min-width: 0`.
+- The status bar's top and bottom rule is off: `--status-rule-width` is `0px`, `1px` turns it on. Its height always includes
+  2px for the rule, so the layout does not move when it is turned on (the gate fails by 2px without it at 720x360).
 
 ## Workflow
 1. Edit with a node script or `edit` (unique strings; assert uniqueness). No `&#NNNN;` entities (standards gate): use literal chars.

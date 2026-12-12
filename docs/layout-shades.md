@@ -26,15 +26,14 @@ separately.
 
 One box, drawn with no outline of its own (the pad has its own). Portrait is a single container with the parts stacked.
 Landscape is a vertical stack of two containers inside the box: a top container, itself a horizontal stack of a
-left container (board) and a right container (menubar stacked on the play pad, no line between them yet), and
+left container (board) and a right container (menubar stacked on the play pad, the menubar's bottom rule between them), and
 a bottom container (status bar, full width). That is four containers in all. Parts inside the box line up
-exactly with its edges, so no double line shows; the box does not vary its line by the part it touches, and
-there is no per-part line descriptor. The pad's surround is its own shade P (not the gutter B), so the empty
+exactly with its edges. Each part draws its own line, listed under "Lines today". The pad's surround is its own shade P (not the gutter B), so the empty
 areas around the keys do not get heavy. Pad keys are always shown, on every platform.
 
-The menubar is inside the box with the M background, on web and Android alike; the plate does not extend
-above it. Today it has no background and no box. The old look cannot be recovered by changing values, an
-accepted cost since web has no users yet.
+The menubar is inside the box, on web and Android alike; the plate does not extend above it. Its background is
+`--page-bg`, the same value as A today, so M and A do not yet read as distinct shades. It has a 1px rule on its bottom edge
+(`--chrome-rule`). The old text menubar cannot be recovered by changing values, an accepted cost since web has no users yet.
 
 The plate F flows out and around the other parts wherever there is room, so the box reads as one plate.
 When space is squeezed F is the first thing to give: it shrinks to nothing before the board, pad or status
@@ -113,7 +112,8 @@ A, F, P, E, P, E, P, E, P, E, P, E, P, F, A
 ## Landscape
 
 Three passes. The left container is the board, the right container the pad column. Read as on web, where there is always window
-background: on Android the game box fills the device (aspect ratio allowing), so A may not be visible.
+background: the box is as wide as its columns, so A shows beside it whenever the window is wider than that (on a phone it
+usually is not).
 
 ### Vertical, through the left container
 
@@ -132,11 +132,11 @@ A, F, B, C ×9, B, F, D, F, A
 
 ### Vertical, through the right container
 
-The pad column, through one key column. Not height-bound, so F bands may show. The menubar is M in both
-orientations; only its placement moves:
+The pad column, through one key column. Not height-bound, so F bands may show above and below the column; none sits
+between the menubar and the pad. The menubar is M in both orientations; only its placement moves:
 
 ```
-A, F, M, F, P, E, P, E, P, E, P, E, P, E, P, (spare row), P, F, D, F, A
+A, F, M, P, E, P, E, P, E, P, E, P, E, P, F, D, F, A
 ```
 
 ### Horizontal, at board level
@@ -161,5 +161,19 @@ A phone in landscape keeps all its height for the board. From a window height of
 status bar, and below the status bar, so F runs all around the board plate.
 Reference render: `docs/assets/layout-landscape-uncompressed-720x520.png`.
 
-The game box keeps a fixed aspect ratio. Dragging a web window wider widens the box only until the aspect
-ratio stops it; beyond that the extra width is A.
+The game box has no aspect ratio of its own. Its width is its columns: F, the board, F, the pad column (0.7 of the board,
+`--pad-width-ratio`), F. The board is sized from the window's room, so a wider web window leaves the box as it is and the
+extra width is A either side, the box centred. The pad has five key rows (`--pad-rows`); a sixth would need its key placement
+added as well.
+
+## Lines today
+
+Set in `page.html`; the colours are placeholders the owner picks later.
+
+| Part | Line |
+|---|---|
+| Game box | none |
+| Menubar | 1px bottom rule (`--chrome-rule`) |
+| Board frame | 1px (`--frame-border`), the matrix has its own cell and region lines |
+| Status bar | top and bottom rule off: `--status-rule-width` is 0px, set it to 1px to turn them on; no side lines |
+| Pad | 1px, P dimmed 60/40 toward the window color |

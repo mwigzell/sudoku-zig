@@ -20,8 +20,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const wasmSrc = dirname(here); // src/wasm
 const repoRoot = dirname(dirname(wasmSrc));
 
-/** Viewports the shell must fit, in CSS pixels. `device` is the 720x1280 emulator at dpr 2,
- *  which loses 24px to the status bar and 48px to the navigation bar. */
+/** The one gate size for menus, dialogs and the key text: the smallest landscape window. */
+const LANDSCAPE_FLOOR = { width: 720, height: 360, label: "landscape floor" };
+
+/** Viewports the shell must fit, in CSS pixels. `device` is the Agent_API_30 emulator's page: 720x1280 at dpr 2,
+ *  less 24px for the status bar and 48px for the navigation bar. */
 const VIEWPORTS = [
   { width: 360, height: 720, label: "smallest supported" },
   { width: 393, height: 560, label: "small phone" },
@@ -29,7 +32,7 @@ const VIEWPORTS = [
   { width: 393, height: 700, label: "tall phone" },
   { width: 720, height: 1280, label: "large" },
   { width: 1280, height: 800, label: "desktop" },
-  { width: 720, height: 360, label: "landscape floor" },
+  LANDSCAPE_FLOOR,
   { width: 1600, height: 500, label: "wide landscape, capped" },
 ];
 
@@ -57,7 +60,30 @@ const TABLET_MIN_SHORT_SIDE_PX = 500;
 /** Side gutter phones keep between the screen edge and the board, status bar and pad. */
 const COMPACT_GUTTER_PX = 8;
 
-/** Landscape box is never wider than this multiple of the window height (--box-aspect in the page's CSS). */
+/**
+ * Portrait stacks the menubar, board, status bar and pad with no F between them: each part starts where the one above ends.
+ * @param {Awaited<ReturnType<typeof measure>>} layout measured layout
+ * @param {{ bottom: number, top: number }} board the board's box
+ * @returns {string[]} human-readable failures
+ */
+function portraitGapFailures(layout, board) {
+  const bar = layout.regions["#menu-bar"];
+  const status = layout.regions["#status-bar"];
+  const pad = layout.regions["#play-pad"];
+  if (!bar || !status || !pad) return [];
+  /** @type {Array<[string, number]>} */
+  const gaps = [
+    ["menubar and board", board.top - bar.bottom],
+    ["board and status bar", status.top - board.bottom],
+    ["status bar and play pad", pad.top - status.bottom],
+  ];
+  return gaps
+    .filter(([, gap]) => Math.abs(gap) > EDGE_TOLERANCE_PX)
+    .map(([parts, gap]) => `portrait has a ${gap.toFixed(1)}px gap between the ${parts}; expected none`);
+}
+
+/** Landscape box is never wider than this multiple of the window height. No CSS rule says so: the board is sized to the
+ *  window's height room, and the box is a fixed multiple of the board (columns and F bands), about 1.8 at most. */
 const LANDSCAPE_MAX_ASPECT = 2;
 
 /** Share of the room a landscape board must take, in the dimension that limits it. */
@@ -66,7 +92,7 @@ const LANDSCAPE_FILL_MIN = 0.8;
 /** Right column's width as a multiple of the board (--pad-width-ratio in the page's CSS). */
 const LANDSCAPE_PAD_RATIO = 0.7;
 
-/** Portrait F band between stacked parts as a fraction of the board (--f-outer-ratio in the page's CSS). */
+/** An F band on a tablet as a fraction of the board (--f-outer-ratio in the page's CSS). */
 const F_PER_BOARD = 0.03;
 
 /** The F between the board and the pad column in compressed landscape, as a share of the board. */
@@ -479,6 +505,7 @@ function landscapeFailures(layout, board) {
   const bar = layout.regions["#menu-bar"];
   const pad = layout.regions["#play-pad"];
   const status = layout.regions["#status-bar"];
+  if (!bar || !pad || !status) return ["menubar, play pad or status bar is missing from the layout"];
   const slack = 2 * EDGE_TOLERANCE_PX;
   if (pad.left < board.right - EDGE_TOLERANCE_PX) failures.push("play pad is not beside the board");
   if (bar.left < board.right - EDGE_TOLERANCE_PX) failures.push("menubar is not in the right container");
@@ -494,11 +521,10 @@ function landscapeFailures(layout, board) {
   // A phone (under 500px high) is compressed on both axes: no F columns and no F rows; from 500px up, one F band each.
   const tablet = layout.innerHeight >= TABLET_MIN_SHORT_SIDE_PX;
   const band = tablet ? F_PER_BOARD * board.width : 0;
-  const gapBelow = band;
   // The F between the board and the pad stays while compressed, wider so the pad reads as its own container.
   const midBand = (tablet ? F_PER_BOARD : LANDSCAPE_MID_COMPRESSED_PER_BOARD) * board.width;
-  if (Math.abs(status.top - below - gapBelow) > slack) {
-    failures.push(`gap between the board and the status bar is ${(status.top - below).toFixed(1)}px; expected ${gapBelow.toFixed(1)}px`);
+  if (Math.abs(status.top - below - band) > slack) {
+    failures.push(`gap between the board and the status bar is ${(status.top - below).toFixed(1)}px; expected ${band.toFixed(1)}px`);
   }
   if (Math.abs(pad.left - board.right - midBand) > slack) {
     failures.push(`band between the board and the pad is ${(pad.left - board.right).toFixed(1)}px; it must be F (${midBand.toFixed(1)}px)`);
@@ -580,7 +606,6 @@ function fitFailures(layout, scrollY) {
     failures.push(`the pad's keys hang ${layout.padOverflow.toFixed(1)}px below the pad's box: its last row is clipped`);
   }
   if (scrollY !== 0) failures.push(`document scrolls on demand (scrollY ${scrollY} after scrollTo(0, 40))`);
-  // Stacked parts are separated by one F band, a fixed share of the board.
   // Below the board the status bar owns the space: it is centred on it, and centred on the board's column.
   const board = layout.regions["#board"];
   if (board && innerWidth > innerHeight) {
@@ -595,6 +620,7 @@ function fitFailures(layout, scrollY) {
         failures.push(`${selector} is not centred on the board (left gap ${leftGap}, right gap ${rightGap})`);
       }
     }
+    failures.push(...portraitGapFailures(layout, board));
   }
   return failures;
 }
@@ -653,11 +679,20 @@ async function boardFloorFailures(cdp, url) {
   return failures;
 }
 
-/** The one gate size for menus, dialogs and the key text: the smallest landscape window. */
-const GATE_VIEWPORT = { width: 720, height: 360, label: "landscape floor" };
-
 /** Smallest pad key text, in px: 1rem. */
 const PAD_FONT_FLOOR_PX = 16;
+
+/** Rounding slack when comparing the measured pad key text with its floor, in px. */
+const PAD_FONT_TOLERANCE_PX = 0.5;
+
+/** Portrait window height from which the status bar shows two lines (the page's `min-height: 600px` query). */
+const STATUS_TWO_LINES_MIN_HEIGHT_PX = 600;
+
+/** Height the status bar keeps for its two rule lines, on or off (the `+ 2px` in the page's CSS). */
+const STATUS_RULE_RESERVE_PX = 2;
+
+/** Smallest scale `title_fit.js` may give the menu titles. */
+const MENU_TITLE_SCALE_FLOOR = 0.5;
 
 /** Dialog wrappers opened by unhiding them: their content comes from a flow the gate does not drive. */
 const UNHIDDEN_DIALOGS = ["prompt-dialog", "about-modal", "new-difficulty-modal", "generating-modal"];
@@ -674,7 +709,7 @@ const DIALOG_BOX_SELECTOR = ".prompt-dialog, .about-dialog, .settings-dialog, .g
  */
 async function overlayFailures(cdp, url) {
   drainPageErrors();
-  await openShell(cdp, url, GATE_VIEWPORT);
+  await openShell(cdp, url, LANDSCAPE_FLOOR);
   const expression = `(async () => {
     const out = { boxes: [], padFont: 0, viewport: { width: innerWidth, height: innerHeight } };
     const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
@@ -683,17 +718,26 @@ async function overlayFailures(cdp, url) {
       const overflowY = getComputedStyle(box).overflowY;
       out.boxes.push({
         name, top: r.top, bottom: r.bottom, left: r.left, right: r.right,
-        scrolls: box.scrollHeight > box.clientHeight + 1, overflowY,
+        scrolls: box.scrollHeight > box.clientHeight + ${EDGE_TOLERANCE_PX}, overflowY,
       });
     };
     document.getElementById("menu-toggle").click();
     await settle();
-    for (const trigger of document.querySelectorAll(".menu-trigger")) {
+    const triggers = [...document.querySelectorAll(".menu-trigger")];
+    out.titles = {
+      right: Math.max(...triggers.map((t) => t.getBoundingClientRect().right)),
+      scale: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--menu-title-scale")) || 1,
+    };
+    for (const trigger of triggers) {
       // The menubar opens a title on mousedown (drag-release), so the gate presses it the way a pointer does.
       trigger.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
       await settle();
       const panel = document.getElementById(trigger.getAttribute("aria-controls"));
       if (panel && !panel.hidden) await record("menu " + trigger.textContent.trim(), panel);
+      if (trigger.textContent.trim() === "File") {
+        const item = document.getElementById("file-settings");
+        out.settingsInFileMenu = !!item && !!panel && panel.contains(item) && item.getBoundingClientRect().height > 0;
+      }
     }
     document.getElementById("settings-gear").click();
     await settle();
@@ -709,13 +753,22 @@ async function overlayFailures(cdp, url) {
       await record(id, wrapper.querySelector(${JSON.stringify(DIALOG_BOX_SELECTOR)}));
       wrapper.hidden = true;
     }
-    const key = document.querySelector('#play-pad [data-play-key="1"]');
-    out.padFont = key ? parseFloat(getComputedStyle(key).fontSize) : 0;
+    const keyFonts = [...document.querySelectorAll("#play-pad .play-pad-btn")].map((k) => parseFloat(getComputedStyle(k).fontSize));
+    out.padFont = keyFonts.length > 0 ? Math.min(...keyFonts) : 0;
+    const cell = document.querySelector("#board .cell");
+    out.cellFont = cell ? parseFloat(getComputedStyle(cell).fontSize) : 0;
     return out;
   })()`;
   const result = await evaluate(cdp, expression);
   const failures = [];
   const { width, height } = result.viewport;
+  if (!result.settingsInFileMenu) failures.push("Settings is not in the File menu (the gear is a shortcut, not a replacement)");
+  if (result.titles.right > width + EDGE_TOLERANCE_PX) {
+    failures.push(`menu titles end at ${result.titles.right.toFixed(0)}px, past the ${width}px viewport (title scale ${result.titles.scale})`);
+  }
+  if (result.titles.scale < MENU_TITLE_SCALE_FLOOR || result.titles.scale > 1) {
+    failures.push(`menu title scale ${result.titles.scale} is outside ${MENU_TITLE_SCALE_FLOOR} to 1`);
+  }
   const opened = new Set(result.boxes.map((box) => box.name));
   for (const expected of ["menu File", "menu Edit", "menu View", "menu Help", "settings", ...UNHIDDEN_DIALOGS]) {
     if (!opened.has(expected)) failures.push(`${expected} did not open at the gate size`);
@@ -731,10 +784,66 @@ async function overlayFailures(cdp, url) {
       failures.push(`${box.name} is taller than its box but does not scroll inside itself`);
     }
   }
-  if (result.padFont < PAD_FONT_FLOOR_PX - 0.5) {
-    failures.push(`pad key text is ${result.padFont}px, below the ${PAD_FONT_FLOOR_PX}px floor`);
+  if (result.padFont < PAD_FONT_FLOOR_PX - PAD_FONT_TOLERANCE_PX) {
+    failures.push(`a pad key's text is ${result.padFont}px, below the ${PAD_FONT_FLOOR_PX}px floor`);
+  }
+  if (result.cellFont < result.padFont - PAD_FONT_TOLERANCE_PX) {
+    failures.push(`board digits are ${result.cellFont.toFixed(1)}px, smaller than the ${result.padFont}px pad key text`);
   }
   for (const error of drainPageErrors()) failures.push(`page error: ${error}`);
+  return failures;
+}
+
+/**
+ * Check what the page's one phone query and its status-line rule decide at the current viewport: the status bar's
+ * line count, the system-bars flag, the plate colour of F, and the pad outline.
+ * @param {Awaited<ReturnType<typeof connectCdp>>} cdp client
+ * @param {Awaited<ReturnType<typeof measure>>} layout measured layout of the same viewport
+ * @returns {Promise<string[]>} human-readable failures
+ */
+async function pageStateFailures(cdp, layout) {
+  const state = await evaluate(
+    cdp,
+    `(() => {
+      const status = document.getElementById("status-bar");
+      const s = getComputedStyle(status);
+      const padY = parseFloat(s.paddingTop) + parseFloat(s.paddingBottom);
+      const lines = Math.round((status.getBoundingClientRect().height - ${STATUS_RULE_RESERVE_PX} - padY) / parseFloat(s.lineHeight));
+      const pad = document.getElementById("play-pad");
+      const probe = document.createElement("div");
+      probe.style.border = "1px solid color-mix(in srgb, var(--pad-bg) 60%, var(--page-bg))";
+      document.body.appendChild(probe);
+      const expectedPadBorder = getComputedStyle(probe).borderTopColor;
+      probe.remove();
+      return {
+        lines,
+        systemBarsHidden: getComputedStyle(document.documentElement).getPropertyValue("--system-bars-hidden").trim(),
+        appBg: getComputedStyle(document.getElementById("app")).backgroundColor,
+        bodyBg: getComputedStyle(document.body).backgroundColor,
+        padBorder: getComputedStyle(pad).borderTopColor,
+        expectedPadBorder,
+      };
+    })()`,
+  );
+  const { innerWidth, innerHeight } = layout;
+  const landscape = innerWidth > innerHeight;
+  const phone = Math.min(innerWidth, innerHeight) < TABLET_MIN_SHORT_SIDE_PX;
+  const failures = [];
+  const expectedLines = !landscape && innerHeight >= STATUS_TWO_LINES_MIN_HEIGHT_PX ? 2 : 1;
+  if (state.lines !== expectedLines) {
+    failures.push(`status bar shows ${state.lines} line(s), expected ${expectedLines} at ${innerWidth}x${innerHeight}`);
+  }
+  const expectedBarsHidden = phone && landscape ? "1" : "0";
+  if (state.systemBarsHidden !== expectedBarsHidden) {
+    failures.push(`--system-bars-hidden is ${state.systemBarsHidden}, expected ${expectedBarsHidden} at ${innerWidth}x${innerHeight}`);
+  }
+  const plateIsWindow = state.appBg === state.bodyBg;
+  if (plateIsWindow !== phone) {
+    failures.push(`F is ${plateIsWindow ? "the window color" : "a plate color"} on a ${phone ? "phone" : "tablet"}; a phone draws F as the window`);
+  }
+  if (state.padBorder !== state.expectedPadBorder) {
+    failures.push(`pad outline is ${state.padBorder}, expected P dimmed toward the window (${state.expectedPadBorder})`);
+  }
   return failures;
 }
 
@@ -779,6 +888,7 @@ try {
     const layout = await measure(cdp);
     const scrollY = await scrollDownAndRead(cdp);
     const failures = fitFailures(layout, scrollY);
+    failures.push(...await pageStateFailures(cdp, layout));
     for (const error of drainPageErrors()) failures.push(`page error: ${error}`);
     const name = `${viewport.width}x${viewport.height} (${viewport.label})`;
     if (failures.length > 0) failedViewports += 1;

@@ -10,9 +10,9 @@ Date: 2026-12
   on Android). The layout is designed for exactly that and for anything larger. Nothing smaller is
   calculated, not even by a pixel.
 - **One layout for web and Android.** Both load the same page and follow one algorithm. Neither
-  platform nor input type is tested to pick a look. The existing compact mode (a width threshold that
-  switches to tighter values when the default stack no longer fits) is the shared mechanism; landscape
-  extends it to the height axis and does not add a second mechanism. The digit font floor stays.
+  platform nor input type is tested to pick a look. A phone is detected once, by one media query (the
+  window's short side under 500px: the width in portrait, the height in landscape); the base rules are the
+  tablet defaults and that query's block overrides them. There is no second detection. The digit font floor stays.
 - **Layout is parts and constraints.** The game box, board, pad, status bar and menubar are the same
   parts in both orientations; only their placement changes, and their look does not. The page centres
   and the rest hangs off it.
@@ -23,16 +23,17 @@ Date: 2026-12
   its height), not the loop.
 - **The menubar looks the same on web and Android**: menu icon, game label, settings gear. In landscape
   it moves above the pad keys.
-- **The status bar shows two lines when the vertical space allows, otherwise one.** Orientation does
-  not decide it; space does.
+- **The status bar shows two lines in portrait from a window height of 600px, otherwise one.** In landscape it
+  is always one line.
 - **Dropdowns and dialogs stay inside the viewport**, scrolling inside themselves when taller than the
   space. The page itself does not scroll.
-- **The game box has one outline, the same all the way round.** Parts inside line up exactly with its
-  edges. There is no per-part line descriptor.
-- **The plate gives way first.** The game box's own background shows around the parts when there is room and
-  shrinks to nothing before the board, pad or status bar lose size.
-- **The game box keeps a fixed aspect ratio.** Widening a web window widens the box only until the ratio
-  stops it; the extra width is window background. On Android the box fills the device, ratio allowing.
+- **The game box has no outline of its own.** Parts inside line up exactly with its edges; each part draws
+  its own line (`docs/layout-shades.md`, "Lines today").
+- **The plate is a share of the board, and a phone has none.** The game box's own background (F) shows around
+  the parts as a fixed share of the board on a tablet; on a phone it is 0, apart from the landscape separator
+  between the board and the pad column.
+- **The game box has no aspect ratio.** Its width is its columns; a wider window leaves the box as it is and
+  the extra width is window background, on web and Android alike.
 - **Android text and display scaling is not part of this layout.**
 
 ## Why
@@ -40,8 +41,6 @@ Date: 2026-12
 - A floor tied to the device minimum has no extra numbers to calculate or to drift; a derived floor
   earlier in this work (a board size, a pixel count) was an unprobed estimate.
 - Two algorithms (web, Android) mean two places to fix one bug, and the page is the same file.
-- Per-part line colours would make the outline depend on what it touches, which no single value change
-  could undo.
 
 ## Consequences
 
