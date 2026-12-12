@@ -657,6 +657,91 @@ async function boardFloorFailures(cdp, url) {
   return failures;
 }
 
+/** The one gate size for menus, dialogs and the key text: the smallest landscape window. */
+const GATE_VIEWPORT = { width: 720, height: 360, label: "landscape floor" };
+
+/** Smallest pad key text, in px: 1rem. */
+const PAD_FONT_FLOOR_PX = 16;
+
+/** Dialog wrappers opened by unhiding them: their content comes from a flow the gate does not drive. */
+const UNHIDDEN_DIALOGS = ["prompt-dialog", "about-modal", "new-difficulty-modal", "generating-modal"];
+
+/** The dialog box inside a wrapper, whichever of the four dialog classes it uses. */
+const DIALOG_BOX_SELECTOR = ".prompt-dialog, .about-dialog, .settings-dialog, .generating-dialog";
+
+/**
+ * Open every menu dropdown and dialog at the gate size and measure each against the viewport.
+ * A box taller than the viewport must scroll inside itself, so it is never allowed past the edge.
+ * @param {Awaited<ReturnType<typeof connectCdp>>} cdp client
+ * @param {string} url shell page url
+ * @returns {Promise<string[]>} human-readable failures
+ */
+async function overlayFailures(cdp, url) {
+  drainPageErrors();
+  await openShell(cdp, url, GATE_VIEWPORT);
+  const expression = `(async () => {
+    const out = { boxes: [], padFont: 0, viewport: { width: innerWidth, height: innerHeight } };
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+    const record = async (name, box) => {
+      const r = box.getBoundingClientRect();
+      const overflowY = getComputedStyle(box).overflowY;
+      out.boxes.push({
+        name, top: r.top, bottom: r.bottom, left: r.left, right: r.right,
+        scrolls: box.scrollHeight > box.clientHeight + 1, overflowY,
+      });
+    };
+    document.getElementById("menu-toggle").click();
+    await settle();
+    for (const trigger of document.querySelectorAll(".menu-trigger")) {
+      // The menubar opens a title on mousedown (drag-release), so the gate presses it the way a pointer does.
+      trigger.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+      await settle();
+      const panel = document.getElementById(trigger.getAttribute("aria-controls"));
+      if (panel && !panel.hidden) await record("menu " + trigger.textContent.trim(), panel);
+    }
+    document.getElementById("settings-gear").click();
+    await settle();
+    const settings = document.getElementById("settings-modal");
+    if (settings && !settings.hidden) {
+      await record("settings", settings.querySelector(${JSON.stringify(DIALOG_BOX_SELECTOR)}));
+      settings.hidden = true;
+    }
+    for (const id of ${JSON.stringify(UNHIDDEN_DIALOGS)}) {
+      const wrapper = document.getElementById(id);
+      wrapper.hidden = false;
+      await settle();
+      await record(id, wrapper.querySelector(${JSON.stringify(DIALOG_BOX_SELECTOR)}));
+      wrapper.hidden = true;
+    }
+    const key = document.querySelector('#play-pad [data-play-key="1"]');
+    out.padFont = key ? parseFloat(getComputedStyle(key).fontSize) : 0;
+    return out;
+  })()`;
+  const result = await evaluate(cdp, expression);
+  const failures = [];
+  const { width, height } = result.viewport;
+  const opened = new Set(result.boxes.map((box) => box.name));
+  for (const expected of ["menu File", "menu Edit", "menu View", "menu Help", "settings", ...UNHIDDEN_DIALOGS]) {
+    if (!opened.has(expected)) failures.push(`${expected} did not open at the gate size`);
+  }
+  for (const box of result.boxes) {
+    const outside =
+      box.top < -EDGE_TOLERANCE_PX || box.left < -EDGE_TOLERANCE_PX ||
+      box.bottom > height + EDGE_TOLERANCE_PX || box.right > width + EDGE_TOLERANCE_PX;
+    if (outside) {
+      failures.push(`${box.name} is outside the ${width}x${height} viewport (top ${box.top.toFixed(0)}, bottom ${box.bottom.toFixed(0)})`);
+    }
+    if (box.scrolls && box.overflowY !== "auto" && box.overflowY !== "scroll") {
+      failures.push(`${box.name} is taller than its box but does not scroll inside itself`);
+    }
+  }
+  if (result.padFont < PAD_FONT_FLOOR_PX - 0.5) {
+    failures.push(`pad key text is ${result.padFont}px, below the ${PAD_FONT_FLOOR_PX}px floor`);
+  }
+  for (const error of drainPageErrors()) failures.push(`page error: ${error}`);
+  return failures;
+}
+
 const browserPath = resolveBrowser();
 const { server, port } = await startServer();
 const url = `http://127.0.0.1:${port}/`;
@@ -709,6 +794,10 @@ try {
     report.push(`  - ${failure}`);
   }
   for (const failure of await boardFloorFailures(cdp, url)) {
+    failedViewports += 1;
+    report.push(`  - ${failure}`);
+  }
+  for (const failure of await overlayFailures(cdp, url)) {
     failedViewports += 1;
     report.push(`  - ${failure}`);
   }

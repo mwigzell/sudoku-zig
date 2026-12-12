@@ -1183,6 +1183,13 @@
         display: contents;
       }
 
+      /* The titles sit at the right edge here, so the last two panels open leftwards from their title's right edge. */
+      .menu[data-menu="view"] .menu-panel,
+      .menu[data-menu="help"] .menu-panel {
+        left: auto;
+        right: 0;
+      }
+
       #menu-bar {
         grid-column: 4;
         grid-row: 2;
