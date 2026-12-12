@@ -447,6 +447,12 @@
       /* The pad keeps its buttons at full size; it is the last resort that may give height back. */
       flex: 0 1 auto;
       min-height: 0;
+      /* The pad's look, the same in every orientation. Outlined on all four sides; where its sides lie on the box's
+         lines, the box's line is drawn over them. */
+      box-sizing: border-box;
+      padding: var(--pad-space);
+      background: var(--pad-bg);
+      border: 1px solid var(--frame-border);
     }
 
     #status-bar[data-more="true"] {
@@ -1082,11 +1088,6 @@
 
       #play-pad {
         width: 100%;
-        box-sizing: border-box;
-        padding: var(--pad-space);
-        background: var(--pad-bg);
-        /* Outlined on all four sides; where its sides lie on the box's lines, the box's line is drawn over them. */
-        border: 1px solid var(--frame-border);
         margin-top: calc(var(--board-size) * var(--f-outer-ratio));
         margin-bottom: calc(var(--board-size) * var(--f-outer-ratio));
       }
@@ -1193,8 +1194,6 @@
         /* The rows share the column between the menubar and the board's bottom edge. */
         grid-template-rows: repeat(var(--pad-rows), minmax(0, 1fr));
         gap: var(--pad-space);
-        padding: var(--pad-space);
-        background: var(--pad-bg);
       }
 
       #play-pad .play-pad-btn {
