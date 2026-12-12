@@ -1020,21 +1020,6 @@
         --plate-bg: var(--page-bg);
       }
 
-      /* Landscape has no room for the title row beside the pad column, so the titles stack and each panel opens
-         to the left of its title. Touch has no drag across titles, so nothing is lost. */
-      @media (orientation: landscape) {
-        #menu-bar #menu-titles {
-          flex-direction: column;
-          background: var(--overlay-bg);
-        }
-
-        #menu-bar .menu .menu-panel {
-          top: 0;
-          left: auto;
-          right: 100%;
-        }
-      }
-
       @media (orientation: portrait) {
         body {
           padding: 0;
