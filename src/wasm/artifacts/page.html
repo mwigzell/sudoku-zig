@@ -291,8 +291,9 @@
 
     .menu-trigger {
       font: inherit;
-      /* Same size as the pad keys, so the bar reads as part of the same layout. */
-      font-size: var(--pad-font);
+      /* Same size as the pad keys, so the bar reads as part of the same layout; title_fit.js scales it down
+         when the row of titles has no room to its right. */
+      font-size: calc(var(--pad-font) * var(--menu-title-scale, 1));
       padding: 0.5rem 0.875rem;
       border: none;
       border-radius: 0;
@@ -1482,6 +1483,7 @@
 
   <script type="module">
     import * as appBoot from "../app_boot.js";
+    import * as titleFit from "../menus/title_fit.js";
 
     // The play area is the only flexible region: the board takes what the status bar leaves of it, so the
     // document never has anything to scroll. The CSS clamp covers the first frame before this runs.
@@ -1555,6 +1557,11 @@
       appliedSize = value;
       document.documentElement.style.setProperty("--board-size", value);
     }
+    /** Fit the board, then the menu titles, whose size follows the board's. */
+    function fitLayout() {
+      applyBoardSize();
+      titleFit.fitMenuTitles(document);
+    }
     let fitQueued = false;
     /** Fit after this frame: resizing inside an observer callback leaves notifications undelivered. */
     function queueFit() {
@@ -1562,11 +1569,11 @@
       fitQueued = true;
       requestAnimationFrame(() => {
         fitQueued = false;
-        applyBoardSize();
+        fitLayout();
       });
     }
     if (playArea) {
-      applyBoardSize();
+      fitLayout();
       // Observe the page, not the shell: the shell's width follows the board, which would never settle.
       new ResizeObserver(queueFit).observe(playArea);
       // In landscape the play area has no box of its own; the game box is the app.
