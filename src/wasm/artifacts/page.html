@@ -1551,6 +1551,8 @@
       }
       applyGap(roomForBox);
     }
+    /** Most one portrait gap may be, as a share of the board: a long window leaves the rest empty below the pad. */
+    const GAP_MAX_PER_BOARD = 0.1;
     /** The gap between each pair of stacked parts in portrait, in px: set by applyGap, 0 before the first fit. */
     let appliedGap = 0;
     /**
@@ -1565,7 +1567,8 @@
       if (!landscape.matches) {
         // The box hugs its parts and their gaps, so what is free is the room less the box without its gaps.
         const partsHeight = app.getBoundingClientRect().height - gapCount * appliedGap;
-        gap = Math.max(0, Math.floor((roomForBox - partsHeight) / gapCount));
+        const shared = Math.floor((roomForBox - partsHeight) / gapCount);
+        gap = Math.max(0, Math.min(shared, Math.floor(parseFloat(appliedSize) * GAP_MAX_PER_BOARD)));
       }
       if (gap === appliedGap) return;
       appliedGap = gap;
