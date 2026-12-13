@@ -23,14 +23,15 @@ const repoRoot = dirname(dirname(wasmSrc));
 /** The one gate size for menus, dialogs and the key text: the smallest landscape window. */
 const LANDSCAPE_FLOOR = { width: 720, height: 360, label: "landscape floor" };
 
-/** Viewports the shell must fit, in CSS pixels. `device` is the Agent_API_30 emulator's page: 720x1280 at dpr 2,
+/** Viewports the shell must fit, in CSS pixels. `bands` (portrait only) is what the F bands must be: the cap when the
+ *  window has spare height, none when it has none. `device` is the Agent_API_30 emulator's page: 720x1280 at dpr 2,
  *  less 24px for the status bar and 48px for the navigation bar. */
 const VIEWPORTS = [
-  { width: 360, height: 720, label: "smallest supported" },
-  { width: 393, height: 560, label: "small phone" },
-  { width: 360, height: 568, label: "device" },
-  { width: 393, height: 700, label: "tall phone" },
-  { width: 720, height: 1280, label: "large" },
+  { width: 360, height: 720, label: "smallest supported", bands: "cap" },
+  { width: 393, height: 560, label: "small phone", bands: "none" },
+  { width: 360, height: 568, label: "device", bands: "none" },
+  { width: 393, height: 700, label: "tall phone", bands: "cap" },
+  { width: 720, height: 1280, label: "large", bands: "cap" },
   { width: 1280, height: 800, label: "desktop" },
   LANDSCAPE_FLOOR,
   { width: 1600, height: 500, label: "wide landscape, capped" },
@@ -61,25 +62,40 @@ const TABLET_MIN_SHORT_SIDE_PX = 500;
 const COMPACT_GUTTER_PX = 8;
 
 /**
- * Portrait stacks the menubar, board, status bar and pad with no F between them: each part starts where the one above ends.
+ * Portrait has an F band below the menubar, the board, the status bar and the pad. Each is the cap (a share of the
+ * board) when the window has spare height and 0 when it has none; a phone never has the one below the menubar.
  * @param {Awaited<ReturnType<typeof measure>>} layout measured layout
- * @param {{ bottom: number, top: number }} board the board's box
+ * @param {{ bottom: number, top: number, width: number }} board the board's box
+ * @param {"cap" | "none" | undefined} bands what the viewport is known to give: the cap, or 0 (undefined: only check the cap)
  * @returns {string[]} human-readable failures
  */
-function portraitGapFailures(layout, board) {
+function portraitGapFailures(layout, board, bands) {
+  const app = layout.regions["#app"];
   const bar = layout.regions["#menu-bar"];
   const status = layout.regions["#status-bar"];
   const pad = layout.regions["#play-pad"];
-  if (!bar || !status || !pad) return [];
-  /** @type {Array<[string, number]>} */
+  if (!app || !bar || !status || !pad) return [];
+  const cap = F_PER_BOARD * board.width;
+  const phone = layout.innerWidth < TABLET_MIN_SHORT_SIDE_PX;
+  const full = bands === "cap" ? cap : 0;
+  /** @type {Array<[string, number, number]>} */
   const gaps = [
-    ["menubar and board", board.top - bar.bottom],
-    ["board and status bar", status.top - board.bottom],
-    ["status bar and play pad", pad.top - status.bottom],
+    ["menubar and board", board.top - bar.bottom, phone ? 0 : full],
+    ["board and status bar", status.top - board.bottom, full],
+    ["status bar and play pad", pad.top - status.bottom, full],
   ];
-  return gaps
-    .filter(([, gap]) => Math.abs(gap) > EDGE_TOLERANCE_PX)
-    .map(([parts, gap]) => `portrait has a ${gap.toFixed(1)}px gap between the ${parts}; expected none`);
+  const failures = [];
+  for (const [parts, gap, expected] of gaps) {
+    if (gap > cap + EDGE_TOLERANCE_PX) failures.push(`F between the ${parts} is ${gap.toFixed(1)}px; the cap is ${cap.toFixed(1)}px`);
+    else if (bands && Math.abs(gap - expected) > EDGE_TOLERANCE_PX) {
+      failures.push(`F between the ${parts} is ${gap.toFixed(1)}px; expected ${expected.toFixed(1)}px`);
+    }
+  }
+  const below = app.bottom - pad.bottom;
+  if (below < -EDGE_TOLERANCE_PX || below > cap + EDGE_TOLERANCE_PX) {
+    failures.push(`F below the play pad is ${below.toFixed(1)}px; expected 0 to ${cap.toFixed(1)}px`);
+  }
+  return failures;
 }
 
 /** Landscape box is never wider than this multiple of the window height. No CSS rule says so: the board is sized to the
@@ -553,9 +569,10 @@ function landscapeFailures(layout, board) {
  * Report every way the shell fails to fit one viewport — empty means it fits.
  * @param {Awaited<ReturnType<typeof measure>>} layout measured layout
  * @param {number} scrollY document scroll offset after a downward scroll
+ * @param {"cap" | "none" | undefined} bands portrait F bands the viewport is known to give
  * @returns {string[]} human-readable failures
  */
-function fitFailures(layout, scrollY) {
+function fitFailures(layout, scrollY, bands) {
   const failures = [];
   const { innerWidth, innerHeight } = layout;
   if (layout.scrollHeight > innerHeight + EDGE_TOLERANCE_PX) {
@@ -620,7 +637,7 @@ function fitFailures(layout, scrollY) {
         failures.push(`${selector} is not centred on the board (left gap ${leftGap}, right gap ${rightGap})`);
       }
     }
-    failures.push(...portraitGapFailures(layout, board));
+    failures.push(...portraitGapFailures(layout, board, bands));
   }
   return failures;
 }
@@ -887,7 +904,7 @@ try {
     await openShell(cdp, url, viewport);
     const layout = await measure(cdp);
     const scrollY = await scrollDownAndRead(cdp);
-    const failures = fitFailures(layout, scrollY);
+    const failures = fitFailures(layout, scrollY, viewport.bands);
     failures.push(...await pageStateFailures(cdp, layout));
     for (const error of drainPageErrors()) failures.push(`page error: ${error}`);
     const name = `${viewport.width}x${viewport.height} (${viewport.label})`;

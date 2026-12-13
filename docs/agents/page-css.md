@@ -66,13 +66,13 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 The status bar is two lines in portrait from `min-height: 600px`, otherwise one (`--status-lines`); in landscape it is one line.
 A longer message scrolls inside the bar (`overflow-y: auto`). The gate measures with desktop Chromium's font, which is wider than Android's:
 widths it reports (for example the portrait View panel at 360px) have not been confirmed on a device, and the emulator and
-the OnePlus show no portrait overflow. Portrait has no
-space between the menubar, board, status bar and pad (a three-gap split of the free height was tried and removed); the owner has
-not chosen a fixed spacing.
+the OnePlus show no portrait overflow. Portrait has F below the menubar, board and status bar,
+each the cap (`--f-outer-ratio` of the board) or a third of the spare height (`--f-spare`), whichever is smaller; a window
+with no spare height gets 0. A phone sets `--f-menu-ratio` to 0, so it has no F below the menubar.
 
 ## Game box (portrait) decisions
-- `#app` is the box. It has no outline (owner, after seeing it on a device: the lines looked like the layout tool's). The pad keeps its own 1px outline, P dimmed toward the window color (`color-mix(in srgb, var(--pad-bg) 60%, var(--page-bg))`; the 60/40 is a placeholder, owner picks it later).
-- Parts (menubar, board, status bar, pad) are exactly box-wide and stacked with no gap. F (`--plate-bg`) shows beside the board on a tablet, short side 500px and up (`--f-side-ratio`, owner wants the side gutters). A, F, P are three distinct shades.
+- `#app` is the box. It has no outline (owner, after seeing it on a device: the lines looked like the layout tool's). The pad keeps its own 1px outline, P dimmed toward the window color (`--pad-outline`, `color-mix(in srgb, var(--pad-bg) 60%, var(--page-bg))`; the 60/40 is a placeholder, owner picks it later).
+- Parts (menubar, board, status bar, pad) are exactly box-wide, with an F band between them (`--f-v`) and below the pad (`--pad-bottom`). F (`--plate-bg`) shows beside the board on a tablet, short side 500px and up (`--f-side-ratio`, owner wants the side gutters). A, F, P are three distinct shades.
 - Compact keeps the 8px phone side gutter (`--shell-gutter-x`) as window background A beside the box. Owner: keep it; it may be used for accessibility later.
 - "Play bar" = the pad (`#play-pad`).
 - Static-server check: the agent browser serves a stale page on the first load after an edit; load twice (new query string) and verify with computed styles.
