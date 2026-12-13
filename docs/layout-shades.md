@@ -126,11 +126,15 @@ The landscape rows only show from a window height of 500px, which is the same li
 
 ## Portrait
 
-One recipe, shown two ways: compact and expanded.
+One recipe, shown three ways: compressed on both axes, compressed on the width only, and expanded.
 
-The **compressed-width portrait** image is portrait with the width axis compact (e.g. 360x720): the game box fills the width
-between the A strips and no F beside the board. F shows below the board, the status bar and the pad, not below the menubar.
-Reference render: `docs/assets/layout-portrait-compressed-360x720.png`.
+The **compressed-width portrait** image is portrait with the width axis compact and room left in height (e.g. 360x720, the
+common phone case): the game box fills the width between the A strips and no F beside the board. F shows below the board,
+the status bar and the pad, not below the menubar. Reference render: `docs/assets/layout-portrait-compressed-width-360x720.png`.
+
+The **compressed portrait** image is portrait compressed on both axes (e.g. 360x568, the emulator's page): no spare
+height, so every F band is 0, as in the compressed landscape image. Reference render:
+`docs/assets/layout-portrait-compressed-360x568.png`.
 
 The **uncompressed portrait** image is portrait with room beside the board (e.g. 600x900): F shows left and right of the
 board, status bar and pad, and F bands sit between the stacked parts. Reference render:
