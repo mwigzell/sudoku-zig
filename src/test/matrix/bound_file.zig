@@ -1,18 +1,17 @@
-// Bound-file matrix: Save, Save As, Open and Restore for each kind of file the player sees
-// (`Folder`), with always_replace on and off; outcomes are literals written from the spec.
+// Bound-file matrix: Save, Save As, Open and Restore for the platform's default file and for any
+// other file, with always_replace on and off; outcomes are literals written from the spec.
 const std = @import("std");
 const config = @import("../../core/config.zig");
 const game_engine = @import("../../core/engine/game_engine.zig");
 const file_policy = @import("../../core/file_policy.zig");
-const save_target = @import("../../core/save_target.zig");
+const save_handle = @import("../../core/save_handle.zig");
 const step_mod = @import("../../core/flow/step.zig");
 const file_session_mod = @import("../../core/flow/file_session.zig");
 const command_mod = @import("../../core/flow/command.zig");
 const save_mod = @import("../../core/flow/save.zig");
 const startup = @import("../../core/flow/startup.zig");
 
-const Folder = save_target.Folder;
-const SaveTarget = save_target.SaveTarget;
+const SaveHandle = save_handle.SaveHandle;
 const SavePolicy = file_policy.SavePolicy;
 const FileSession = file_session_mod.FileSession;
 const SaveFlow = save_mod.SaveFlow;
@@ -23,23 +22,23 @@ const DEFAULT_NAME = "sudoku.sud";
 const OTHER_NAME = "mine.sud";
 const BOOL = [_]bool{ true, false };
 
-/// A file of each kind the player can see, named `name`, with the bound kind beside it.
+/// A kind of file the platform can report: its own default file, or any other.
 const Case = struct {
-    folder: Folder,
-    bound: ?Folder,
+    /// The platform built the target as its default file (`SaveHandle.is_default`).
+    is_default: bool,
     /// Does Save onto an existing file ask while detached and always_replace is on?
     asks_when_replace_on: bool,
+
+    /// A target named `name` of this kind.
+    fn handle(self: Case, name: []const u8) SaveHandle {
+        return SaveHandle.init(name, self.is_default);
+    }
 };
 
-/// Visible kind decides: default (real or bound) replaces silently when always_replace is on;
-/// data_dir and other always ask.
+/// The default file replaces silently when always_replace is on; any other file always asks.
 const CASES = [_]Case{
-    .{ .folder = .default, .bound = null, .asks_when_replace_on = false },
-    .{ .folder = .data_dir, .bound = null, .asks_when_replace_on = true },
-    .{ .folder = .other, .bound = null, .asks_when_replace_on = true },
-    .{ .folder = .data_dir, .bound = .default, .asks_when_replace_on = false },
-    .{ .folder = .data_dir, .bound = .other, .asks_when_replace_on = true },
-    .{ .folder = .default, .bound = .other, .asks_when_replace_on = true },
+    .{ .is_default = true, .asks_when_replace_on = false },
+    .{ .is_default = false, .asks_when_replace_on = true },
 };
 
 fn policyOf(always_replace: bool) SavePolicy {
@@ -55,7 +54,7 @@ fn existsAnswer(flow: *SaveFlow) Step {
 test "Save onto an existing file while detached: only the default file with always_replace on skips the question" {
     for (CASES) |c| for (BOOL) |replace_on| {
         var session = FileSession{};
-        const target = SaveTarget.init(c.folder, DEFAULT_NAME, c.bound);
+        const target = c.handle(DEFAULT_NAME);
         var flow = SaveFlow.init(&session, .save, target, policyOf(replace_on));
         const answer = existsAnswer(&flow);
         const asks = !replace_on or c.asks_when_replace_on;
@@ -67,19 +66,19 @@ test "Save onto an existing file while detached: only the default file with alwa
     };
 }
 
-test "Save onto an existing file under another name always asks" {
-    for (CASES) |c| for (BOOL) |replace_on| {
+test "Save onto an existing file the platform did not call its default always asks" {
+    for (BOOL) |replace_on| {
         var session = FileSession{};
-        const target = SaveTarget.init(c.folder, OTHER_NAME, c.bound);
+        const target = SaveHandle.other(OTHER_NAME);
         var flow = SaveFlow.init(&session, .save, target, policyOf(replace_on));
         try std.testing.expectEqualStrings("Replace file?", existsAnswer(&flow).prompt_message.title);
-    };
+    }
 }
 
 test "Save onto an existing file while continuing replaces without asking, for every kind" {
     for (CASES) |c| for (BOOL) |replace_on| {
         var session = FileSession{ .write_context = .continuation };
-        const target = SaveTarget.init(c.folder, DEFAULT_NAME, c.bound);
+        const target = c.handle(DEFAULT_NAME);
         var flow = SaveFlow.init(&session, .save, target, policyOf(replace_on));
         try std.testing.expect(existsAnswer(&flow).save.replace);
     };
@@ -88,7 +87,7 @@ test "Save onto an existing file while continuing replaces without asking, for e
 test "Save As onto an existing file always asks, for every kind and setting" {
     for (CASES) |c| for (BOOL) |replace_on| for ([_]file_policy.WriteContext{ .continuation, .detached }) |context| {
         var session = FileSession{ .write_context = context };
-        const target = SaveTarget.init(c.folder, DEFAULT_NAME, c.bound);
+        const target = c.handle(DEFAULT_NAME);
         var flow = SaveFlow.init(&session, .save_as, target, policyOf(replace_on));
         try std.testing.expectEqualStrings("Replace file?", existsAnswer(&flow).prompt_message.title);
     };
@@ -107,13 +106,12 @@ test "Open keeps the reported kinds, and a Save then continues the file without 
 
         var open = command_mod.CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
         _ = open.next(.start);
-        const reported = SaveTarget.init(c.folder, DEFAULT_NAME, c.bound);
+        const reported = c.handle(DEFAULT_NAME);
         const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .target = reported } };
         _ = open.next(.{ .read = picked });
 
-        const current = session.currentFile().?;
-        try std.testing.expectEqual(c.folder, current.folder);
-        try std.testing.expectEqual(c.bound, current.bound_folder);
+        const current = session.saveHandle().?;
+        try std.testing.expectEqual(c.is_default, current.is_default);
         try std.testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
         var save = SaveFlow.forCommand(&session, .save, null, policyOf(replace_on));
         try std.testing.expect(existsAnswer(&save).save.replace);
@@ -133,15 +131,14 @@ test "Restore keeps the remembered kinds, and a Save then continues the file wit
 
         const remembered = startup.CurrentFile{
             .path = "remembered",
-            .current = SaveTarget.init(c.folder, DEFAULT_NAME, c.bound),
+            .current = c.handle(DEFAULT_NAME),
         };
         var flow = startup.StartupFlow.init(&engine, &session, &cfg, remembered);
         try std.testing.expectEqualStrings("remembered", flow.next(.start).restore);
         _ = flow.next(.{ .read = .{ .file = .{ .bytes = saved } } });
 
-        const current = session.currentFile().?;
-        try std.testing.expectEqual(c.folder, current.folder);
-        try std.testing.expectEqual(c.bound, current.bound_folder);
+        const current = session.saveHandle().?;
+        try std.testing.expectEqual(c.is_default, current.is_default);
         var save = SaveFlow.forCommand(&session, .save, null, policyOf(replace_on));
         try std.testing.expect(existsAnswer(&save).save.replace);
     };

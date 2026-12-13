@@ -7,7 +7,7 @@ const step_mod = @import("../../core/flow/step.zig");
 const file_session_mod = @import("../../core/flow/file_session.zig");
 const startup = @import("../../core/flow/startup.zig");
 const file_policy = @import("../../core/file_policy.zig");
-const SaveTarget = @import("../../core/save_target.zig").SaveTarget;
+const SaveHandle = @import("../../core/save_handle.zig").SaveHandle;
 
 const Step = step_mod.Step;
 const StartupFlow = startup.StartupFlow;
@@ -18,7 +18,7 @@ const BOOL = [_]bool{ true, false };
 
 const saved_file = startup.CurrentFile{
     .path = "/data/game.sud",
-    .current = SaveTarget.other("/data/game.sud"),
+    .current = SaveHandle.other("/data/game.sud"),
 };
 
 /// One launch: the engine, session and Config the flow runs against.
@@ -65,9 +65,9 @@ test "matrix 1: no file, auto_new on, auto_save on: new game written to the defa
         defer l.deinit();
         var f = l.flow(restore, true, true, null);
         try std.testing.expect(f.next(.start) == .generate_game);
-        _ = f.next(.{ .generated = .{ .line = open_line } });
+        _ = generatedThenContinue(&f, open_line);
         try std.testing.expect(f.next(.ack) == .resolve_default_target);
-        const write = f.next(.{ .default_target = SaveTarget.other("sudoku.sud") }).autosave;
+        const write = f.next(.{ .default_target = SaveHandle.other("sudoku.sud") }).autosave;
         try std.testing.expectEqualStrings("sudoku.sud", write.target.locator);
     }
 }
@@ -78,7 +78,7 @@ test "matrix 2: no file, auto_new on, auto_save off: new game, nothing written, 
         defer l.deinit();
         var f = l.flow(restore, true, false, null);
         try std.testing.expect(f.next(.start) == .generate_game);
-        _ = f.next(.{ .generated = .{ .line = open_line } });
+        _ = generatedThenContinue(&f, open_line);
         try std.testing.expectEqual(Step.done, f.next(.ack));
         try std.testing.expectEqual(file_policy.WriteContext.detached, l.session.write_context);
     }
@@ -116,7 +116,7 @@ test "matrix 5: saved solved, auto_restore and auto_new on: asks, New game write
         const asked = try restoreAndAck(&f, solved_line);
         try std.testing.expectEqualStrings("Puzzle solved", asked.prompt_message.title);
         try std.testing.expect(f.next(.{ .pressed = step_mod.QUESTION_OK }) == .generate_game);
-        _ = f.next(.{ .generated = .{ .line = open_line } });
+        _ = generatedThenContinue(&f, open_line);
         const after = f.next(.ack);
         if (save) {
             try std.testing.expectEqualStrings("/data/game.sud", after.autosave.target.locator);
@@ -151,7 +151,7 @@ test "matrix 7 and 8: auto_restore off, auto_new on: file not read, new game, wr
         defer l.deinit();
         var f = l.flow(false, true, save, saved_file);
         try std.testing.expect(f.next(.start) == .generate_game);
-        _ = f.next(.{ .generated = .{ .line = open_line } });
+        _ = generatedThenContinue(&f, open_line);
         const after = f.next(.ack);
         if (save) {
             try std.testing.expectEqualStrings("/data/game.sud", after.autosave.target.locator);
@@ -171,7 +171,7 @@ test "matrix 9: auto_restore off, auto_new off: idle board, current file forgott
             "Welcome to sudoku-zig! Choose New or Open to play.",
             shown.show_game.frame.status.?,
         );
-        try std.testing.expect(l.session.currentFile() == null);
+        try std.testing.expect(l.session.saveHandle() == null);
         try std.testing.expectEqual(Step.done, f.next(.ack));
     }
 }
@@ -187,7 +187,7 @@ test "matrix 10: saved unreadable, auto_restore on: idle, Restore failed, Delete
         const asked = f.next(.ack);
         try std.testing.expectEqualStrings("Restore failed", asked.prompt_message.title);
         const answer = if (delete) step_mod.QUESTION_OK else step_mod.QUESTION_CANCEL;
-        const forget = f.next(.{ .pressed = answer }).forget_current_file;
+        const forget = f.next(.{ .pressed = answer }).forget_locator;
         try std.testing.expectEqual(delete, forget.delete);
     };
 }
@@ -210,4 +210,11 @@ test "matrix 11: generator cancelled: restored board stays, else idle" {
     _ = f.next(.{ .pressed = step_mod.QUESTION_OK });
     try std.testing.expectEqual(Step.done, f.next(.{ .generated = .cancelled }));
     try std.testing.expect(l.engine.state.board.isSolved());
+}
+
+/// The platform reports a generated puzzle and the player presses Continue on the offer.
+fn generatedThenContinue(f: *StartupFlow, line: []const u8) Step {
+    const offered = f.next(.{ .generated = .{ .line = line } });
+    std.debug.assert(offered == .generated_ready);
+    return f.next(.{ .pressed = step_mod.GENERATED_CONTINUE });
 }
