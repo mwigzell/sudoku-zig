@@ -30,6 +30,7 @@ const VIEWPORTS = [
   { width: 360, height: 720, label: "smallest supported", bands: "cap" },
   { width: 393, height: 560, label: "small phone", bands: "none" },
   { width: 360, height: 568, label: "device", bands: "none" },
+  { width: 360, height: 590, label: "just under 600" },
   { width: 393, height: 700, label: "tall phone", bands: "cap" },
   { width: 600, height: 900, label: "small tablet", bands: "some" },
   { width: 720, height: 1280, label: "large", bands: "cap" },
@@ -704,9 +705,6 @@ const PAD_FONT_FLOOR_PX = 16;
 /** Rounding slack when comparing the measured pad key text with its floor, in px. */
 const PAD_FONT_TOLERANCE_PX = 0.5;
 
-/** Portrait window height from which the status bar shows two lines (the page's `min-height: 600px` query). */
-const STATUS_TWO_LINES_MIN_HEIGHT_PX = 600;
-
 /** Height the status bar keeps for its two rule lines, on or off (the `+ 2px` in the page's CSS). */
 const STATUS_RULE_RESERVE_PX = 2;
 
@@ -856,9 +854,10 @@ function viewportKind(layout) {
   };
 }
 
-/** The status bar shows two lines in a tall portrait window and one otherwise. */
-function statusLineFailures(state, kind) {
-  const expected = !kind.landscape && kind.innerHeight >= STATUS_TWO_LINES_MIN_HEIGHT_PX ? 2 : 1;
+/** The status bar shows two lines in a portrait window with spare height for the second (bands not "none"), else one.
+ *  The 590px viewport has room for the second line and only a sliver for the bands, so it leaves `bands` unset. */
+function statusLineFailures(state, kind, bands) {
+  const expected = !kind.landscape && bands !== "none" ? 2 : 1;
   if (state.lines === expected) return [];
   return [`status bar shows ${state.lines} line(s), expected ${expected} at ${kind.size}`];
 }
@@ -888,13 +887,14 @@ function padOutlineFailures(state) {
  * Check what the page's one phone query and its status-line rule decide at the current viewport.
  * @param {Awaited<ReturnType<typeof connectCdp>>} cdp client
  * @param {Awaited<ReturnType<typeof measure>>} layout measured layout of the same viewport
+ * @param {"cap" | "some" | "none" | undefined} bands the viewport's known F bands
  * @returns {Promise<string[]>} human-readable failures
  */
-async function pageStateFailures(cdp, layout) {
+async function pageStateFailures(cdp, layout, bands) {
   const state = await readPageState(cdp);
   const kind = viewportKind(layout);
   return [
-    ...statusLineFailures(state, kind),
+    ...statusLineFailures(state, kind, bands),
     ...systemBarsFailures(state, kind),
     ...plateFailures(state, kind),
     ...padOutlineFailures(state),
@@ -942,7 +942,7 @@ try {
     const layout = await measure(cdp);
     const scrollY = await scrollDownAndRead(cdp);
     const failures = fitFailures(layout, scrollY, viewport.bands);
-    failures.push(...await pageStateFailures(cdp, layout));
+    failures.push(...await pageStateFailures(cdp, layout, viewport.bands));
     for (const error of drainPageErrors()) failures.push(`page error: ${error}`);
     const name = `${viewport.width}x${viewport.height} (${viewport.label})`;
     if (failures.length > 0) failedViewports += 1;

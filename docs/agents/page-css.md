@@ -63,7 +63,7 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 4. Gate: `zig build verify` before push; Android scenarios (`zig build android-test`) only at the branch push, not earlier.
 
 ## Known gaps (issue #184)
-The status bar is two lines in portrait from `min-height: 600px`, otherwise one (`--status-lines`); in landscape it is one line.
+The status bar is two lines in portrait when the spare height covers the second line, otherwise one (`--status-lines`, set by `applyFSpare` from the spare measured as if the bar were one line, so the choice cannot flip back and forth); in landscape it is one line.
 A longer message scrolls inside the bar (`overflow-y: auto`). The gate measures with desktop Chromium's font, which is wider than Android's:
 widths it reports (for example the portrait View panel at 360px) have not been confirmed on a device, and the emulator and
 the OnePlus show no portrait overflow. Portrait has F below the menubar, board, status bar and pad,

@@ -1108,15 +1108,6 @@
       }
     }
 
-    /* Portrait tall enough for a second status line without shrinking the board: at 360 wide the stack needs about
-       575px with it (the system font on the Android WebView adds about 10px), and the 568px small phone keeps one.
-       A media query cannot read a variable, so 600px stays a literal; `STATUS_TWO_LINES_MIN_HEIGHT_PX` in the gate mirrors it. */
-    @media (orientation: portrait) and (min-height: 600px) {
-      :root {
-        --status-lines: 2;
-      }
-    }
-
     /* Last in the sheet so it overrides the portrait rules above. Landscape: the board and the pad share one row, the status bar spans below them. */
     @media (orientation: landscape) {
       :root {
@@ -1575,12 +1566,27 @@
     /** Portrait F bands that share the spare height: below the menubar, the board, the status bar and the pad. */
     const F_PORTRAIT_BAND_COUNT = 4;
     let appliedSpare = "";
+    let appliedStatusLines = 1;
+    /** One status line's height in px (the CSS's 0.9375rem font at line-height 1.45). */
+    function statusLineHeightPx() {
+      return parseFloat(getComputedStyle(statusBar).lineHeight) || 0;
+    }
+    /** Publish how many lines the status bar shows (`--status-lines`); a change moves the bar, which re-fits the board. */
+    function setStatusLines(lines) {
+      if (lines === appliedStatusLines) return;
+      appliedStatusLines = lines;
+      document.documentElement.style.setProperty("--status-lines", String(lines));
+    }
     /**
      * Portrait: measure the spare height from the laid-out page (the room less the stack without its F bands, and less
      * any height the pad was squeezed by) and publish one band's share as `--f-spare` for the CSS to cap.
      */
     function applyFSpare() {
-      if (landscape.matches || !app || !playPad || !playArea) return;
+      if (!app || !playPad || !playArea) return;
+      if (landscape.matches) {
+        setStatusLines(1);
+        return;
+      }
       const marginTop = (el) => parseFloat(getComputedStyle(el).marginTop) || 0;
       const boardFrame = playArea.querySelector(".board-frame");
       const belowPad = parseFloat(getComputedStyle(app).paddingBottom) || 0;
@@ -1588,7 +1594,13 @@
       const squeezed = Math.max(0, playPad.scrollHeight - playPad.clientHeight);
       const stack = app.getBoundingClientRect().height - bands + squeezed;
       const spare = contentSize(document.body).height - stack - F_SPARE_GUARD_PX;
-      const value = `${Math.max(0, Math.floor(spare / F_PORTRAIT_BAND_COUNT))}px`;
+      // Decide from the spare as if the bar were one line, so the answer does not depend on the current choice.
+      const lineHeight = statusLineHeightPx();
+      const spareAtOneLine = spare + (appliedStatusLines - 1) * lineHeight;
+      const lines = spareAtOneLine >= lineHeight ? 2 : 1;
+      setStatusLines(lines);
+      const bandsSpare = spareAtOneLine - (lines - 1) * lineHeight;
+      const value = `${Math.max(0, Math.floor(bandsSpare / F_PORTRAIT_BAND_COUNT))}px`;
       // Writing the same value again would only re-notify the observers.
       if (value === appliedSpare) return;
       appliedSpare = value;
