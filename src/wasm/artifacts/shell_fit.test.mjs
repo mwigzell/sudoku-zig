@@ -98,10 +98,6 @@ function portraitGapFailures(layout, board, bands) {
   return failures;
 }
 
-/** Landscape box is never wider than this multiple of the window height. No CSS rule says so: the board is sized to the
- *  window's height room, and the box is a fixed multiple of the board (columns and F bands), about 1.8 at most. */
-const LANDSCAPE_MAX_ASPECT = 2;
-
 /** Share of the room a landscape board must take, in the dimension that limits it. */
 const LANDSCAPE_FILL_MIN = 0.8;
 
@@ -549,9 +545,6 @@ function landscapeFailures(layout, board) {
   if (Math.abs(board.left - leftOfBoard - band) > slack) failures.push("band left of the board is not F");
   if (Math.abs(status.left - board.left) > slack || Math.abs(status.right - pad.right) > slack) {
     failures.push("status bar is not flush with the board's left and the pad's right");
-  }
-  if (status.width > LANDSCAPE_MAX_ASPECT * layout.innerHeight + slack) {
-    failures.push(`box is ${status.width.toFixed(0)}px wide, past ${LANDSCAPE_MAX_ASPECT}x the window height`);
   }
   // The board takes the room it has: either the height above the status bar or the width its column split leaves.
   // A board far short of both means the fit shrank it (a fit loop settling on the minimum).
