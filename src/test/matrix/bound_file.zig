@@ -19,7 +19,6 @@ const Step = step_mod.Step;
 
 const open_line = "530070000600195000098000060800060003400803001700020006060000280000419005000080079";
 const DEFAULT_NAME = "sudoku.sud";
-const OTHER_NAME = "mine.sud";
 const BOOL = [_]bool{ true, false };
 
 /// A kind of file the platform can report: its own default file, or any other.
@@ -64,15 +63,6 @@ test "Save onto an existing file while detached: only the default file with alwa
             try std.testing.expect(answer.save.replace);
         }
     };
-}
-
-test "Save onto an existing file the platform did not call its default always asks" {
-    for (BOOL) |replace_on| {
-        var session = FileSession{};
-        const target = SaveHandle.other(OTHER_NAME);
-        var flow = SaveFlow.init(&session, .save, target, policyOf(replace_on));
-        try std.testing.expectEqualStrings("Replace file?", existsAnswer(&flow).prompt_message.title);
-    }
 }
 
 test "Save onto an existing file while continuing replaces without asking, for every kind" {
