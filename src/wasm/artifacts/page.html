@@ -1506,13 +1506,26 @@
         paddingY: across("paddingTop", "paddingBottom"),
       };
     }
+    /**
+     * Read a number from a CSS variable on the root. A missing or non-numeric variable is a page bug: it is logged to
+     * the console (this page script has no host log) and the layout continues with 0.
+     * @param {CSSStyleDeclaration} rootStyle computed style of the root element
+     * @param {string} name variable name, for example `--f-h-ratio`
+     * @returns {number} the value, or 0
+     */
+    function cssNumber(rootStyle, name) {
+      const value = parseFloat(rootStyle.getPropertyValue(name));
+      if (Number.isFinite(value)) return value;
+      console.error(`page layout: CSS variable ${name} is missing or not a number`);
+      return 0;
+    }
     /** Widest board that leaves the right column its proportional width: board + gap + ratio * board = width. */
     function boardForWidth(width) {
       const rootStyle = getComputedStyle(document.documentElement);
-      const ratio = parseFloat(rootStyle.getPropertyValue("--pad-width-ratio")) || 0;
+      const ratio = cssNumber(rootStyle, "--pad-width-ratio");
       // Two outer F columns (0 while compressed) and the middle one between the board and the pad, shares of the board.
-      const fHRatio = parseFloat(rootStyle.getPropertyValue("--f-h-ratio")) || 0;
-      const fMid = parseFloat(rootStyle.getPropertyValue("--f-mid-ratio")) || 0;
+      const fHRatio = cssNumber(rootStyle, "--f-h-ratio");
+      const fMid = cssNumber(rootStyle, "--f-mid-ratio");
       return width / (1 + ratio + 2 * fHRatio + fMid);
     }
     /** Vertical F bands counted in the board's height: above the board, under it, and below the status bar. */
@@ -1529,24 +1542,25 @@
       // Portrait: the pad's height is a fixed multiple of the board (three key rows and three gaps),
       // so the board is what is left after the status bar, divided by one plus that multiple.
       const rootStyle = getComputedStyle(document.documentElement);
-      const padRows = parseFloat(rootStyle.getPropertyValue("--pad-rows-portrait"));
-      const padPerBoard = padRows * (parseFloat(rootStyle.getPropertyValue("--pad-row-ratio")) +
-        parseFloat(rootStyle.getPropertyValue("--pad-gap-ratio"))) +
-        2 * parseFloat(rootStyle.getPropertyValue("--pad-space-ratio"));
+      const padGapRatio = cssNumber(rootStyle, "--pad-gap-ratio");
+      const padRows = cssNumber(rootStyle, "--pad-rows-portrait");
+      const padPerBoard = padRows * (cssNumber(rootStyle, "--pad-row-ratio") + padGapRatio) +
+        2 * cssNumber(rootStyle, "--pad-space-ratio");
       // The landscape box is as tall as its content, so its own height says nothing about the room: measure the
       // page's content box instead, less the box's own padding.
       const roomForBox = contentSize(document.body).height - box.paddingY;
       // Portrait: the box hugs its parts, so the room is the page less what is not the play area (the menubar);
-      // its parts are stacked with no F between them. Landscape: F above, under and below the board, a share of it.
-      const fVRatio = landscape.matches ? parseFloat(rootStyle.getPropertyValue("--f-v-ratio")) || 0 : 0;
+      // its F bands use only spare height, so the board never shrinks for them. Landscape: F above, under and below
+      // the board, a share of it.
+      const fVRatio = landscape.matches ? cssNumber(rootStyle, "--f-v-ratio") : 0;
       const chromeY = app.getBoundingClientRect().height - playArea.getBoundingClientRect().height;
       const sizeByHeight = landscape.matches
         ? (roomForBox - blockOf(statusBar)) / (1 + F_V_BANDS * fVRatio)
         // F bands that scale with the board: above the board, below the pad, and the pad's top margin (which
         // replaces one of the pad's inner gaps counted in padPerBoard).
         : (roomForBox - chromeY - blockOf(statusBar)) /
-          (1 + padPerBoard + F_V_BANDS * fVRatio - parseFloat(rootStyle.getPropertyValue("--pad-gap-ratio")));
-      const fSideRatio = parseFloat(rootStyle.getPropertyValue("--f-side-ratio")) || 0;
+          (1 + padPerBoard + F_V_BANDS * fVRatio - padGapRatio);
+      const fSideRatio = cssNumber(rootStyle, "--f-side-ratio");
       const sizeByWidth = landscape.matches
         ? boardForWidth(box.width)
         : contentSize(document.body).width / (1 + 2 * fSideRatio);
