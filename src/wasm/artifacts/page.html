@@ -118,7 +118,9 @@
       --key-bg: var(--cell-bg);
       --key-border: var(--status-border);
       --key-fg: var(--status-fg);
-      --pad-outline: #5a6270;
+      --pad-outline: #333844;
+      /* Corner radius of the status bar and the pad. */
+      --part-radius: 6px;
       /* Status bar top and bottom line: 0px is off, 1px is on. */
       --status-rule-width: 0px;
     }
@@ -135,7 +137,7 @@
       --label-fg: rgb(102, 112, 133);
       --frame-border: rgb(102, 112, 133);
       --pad-bg: #eef0f4;
-      --pad-outline: rgb(102, 112, 133);
+      --pad-outline: #c8ced8;
       --cell-bg: #f8f9fb;
       --cell-fg: #1a1d24;
       --given-fg: black;
@@ -451,7 +453,7 @@
       margin-bottom: 0;
       border: 0 solid var(--status-border);
       border-block-width: var(--status-rule-width);
-      border-radius: 0;
+      border-radius: var(--part-radius);
       background: var(--status-bg);
       color: var(--status-fg);
     }
@@ -472,8 +474,8 @@
       box-sizing: border-box;
       padding: var(--pad-space);
       background: var(--pad-bg);
-      /* The outline is P dimmed toward the window color, so it frames the pad without standing out. */
       border: 1px solid var(--pad-outline);
+      border-radius: var(--part-radius);
     }
 
     #status-bar[data-more="true"] {
