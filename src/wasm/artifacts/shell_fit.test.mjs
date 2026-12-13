@@ -812,14 +812,13 @@ async function overlayFailures(cdp, url) {
 }
 
 /**
- * Check what the page's one phone query and its status-line rule decide at the current viewport: the status bar's
- * line count, the system-bars flag, the plate colour of F, and the pad outline.
+ * Read what the page decided at the current viewport: the status bar's line count, the system-bars flag, the colours
+ * of the plate F and the window, and the pad outline with the colour it should have.
  * @param {Awaited<ReturnType<typeof connectCdp>>} cdp client
- * @param {Awaited<ReturnType<typeof measure>>} layout measured layout of the same viewport
- * @returns {Promise<string[]>} human-readable failures
+ * @returns {Promise<{ lines: number, systemBarsHidden: string, appBg: string, bodyBg: string, padBorder: string, expectedPadBorder: string }>} the page's state
  */
-async function pageStateFailures(cdp, layout) {
-  const state = await evaluate(
+async function readPageState(cdp) {
+  return evaluate(
     cdp,
     `(() => {
       const status = document.getElementById("status-bar");
@@ -842,26 +841,62 @@ async function pageStateFailures(cdp, layout) {
       };
     })()`,
   );
+}
+
+/** The viewport facts the page-state checks depend on. */
+function viewportKind(layout) {
   const { innerWidth, innerHeight } = layout;
-  const landscape = innerWidth > innerHeight;
-  const phone = Math.min(innerWidth, innerHeight) < TABLET_MIN_SHORT_SIDE_PX;
-  const failures = [];
-  const expectedLines = !landscape && innerHeight >= STATUS_TWO_LINES_MIN_HEIGHT_PX ? 2 : 1;
-  if (state.lines !== expectedLines) {
-    failures.push(`status bar shows ${state.lines} line(s), expected ${expectedLines} at ${innerWidth}x${innerHeight}`);
-  }
-  const expectedBarsHidden = phone && landscape ? "1" : "0";
-  if (state.systemBarsHidden !== expectedBarsHidden) {
-    failures.push(`--system-bars-hidden is ${state.systemBarsHidden}, expected ${expectedBarsHidden} at ${innerWidth}x${innerHeight}`);
-  }
+  return {
+    size: `${innerWidth}x${innerHeight}`,
+    innerHeight,
+    landscape: innerWidth > innerHeight,
+    phone: Math.min(innerWidth, innerHeight) < TABLET_MIN_SHORT_SIDE_PX,
+  };
+}
+
+/** The status bar shows two lines in a tall portrait window and one otherwise. */
+function statusLineFailures(state, kind) {
+  const expected = !kind.landscape && kind.innerHeight >= STATUS_TWO_LINES_MIN_HEIGHT_PX ? 2 : 1;
+  if (state.lines === expected) return [];
+  return [`status bar shows ${state.lines} line(s), expected ${expected} at ${kind.size}`];
+}
+
+/** Only a phone in landscape asks Android to hide its system bars. */
+function systemBarsFailures(state, kind) {
+  const expected = kind.phone && kind.landscape ? "1" : "0";
+  if (state.systemBarsHidden === expected) return [];
+  return [`--system-bars-hidden is ${state.systemBarsHidden}, expected ${expected} at ${kind.size}`];
+}
+
+/** A phone draws F as the window colour; a tablet draws it as a plate. */
+function plateFailures(state, kind) {
   const plateIsWindow = state.appBg === state.bodyBg;
-  if (plateIsWindow !== phone) {
-    failures.push(`F is ${plateIsWindow ? "the window color" : "a plate color"} on a ${phone ? "phone" : "tablet"}; a phone draws F as the window`);
-  }
-  if (state.padBorder !== state.expectedPadBorder) {
-    failures.push(`pad outline is ${state.padBorder}, expected P dimmed toward the window (${state.expectedPadBorder})`);
-  }
-  return failures;
+  if (plateIsWindow === kind.phone) return [];
+  const drawn = plateIsWindow ? "the window color" : "a plate color";
+  return [`F is ${drawn} on a ${kind.phone ? "phone" : "tablet"}; a phone draws F as the window`];
+}
+
+/** The pad outline is P dimmed toward the window colour. */
+function padOutlineFailures(state) {
+  if (state.padBorder === state.expectedPadBorder) return [];
+  return [`pad outline is ${state.padBorder}, expected P dimmed toward the window (${state.expectedPadBorder})`];
+}
+
+/**
+ * Check what the page's one phone query and its status-line rule decide at the current viewport.
+ * @param {Awaited<ReturnType<typeof connectCdp>>} cdp client
+ * @param {Awaited<ReturnType<typeof measure>>} layout measured layout of the same viewport
+ * @returns {Promise<string[]>} human-readable failures
+ */
+async function pageStateFailures(cdp, layout) {
+  const state = await readPageState(cdp);
+  const kind = viewportKind(layout);
+  return [
+    ...statusLineFailures(state, kind),
+    ...systemBarsFailures(state, kind),
+    ...plateFailures(state, kind),
+    ...padOutlineFailures(state),
+  ];
 }
 
 const browserPath = resolveBrowser();
