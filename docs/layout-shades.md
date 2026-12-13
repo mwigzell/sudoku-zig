@@ -95,6 +95,10 @@ Compact means a phone, detected once in `page.html` by one media query: the wind
 portrait, the height in landscape) is under 500px. A phone gives up the page margin and every outer F bar, on both axes
 together; a larger window is a tablet and gets the F bars. Each sequence below that can compact gives both forms.
 
+Phone is a mode of the page, not a landscape or portrait property: it is how the page tells a phone from a tablet, in either
+orientation. The rules aimed at a phone exist to give the board's cells and digits the most room, at the expense of F if
+need be (no page margin, no outer F bars, F as the window color, no F below the menubar in portrait).
+
 On a phone, F is drawn in the window's own color (`--plate-bg` is `--page-bg`), so it reads as window, not plate. In
 landscape a phone keeps one F, the separator between the board and the pad column (0.15 of the board). With the window
 color, it splits the two containers, and the menubar floats on the window.
@@ -207,8 +211,8 @@ cells of the row:
 A, F, B, C ×9, B, F, P, E, P, E, P, E, F, A
 ```
 
-A phone (window under 500px high) also gives up the page margin on its short side: no A strip above or below the box.
-Its one F is the separator between the board and the pad column, drawn in the window color:
+In landscape a phone's short side is its height, so the phone rule of no page margin there means no A strip above or
+below the box (portrait: none beside it beyond the side gutter). Its one F is the separator between the board and the pad column, drawn in the window color:
 
 ```
 A, B, C ×9, B, F, P, E, P, E, P, E, A
