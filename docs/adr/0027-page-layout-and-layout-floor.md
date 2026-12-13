@@ -28,7 +28,7 @@ Date: 2026-12
 - **Dropdowns and dialogs stay inside the viewport**, scrolling inside themselves when taller than the
   space. The page itself does not scroll.
 - **The game box has no outline of its own.** Parts inside line up exactly with its edges; each part draws
-  its own line (`docs/layout-shades.md`, "Lines today").
+  its own line (`docs/layout-shades.md`, "Lines").
 - **The plate is a share of the board, and a phone has none.** The game box's own background (F) shows around
   the parts as a fixed share of the board on a tablet; on a phone it is 0, apart from the landscape separator
   between the board and the pad column.

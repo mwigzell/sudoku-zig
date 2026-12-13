@@ -33,25 +33,25 @@ in `page.html` (a dark and a light set); this table names the variables, not the
 | Letter | Variable | Notes |
 |---|---|---|
 | A | `--page-bg` | window background |
-| M | `--menu-bg` | set to `var(--page-bg)` today |
+| M | `--menu-bg` | |
 | F | `--plate-bg` | on a phone set to `var(--page-bg)` |
 | B | `--gutter-bg` | |
 | C | `--cell-bg` | |
 | D | `--status-bg` | |
 | P | `--pad-bg` | |
-| E | `--key-bg` | set to `var(--cell-bg)` today |
+| E | `--key-bg` | |
 
 ### Lines
 
 | Line | Variable | Notes |
 |---|---|---|
-| Menubar bottom rule (M) | `--menubar-rule` | set to `var(--status-border)` today |
+| Menubar bottom rule (M) | `--menubar-rule` | |
 | Board frame | `--frame-border` | |
 | Cell lines (C) | `--line-cell` | |
 | Region lines | `--line-box` | |
 | Status bar top and bottom rule (D) | `--status-border` | off while `--status-rule-width` is 0px |
 | Pad outline (P) | `--pad-outline` | `color-mix(--pad-bg 60%, --page-bg)` |
-| Pad key border (E) | `--key-border` | set to `var(--status-border)` today |
+| Pad key border (E) | `--key-border` | |
 | Dropdown and dialog borders | `--overlay-border` | |
 | Selection ring | `--selection-ring` | |
 
@@ -59,9 +59,9 @@ in `page.html` (a dark and a light set); this table names the variables, not the
 
 | Text | Variable | Notes |
 |---|---|---|
-| Window and menubar text (A, M) | `--page-fg` | the menubar's trigger uses `--status-fg` today |
+| Window and menubar text (A, M) | `--page-fg` | |
 | Status bar text (D) | `--status-fg` | |
-| Pad key text (E) | `--key-fg` | set to `var(--status-fg)` today |
+| Pad key text (E) | `--key-fg` | |
 | Legend letters (B) | `--label-fg` | |
 | Cell text | `--cell-fg`, `--given-fg`, `--player-fg`, `--mark-fg` | |
 
@@ -78,11 +78,11 @@ One box, drawn with no outline of its own (the pad has its own). Portrait is a s
 Landscape is a vertical stack of two containers inside the box: a top container, itself a horizontal stack of a
 left container (board) and a right container (menubar stacked on the play pad, the menubar's bottom rule between them), and
 a bottom container (status bar, full width). That is four containers in all. Parts inside the box line up
-exactly with its edges. Each part draws its own line, listed under "Lines today". The pad's surround is its own shade P (not the gutter B), so the empty
+exactly with its edges. Each part draws its own line, listed under "Lines". The pad's surround is its own shade P (not the gutter B), so the empty
 areas around the keys do not get heavy. Pad keys are always shown, on every platform.
 
 The menubar is inside the box, on web and Android alike; the plate does not extend above it. Its background is
-`--menu-bg`, set to `var(--page-bg)` today, so M and A do not yet read as distinct shades. It has a 1px rule on its bottom edge
+its own variable, `--menu-bg`. It has a 1px rule on its bottom edge
 (`--menubar-rule`). The old text menubar cannot be recovered by changing values, an accepted cost since web has no users yet.
 
 The plate F flows out and around the other parts wherever there is room, so the box reads as one plate.
@@ -229,7 +229,7 @@ The game box has no aspect ratio of its own. Its width is its columns: F, the bo
 extra width is A either side, the box centred. The pad has five key rows (`--pad-rows`); a sixth would need its key placement
 added as well.
 
-## Lines today
+## Lines
 
 Set in `page.html`; the colours are placeholders the owner picks later.
 
