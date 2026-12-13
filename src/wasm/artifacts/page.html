@@ -48,7 +48,6 @@
       /* Text lines the status bar shows without scrolling. */
       --status-lines: 1;
       --status-min-height: calc(var(--status-lines) * 0.9375rem * 1.45 + (2 * var(--status-pad-y)));
-      --pad-bottom: 0.85rem;
       /* Shade F, the game box plate: it shows where no part covers it. */
       --plate-bg: color-mix(in srgb, var(--page-bg) 91%, var(--page-fg));
       /* Outer F band as a share of the board: 8px at the 266px floor board. */
@@ -95,7 +94,7 @@
       --menu-panel-reserve: 4rem;
       --pad-row-live: calc(var(--board-size) * var(--pad-row-ratio));
       --pad-gap-live: calc(var(--board-size) * var(--pad-gap-ratio));
-      --pad-block: calc((var(--pad-rows-portrait) * var(--pad-row)) + (var(--pad-rows-portrait) * var(--pad-gap)) + var(--pad-bottom));
+      --pad-block: calc((var(--pad-rows-portrait) * var(--pad-row)) + (var(--pad-rows-portrait) * var(--pad-gap)));
       --v-chrome: calc(
         (2 * var(--page-inset))
         + (2 * (var(--game-margin) + var(--shell-gutter-x)))
@@ -1021,7 +1020,6 @@
         /* A phone can be narrower than the desktop floor; there the screen itself is the limit. */
         --board-floor: 0px;
         --status-pad-y: 0.45rem;
-        --pad-bottom: var(--pad-gap);
         --f-side-ratio: 0;
         --f-h-ratio: 0;
         --f-v-ratio: 0;
@@ -1051,11 +1049,10 @@
        outline; F shows between its parts and below the pad. */
     @media (orientation: portrait) {
       :root {
-        --pad-bottom: calc(var(--board-min) * var(--f-outer-ratio));
-        /* Spare height: what the window has beyond the board and the parts. The board is width-bound with spare height,
-           so the bands use only that; with none (height-bound) they are 0. Three bands share it; the F below the pad
-           is --pad-bottom, which the chrome sum already counts. */
-        --f-spare: calc((100dvh - var(--v-chrome) - var(--board-size)) / 3);
+        /* One band's share of the spare height: what the window has beyond the board and the parts. The page script
+           measures the laid-out page and sets it (applyFSpare); it is 0 until then and when the board is height-bound.
+           Four bands share it: below the menubar, the board, the status bar and the pad. */
+        --f-spare: 0px;
         /* Each band is the cap (a share of the board) or its share of the spare height, whichever is smaller. */
         --f-v: max(0px, min(calc(var(--board-size) * var(--f-outer-ratio)), var(--f-spare)));
         /* The F below the menubar, which a phone turns off. */
@@ -1077,7 +1074,7 @@
         position: relative;
         background: var(--plate-bg);
         /* F below the pad. */
-        padding-bottom: var(--pad-bottom);
+        padding-bottom: var(--f-v);
       }
 
       #menu-bar {
@@ -1573,9 +1570,34 @@
       appliedSize = value;
       document.documentElement.style.setProperty("--board-size", value);
     }
-    /** Fit the board, then the menu titles (their size follows the board's), then tell Android about its bars. */
+    /** Height the F bands leave free for what the laid-out page does not count (borders, rounding). */
+    const F_SPARE_GUARD_PX = 8;
+    /** Portrait F bands that share the spare height: below the menubar, the board, the status bar and the pad. */
+    const F_PORTRAIT_BAND_COUNT = 4;
+    let appliedSpare = "";
+    /**
+     * Portrait: measure the spare height from the laid-out page (the room less the stack without its F bands, and less
+     * any height the pad was squeezed by) and publish one band's share as `--f-spare` for the CSS to cap.
+     */
+    function applyFSpare() {
+      if (landscape.matches || !app || !playPad || !playArea) return;
+      const marginTop = (el) => parseFloat(getComputedStyle(el).marginTop) || 0;
+      const boardFrame = playArea.querySelector(".board-frame");
+      const belowPad = parseFloat(getComputedStyle(app).paddingBottom) || 0;
+      const bands = marginTop(boardFrame) + marginTop(statusBar) + marginTop(playPad) + belowPad;
+      const squeezed = Math.max(0, playPad.scrollHeight - playPad.clientHeight);
+      const stack = app.getBoundingClientRect().height - bands + squeezed;
+      const spare = contentSize(document.body).height - stack - F_SPARE_GUARD_PX;
+      const value = `${Math.max(0, Math.floor(spare / F_PORTRAIT_BAND_COUNT))}px`;
+      // Writing the same value again would only re-notify the observers.
+      if (value === appliedSpare) return;
+      appliedSpare = value;
+      document.documentElement.style.setProperty("--f-spare", value);
+    }
+    /** Fit the board, then the F bands, the menu titles (their size follows the board's), then tell Android about its bars. */
     function fitLayout() {
       applyBoardSize();
+      applyFSpare();
       titleFit.fitMenuTitles(document);
       theme.syncSystemBarsHidden();
     }

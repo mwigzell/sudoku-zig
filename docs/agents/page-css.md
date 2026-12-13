@@ -25,7 +25,7 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 - Landscape width: `--pad-width-ratio` 0.7 (right column = 0.7 x board). The box is `fit-content` wide (its columns) and
   centred; there is no aspect ratio or cap, the window's extra width is A.
 - Floors: `--board-floor` (0 in compact and landscape), `--board-min`. Compact zeroes `--page-inset`, `--game-margin`,
-  `--pad-bottom`, `--board-floor`; `--shell-gutter-x` 0.5rem.
+  `--board-floor`; `--shell-gutter-x` 0.5rem.
 - F: `--f-outer-ratio` 0.03 of the board, and `--f-side-ratio`, `--f-h-ratio`, `--f-mid-ratio`, `--f-v-ratio` start from it.
   The landscape px values (`--f-h`, `--f-mid`, `--f-v`) are derived in the landscape block; `boardForWidth()` reads
   the ratios. Table in `docs/layout-shades.md` "F size".
@@ -66,13 +66,13 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 The status bar is two lines in portrait from `min-height: 600px`, otherwise one (`--status-lines`); in landscape it is one line.
 A longer message scrolls inside the bar (`overflow-y: auto`). The gate measures with desktop Chromium's font, which is wider than Android's:
 widths it reports (for example the portrait View panel at 360px) have not been confirmed on a device, and the emulator and
-the OnePlus show no portrait overflow. Portrait has F below the menubar, board and status bar,
-each the cap (`--f-outer-ratio` of the board) or a third of the spare height (`--f-spare`), whichever is smaller; a window
+the OnePlus show no portrait overflow. Portrait has F below the menubar, board, status bar and pad,
+each the cap (`--f-outer-ratio` of the board) or a quarter of the spare height (`--f-spare`, measured from the laid-out page by `applyFSpare` in the page script, since CSS cannot know the pad's live height), whichever is smaller; a window
 with no spare height gets 0. A phone sets `--f-menu-ratio` to 0, so it has no F below the menubar.
 
 ## Game box (portrait) decisions
 - `#app` is the box. It has no outline (owner, after seeing it on a device: the lines looked like the layout tool's). The pad keeps its own 1px outline, P dimmed toward the window color (`--pad-outline`, `color-mix(in srgb, var(--pad-bg) 60%, var(--page-bg))`; the 60/40 is a placeholder, owner picks it later).
-- Parts (menubar, board, status bar, pad) are exactly box-wide, with an F band between them (`--f-v`) and below the pad (`--pad-bottom`). F (`--plate-bg`) shows beside the board on a tablet, short side 500px and up (`--f-side-ratio`, owner wants the side gutters). A, F, P are three distinct shades.
+- Parts (menubar, board, status bar, pad) are exactly box-wide, with an F band between them (`--f-v`) and below the pad (the `#app` padding, also `--f-v`). F (`--plate-bg`) shows beside the board on a tablet, short side 500px and up (`--f-side-ratio`, owner wants the side gutters). A, F, P are three distinct shades.
 - Compact keeps the 8px phone side gutter (`--shell-gutter-x`) as window background A beside the box. Owner: keep it; it may be used for accessibility later.
 - "Play bar" = the pad (`#play-pad`).
 - Static-server check: the agent browser serves a stale page on the first load after an edit; load twice (new query string) and verify with computed styles.

@@ -24,13 +24,14 @@ const repoRoot = dirname(dirname(wasmSrc));
 const LANDSCAPE_FLOOR = { width: 720, height: 360, label: "landscape floor" };
 
 /** Viewports the shell must fit, in CSS pixels. `bands` (portrait only) is what the F bands must be: the cap when the
- *  window has spare height, none when it has none. `device` is the Agent_API_30 emulator's page: 720x1280 at dpr 2,
+ *  window has room for it, some (non-zero, under the cap) when it has less, none when it has none. `device` is the Agent_API_30 emulator's page: 720x1280 at dpr 2,
  *  less 24px for the status bar and 48px for the navigation bar. */
 const VIEWPORTS = [
   { width: 360, height: 720, label: "smallest supported", bands: "cap" },
   { width: 393, height: 560, label: "small phone", bands: "none" },
   { width: 360, height: 568, label: "device", bands: "none" },
   { width: 393, height: 700, label: "tall phone", bands: "cap" },
+  { width: 600, height: 900, label: "small tablet", bands: "some" },
   { width: 720, height: 1280, label: "large", bands: "cap" },
   { width: 1280, height: 800, label: "desktop" },
   LANDSCAPE_FLOOR,
@@ -66,7 +67,8 @@ const COMPACT_GUTTER_PX = 8;
  * board) when the window has spare height and 0 when it has none; a phone never has the one below the menubar.
  * @param {Awaited<ReturnType<typeof measure>>} layout measured layout
  * @param {{ bottom: number, top: number, width: number }} board the board's box
- * @param {"cap" | "none" | undefined} bands what the viewport is known to give: the cap, or 0 (undefined: only check the cap)
+ * @param {"cap" | "some" | "none" | undefined} bands what the viewport is known to give: the cap, some spare-limited
+ *   share of it, or 0 (undefined: only check the cap)
  * @returns {string[]} human-readable failures
  */
 function portraitGapFailures(layout, board, bands) {
@@ -77,7 +79,8 @@ function portraitGapFailures(layout, board, bands) {
   if (!app || !bar || !status || !pad) return [];
   const cap = F_PER_BOARD * board.width;
   const phone = layout.innerWidth < TABLET_MIN_SHORT_SIDE_PX;
-  const full = bands === "cap" ? cap : 0;
+  // "some" bands are checked as non-zero below; `full` is only the expected size for "cap" and "none".
+  const full = bands === "cap" ? cap : bands === "some" ? EDGE_TOLERANCE_PX + 1 : 0;
   /** @type {Array<[string, number, number]>} */
   const gaps = [
     ["menubar and board", board.top - bar.bottom, phone ? 0 : full],
@@ -87,13 +90,19 @@ function portraitGapFailures(layout, board, bands) {
   const failures = [];
   for (const [parts, gap, expected] of gaps) {
     if (gap > cap + EDGE_TOLERANCE_PX) failures.push(`F between the ${parts} is ${gap.toFixed(1)}px; the cap is ${cap.toFixed(1)}px`);
-    else if (bands && Math.abs(gap - expected) > EDGE_TOLERANCE_PX) {
+    else if (bands === "some") {
+      if (expected > 0 && gap <= EDGE_TOLERANCE_PX) failures.push(`F between the ${parts} is ${gap.toFixed(1)}px; expected some`);
+    } else if (bands && Math.abs(gap - expected) > EDGE_TOLERANCE_PX) {
       failures.push(`F between the ${parts} is ${gap.toFixed(1)}px; expected ${expected.toFixed(1)}px`);
     }
   }
   const below = app.bottom - pad.bottom;
-  if (below < -EDGE_TOLERANCE_PX || below > cap + EDGE_TOLERANCE_PX) {
-    failures.push(`F below the play pad is ${below.toFixed(1)}px; expected 0 to ${cap.toFixed(1)}px`);
+  if (below > cap + EDGE_TOLERANCE_PX) {
+    failures.push(`F below the play pad is ${below.toFixed(1)}px; the cap is ${cap.toFixed(1)}px`);
+  } else if (bands === "some") {
+    if (below <= EDGE_TOLERANCE_PX) failures.push(`F below the play pad is ${below.toFixed(1)}px; expected some`);
+  } else if (bands && Math.abs(below - full) > EDGE_TOLERANCE_PX) {
+    failures.push(`F below the play pad is ${below.toFixed(1)}px; expected ${full.toFixed(1)}px`);
   }
   return failures;
 }
@@ -562,7 +571,7 @@ function landscapeFailures(layout, board) {
  * Report every way the shell fails to fit one viewport — empty means it fits.
  * @param {Awaited<ReturnType<typeof measure>>} layout measured layout
  * @param {number} scrollY document scroll offset after a downward scroll
- * @param {"cap" | "none" | undefined} bands portrait F bands the viewport is known to give
+ * @param {"cap" | "some" | "none" | undefined} bands portrait F bands the viewport is known to give
  * @returns {string[]} human-readable failures
  */
 function fitFailures(layout, scrollY, bands) {

@@ -112,15 +112,13 @@ Where F shows, it is a share of the board's size, so it scales with the board. T
 |---|---|---|
 | Portrait, beside the board (`--f-side-ratio`) | 0.03 of the board | 0 |
 | Portrait, below the menubar | up to 0.03 of the board, from the spare height | 0 |
-| Portrait, below the board and below the status bar | up to 0.03 of the board, from the spare height | same |
-| Portrait, below the pad (`--pad-bottom`) | 0.03 of the floor board | the pad's key gap |
+| Portrait, below the board, the status bar and the pad | up to 0.03 of the board, from the spare height | same |
 | Landscape, outer columns (`--f-h-ratio`) and rows (`--f-v-ratio`) | 0.03 of the board | 0 |
 | Landscape, between the board and the pad column (`--f-mid-ratio`) | 0.03 of the board | 0.15 of the board |
 
-The three portrait bands below the menubar, the board and the status bar share the spare height (what the window has
-beyond the board and the parts), each up to its cap; with none (a height-bound window) they are 0. The one below the pad
-is a fixed size that the board-size calculation already counts. A phone never has the one below the menubar, even
-with spare height; its other bands depend on spare height alone, on any window.
+The four portrait bands, below the menubar, the board, the status bar and the pad, share the spare height (what the
+window has beyond the board and the parts), each up to its cap; with none (a height-bound window) they are 0. A phone
+never has the one below the menubar, even with spare height; its other bands depend on spare height alone, on any window.
 
 The landscape rows only show from a window height of 500px, which is the same line that makes a window a tablet.
 
