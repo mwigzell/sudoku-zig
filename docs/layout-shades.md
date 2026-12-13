@@ -50,7 +50,7 @@ in `page.html` (a dark and a light set); this table names the variables, not the
 | Cell lines (C) | `--line-cell` | |
 | Region lines | `--line-box` | |
 | Status bar top and bottom rule (D) | `--status-border` | off while `--status-rule-width` is 0px |
-| Pad outline (P) | `--pad-outline` | `color-mix(--pad-bg 60%, --page-bg)` |
+| Pad outline (P) | `--pad-outline` | |
 | Pad key border (E) | `--key-border` | |
 | Dropdown and dialog borders | `--overlay-border` | |
 | Selection ring | `--selection-ring` | |
@@ -243,4 +243,4 @@ Set in `page.html`; the colours are placeholders the owner picks later.
 | Menubar | 1px bottom rule (`--menubar-rule`) |
 | Board frame | 1px (`--frame-border`), the matrix has its own cell and region lines |
 | Status bar | top and bottom rule off: `--status-rule-width` is 0px, set it to 1px to turn them on; no side lines |
-| Pad | 1px, P dimmed 60/40 toward the window color |
+| Pad | 1px, `--pad-outline` |

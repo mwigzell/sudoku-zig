@@ -71,8 +71,8 @@ each the cap (`--f-outer-ratio` of the board) or a quarter of the spare height (
 with no spare height gets 0. A phone sets `--f-menu-ratio` to 0, so it has no F below the menubar.
 
 ## Game box (portrait) decisions
-- `#app` is the box. It has no outline (owner, after seeing it on a device: the lines looked like the layout tool's). The pad keeps its own 1px outline, P dimmed toward the window color (`--pad-outline`, `color-mix(in srgb, var(--pad-bg) 60%, var(--page-bg))`; the 60/40 is a placeholder, owner picks it later).
-- Parts (menubar, board, status bar, pad) are exactly box-wide, with an F band between them (`--f-v`) and below the pad (the `#app` padding, also `--f-v`). F (`--plate-bg`) shows beside the board on a tablet, short side 500px and up (`--f-side-ratio`, owner wants the side gutters). A, F, P are three distinct shades.
+- `#app` is the box. It has no outline (owner, after seeing it on a device: the lines looked like the layout tool's). The pad keeps its own 1px outline (`--pad-outline`), a plain colour of its own like every element variable, so a settings UI can set it without moving another.
+- Parts (menubar, board, status bar, pad) are exactly box-wide, with an F band between them (`--f-v`) and below the pad (the `#app` padding, also `--f-v`). F (`--plate-bg`) shows beside the board on a tablet, short side 500px and up (`--f-side-ratio`, owner wants the side gutters). A, F, P are three separate variables; the user may set them to the same colour or to three different ones.
 - Compact keeps the 8px phone side gutter (`--shell-gutter-x`) as window background A beside the box. Owner: keep it; it may be used for accessibility later.
 - "Play bar" = the pad (`#play-pad`).
 - Static-server check: the agent browser serves a stale page on the first load after an edit; load twice (new query string) and verify with computed styles.

@@ -815,7 +815,7 @@ async function overlayFailures(cdp, url) {
  * Read what the page decided at the current viewport: the status bar's line count, the system-bars flag, the colours
  * of the plate F and the window, and the pad outline with the colour it should have.
  * @param {Awaited<ReturnType<typeof connectCdp>>} cdp client
- * @returns {Promise<{ lines: number, systemBarsHidden: string, appBg: string, bodyBg: string, padBorder: string, expectedPadBorder: string }>} the page's state
+ * @returns {Promise<{ lines: number, systemBarsHidden: string, appBg: string, bodyBg: string }>} the page's state
  */
 async function readPageState(cdp) {
   return evaluate(
@@ -825,19 +825,11 @@ async function readPageState(cdp) {
       const s = getComputedStyle(status);
       const padY = parseFloat(s.paddingTop) + parseFloat(s.paddingBottom);
       const lines = Math.round((status.getBoundingClientRect().height - ${STATUS_RULE_RESERVE_PX} - padY) / parseFloat(s.lineHeight));
-      const pad = document.getElementById("play-pad");
-      const probe = document.createElement("div");
-      probe.style.border = "1px solid color-mix(in srgb, var(--pad-bg) 60%, var(--page-bg))";
-      document.body.appendChild(probe);
-      const expectedPadBorder = getComputedStyle(probe).borderTopColor;
-      probe.remove();
       return {
         lines,
         systemBarsHidden: getComputedStyle(document.documentElement).getPropertyValue("--system-bars-hidden").trim(),
         appBg: getComputedStyle(document.getElementById("app")).backgroundColor,
         bodyBg: getComputedStyle(document.body).backgroundColor,
-        padBorder: getComputedStyle(pad).borderTopColor,
-        expectedPadBorder,
       };
     })()`,
   );
@@ -877,12 +869,6 @@ function plateFailures(state, kind) {
   return [`F is ${drawn} on a ${kind.phone ? "phone" : "tablet"}; a phone draws F as the window`];
 }
 
-/** The pad outline is P dimmed toward the window colour. */
-function padOutlineFailures(state) {
-  if (state.padBorder === state.expectedPadBorder) return [];
-  return [`pad outline is ${state.padBorder}, expected P dimmed toward the window (${state.expectedPadBorder})`];
-}
-
 /**
  * Check what the page's one phone query and its status-line rule decide at the current viewport.
  * @param {Awaited<ReturnType<typeof connectCdp>>} cdp client
@@ -897,7 +883,6 @@ async function pageStateFailures(cdp, layout, bands) {
     ...statusLineFailures(state, kind, bands),
     ...systemBarsFailures(state, kind),
     ...plateFailures(state, kind),
-    ...padOutlineFailures(state),
   ];
 }
 
