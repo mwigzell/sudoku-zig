@@ -64,11 +64,11 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 
 ## Known gaps (issue #184)
 The status bar is two lines in portrait from `min-height: 600px`, otherwise one (`--status-lines`); in landscape it is one line.
-A longer message is cut off (not decided). The gate measures with desktop Chromium's font, which is wider than Android's:
+A longer message scrolls inside the bar (`overflow-y: auto`). The gate measures with desktop Chromium's font, which is wider than Android's:
 widths it reports (for example the portrait View panel at 360px) have not been confirmed on a device, and the emulator and
 the OnePlus show no portrait overflow. Portrait has no
 space between the menubar, board, status bar and pad (a three-gap split of the free height was tried and removed); the owner has
-not chosen a fixed spacing. The portrait pad's last row still clips on the Android WebView below ~545px height.
+not chosen a fixed spacing.
 
 ## Game box (portrait) decisions
 - `#app` is the box. It has no outline (owner, after seeing it on a device: the lines looked like the layout tool's). The pad keeps its own 1px outline, P dimmed toward the window color (`color-mix(in srgb, var(--pad-bg) 60%, var(--page-bg))`; the 60/40 is a placeholder, owner picks it later).

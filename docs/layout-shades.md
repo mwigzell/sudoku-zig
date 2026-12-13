@@ -18,6 +18,56 @@ with adjacent shades reading as distinct. Values are chosen later; both colour t
 | P | pad background (surround of the key grid) |
 | E | pad key background |
 
+The scheme is fixed: every layer and band named here exists in the structure. A look is switched off by a value
+(a band of 0, or a shade set to its neighbour's colour), never by deleting the part.
+
+## CSS variables
+
+One variable per shade and per line or text colour, in `page.html`. A rule paints with its own element's variable and no
+other. To make an element look like another, set its variable where it is defined (`--menu-bg: var(--page-bg)`); never
+point a rule at the other element's variable. A "to add" row is a defect to fix, not a licence to borrow. Values live
+in `page.html` (a dark and a light set); this table names the variables, not the colours.
+
+### Backgrounds
+
+| Letter | Variable | Notes |
+|---|---|---|
+| A | `--page-bg` | window background |
+| M | `--menu-bg` (to add) | `#menu-bar` paints with `--page-bg` today |
+| F | `--plate-bg` | on a phone set to `var(--page-bg)` |
+| B | `--gutter-bg` | |
+| C | `--cell-bg` | |
+| D | `--status-bg` | |
+| P | `--pad-bg` | |
+| E | `--key-bg` (to add) | `.play-pad-btn` paints with `--cell-bg` today |
+
+### Lines
+
+| Line | Variable | Notes |
+|---|---|---|
+| Menubar bottom rule (M) | `--menubar-rule` (to add) | `--chrome-rule` is `1px solid var(--status-border)` today, the status bar's line |
+| Board frame | `--frame-border` | |
+| Cell lines (C) | `--line-cell` | |
+| Region lines | `--line-box` | |
+| Status bar top and bottom rule (D) | `--status-border` | off while `--status-rule-width` is 0px |
+| Pad outline (P) | `--pad-outline` (to add) | `color-mix(--pad-bg 60%, --page-bg)` written in the rule today |
+| Pad key border (E) | `--key-border` (to add) | `.play-pad-btn` uses `--status-border` today |
+| Dropdown and dialog borders | `--overlay-border` | |
+| Selection ring | `--selection-ring` | |
+
+### Text
+
+| Text | Variable | Notes |
+|---|---|---|
+| Window and menubar text (A, M) | `--page-fg` | the menubar's trigger uses `--status-fg` today |
+| Status bar text (D) | `--status-fg` | |
+| Pad key text (E) | `--key-fg` (to add) | `.play-pad-btn` uses `--status-fg` today |
+| Legend letters (B) | `--label-fg` | |
+| Cell text | `--cell-fg`, `--given-fg`, `--player-fg`, `--mark-fg` | |
+
+Variables not listed here (`--board-bg`, `--conflict-bg`, `--region-tint`, badges, `--overlay-bg`, `--status-error`) are not
+traced to an element yet; each gets a row before it is changed.
+
 Everything (menubar, board, status, pad) sits inside the game box. The plate never takes width or height
 from the board. Lines (outer outline, inner matrix outline, cell lines, heavier region lines) are decided
 separately.
