@@ -132,7 +132,9 @@ the status bar and the pad, not below the menubar. Reference render: `docs/asset
 
 The **compressed portrait** image is portrait compressed on both axes (e.g. 360x568, the emulator's page): no spare
 height, so every F band is 0, as in the compressed landscape image. Reference render:
-`docs/assets/layout-portrait-compressed-360x568.png`.
+`docs/assets/layout-portrait-compressed-360x568.png`. With no spare the status bar (D) is one line; a longer message
+scrolls inside it, with a scrollbar and a fade at the bottom. The reference render is shot headless, which draws no
+scrollbar, so it shows the second line cut off.
 
 The **uncompressed portrait** image is portrait with room beside the board (e.g. 600x900): F shows left and right of the
 board, status bar and pad, and F bands sit between the stacked parts. Reference render:
