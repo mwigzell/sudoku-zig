@@ -14,7 +14,6 @@ pub const file_name = "config.json";
 
 /// Keys of the file's top-level object: `{"config": {…}, "locator": …}`.
 const CONFIG_KEY = "config";
-const LOCATOR_KEY = "locator";
 /// The member an older file kept the locator under; read when `locator` is absent, never written.
 const LEGACY_LOCATOR_KEY = "current_file";
 
@@ -129,7 +128,7 @@ fn writeFileJson(gpa: std.mem.Allocator, cfg: config.Config, target: ?SaveHandle
     try s.beginObject();
     try s.objectField(CONFIG_KEY);
     try writeConfigObject(&s, cfg);
-    try s.objectField(LOCATOR_KEY);
+    try s.objectField(save_handle.LOCATOR_KEY);
     const locator = if (target) |t| t.locator else null;
     try s.write(locator);
     if (target) |t| {
@@ -197,7 +196,7 @@ fn loadSaveHandleBytes(gpa: std.mem.Allocator, bytes: []const u8, unusable: Unus
     };
     defer parsed.deinit();
     const object = parsed.value.object;
-    const stored = object.get(LOCATOR_KEY) orelse object.get(LEGACY_LOCATOR_KEY) orelse return null;
+    const stored = object.get(save_handle.LOCATOR_KEY) orelse object.get(LEGACY_LOCATOR_KEY) orelse return null;
     if (stored != .string) return null;
     // An older file's folder members are ignored; with no `is_default` member the file is not the default.
     // A file with no scheme member is an older file: a path target.
@@ -414,7 +413,7 @@ test "the config object writes bools as bools and choices by name" {
     var w = std.Io.Writer.fixed(&buf);
     try writeConfigJson(&w, nonDefaultConfig());
     try std.testing.expectEqualStrings(
-        "{\"difficulty\":\"hard\",\"log_level\":\"warn\",\"theme\":\"light\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":false,\"auto_pencil\":true,\"show_marks\":false,\"test_probe\":true}",
+        "{\"difficulty\":\"hard\",\"log_level\":\"warn\",\"theme\":\"light\",\"handedness\":\"right\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":false,\"auto_pencil\":true,\"show_marks\":false,\"test_probe\":true}",
         w.buffered(),
     );
 }
@@ -493,6 +492,19 @@ test "a file lacking one switch gets that switch's default while the others keep
             try std.testing.expectEqual(expected, actual);
         }
     }
+}
+
+test "handedness defaults to right when absent and round-trips left" {
+    const older =
+        \\{"config":{"theme":"dark"},"locator":null}
+    ;
+    const cfg = try loadBytes(std.testing.allocator, older);
+    try std.testing.expectEqual(config.Handedness.right, cfg.handedness);
+    const saved =
+        \\{"config":{"handedness":"left"},"locator":null}
+    ;
+    const left = try loadBytes(std.testing.allocator, saved);
+    try std.testing.expectEqual(config.Handedness.left, left.handedness);
 }
 
 test "unparsable bytes are refused, with one line carrying the reason" {

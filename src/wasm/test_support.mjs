@@ -157,7 +157,7 @@ export function fakeElement(tag) {
  * @returns {{ modal: import("./types").SettingsModal, createElement: (tag: string) => any, field: (name: string) => any }}
  */
 export function fakeSettingsDialog() {
-  const modal = asFake({ el: { hidden: true }, fieldsEl: fakeElement("div"), dismissEl: fakeElement("button") });
+  const modal = asFake({ el: Object.assign(fakeElement("div"), { hidden: true }), fieldsEl: fakeElement("div"), dismissEl: fakeElement("button") });
   const field = (name) => {
     for (const label of /** @type {any} */ (modal.fieldsEl).children) {
       const input = label.children.find((c) => c.dataset.field === name);

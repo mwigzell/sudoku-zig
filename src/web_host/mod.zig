@@ -943,6 +943,8 @@ test "web_host: embedded JS transitive imports resolve to embedded routes" {
         .{ .name = "menus/theme.js", .body = embed.theme_js },
         .{ .name = "menus/region.js", .body = embed.region_js },
         .{ .name = "menus/marks.js", .body = embed.marks_js },
+        .{ .name = "menus/title_fit.js", .body = embed.title_fit_js },
+        .{ .name = "menus/handedness.js", .body = embed.handedness_js },
         .{ .name = "menus/shortcuts.js", .body = embed.shortcuts_js },
         .{ .name = "menus/help.js", .body = embed.help_js },
         .{ .name = "menus/settings.js", .body = embed.settings_js },
@@ -982,9 +984,10 @@ test "web_host: board digit font-size scales with the board" {
 }
 
 test "web_host: compact layout contract uses group-fit trigger and zero outer shell spacing" {
-    // Compact mode is driven by a group-fit threshold and removes
+    // Compact mode is one phone query (short side under 500px) and removes
     // outer/page + inner/shell spacing to reclaim board area.
-    try std.testing.expect(std.mem.indexOf(u8, embed.page_html, "@media (max-width: calc(26rem + 2px))") != null);
+    const phone_query = "@media (orientation: portrait) and (max-width: 499.98px), (orientation: landscape) and (max-height: 499.98px)";
+    try std.testing.expect(std.mem.indexOf(u8, embed.page_html, phone_query) != null);
     try std.testing.expect(std.mem.indexOf(u8, embed.page_html, "padding: 0;") != null);
     try std.testing.expect(std.mem.indexOf(u8, embed.page_html, "justify-content: flex-start;") != null);
 }
@@ -1021,10 +1024,11 @@ test "web_host: the board has a floor so it cannot shrink into nothing" {
     try std.testing.expect(std.mem.indexOf(u8, embed.page_html, "min-width: var(--board-floor);") != null);
 }
 
-test "web_host: phones keep a side gutter under a full-width menubar" {
-    // The gutter is a shell side padding, so the menubar above it still spans the screen.
+test "web_host: phones keep a side gutter beside the game box" {
+    // The gutter is part of the body's side padding, so the whole game box sits inside it.
+    const body_padding = "padding-inline: calc(var(--page-inset) + var(--game-margin) + var(--shell-gutter-x));";
     try std.testing.expect(std.mem.indexOf(u8, embed.page_html, "--shell-gutter-x: 0.5rem;") != null);
-    try std.testing.expect(std.mem.indexOf(u8, embed.page_html, "padding: 0 var(--shell-gutter-x);") != null);
+    try std.testing.expect(std.mem.indexOf(u8, embed.page_html, body_padding) != null);
 }
 
 test "web_host: current file visibility contract exposes menu-bar filename slot" {
@@ -1087,6 +1091,8 @@ test "web_host: route map resolves every served path" {
         .{ .path = "/gen/gen_progress_rows.js", .expected = .gen_progress_rows },
         .{ .path = "/menus/region.js", .expected = .region },
         .{ .path = "/menus/marks.js", .expected = .marks },
+        .{ .path = "/menus/title_fit.js", .expected = .title_fit },
+        .{ .path = "/menus/handedness.js", .expected = .handedness },
         .{ .path = "/menus/shortcuts.js", .expected = .shortcuts },
         .{ .path = "/menus/help.js", .expected = .help },
         .{ .path = "/menus/settings.js", .expected = .settings },
@@ -2415,6 +2421,12 @@ test "web_host: allDelivered false until each route marked, true after; re-marki
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.marks);
+    try std.testing.expect(!r.allDelivered());
+
+    r.markDelivered(.title_fit);
+    try std.testing.expect(!r.allDelivered());
+
+    r.markDelivered(.handedness);
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.shortcuts);

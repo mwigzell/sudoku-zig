@@ -41,6 +41,30 @@ function publishAndroidSystemBars(effectiveTheme, win = /** @type {Window & type
   bridge.setSystemBars(effectiveTheme);
 }
 
+/** The page's CSS variable that says the system bars should be hidden: set to 1 by the phone block in landscape. */
+export const SYSTEM_BARS_HIDDEN_PROPERTY = "--system-bars-hidden";
+
+/** What the page last told Android, so the bridge is called only when the answer changes. */
+/** @type {boolean | null} */
+let lastBarsHidden = null;
+
+/**
+ * Tell Android to hide or show its system bars as the page's CSS asks. The page's one phone query decides; this only
+ * reads the answer, so no second definition of "phone" exists. Does nothing outside the Android WebView.
+ * @param {Window & typeof globalThis} [win]
+ * @returns {boolean} whether the bridge was called
+ */
+export function syncSystemBarsHidden(win = /** @type {Window & typeof globalThis} */ (globalThis)) {
+  const bridge = win?.AndroidFileBridge;
+  if (!bridge || typeof bridge.setSystemBarsHidden !== "function") return false;
+  const style = win.getComputedStyle(win.document.documentElement);
+  const hidden = style.getPropertyValue(SYSTEM_BARS_HIDDEN_PROPERTY).trim() === "1";
+  if (hidden === lastBarsHidden) return false;
+  lastBarsHidden = hidden;
+  bridge.setSystemBarsHidden(hidden);
+  return true;
+}
+
 /**
  * @param {string} theme
  * @param {HTMLElement} root
@@ -121,10 +145,9 @@ export function wireThemeMenu(
     if (themeFromConfig(session.config) !== THEME_SYSTEM) return;
     applyThemeFromConfig(session.config, root);
   };
-  const sync = () => {
-    syncThemeMenu(controls, session.config);
-    applyThemeFromConfig(session.config, root);
-  };
+  // The page's theme is applied where every Config change lands (steps.js showGame) and at boot; the menu
+  // only shows which choice is checked.
+  const sync = () => syncThemeMenu(controls, session.config);
 
   sync();
 

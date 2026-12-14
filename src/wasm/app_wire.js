@@ -177,15 +177,18 @@ export function wireSudokuApp({
   const marksMenu = marks.wireMarks(menuControls, game, session, boardEl, { onChange: syncControls, steps });
   const difficultyDialog = difficultyDialogFromDom(root, session.configTable);
 
+  /** Every View item and the pad show the session's Config, so a Config change from any place redraws them together. */
+  const syncViews = () => {
+    themeMenu.sync();
+    regionMenu.sync();
+    marksMenu.sync();
+    syncPad();
+    editMenu?.sync();
+  };
+
   fileMenu.wireFileMenu(menuControls, game, boardEl, statusBar, session, menuBar, {
     difficultyDialog,
-    onViewRefresh: () => {
-      themeMenu.sync();
-      regionMenu.sync();
-      marksMenu.sync();
-      syncPad();
-      editMenu?.sync();
-    },
+    onViewRefresh: syncViews,
     steps,
   });
 
@@ -222,8 +225,11 @@ export function wireSudokuApp({
   help.wireHelpAbout(menuControls.about, game, aboutModal);
   settings.wireSettingsMenu(menuControls.settings, game, session, settingsModal, {
     closeMenus: () => menuBar.closeAll?.(),
+    onChange: syncViews,
     steps,
   });
+
+  settings.wireSettingsGear(root.querySelector("#settings-gear"), menuControls.settings);
 
   shortcuts.wireShortcuts(root, win.navigator);
 

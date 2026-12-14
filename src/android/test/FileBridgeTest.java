@@ -15,6 +15,7 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
+import android.os.RemoteException;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Xml;
@@ -95,6 +96,11 @@ public final class FileBridgeTest {
         "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"light\",\"show_region\":false,"
             + "\"warn_solvability\":false,\"auto_restore\":false,\"auto_new\":false,\"auto_save\":false}}";
 
+    /** Theme System, nothing to restore: the page takes its theme from the phone. */
+    private static final String SYSTEM_THEME_CONFIG =
+        "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"system\",\"show_region\":false,"
+            + "\"warn_solvability\":false,\"auto_restore\":false,\"auto_new\":false,\"auto_save\":false}}";
+
     /** Settings bytes that cannot parse: the store refuses them, so the boot stops before it serves. */
     private static final String CORRUPT_CONFIG = "{\"config\":{";
     /**
@@ -110,6 +116,8 @@ public final class FileBridgeTest {
      * The splash can hold for several seconds (boot-ready plus the minimum), so the watch must outlast it to
      * observe the bars taking the theme after it releases. */
     private static final long LAUNCH_WATCH_MS = 30_000;
+    /** Inset from the WebView's corner for sampling the page background. */
+    private static final int CORNER_INSET_PX = 4;
     private static final int DARK_RGB_SUM = 120;
     private static final int LIGHT_RGB_SUM = 600;
     private static final Pattern MEDIA_ROW =
@@ -138,6 +146,7 @@ public final class FileBridgeTest {
     private static final long MARK_SCREEN_READ_GAP_MS = 1_000;
     // Page ids: the prompt dialog (core's question, its cancel button on the left, its answer on the right)
     // and the file label in the menu bar.
+    private static final String MENU_TOGGLE = "menu-toggle";
     private static final String ASK_TEXT = "prompt-dialog-text";
     private static final String ASK_OK = "prompt-dialog-button-1";
     private static final String ASK_CANCEL = "prompt-dialog-button-0";
@@ -161,6 +170,8 @@ public final class FileBridgeTest {
     /** How long a write the app must not make is given to show up before its absence is believed. */
     private static final long NO_WRITE_WAIT_MS = 3_000;
     private static final long POLL_MS = 250;
+    /** The gap between two reads that must agree before a value counts as settled. */
+    private static final long SETTLE_MS = 750;
     private static final long NODE_CACHE_WAIT_MS = 2_000;
 
     private UiDevice device;
@@ -259,6 +270,46 @@ public final class FileBridgeTest {
     @After
     public void removeChosenNameFiles() throws IOException {
         deleteChosenNameFiles();
+    }
+
+    /** The page's background as drawn now: a pixel in the WebView's bottom-left corner, clear of the board and pad. */
+    private int pageBackgroundRgbSum() {
+        final Rect page = need(By.clazz(WEB_VIEW), UI_WAIT_MS).getVisibleBounds();
+        final Bitmap frame = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+        assertNotNull("no screenshot", frame);
+        final int sum = rgbSum(frame.getPixel(page.left + CORNER_INSET_PX, page.bottom - CORNER_INSET_PX));
+        frame.recycle();
+        return sum;
+    }
+
+    /** Poll until the page background is dark (or light), since the page applies its theme after it boots. */
+    private void awaitPageTheme(boolean dark, String when) {
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        int sum = pageBackgroundRgbSum();
+        while (SystemClock.uptimeMillis() < deadline) {
+            sum = pageBackgroundRgbSum();
+            if (dark ? sum < DARK_RGB_SUM : sum > LIGHT_RGB_SUM) return;
+            SystemClock.sleep(POLL_MS);
+        }
+        fail("the page is not " + (dark ? "dark " : "light ") + when + " (background rgb sum " + sum + ")");
+    }
+
+    /** With the app's theme on System the page follows the phone's dark mode, at launch and when the mode flips. */
+    @Test
+    public void theSystemThemeFollowsThePhonesDarkMode() throws IOException {
+        writeConfig(SYSTEM_THEME_CONFIG);
+        try {
+            sh("cmd uimode night yes\n");
+            sh("am force-stop " + APP + "\n");
+            launchApp();
+            awaitPageTheme(true, "at launch with the phone dark");
+            // A dark mode change is not in the manifest's configChanges: the page is created again with the new theme.
+            sh("cmd uimode night no\n");
+            need(By.res("board"), UI_WAIT_MS);
+            awaitPageTheme(false, "after the phone went light");
+        } finally {
+            sh("cmd uimode night no\n");
+        }
     }
 
     @Test
@@ -613,7 +664,7 @@ public final class FileBridgeTest {
     public void anIdleStartupForgetsTheBoundFileSoNewWritesTheDefault() throws IOException {
         launchApp();
         startEasyGame();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
         final String chosenPath = awaitChosenNamePath();
@@ -638,7 +689,7 @@ public final class FileBridgeTest {
         writeAutoSaveConfig(true);
         launchApp();
         startEasyGame();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
         final String chosenPath = awaitChosenNamePath();
@@ -668,7 +719,7 @@ public final class FileBridgeTest {
         writeAutoSaveConfig(true);
         launchApp();
         startEasyGame();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
         final String chosenPath = awaitChosenNamePath();
@@ -704,7 +755,7 @@ public final class FileBridgeTest {
         // The app writes its default file: that is what puts an entry in the default folder for the picker to show.
         fillAnEmptyCell();
         awaitDefaultEntry();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         needPickerItem(DEFAULT_NAME);
         device.pressBack();
@@ -718,7 +769,7 @@ public final class FileBridgeTest {
         writeAutoSaveConfig(false);
         launchApp();
         startEasyGame();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         needPickerItem(DEFAULT_NAME);
         assertFalse("the picker is in the default folder, not the folder above it",
@@ -736,7 +787,7 @@ public final class FileBridgeTest {
         awaitDefaultEntry();
         assertEquals(DEFAULT_NAME, awaitFileLabel(DEFAULT_NAME));
 
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         need(By.res(PICKER_SAVE), UI_WAIT_MS);
         SystemClock.sleep(LONG_PICK_MS);
@@ -748,13 +799,13 @@ public final class FileBridgeTest {
         assertEquals("the label follows the bound file", chosenName, awaitFileLabel(chosenName));
         awaitStoredIsDefault(false);
 
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-open"), UI_WAIT_MS).click();
         final UiObject2 listed = needPickerItem(DEFAULT_NAME);
         SystemClock.sleep(LONG_PICK_MS);
         listed.click();
         assertEquals("a slow Open loads the picked file", DEFAULT_NAME, awaitFileLabel(DEFAULT_NAME));
-        need(By.text("Edit"), UI_WAIT_MS).click();
+        openMenu("Edit");
         need(By.res("edit-solve"), UI_WAIT_MS).click();
         awaitStoredIsDefault(true);
     }
@@ -763,7 +814,7 @@ public final class FileBridgeTest {
     public void saveIsUnavailableWhileAutoSaveIsOn() throws IOException {
         launchApp();
         startEasyGame();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         assertFalse("Save is disabled while Auto Save is on", need(By.res("file-save"), UI_WAIT_MS).isEnabled());
     }
 
@@ -772,7 +823,7 @@ public final class FileBridgeTest {
         writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
         launchApp();
         startEasyGame();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
         final String chosenPath = awaitChosenNamePath();
@@ -782,7 +833,7 @@ public final class FileBridgeTest {
         SystemClock.sleep(NO_WRITE_WAIT_MS);
         assertEquals("a move does not write the file while Auto Save is off", chosenHash, fileHash(chosenPath));
 
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         final UiObject2 save = need(By.res("file-save"), UI_WAIT_MS);
         assertTrue("Save is on offer while Auto Save is off", save.isEnabled());
         save.click();
@@ -798,7 +849,7 @@ public final class FileBridgeTest {
         awaitStoredIsDefault(true);
         final String boundBefore = awaitBoundName();
 
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-export"), UI_WAIT_MS).click();
         saveInCreatePicker(EXPORT_NAME);
         final String exportedPath = awaitChosenNamePath();
@@ -815,7 +866,7 @@ public final class FileBridgeTest {
         startEasyGame();
         fillAnEmptyCell();
         awaitDefaultEntry();
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
         final String chosenPath = awaitChosenNamePath();
@@ -823,12 +874,12 @@ public final class FileBridgeTest {
         final String chosenHash = fileHash(chosenPath);
         final String defaultHash = fileHash(DEFAULT_PATH);
 
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-open"), UI_WAIT_MS).click();
         needPickerItem(DEFAULT_NAME).click();
         awaitFileLabel(DEFAULT_NAME);
         // Solve fills the board with correct digits and autosaves it: a real move, not a guessed digit.
-        need(By.text("Edit"), UI_WAIT_MS).click();
+        openMenu("Edit");
         need(By.res("edit-solve"), UI_WAIT_MS).click();
         awaitStoredIsDefault(true);
         awaitFileHashOtherThan(DEFAULT_PATH, defaultHash);
@@ -844,23 +895,100 @@ public final class FileBridgeTest {
         try {
             launchApp();
             startEasyGame();
-            need(By.text("File"), UI_WAIT_MS).click();
+            openMenu("File");
             need(By.res("file-save-as"), UI_WAIT_MS).click();
             need(By.res(PICKER_SAVE), UI_WAIT_MS);
             // A dark mode change is not in the manifest's configChanges: the page is destroyed and created again.
             sh("cmd uimode night yes\n");
             saveInCreatePicker(CHOSEN_NAME);
             need(By.res("board"), UI_WAIT_MS);
-            need(By.text("File"), UI_WAIT_MS);
+            need(By.res(MENU_TOGGLE), UI_WAIT_MS);
             awaitNoChosenNameFile();
 
-            need(By.text("File"), UI_WAIT_MS).click();
+            openMenu("File");
             need(By.res("file-save-as"), UI_WAIT_MS).click();
             need(By.res(PICKER_SAVE), UI_WAIT_MS);
         } finally {
             sh("cmd uimode night no\n");
         }
         backOutOfPicker();
+    }
+
+    /** Open the About dialog from the Help menu and wait for its OK button. */
+    private void openAbout() {
+        openMenu("Help");
+        need(By.res("help-about"), UI_WAIT_MS).click();
+        need(By.res("about-modal-dismiss"), UI_WAIT_MS);
+    }
+
+    /** The board, the play pad and the open About dialog lie wholly on the screen as it is now. */
+    private void assertPageFitsScreen(String when) {
+        final Rect screen = new Rect(0, 0, device.getDisplayWidth(), device.getDisplayHeight());
+        for (String id : new String[] { "board", "play-pad", "about-modal-dismiss" }) {
+            final Rect bounds = need(By.res(id), UI_WAIT_MS).getVisibleBounds();
+            assertTrue(id + " is not fully on the screen " + when + ": " + bounds + " in " + screen, screen.contains(bounds));
+        }
+    }
+
+    /** Rotating to landscape and back with a dialog open keeps the dialog, the game and a layout that fits. */
+    @Test
+    public void rotatingWithADialogOpenKeepsTheGameAndTheLayoutFits() throws IOException, RemoteException {
+        launchApp();
+        startEasyGame();
+        fillAnEmptyCell();
+        // Opening and closing a dialog alone changes what the board shows, so the baseline is taken after one round.
+        openAbout();
+        need(By.res("about-modal-dismiss"), UI_WAIT_MS).click();
+        final int filledBefore = settledFilledCellCount();
+        openAbout();
+        try {
+            device.setOrientationLeft();
+            device.waitForIdle();
+            assertTrue("the screen is not landscape", device.getDisplayWidth() > device.getDisplayHeight());
+            assertPageFitsScreen("in landscape");
+            final Rect board = need(By.res("board"), UI_WAIT_MS).getVisibleBounds();
+            final Rect pad = need(By.res("play-pad"), UI_WAIT_MS).getVisibleBounds();
+            assertTrue("the pad is not beside the board in landscape: " + pad + " vs " + board, pad.left >= board.right);
+            device.setOrientationNatural();
+            device.waitForIdle();
+            assertPageFitsScreen("back in portrait");
+        } finally {
+            device.unfreezeRotation();
+        }
+        need(By.res("about-modal-dismiss"), UI_WAIT_MS).click();
+        assertEquals("the game survives the rotation", filledBefore, settledFilledCellCount());
+    }
+
+    /** Whether the WebView reaches the screen's top and bottom, which it does only while the system bars are hidden. */
+    private boolean webViewFillsScreenHeight() {
+        final Rect page = need(By.clazz(WEB_VIEW), UI_WAIT_MS).getVisibleBounds();
+        return page.top == 0 && page.bottom == device.getDisplayHeight();
+    }
+
+    /** Poll until the WebView fills the screen's height (or no longer does), since the page reports its layout after the rotation. */
+    private void awaitSystemBars(boolean hidden, String when) {
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (webViewFillsScreenHeight() == hidden) return;
+            SystemClock.sleep(POLL_MS);
+        }
+        fail((hidden ? "the system bars stayed visible " : "the system bars stayed hidden ") + when);
+    }
+
+    /** A phone in landscape hides the status and navigation bars so the board gets the whole screen; portrait shows them again. */
+    @Test
+    public void aPhoneInLandscapeHidesTheSystemBars() throws IOException, RemoteException {
+        launchApp();
+        try {
+            device.setOrientationLeft();
+            device.waitForIdle();
+            awaitSystemBars(true, "in landscape");
+            device.setOrientationNatural();
+            device.waitForIdle();
+            awaitSystemBars(false, "back in portrait");
+        } finally {
+            device.unfreezeRotation();
+        }
     }
 
     @Test
@@ -882,7 +1010,7 @@ public final class FileBridgeTest {
         final String sameNamePath = OTHER_FOLDER + "/" + DEFAULT_NAME;
         sh("cp " + DEFAULT_PATH + " " + sameNamePath + "\n");
         try {
-            need(By.text("File"), UI_WAIT_MS).click();
+            openMenu("File");
             need(By.res("file-open"), UI_WAIT_MS).click();
             needPickerItem(DEFAULT_NAME);
             // Back goes up one folder: out of the default folder into the one holding the same-named copy.
@@ -890,7 +1018,7 @@ public final class FileBridgeTest {
             needPickerItem(SAVE_FOLDER_NAME);
             needPickerItem(DEFAULT_NAME).click();
             awaitFileLabel(DEFAULT_NAME);
-            need(By.text("Edit"), UI_WAIT_MS).click();
+            openMenu("Edit");
             need(By.res("edit-solve"), UI_WAIT_MS).click();
             awaitStoredIsDefault(false);
         } finally {
@@ -911,7 +1039,7 @@ public final class FileBridgeTest {
         sh("logcat -c\n");
         // Remember an empty cell before Solve, so it is known non-given (Solve fills it, so it can be cleared).
         final int[] cell = firstEmptyCellCenter();
-        need(By.text("Edit"), UI_WAIT_MS).click();
+        openMenu("Edit");
         need(By.res("edit-solve"), UI_WAIT_MS).click();
         // Solve fills the board quietly; clear the remembered cell and undo the clear to win by play, which offers Keep / New game.
         clearAndRefillCell(cell);
@@ -938,7 +1066,7 @@ public final class FileBridgeTest {
         sh("logcat -c\n");
         // Remember an empty cell before Solve, so it is known non-given (Solve fills it, so it can be cleared).
         final int[] cell = firstEmptyCellCenter();
-        need(By.text("Edit"), UI_WAIT_MS).click();
+        openMenu("Edit");
         need(By.res("edit-solve"), UI_WAIT_MS).click();
         // Solve fills the board quietly; clear the remembered cell and undo the clear to win by play, which offers Keep / New game.
         clearAndRefillCell(cell);
@@ -1016,11 +1144,17 @@ public final class FileBridgeTest {
     private void launchApp() throws IOException {
         sh("am start -W -n " + APP + "/.MainActivity\n");
         need(By.res("board"), UI_WAIT_MS);
-        need(By.text("File"), UI_WAIT_MS);
+        need(By.res(MENU_TOGGLE), UI_WAIT_MS);
+    }
+
+    /** Press the hamburger so the menu titles show, then open the titled menu. */
+    private void openMenu(String title) {
+        need(By.res(MENU_TOGGLE), UI_WAIT_MS).click();
+        need(By.text(title), UI_WAIT_MS).click();
     }
 
     private void startEasyGame() {
-        need(By.text("File"), UI_WAIT_MS).click();
+        openMenu("File");
         need(By.res("file-new"), UI_WAIT_MS).click();
         need(By.text("Easy").clickable(true), UI_WAIT_MS).click();
         continueGeneration();
@@ -1177,7 +1311,7 @@ public final class FileBridgeTest {
             if (n.className.endsWith("TextView")) {
                 if (c >= 'A' && c <= 'I') columnX[c - 'A'] = n.bounds.centerX();
                 if (c >= '1' && c <= '9') rowY[c - '1'] = n.bounds.centerY();
-            } else if (c >= '1' && c <= '9') {
+            } else if (isFilledDigit(n)) {
                 filled.add(n.bounds);
             }
         }
@@ -1189,6 +1323,47 @@ public final class FileBridgeTest {
         }
         fail("the board has no empty cell");
         return null;
+    }
+
+    /** The digit count once it has stopped changing: two reads a moment apart agree, so a digit still being drawn is counted. */
+    private int settledFilledCellCount() throws IOException {
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        int previous = filledCellCount();
+        while (SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(SETTLE_MS);
+            final int now = filledCellCount();
+            if (now == previous) return now;
+            previous = now;
+        }
+        fail("the digit count on the board never settled");
+        return previous;
+    }
+
+    /** A board node that is a digit in a cell: a one-character node that is not a row or column label (a TextView). */
+    private static boolean isFilledDigit(SnapshotNode n) {
+        return n.text.length() == 1 && !n.className.endsWith("TextView") && n.text.charAt(0) >= '1' && n.text.charAt(0) <= '9';
+    }
+
+    /** How many cells of the board show a digit now, from one hierarchy snapshot. */
+    private int filledCellCount() throws IOException {
+        // A snapshot taken while the board redraws may lack it, so take another.
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        List<SnapshotNode> nodes;
+        Rect board;
+        do {
+            nodes = windowNodes();
+            board = null;
+            for (SnapshotNode n : nodes) {
+                if ("board".equals(n.resourceId)) board = n.bounds;
+            }
+            if (board == null) SystemClock.sleep(POLL_MS);
+        } while (board == null && SystemClock.uptimeMillis() < deadline);
+        assertNotNull("the board is not shown", board);
+        int count = 0;
+        for (SnapshotNode n : nodes) {
+            if (board.contains(n.bounds) && isFilledDigit(n)) count++;
+        }
+        return count;
     }
 
     /** Clear the cell Solve filled at `cell` and undo the clear, so the board returns to solved and the win dialog fires. */

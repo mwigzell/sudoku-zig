@@ -275,8 +275,11 @@ Fn-pointer vtable for file read/write/delete/resolve. **Owned by native `Storage
 _Avoid_: "transport" alone, io (the point is GameEngine carries none)
 
 **Config** (`config.zig`):
-The player's configuration: difficulty, log level, theme, show region, show pencil marks, warn solvability, auto restore, auto new, auto save, auto pencil, plus a `renderers` section (CLI per run, native only, never saved). Stored in `config.json` as `{"config": …, "current_file": …}`. Startup: `config.json` → CLI overrides → save, on `Config.default()` only when there is no file yet (one info line); a file that exists but cannot be read, does not parse, or holds a value the config table rejects is refused with `Error.System` and one log line naming the reason (`config_store`), never replaced by the defaults; a write the system refuses (a full disk, a folder this user may not write) answers `Error.WriteFailed`, with its own one line, so no caller reports it as a file to repair. Held beside the engine, like `FileSession`; changed only by `set_config`. Not puzzle cells or undo history; not in `Legend`, `State`, or SUD0.
+`config.json` holds all game settings and startup info.
 _Avoid_: "settings" or "prefs" for Config or its fields; folding Config into Legend or save files; JS boot defaults that override host-resolved config
+
+**Handedness**:
+The landscape arrangement of the game box, a Config choice (`right` default, `left`). Right-handed: board right, controls (play pad, menubar) left; left-handed: the reverse. Portrait ignores it; a front end with no landscape arrangement does not use it.
 
 **Settings**:
 The menu where the player edits Config (terminal Menu → Settings, web File → Settings). It shows every Config field; other menus may repeat a field as an extra (View → Show Region, File → Auto Save). Terminal: it ends with the Menu's `Enter) Back` row and a bare Enter leaves the menu, as does a bare Enter in a setting's choice list (which changes nothing); the web dialog is a DOM dialog with its own close control.
@@ -376,6 +379,12 @@ _Avoid_: the agent accepting, ticking acceptance criteria or closing the issue
 **Human** (the owner):
 The person who decides accept or drop, triages issues, can stop a run at any moment, and is the only actor who may commission or settle one. Not an agent session or the model's role.
 _Avoid_: "the user" (ambiguous with the player)
+
+### Page layout
+
+**Layout floor**:
+The smallest device the page layout is designed for: 360x720 in portrait, 720x360 in landscape. Nothing below it is calculated.
+_Avoid_: board floor (the board's minimum width is one of its parts, not the concept)
 
 ## Architectural Decisions
 

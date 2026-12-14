@@ -164,7 +164,7 @@ export type ConfigRow = { field: string; label: string; choices: ConfigChoice[] 
 /** Core's config table (`getConfigTable`): the words for on and off, then the rows in Settings order. */
 export type ConfigTable = { on: string; off: string; rows: ConfigRow[] };
 
-/** File → Settings: the dialog, the box core's rows are generated into, and its OK button. */
+/** File → Settings: the dialog, the box core's rows are generated into, and its Close button. */
 export type SettingsModal = {
   el: HTMLElement | null;
   fieldsEl: HTMLElement;
@@ -324,6 +324,8 @@ export type AndroidFileBridge = {
   /** Read the file `target` names, for restore; `ok: false` when it names none or it cannot be read. */
   readCurrentFile?: (target: SaveHandle | null) => AndroidBridgeResult | Promise<AndroidBridgeResult>;
   setSystemBars: (themeName: string) => void;
+  /** Hide or show the status and navigation bars; the player can still swipe them in briefly. */
+  setSystemBarsHidden: (hidden: boolean) => void;
   notifyWebBootReady: () => void;
   /** The app's boot failure sentence; the page shows it instead of the browser's. */
   bootFailedText: () => string;

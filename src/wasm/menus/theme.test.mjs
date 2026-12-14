@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import * as themeMod from "./theme.js";
 import * as webSteps from "../flows/web_steps.js";
+import * as stepRunner from "../flows/step_runner.js";
 import { asFake, loadGame, settleFlow } from "../test_support.mjs";
 
 function makeThemeBtn() {
@@ -71,19 +72,18 @@ function makeThemeBtn() {
     viewDark: { ...makeThemeBtn(), addEventListener() {} },
   };
   const persistCalls = [];
+  const page = asFake({
+    documentElement: html,
+    defaultView: { matchMedia: () => ({ matches: false, addEventListener() {} }) },
+  });
   const steps = webSteps.webSteps(game, asFake(session), {
+    doc: page,
     fetchFn: asFake(async (url, init) => {
       persistCalls.push(JSON.parse(init.body));
       return { ok: true, status: 204 };
     }),
   });
-  themeMod.wireThemeMenu(asFake(controls), game, asFake(session), {
-    root: asFake({
-      documentElement: html,
-      defaultView: { matchMedia: () => ({ matches: false, addEventListener() {} }) },
-    }),
-    steps,
-  });
+  themeMod.wireThemeMenu(asFake(controls), game, asFake(session), { root: page, steps });
   assert.equal(themeMod.themeFromConfig(session.config), "dark");
   await controls.viewLight.click();
   await settleFlow();
@@ -91,6 +91,37 @@ function makeThemeBtn() {
   assert.equal(html.dataset.theme, "light");
   assert.equal(persistCalls.length, 1, "core asks to persist after the theme change");
   assert.equal(persistCalls[0].theme, "light");
+}
+
+// A set_config for theme from any place (the Settings dialog sends one) reaches the page through the step runner.
+{
+  const game = await loadGame({});
+  const html = { dataset: {} };
+  const doc = asFake({ documentElement: html, getElementById: () => null });
+  const handlers = { ...webSteps.webSteps(game, asFake({}), { doc }), persistConfig: () => ({ ok: true }) };
+  await stepRunner.runCommand(game, { action: "set_config", field: "theme", value: "light" }, handlers);
+  assert.equal(html.dataset.theme, "light");
+  await stepRunner.runCommand(game, { action: "set_config", field: "theme", value: "dark" }, handlers);
+  assert.equal("theme" in html.dataset, false);
+}
+
+// The page's CSS decides whether Android hides its bars; the bridge hears only the changes.
+{
+  /** @type {boolean[]} */
+  const heard = [];
+  let cssValue = "";
+  const win = /** @type {any} */ ({
+    AndroidFileBridge: { setSystemBarsHidden: (/** @type {boolean} */ hidden) => heard.push(hidden) },
+    document: { documentElement: {} },
+    getComputedStyle: () => ({ getPropertyValue: () => cssValue }),
+  });
+  cssValue = " 1";
+  assert.equal(themeMod.syncSystemBarsHidden(win), true, "the first answer is sent");
+  assert.equal(themeMod.syncSystemBarsHidden(win), false, "the same answer is not sent again");
+  cssValue = "0";
+  assert.equal(themeMod.syncSystemBarsHidden(win), true, "a changed answer is sent");
+  assert.deepEqual(heard, [true, false]);
+  assert.equal(themeMod.syncSystemBarsHidden(/** @type {any} */ ({})), false, "outside Android nothing is called");
 }
 
 console.log("theme.test.mjs OK");

@@ -102,6 +102,10 @@ const app_rows = [_]Row{
         .{ .name = "light", .label = "Light" },
         .{ .name = "dark", .label = "Dark" },
     } } },
+    .{ .field = "handedness", .label = "Handedness", .kind = .{ .choices = &.{
+        .{ .name = "right", .label = "Right-handed" },
+        .{ .name = "left", .label = "Left-handed" },
+    } } },
     .{ .field = "auto_restore", .label = "Auto Restore", .kind = .on_off },
     .{ .field = "auto_new", .label = "Auto New", .kind = .on_off },
     .{ .field = "auto_save", .label = "Auto Save", .kind = .on_off },
@@ -267,6 +271,19 @@ test "get reads every row's value back, and the labels show it" {
     try testing.expectEqualStrings("Dark", row("theme").valueLabel(get(cfg, row("theme"))));
     try testing.expectEqualStrings(ON_LABEL, row("show_marks").valueLabel(get(cfg, row("show_marks"))));
     try testing.expect(toggle(cfg, row("show_marks")).value.on == false);
+}
+
+test "the handedness row offers both values and refuses others" {
+    const r = comptime row("handedness");
+    try testing.expectEqualStrings("Handedness", r.label);
+    var cfg = Config.default();
+    try testing.expectEqualStrings("Right-handed", r.valueLabel(get(cfg, r)));
+    try apply(&cfg, .{ .field = "handedness", .value = .{ .choice = "left" } });
+    try testing.expectEqual(@import("config.zig").Handedness.left, cfg.handedness);
+    try apply(&cfg, .{ .field = "handedness", .value = .{ .choice = "right" } });
+    try testing.expectEqual(@import("config.zig").Handedness.right, cfg.handedness);
+    const refused = apply(&cfg, .{ .field = "handedness", .value = .{ .choice = "both" } });
+    try testing.expectError(Error.BadValue, refused);
 }
 
 test "refusals read as sentences" {

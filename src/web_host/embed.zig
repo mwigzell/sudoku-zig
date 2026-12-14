@@ -67,6 +67,11 @@ pub const gen_progress_rows_js: []const u8 = @embedFile("../wasm/gen/gen_progres
 pub const region_js: []const u8 = @embedFile("../wasm/menus/region.js");
 /// Show Pencil Marks and Pencil toggles (`/menus/marks.js`).
 pub const marks_js: []const u8 = @embedFile("../wasm/menus/marks.js");
+/// Shrinks the menu titles when the row has no room (`/menus/title_fit.js`).
+pub const title_fit_js: []const u8 = @embedFile("../wasm/menus/title_fit.js");
+
+/// Core's handedness value as the page's layout attribute (`/menus/handedness.js`).
+pub const handedness_js: []const u8 = @embedFile("../wasm/menus/handedness.js");
 /// Keyboard shortcuts that press menu items and pad buttons (`/menus/shortcuts.js`).
 pub const shortcuts_js: []const u8 = @embedFile("../wasm/menus/shortcuts.js");
 /// Help copy (`/help.js`).
@@ -200,6 +205,14 @@ test "embedded region.js is non-empty" {
 
 test "embedded marks.js is non-empty" {
     try std.testing.expect(marks_js.len > 0);
+}
+
+test "embedded title_fit.js is non-empty" {
+    try std.testing.expect(title_fit_js.len > 0);
+}
+
+test "embedded handedness.js is non-empty" {
+    try std.testing.expect(handedness_js.len > 0);
 }
 
 test "embedded shortcuts.js is non-empty" {

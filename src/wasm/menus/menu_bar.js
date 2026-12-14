@@ -159,6 +159,7 @@ export function collectMenuBarControls(root) {
 
 /**
  * Menubar dropdowns: open on mousedown, drag across titles, release on an item to run it; Escape or a click outside closes.
+ * The titles sit behind the hamburger (`#menu-toggle`): it shows them, and closing everything hides them again.
  * @param {Document} [root]
  */
 export function wireMenuDropdowns(root = document) {
@@ -166,7 +167,17 @@ export function wireMenuDropdowns(root = document) {
   /** @param {HTMLElement} menu */
   const panelOf = (menu) => /** @type {HTMLElement | null} */ (menu.querySelector(".menu-panel"));
 
-  const closeAll = () => {
+  const bar = /** @type {HTMLElement | null} */ (root.querySelector?.("#menu-bar") ?? null);
+  const toggle = /** @type {HTMLElement | null} */ (root.querySelector?.("#menu-toggle") ?? null);
+
+  /** Show or hide the menu titles behind the hamburger. @param {boolean} expanded */
+  const setTitlesExpanded = (expanded) => {
+    if (bar) bar.dataset.expanded = expanded ? "true" : "false";
+    toggle?.setAttribute("aria-expanded", expanded ? "true" : "false");
+  };
+
+  /** Close every dropdown panel; the titles stay as they are. */
+  const closePanels = () => {
     for (const menu of menus) {
       menu.dataset.open = "false";
       const panel = panelOf(menu);
@@ -176,9 +187,15 @@ export function wireMenuDropdowns(root = document) {
     }
   };
 
+  /** Close every panel and hide the titles behind the hamburger. */
+  const closeAll = () => {
+    closePanels();
+    setTitlesExpanded(false);
+  };
+
   /** @param {HTMLElement} menu */
   const openMenu = (menu) => {
-    closeAll();
+    closePanels();
     menu.dataset.open = "true";
     const panel = panelOf(menu);
     const trigger = menu.querySelector(".menu-trigger");
@@ -260,6 +277,25 @@ export function wireMenuDropdowns(root = document) {
       if (item && !item.disabled) closeAll();
     });
   }
+
+  /** Show the titles, or hide them when already shown. */
+  const toggleTitles = () => {
+    if (bar?.dataset.expanded === "true") closeAll();
+    else setTitlesExpanded(true);
+  };
+  // Like a title, the hamburger opens on mousedown so the player can drag from it across the titles.
+  toggle?.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    barDragging = true;
+    toggleTitles();
+  });
+  // A keyboard activation arrives as a click with no pointer (detail 0); a mouse click was handled on mousedown.
+  toggle?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (event.detail > 0) return;
+    toggleTitles();
+  });
 
   root.addEventListener("click", () => closeAll());
   root.addEventListener("keydown", (event) => {
