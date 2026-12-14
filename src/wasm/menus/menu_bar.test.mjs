@@ -508,4 +508,132 @@ function makeFakeControls() {
   assert.ok(!transparent, `#menu-bar background must not be transparent (got ${background})`);
 }
 
+// ── The platform lists its extra Help rows on the page global; no list means no rows ──
+{
+  assert.deepEqual(menuBar.platformMenuRows({}), []);
+  const row = { id: "rate", label: "Rate Me", onClick() {} };
+  assert.deepEqual(menuBar.platformMenuRows({ platformMenuRows: [row] }), [row]);
+}
+
+// ── Platform rows follow a divider in the Help panel; a divider is not a button; no rows, no divider ──
+{
+  const makeEl = (tag) => ({
+    tag,
+    attrs: {},
+    listeners: {},
+    textContent: "",
+    setAttribute(name, value) {
+      this.attrs[name] = value;
+    },
+    addEventListener(type, fn) {
+      this.listeners[type] = fn;
+    },
+  });
+  const doc = { createElement: makeEl };
+  const makePanel = () => ({ children: [], append(...els) { this.children.push(...els); } });
+
+  const empty = makePanel();
+  menuBar.appendPlatformRows(empty, [], asFake(doc));
+  assert.equal(empty.children.length, 0, "no rows: the panel is unchanged, no divider");
+
+  let clicks = 0;
+  const panel = makePanel();
+  const rows = [{ id: "rate", label: "Rate Me", onClick: () => (clicks += 1) }];
+  menuBar.appendPlatformRows(panel, rows, asFake(doc));
+  const [divider, button] = panel.children;
+  assert.equal(panel.children.length, 2);
+  assert.equal(divider.attrs.role, "separator");
+  assert.notEqual(divider.tag, "button", "the divider is not a button: no Tab stop, no click");
+  assert.equal(button.tag, "button");
+  assert.equal(button.attrs.role, "menuitem", "same role as About, so drag-release and close-on-click apply");
+  assert.equal(button.id, "rate");
+  assert.equal(button.textContent, "Rate Me");
+  button.listeners.click();
+  assert.equal(clicks, 1);
+}
+
+// ── Releasing a drag over an appended platform row runs its handler ──
+{
+  const makeButton = (tag) => {
+    const button = {
+      tag,
+      attrs: {},
+      listeners: {},
+      textContent: "",
+      disabled: false,
+      setAttribute(name, value) {
+        this.attrs[name] = value;
+      },
+      addEventListener(type, fn) {
+        this.listeners[type] = fn;
+      },
+      closest(sel) {
+        if (sel === ".menu-panel") return helpPanel;
+        return typeof sel === "string" && sel.includes("menu-panel button") ? button : null;
+      },
+      click() {
+        this.listeners.click();
+      },
+    };
+    return button;
+  };
+  const helpTrigger = { attrs: {}, setAttribute() {}, closest: (sel) => (sel === ".menu-trigger" ? helpTrigger : null) };
+  const helpPanel = { hidden: false, children: [], append(...els) { this.children.push(...els); } };
+  const helpMenu = {
+    dataset: { open: "false" },
+    querySelector: (sel) => (sel === ".menu-panel" ? helpPanel : sel === ".menu-trigger" ? helpTrigger : null),
+    addEventListener() {},
+  };
+  helpPanel.closest = (sel) => (sel === ".menu" ? helpMenu : null);
+
+  let rowClicks = 0;
+  const rows = [{ id: "rate", label: "Rate Me", onClick: () => (rowClicks += 1) }];
+  menuBar.appendPlatformRows(helpPanel, rows, asFake({ createElement: makeButton }));
+  const row = helpPanel.children[1];
+
+  const triggerListeners = {};
+  helpTrigger.addEventListener = (type, fn) => {
+    triggerListeners[type] = fn;
+  };
+  const docListeners = {};
+  // The pointer is over the row, not the trigger, as in a real drag-release.
+  const doc = {
+    elementFromPoint: () => row,
+    addEventListener(type, fn, opts) {
+      if (type === "mouseup" && opts?.capture) docListeners.mouseup = fn;
+    },
+  };
+  const root = {
+    ownerDocument: doc,
+    querySelectorAll: (sel) => (sel === "#menu-bar .menu" ? [helpMenu] : []),
+    addEventListener() {},
+  };
+  menuBar.wireMenuDropdowns(asFake(root));
+  triggerListeners.mousedown({ preventDefault() {}, stopPropagation() {}, button: 0 });
+  helpPanel.hidden = false;
+  docListeners.mouseup({ button: 0, clientX: 10, clientY: 10, target: helpTrigger });
+  assert.equal(rowClicks, 1, "the row's handler ran on drag-release");
+}
+
+// ── wireMenuBar puts the platform's rows under Help; with none listed the panel is untouched ──
+{
+  const makeEl = (tag) => ({ tag, setAttribute() {}, addEventListener() {} });
+  const wireWith = (win) => {
+    const helpPanel = { children: [], append(...els) { this.children.push(...els); } };
+    const root = {
+      ownerDocument: { createElement: makeEl, addEventListener() {} },
+      createElement: makeEl,
+      querySelectorAll: () => [],
+      querySelector: (sel) => (sel === "#menu-help-panel" ? helpPanel : null),
+      addEventListener() {},
+    };
+    const session = { legend: {}, config: { auto_save: false }, configTable };
+    menuBar.wireMenuBar(asFake(makeFakeControls()), asFake(session), asFake(root), asFake(win));
+    return helpPanel;
+  };
+  assert.equal(wireWith({}).children.length, 0, "web lists no rows: Help is unchanged");
+  const rows = [{ id: "rate", label: "Rate Me", onClick() {} }];
+  assert.equal(wireWith({ platformMenuRows: rows }).children.length, 2, "a divider and the row");
+}
+
 console.log("menu_bar.test.mjs OK");

@@ -17,6 +17,15 @@ function runInWindow(win) {
 {
   const win = runInWindow({});
   assert.equal(win.AndroidFileBridge, undefined);
+  assert.equal(win.platformMenuRows, undefined, "web lists no platform Help rows");
+}
+
+// ── Java bridge present: Android is the platform that lists Help rows; the list starts empty ──
+{
+  const win = runInWindow({ __SudokuAndroidBridge: {} });
+  // The array is made inside the vm context, so compare its content, not its prototype.
+  assert.ok(Array.isArray(win.platformMenuRows));
+  assert.equal(win.platformMenuRows.length, 0);
 }
 
 // ── Java bridge present: AndroidFileBridge exists at once and parses the Java strings ──

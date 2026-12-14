@@ -12,6 +12,9 @@
   /** The SaveHandle core holds, as the JSON the Java side reads its Uri from; "" when there is none. */
   const targetText = (/** @type {unknown} */ target) => (target ? JSON.stringify(target) : "");
 
+  // Android is the platform that lists extra Help rows; the shell reads them when it builds the menu.
+  win.platformMenuRows = [];
+
   /** @type {import("./types").AndroidFileBridge} */
   win.AndroidFileBridge = {
     save: (base64, suggestedName, target) =>

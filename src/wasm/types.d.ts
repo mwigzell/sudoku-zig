@@ -331,6 +331,9 @@ export type AndroidFileBridge = {
   bootFailedText: () => string;
 };
 
+/** One extra Help row a platform lists: `id` names its button, `label` is the platform's own text, `onClick` runs its action. */
+export type PlatformMenuRow = { id: string; label: string; onClick: () => void };
+
 /** The Java `__SudokuAndroidBridge` the WebView injects: every method takes and returns plain strings
  * (or a boolean/void), which `android_bridge.js` turns into `AndroidFileBridge`. */
 export type NativeAndroidBridge = Record<string, (...args: (string | boolean)[]) => string | boolean | void>;
@@ -344,6 +347,8 @@ declare global {
   }
   /** Closes the open prompt dialog; set by app_wire for the host page. */
   var __sudokuDismissPrompt: (() => void) | undefined;
+  /** Extra Help rows the platform lists before the shell builds its menu; absent on web. */
+  var platformMenuRows: PlatformMenuRow[] | undefined;
 }
 
 declare global {

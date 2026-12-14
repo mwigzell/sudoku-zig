@@ -23,6 +23,12 @@ const repoRoot = dirname(dirname(wasmSrc));
 /** The one gate size for menus, dialogs and the key text: the smallest landscape window. */
 const LANDSCAPE_FLOOR = { width: 720, height: 360, label: "landscape floor" };
 
+/** Two platform Help rows, as Android lists them, so the gate measures Help with its longest content. */
+const PLATFORM_ROWS = [
+  { id: "gate-rate", label: "Rate Me" },
+  { id: "gate-share", label: "Share Me" },
+];
+
 /** Viewports the shell must fit, in CSS pixels. `bands` (portrait only) is what the F bands must be: the cap when the
  *  window has room for it, some (non-zero, under the cap) when it has less, none when it has none. `device` is the Agent_API_30 emulator's page: 720x1280 at dpr 2,
  *  less 24px for the status bar and 48px for the navigation bar. */
@@ -773,6 +779,10 @@ async function overlayFailures(cdp, url) {
   const expression = `(async () => {
     const out = { boxes: [], padFont: 0, viewport: { width: innerWidth, height: innerHeight } };
     const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+    // Help gets the platform rows the way the shell appends them, so its panel is measured with them.
+    const menuBar = await import(new URL("../menus/menu_bar.js", location.href).href);
+    const platformRows = ${JSON.stringify(PLATFORM_ROWS)}.map((row) => ({ ...row, onClick() {} }));
+    menuBar.appendPlatformRows(document.getElementById("menu-help-panel"), platformRows, document);
     const record = async (name, box) => {
       const r = box.getBoundingClientRect();
       const overflowY = getComputedStyle(box).overflowY;
@@ -994,7 +1004,11 @@ async function runPass(handedness, portraitBoxes) {
       portraitBoxes[name] = { ...(portraitBoxes[name] ?? {}), [handedness]: JSON.stringify(layout.regions) };
     }
   }
-  const later = [await resizeFailures(cdp, url), await boardFloorFailures(cdp, url), await overlayFailures(cdp, url)];
+  const later = [
+    await resizeFailures(cdp, url),
+    await boardFloorFailures(cdp, url),
+    await overlayFailures(cdp, url),
+  ];
   for (const failure of later.flat()) {
     failedViewports += 1;
     note(`  - ${tag}${failure}`);

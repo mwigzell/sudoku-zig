@@ -61,6 +61,40 @@ export const MENU_BAR_MENUS = [
 ];
 
 /**
+ * The extra Help rows the platform listed on the page global; none where it lists none (web).
+ * @param {{ platformMenuRows?: import("../types").PlatformMenuRow[] }} win the page's global object
+ * @returns {import("../types").PlatformMenuRow[]}
+ */
+export function platformMenuRows(win) {
+  return win.platformMenuRows ?? [];
+}
+
+/**
+ * Append the platform's rows to a menu panel, after a divider that keeps them apart from the shell's own
+ * items. The rows are menuitem buttons like About, so drag-release and close-on-click already apply to them;
+ * the divider is not a button. No rows adds nothing, not even the divider.
+ * @param {{ append: (...els: any[]) => void }} panel
+ * @param {import("../types").PlatformMenuRow[]} rows
+ * @param {Document} doc
+ */
+export function appendPlatformRows(panel, rows, doc) {
+  if (rows.length === 0) return;
+  const divider = doc.createElement("div");
+  divider.setAttribute("role", "separator");
+  divider.className = "menu-divider";
+  panel.append(divider);
+  for (const row of rows) {
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    button.id = row.id;
+    button.textContent = row.label;
+    button.addEventListener("click", row.onClick);
+    panel.append(button);
+  }
+}
+
+/**
  * Mirror wasm Legend flags onto File + Edit controls. View/Help stay enabled, except View →
  * Show Pencil Marks while Auto Pencil is on: core draws its candidates there, so the player's
  * setting has no pick to make.
@@ -311,9 +345,12 @@ export function wireMenuDropdowns(root = document) {
  * @param {import("../types").MenuBarControls} controls
  * @param {import("../types").WebSession} session
  * @param {Document} [root]
+ * @param {typeof globalThis} [win] where the platform lists its extra Help rows
  */
-export function wireMenuBar(controls, session, root) {
+export function wireMenuBar(controls, session, root, win = globalThis) {
   const dropdowns = root ? wireMenuDropdowns(root) : null;
+  const helpPanel = root?.querySelector("#menu-help-panel");
+  if (root && helpPanel) appendPlatformRows(helpPanel, platformMenuRows(win), root);
   labelConfigItems(controls, session.configTable);
   const sync = () => {
     syncMenuBar(session.legend, controls, session.config);
