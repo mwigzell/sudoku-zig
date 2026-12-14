@@ -145,10 +145,9 @@ export function wireThemeMenu(
     if (themeFromConfig(session.config) !== THEME_SYSTEM) return;
     applyThemeFromConfig(session.config, root);
   };
-  const sync = () => {
-    syncThemeMenu(controls, session.config);
-    applyThemeFromConfig(session.config, root);
-  };
+  // The page's theme is applied where every Config change lands (steps.js showGame) and at boot; the menu
+  // only shows which choice is checked.
+  const sync = () => syncThemeMenu(controls, session.config);
 
   sync();
 

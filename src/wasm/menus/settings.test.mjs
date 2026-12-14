@@ -74,13 +74,20 @@ async function settingsHarness() {
   });
   const dialog = fakeSettingsDialog();
   const btn = dialog.createElement("button");
-  settings.wireSettingsMenu(btn, game, asFake(session), dialog.modal, { steps, createElement: dialog.createElement });
-  return { game, session, persisted, errors, btn, ...dialog };
+  /** One entry per change the rest of the page was told about. */
+  const changes = [];
+  const onChange = () => changes.push(session.config.warn_solvability);
+  settings.wireSettingsMenu(btn, game, asFake(session), dialog.modal, {
+    steps,
+    onChange,
+    createElement: dialog.createElement,
+  });
+  return { game, session, persisted, errors, changes, btn, ...dialog };
 }
 
 // ── open, change a checkbox, dismiss ──
 {
-  const { session, persisted, btn, modal, field } = await settingsHarness();
+  const { session, persisted, changes, btn, modal, field } = await settingsHarness();
   btn.onclick(undefined);
   assert.equal(modal.el.hidden, false);
   assert.equal(field("warn_solvability").checked, false, "opening syncs from the session's Config");
@@ -91,6 +98,7 @@ async function settingsHarness() {
   assert.equal(field("warn_solvability").checked, true);
   assert.equal(persisted.length, 1, "core asks to persist after the change");
   assert.equal(persisted[0].warn_solvability, true);
+  assert.deepEqual(changes, [true], "the rest of the page is told after the Config changed");
 
   modal.dismissEl.onclick(undefined);
   assert.equal(modal.el.hidden, true);

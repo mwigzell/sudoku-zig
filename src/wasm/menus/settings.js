@@ -149,19 +149,20 @@ export function wireSettingsGear(gearBtn, settingsBtn) {
 
 /**
  * File → Settings dialog: one control per config table row; each change runs `set_config` through core,
- * then the dialog re-syncs from the Config core shows, or from the session's when core refused it.
+ * then the dialog re-syncs from the Config core shows, or from the session's when core refused it, and `onChange`
+ * lets the rest of the page (the View menu's checked items) show the same Config.
  * @param {HTMLElement | null} settingsBtn
  * @param {import("../types").GameApi} game
  * @param {import("../types").WebSession} session
  * @param {SettingsModal} modal
- * @param {{ steps: FlowHandlers, onDismiss?: () => void, closeMenus?: () => void, createElement?: (tag: string) => HTMLElement }} options
+ * @param {{ steps: FlowHandlers, onDismiss?: () => void, onChange?: () => void, closeMenus?: () => void, createElement?: (tag: string) => HTMLElement }} options
  */
 export function wireSettingsMenu(
   settingsBtn,
   game,
   session,
   modal,
-  { steps, onDismiss, closeMenus, createElement = (tag) => document.createElement(tag) },
+  { steps, onDismiss, onChange, closeMenus, createElement = (tag) => document.createElement(tag) },
 ) {
   if (!settingsBtn || !modal?.el) return;
   const controls = buildSettingsFields(modal, session.configTable, createElement);
@@ -177,6 +178,7 @@ export function wireSettingsMenu(
       await stepRunner.runCommand(game, setConfigAction(field, controlValue(input)), steps, (step) =>
         syncSettingsFields(controls, step.config));
       syncSettingsFields(controls, session.config);
+      onChange?.();
     });
   }
 
@@ -185,7 +187,7 @@ export function wireSettingsMenu(
     onDismiss?.();
   };
   modal.dismissEl?.addEventListener("click", dismiss);
-  // A tap on the backdrop (the modal's own box, outside the dialog) closes it like OK.
+  // A tap on the backdrop (the modal's own box, outside the dialog) closes it like Close.
   const backdrop = modal.el;
   backdrop.addEventListener("click", (event) => {
     if (event.target === backdrop) dismiss();

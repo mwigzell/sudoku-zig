@@ -164,7 +164,7 @@ export type ConfigRow = { field: string; label: string; choices: ConfigChoice[] 
 /** Core's config table (`getConfigTable`): the words for on and off, then the rows in Settings order. */
 export type ConfigTable = { on: string; off: string; rows: ConfigRow[] };
 
-/** File → Settings: the dialog, the box core's rows are generated into, and its OK button. */
+/** File → Settings: the dialog, the box core's rows are generated into, and its Close button. */
 export type SettingsModal = {
   el: HTMLElement | null;
   fieldsEl: HTMLElement;

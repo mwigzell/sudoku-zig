@@ -8,6 +8,7 @@ import * as hostApi from "../host_api.js";
 import * as saveHandle from "../save_handle.js";
 import * as sessionMod from "./session.js";
 import * as statusBar from "../status_bar.js";
+import * as themeMod from "../menus/theme.js";
 
 /** @typedef {import("../types").GameApi} GameApi */
 /** @typedef {import("../types").WebSession} WebSession */
@@ -129,9 +130,12 @@ export function sharedSteps(ctx) {
         msg: step.text ?? null,
       });
       // Every Config change (and boot's first game) ends in show_game, so this is the one place the page-facing
-      // value reaches the page: the attribute the landscape CSS keys on.
+      // values reach the page: the handedness attribute the landscape CSS keys on, and the theme with its system bars.
       // A host with no page (tests' fakes, a headless run) has no root element to mark.
-      if (doc?.documentElement) handednessMod.applyHandednessFromConfig(step.config, doc);
+      if (doc?.documentElement) {
+        handednessMod.applyHandednessFromConfig(step.config, doc);
+        themeMod.applyThemeFromConfig(step.config, doc);
+      }
       sessionMod.showCurrentFileLabel(step.file);
     },
     generateGame: (difficulty) => generate.generateWithModal(game, /** @type {import("../types").GeneratingModal} */ (generatingModal), { difficulty, genWorker }),
