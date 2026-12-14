@@ -96,6 +96,16 @@ async function settingsHarness() {
   assert.equal(modal.el.hidden, true);
 }
 
+// ── a tap on the backdrop closes the dialog; a tap inside it does not ──
+{
+  const { btn, modal } = await settingsHarness();
+  btn.onclick(undefined);
+  modal.el.onclick(asFake({ target: {} }));
+  assert.equal(modal.el.hidden, false, "a tap inside the dialog leaves it open");
+  modal.el.onclick(asFake({ target: modal.el }));
+  assert.equal(modal.el.hidden, true, "a tap on the backdrop closes it");
+}
+
 // ── a select sends the picked choice by name ──
 {
   const { session, persisted, field } = await settingsHarness();
