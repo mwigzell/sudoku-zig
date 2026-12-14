@@ -413,7 +413,7 @@ test "the config object writes bools as bools and choices by name" {
     var w = std.Io.Writer.fixed(&buf);
     try writeConfigJson(&w, nonDefaultConfig());
     try std.testing.expectEqualStrings(
-        "{\"difficulty\":\"hard\",\"log_level\":\"warn\",\"theme\":\"light\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":false,\"auto_pencil\":true,\"show_marks\":false,\"test_probe\":true}",
+        "{\"difficulty\":\"hard\",\"log_level\":\"warn\",\"theme\":\"light\",\"handedness\":\"right\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":false,\"auto_pencil\":true,\"show_marks\":false,\"test_probe\":true}",
         w.buffered(),
     );
 }
@@ -443,6 +443,19 @@ test "a missing field keeps its default" {
     try std.testing.expect(cfg.always_replace);
     try std.testing.expectEqual(config.ViewTheme.dark, cfg.theme);
     try std.testing.expect(cfg.show_region);
+}
+
+test "handedness defaults to right when absent and round-trips left" {
+    const older =
+        \\{"config":{"theme":"dark"},"locator":null}
+    ;
+    const cfg = try loadBytes(std.testing.allocator, older);
+    try std.testing.expectEqual(config.Handedness.right, cfg.handedness);
+    const saved =
+        \\{"config":{"handedness":"left"},"locator":null}
+    ;
+    const left = try loadBytes(std.testing.allocator, saved);
+    try std.testing.expectEqual(config.Handedness.left, left.handedness);
 }
 
 test "unparsable bytes are refused, with one line carrying the reason" {

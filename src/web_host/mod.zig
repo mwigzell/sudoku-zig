@@ -944,6 +944,7 @@ test "web_host: embedded JS transitive imports resolve to embedded routes" {
         .{ .name = "menus/region.js", .body = embed.region_js },
         .{ .name = "menus/marks.js", .body = embed.marks_js },
         .{ .name = "menus/title_fit.js", .body = embed.title_fit_js },
+        .{ .name = "menus/handedness.js", .body = embed.handedness_js },
         .{ .name = "menus/shortcuts.js", .body = embed.shortcuts_js },
         .{ .name = "menus/help.js", .body = embed.help_js },
         .{ .name = "menus/settings.js", .body = embed.settings_js },
@@ -1091,6 +1092,7 @@ test "web_host: route map resolves every served path" {
         .{ .path = "/menus/region.js", .expected = .region },
         .{ .path = "/menus/marks.js", .expected = .marks },
         .{ .path = "/menus/title_fit.js", .expected = .title_fit },
+        .{ .path = "/menus/handedness.js", .expected = .handedness },
         .{ .path = "/menus/shortcuts.js", .expected = .shortcuts },
         .{ .path = "/menus/help.js", .expected = .help },
         .{ .path = "/menus/settings.js", .expected = .settings },
@@ -2422,6 +2424,9 @@ test "web_host: allDelivered false until each route marked, true after; re-marki
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.title_fit);
+    try std.testing.expect(!r.allDelivered());
+
+    r.markDelivered(.handedness);
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.shortcuts);

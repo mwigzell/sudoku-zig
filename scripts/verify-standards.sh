@@ -123,6 +123,37 @@ check_added_pattern() {
   fi
 }
 
+# The comment text of a file's added lines: what follows `//`, `<!--` or `/*`, and every line of a block comment
+# until its `*/` or `-->`. Code is dropped, so a hex colour or a string never reads as a citation.
+added_comment_text() {
+  awk '
+    {
+      line = $0
+      if (in_block) {
+        print line
+        if (line ~ /\*\/|-->/) in_block = 0
+        next
+      }
+      if (match(line, /\/\/|<!--|\/\*/)) {
+        rest = substr(line, RSTART)
+        print rest
+        marker = substr(line, RSTART, 2)
+        if (marker != "//" && rest !~ /\*\/|-->/) in_block = 1
+      }
+    }
+  ' "$DIFF_DIR/${1//\//__}.added"
+}
+
+# Like check_added_pattern, but over the added comment text only.
+check_added_comment_pattern() {
+  local file=$1 pattern=$2 msg=$3
+  local hits
+  hits="$(added_comment_text "$file" | grep -E "$pattern" || true)"
+  if [[ -n "$hits" ]]; then
+    note_violation "$msg in ${file}" "$(echo "$hits" | head -3 | sed 's/^/+ /')"
+  fi
+}
+
 added_public_symbol_lines() {
   local file=$1
   file_diff "$file" | awk '
@@ -212,7 +243,7 @@ ISSUE_PAT='(\(#[0-9]+\)|#[0-9]{2,}|Issue [0-9]+|issue [0-9]+|spec: issue-[0-9]+|
 
 for f in "${CHANGED[@]}"; do
   [[ "$f" =~ \.(zig|js|mjs|html|mts)$ ]] || continue
-  check_added_pattern "$f" "$ISSUE_PAT" "issue/session reference in code comment"
+  check_added_comment_pattern "$f" "$ISSUE_PAT" "issue/session reference in code comment"
 done
 
 # --- 2. Wasm JSON boundary: escape user/engine strings (ADR-0010 wire) ---

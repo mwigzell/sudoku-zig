@@ -22,7 +22,8 @@ Date: 2026-12
   constraints and observed neighbours; landscape changes what is subtracted (the pad column's width, not
   its height), not the loop.
 - **The menubar looks the same on web and Android**: menu icon, game label, settings gear. In landscape
-  it moves above the pad keys.
+  it moves above the pad keys. Which side the board takes is the Handedness setting (Config, default
+  right-handed: board right, menubar and pad left; left-handed: the reverse); portrait ignores it.
 - **The status bar shows two lines in portrait from a window height of 600px, otherwise one.** In landscape it
   is always one line.
 - **Dropdowns and dialogs stay inside the viewport**, scrolling inside themselves when taller than the

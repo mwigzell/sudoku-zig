@@ -1137,10 +1137,10 @@
       /* The game box: shell and play area dissolve so the menubar, board, pad and status bar are one grid. */
       #app {
         display: grid;
-        /* F, board, F, the pad column, F: the plate F shows left of the board, between the board and the pad column and to the right of it.
-           The F rows above, under and below the board are 0 while the height is compact. */
-        grid-template-columns: var(--f-h) auto var(--f-mid) var(--pad-min-width) var(--f-h);
-        /* Right column: menubar over the pad; the board spans both rows. */
+        /* Right-handed (no attribute): F, the pad column, F, board, F: the plate F shows outside both columns and between them.
+           Left-handed mirrors the tracks (below). The F rows above, under and below the board are 0 while the height is compact. */
+        grid-template-columns: var(--f-h) var(--pad-min-width) var(--f-mid) auto var(--f-h);
+        /* Control column: menubar over the pad; the board spans both rows. */
         grid-template-rows: var(--f-v) auto minmax(0, 1fr) var(--f-v) auto var(--f-v);
         align-content: start;
         /* The box is as wide as its columns; the window background A is the rest. */
@@ -1164,28 +1164,29 @@
         display: contents;
       }
 
-      /* The titles sit at the right edge here, so the last three panels open leftwards from their title's right edge. */
-      .menu[data-menu="edit"] .menu-panel,
-      .menu[data-menu="view"] .menu-panel,
-      .menu[data-menu="help"] .menu-panel {
+      /* Left-handed: the titles sit at the right edge, so the last three panels open leftwards from their title's right edge.
+         Right-handed: the menubar is at the left edge and the panels open rightwards as in portrait. */
+      html[data-handedness="left"] .menu[data-menu="edit"] .menu-panel,
+      html[data-handedness="left"] .menu[data-menu="view"] .menu-panel,
+      html[data-handedness="left"] .menu[data-menu="help"] .menu-panel {
         left: auto;
         right: 0;
       }
 
       #menu-bar {
-        grid-column: 4;
+        grid-column: 2;
         grid-row: 2;
         width: 100%;
         min-width: 0;
       }
 
       #board {
-        grid-column: 2;
+        grid-column: 4;
         grid-row: 2 / 4;
       }
 
       #play-pad {
-        grid-column: 4;
+        grid-column: 2;
         grid-row: 3;
         width: 100%;
         min-width: var(--pad-min-width);
@@ -1237,6 +1238,20 @@
         grid-column: 2 / 5;
         grid-row: 5;
         margin-top: 0;
+      }
+
+      /* Left-handed: the tracks and the three placements mirror; every layer and band stays. */
+      html[data-handedness="left"] #app {
+        grid-template-columns: var(--f-h) auto var(--f-mid) var(--pad-min-width) var(--f-h);
+      }
+
+      html[data-handedness="left"] #menu-bar,
+      html[data-handedness="left"] #play-pad {
+        grid-column: 4;
+      }
+
+      html[data-handedness="left"] #board {
+        grid-column: 2;
       }
     }
   </style>
@@ -1638,6 +1653,8 @@
         if (sibling) new ResizeObserver(queueFit).observe(sibling);
       }
       window.addEventListener("resize", queueFit);
+      // Handedness moves the columns without resizing the box, so the attribute's change is its own trigger.
+      new MutationObserver(queueFit).observe(document.documentElement, { attributes: true, attributeFilter: ["data-handedness"] });
     }
 
     await appBoot.bootSudokuWebApp(document);

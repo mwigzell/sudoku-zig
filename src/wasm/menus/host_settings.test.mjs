@@ -14,6 +14,7 @@ const DEFAULT_CONFIG = {
   difficulty: "easy",
   log_level: "info",
   theme: "dark",
+  handedness: "right",
   show_region: false,
   warn_solvability: false,
   auto_restore: false,

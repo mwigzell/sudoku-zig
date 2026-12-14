@@ -39,10 +39,12 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
   Drag-release is a rule (`AGENTS.md`); do not replace the menus with another layout (stack, sheet, dialog) for tablet and
   desktop. A vertical stack and a slide-out sheet were tried for phones and removed: both need panel positions the title
   row cannot give, and the sheet covered the hamburger so a tap opened it and closed it at once.
-- In landscape the Edit, View and Help panels open leftwards from their title's right edge (File opens from its left).
+- In landscape, left-handed only (`html[data-handedness="left"]`, set by `src/wasm/menus/handedness.js` from core's Config),
+  the menubar is in the right-hand column and the Edit, View and Help panels open leftwards from their title's right edge
+  (File opens from its left). Right-handed (the default) the menubar is at the page's left and every panel opens rightwards.
 - **Title fit** (`src/wasm/menus/title_fit.js`): the page script calls `fitMenuTitles` after every board fit. It shows the
   titles invisibly, measures how far the last title ends past the page's right edge, and steps `--menu-title-scale` down by
-  5% (floor 0.5) until the row fits. Emulator landscape (592x336) settles near 0.6; 720x360 near 0.85; 853x384 stays 1.
+  5% (floor 0.5) until the row fits. Emulator landscape (592x336) settles near 0.6; 720x360 near 0.85; 853x384 stays 1. Right-handed the row has the whole page to its right, so it measures 0 and the scale stays 1.
 - **System bars (Android):** the phone block sets `--system-bars-hidden: 1` in landscape (0 everywhere else). `theme.js`
   `syncSystemBarsHidden()` reads it after each layout fit and calls the bridge's `setSystemBarsHidden` only when it
   changes; `MainActivity` just hides or shows the status and navigation bars (a swipe from the edge shows them briefly).
@@ -56,8 +58,13 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 
 ## Workflow
 1. Edit with a node script or `edit` (unique strings; assert uniqueness). No `&#NNNN;` entities (standards gate): use literal chars.
-2. Look before refining: static server `node /tmp/serve.mjs` (port 8765, `/tmp/hostcfg.json`; not in repo, recreate if gone),
+2. Look before refining: static server `node scripts/shot-server.mjs [host-config.json]` (port 8765; default config
+   `scripts/shot-hostcfg-right.json`, the stand-in for the host's startup endpoints; run it detached, stop it with `pkill -f "[s]hot-server.mjs"`),
    then agent browser at 360x720 and 720x360 (also 1600x500). Open the menu: press and release at the `#menu-toggle` center.
+   Reference images (`docs/assets/layout-*.png`): run `scripts/reshoot-references.sh`. Per image it starts the server with that image's host config, shoots
+   (headless `chromium --window-size=W,H --screenshot`), copies over the file in `docs/assets/` and stops the server. Each line
+   at the top of the script gives its size and host config (`shot-hostcfg-left.json` for the `-left` images, `-right` for the rest);
+   add a line there for a new image. Headless shots draw no scrollbar. For another theme add a config copy with the value set.
 3. Tests: `node --test src/wasm/artifacts/shell_fit.test.mjs src/wasm/menus/` (needs wasm artifact built). Probe other sizes by
    copying `shell_fit.test.mjs` to `_probe.test.mjs`, patching `VIEWPORTS`, running, deleting it.
 4. Gate: `zig build verify` before push; Android scenarios (`zig build android-test`) only at the branch push, not earlier.

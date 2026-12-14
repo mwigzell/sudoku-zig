@@ -76,8 +76,9 @@ separately.
 
 One box, drawn with no outline of its own (the pad has its own). Portrait is a single container with the parts stacked.
 Landscape is a vertical stack of two containers inside the box: a top container, itself a horizontal stack of a
-left container (board) and a right container (menubar stacked on the play pad, the menubar's bottom rule between them), and
-a bottom container (status bar, full width). That is four containers in all. Parts inside the box line up
+board container and a control container (menubar stacked on the play pad, the menubar's bottom rule between them), and
+a bottom container (status bar, full width). The Handedness setting orders the top two: right-handed (the default) puts the
+control container left and the board right; left-handed the reverse. Portrait ignores it. That is four containers in all. Parts inside the box line up
 exactly with its edges. Each part draws its own line, listed under "Lines". The pad's surround is its own shade P (not the gutter B), so the empty
 areas around the keys do not get heavy. Pad keys are always shown, on every platform.
 
@@ -178,7 +179,9 @@ A, F, P, E, P, E, P, E, P, E, P, E, P, F, A
 
 ## Landscape
 
-Three passes. The left container is the board, the right container the pad column. Read as on web, where there is always window
+Three passes. Handedness (Config, default right-handed) decides the order: right-handed has the pad column left of the board,
+left-handed the board left of the pad column. The sequences below are written left-handed (board first); right-handed
+reads them with the board and pad column swapped, every F band and layer kept. Read as on web, where there is always window
 background: the box is as wide as its columns, so A shows beside it whenever the window is wider than that (on a phone it
 usually is not).
 
@@ -221,15 +224,15 @@ below the box (portrait: none beside it beyond the side gutter). Its one F is th
 ```
 A, B, C ×9, B, F, P, E, P, E, P, E, A
 ```
-Reference render (compressed vertical): `docs/assets/layout-landscape-compressed-720x360.png`.
+Reference renders (compressed vertical): `docs/assets/layout-landscape-compressed-720x360-left.png`, `docs/assets/layout-landscape-compressed-720x360-right.png`.
 
 A phone in landscape keeps all its height for the board. From a window height of 500px (owner's choice; a phone with a
 384px short side stays a phone) the vertical is uncompressed: F also shows above the board, between the board and the
 status bar, and below the status bar, so F runs all around the board plate.
-Reference render: `docs/assets/layout-landscape-uncompressed-720x520.png`.
+Reference renders: `docs/assets/layout-landscape-uncompressed-720x520-left.png`, `docs/assets/layout-landscape-uncompressed-720x520-right.png`.
 
 The game box has no aspect ratio of its own. Its width is its columns: F, the board, F, the pad column (0.7 of the board,
-`--pad-width-ratio`), F. The board is sized from the window's room, so a wider web window leaves the box as it is and the
+`--pad-width-ratio`), F (right-handed: F, the pad column, F, the board, F). The board is sized from the window's room, so a wider web window leaves the box as it is and the
 extra width is A either side, the box centred. The pad has five key rows (`--pad-rows`); a sixth would need its key placement
 added as well.
 

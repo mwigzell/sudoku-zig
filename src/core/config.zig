@@ -11,6 +11,11 @@ pub const RendererKind = enum { ansi, ascii, tui, web };
 /// Presentation preference for UI shells.
 pub const ViewTheme = enum { dark, light, system };
 
+/// Landscape arrangement of the game box. Right-handed puts the board on the right and the controls
+/// (play pad, menubar) on the left; left-handed is the reverse. Portrait ignores it, and a front end
+/// with no landscape arrangement does not use it.
+pub const Handedness = enum { right, left };
+
 /// The test-only field's type: a bool in test builds, nothing (`void`, never saved) in the app.
 const TestProbe = if (builtin.is_test) bool else void;
 
@@ -32,6 +37,8 @@ pub const Config = struct {
     log_level: logger.Severity,
     /// Current UI theme preference.
     theme: ViewTheme = .system,
+    /// Landscape arrangement: `right` = board right, controls left; `left` = the reverse.
+    handedness: Handedness = .right,
     /// Region-highlight toggle around the active selection.
     show_region: bool = false,
     /// Proactive solvability warnings after moves and on load (single player toggle).
@@ -72,6 +79,7 @@ test "config.default produces valid config" {
     if (cfg.renderers.preferred != .ansi) return error.TestFailed;
     if (cfg.renderers.fallback != .ansi) return error.TestFailed;
     if (cfg.theme != .system) return error.TestFailed;
+    if (cfg.handedness != .right) return error.TestFailed;
     if (cfg.show_region) return error.TestFailed;
     if (cfg.warn_solvability) return error.TestFailed;
     if (!cfg.auto_restore) return error.TestFailed;

@@ -36,6 +36,7 @@ const VIEWPORTS = [
   { width: 720, height: 1280, label: "large", bands: "cap" },
   { width: 1280, height: 800, label: "desktop" },
   LANDSCAPE_FLOOR,
+  { width: 720, height: 520, label: "landscape tablet" },
   { width: 1600, height: 500, label: "wide landscape, capped" },
 ];
 
@@ -132,6 +133,7 @@ const HOST_CONFIG = {
     difficulty: "easy",
     log_level: "info",
     theme: "dark",
+    handedness: "right",
     show_region: false,
     warn_solvability: false,
     auto_restore: false,
@@ -142,6 +144,12 @@ const HOST_CONFIG = {
   startup_save_path: null,
   startup_target: null,
 };
+
+/** The two Handedness values core offers; the whole gate runs once for each. */
+const HANDEDNESS_VALUES = ["right", "left"];
+
+/** The value the served host config carries now: `HOST_CONFIG` is read at each page boot. */
+let activeHandedness = "right";
 
 const CONTENT_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -516,26 +524,31 @@ async function measureBoardFloor(cdp) {
 }
 
 /**
- * Landscape arrangement: board left; menubar over the pad on the right, both flush with the board's top and
- * bottom; the status bar spans below them, no wider than the aspect cap.
+ * Landscape arrangement: the board on one side; the menubar over the pad on the other, both flush with the board's top and
+ * bottom; the status bar spans below them, no wider than the aspect cap. Right-handed puts the board right, left-handed left.
  * @param {Awaited<ReturnType<typeof measure>>} layout measured layout
  * @param {{ top: number, left: number, bottom: number, right: number, width: number, height: number }} board the board's box
  * @returns {string[]} human-readable failures
  */
-function landscapeFailures(layout, board) {
+function landscapeFailures(layout, board, handedness) {
   const failures = [];
+  const rightHanded = handedness === "right";
   const bar = layout.regions["#menu-bar"];
   const pad = layout.regions["#play-pad"];
   const status = layout.regions["#status-bar"];
   if (!bar || !pad || !status) return ["menubar, play pad or status bar is missing from the layout"];
   const slack = 2 * EDGE_TOLERANCE_PX;
-  if (pad.left < board.right - EDGE_TOLERANCE_PX) failures.push("play pad is not beside the board");
-  if (bar.left < board.right - EDGE_TOLERANCE_PX) failures.push("menubar is not in the right container");
+  // The controls column sits left of the board when right-handed, right of it when left-handed.
+  const besideBoard = (box) => (rightHanded ? box.right <= board.left + EDGE_TOLERANCE_PX : box.left >= board.right - EDGE_TOLERANCE_PX);
+  if (!besideBoard(pad)) failures.push(`play pad is not on the ${rightHanded ? "left" : "right"} of the board`);
+  if (!besideBoard(bar)) failures.push(`menubar is not on the ${rightHanded ? "left" : "right"} of the board`);
   if (Math.abs(bar.top - board.top) > slack) failures.push(`menubar top is ${(bar.top - board.top).toFixed(1)}px off the board's top`);
   if (Math.abs(pad.bottom - board.bottom) > slack) {
     failures.push(`play pad bottom is ${(pad.bottom - board.bottom).toFixed(1)}px off the board's bottom`);
   }
-  if (Math.abs(bar.right - pad.right) > slack) failures.push("menubar and play pad right edges differ");
+  if (Math.abs(bar.right - pad.right) > slack || Math.abs(bar.left - pad.left) > slack) {
+    failures.push("menubar and play pad edges differ");
+  }
   if (bar.bottom > pad.top + EDGE_TOLERANCE_PX) failures.push("menubar overlaps the play pad");
   const below = Math.max(board.bottom, pad.bottom);
   if (status.top < below - EDGE_TOLERANCE_PX) failures.push("status bar overlaps the board or the pad");
@@ -548,13 +561,19 @@ function landscapeFailures(layout, board) {
   if (Math.abs(status.top - below - band) > slack) {
     failures.push(`gap between the board and the status bar is ${(status.top - below).toFixed(1)}px; expected ${band.toFixed(1)}px`);
   }
-  if (Math.abs(pad.left - board.right - midBand) > slack) {
-    failures.push(`band between the board and the pad is ${(pad.left - board.right).toFixed(1)}px; it must be F (${midBand.toFixed(1)}px)`);
+  const between = rightHanded ? board.left - pad.right : pad.left - board.right;
+  if (Math.abs(between - midBand) > slack) {
+    failures.push(`band between the board and the pad is ${between.toFixed(1)}px; it must be F (${midBand.toFixed(1)}px)`);
   }
-  const leftOfBoard = layout.regions["#app"].left;
-  if (Math.abs(board.left - leftOfBoard - band) > slack) failures.push("band left of the board is not F");
-  if (Math.abs(status.left - board.left) > slack || Math.abs(status.right - pad.right) > slack) {
-    failures.push("status bar is not flush with the board's left and the pad's right");
+  const app = layout.regions["#app"];
+  const outerLeft = (rightHanded ? pad.left : board.left) - app.left;
+  const outerRight = app.right - (rightHanded ? board.right : pad.right);
+  if (Math.abs(outerLeft - band) > slack) failures.push("band left of the box's first column is not F");
+  if (Math.abs(outerRight - band) > slack) failures.push("band right of the box's last column is not F");
+  const first = rightHanded ? pad : board;
+  const last = rightHanded ? board : pad;
+  if (Math.abs(status.left - first.left) > slack || Math.abs(status.right - last.right) > slack) {
+    failures.push("status bar is not flush with the first column's left and the last column's right");
   }
   // The board takes the room it has: either the height above the status bar or the width its column split leaves.
   // A board far short of both means the fit shrank it (a fit loop settling on the minimum).
@@ -629,7 +648,7 @@ function fitFailures(layout, scrollY, bands) {
   // Below the board the status bar owns the space: it is centred on it, and centred on the board's column.
   const board = layout.regions["#board"];
   if (board && innerWidth > innerHeight) {
-    failures.push(...landscapeFailures(layout, board));
+    failures.push(...landscapeFailures(layout, board, activeHandedness));
   } else if (board) {
     for (const selector of BAR_SELECTORS) {
       const rect = layout.regions[selector];
@@ -783,6 +802,10 @@ async function overlayFailures(cdp, url) {
   if (result.titles.right > width + EDGE_TOLERANCE_PX) {
     failures.push(`menu titles end at ${result.titles.right.toFixed(0)}px, past the ${width}px viewport (title scale ${result.titles.scale})`);
   }
+  // Right-handed the menubar is at the page's left edge, so the title row never runs past the right edge: nothing to fit.
+  if (activeHandedness === "right" && result.titles.scale !== 1) {
+    failures.push(`menu title scale is ${result.titles.scale} right-handed; the row has room, so it must be 1`);
+  }
   if (result.titles.scale < MENU_TITLE_SCALE_FLOOR || result.titles.scale > 1) {
     failures.push(`menu title scale ${result.titles.scale} is outside ${MENU_TITLE_SCALE_FLOOR} to 1`);
   }
@@ -920,7 +943,17 @@ function drainPageErrors() {
 /** Per-viewport outcome lines, printed together so one run shows every broken size. */
 const report = [];
 let failedViewports = 0;
-try {
+/**
+ * Run every check once with the host serving `handedness`.
+ * @param {string} handedness the Config value this pass boots with
+ * @param {Record<string, Record<string, string>>} portraitBoxes portrait layouts seen so far, by viewport label then handedness
+ */
+async function runPass(handedness, portraitBoxes) {
+  activeHandedness = handedness;
+  HOST_CONFIG.config.handedness = handedness;
+  const tag = `[${handedness}-handed] `;
+  /** @param {string} line */
+  const note = (line) => report.push(line.startsWith("  - ") ? line : tag + line);
   for (const viewport of VIEWPORTS) {
     drainPageErrors();
     await openShell(cdp, url, viewport);
@@ -931,20 +964,29 @@ try {
     for (const error of drainPageErrors()) failures.push(`page error: ${error}`);
     const name = `${viewport.width}x${viewport.height} (${viewport.label})`;
     if (failures.length > 0) failedViewports += 1;
-    report.push(`${name}: ${failures.length === 0 ? "fits" : "FAILS"}`);
-    for (const failure of failures) report.push(`  - ${failure}`);
+    note(`${name}: ${failures.length === 0 ? "fits" : "FAILS"}`);
+    for (const failure of failures) note(`  - ${failure}`);
+    if (layout.innerWidth < layout.innerHeight) {
+      portraitBoxes[name] = { ...(portraitBoxes[name] ?? {}), [handedness]: JSON.stringify(layout.regions) };
+    }
   }
-  for (const failure of await resizeFailures(cdp, url)) {
+  const later = [await resizeFailures(cdp, url), await boardFloorFailures(cdp, url), await overlayFailures(cdp, url)];
+  for (const failure of later.flat()) {
     failedViewports += 1;
-    report.push(`  - ${failure}`);
+    note(`  - ${tag}${failure}`);
   }
-  for (const failure of await boardFloorFailures(cdp, url)) {
-    failedViewports += 1;
-    report.push(`  - ${failure}`);
-  }
-  for (const failure of await overlayFailures(cdp, url)) {
-    failedViewports += 1;
-    report.push(`  - ${failure}`);
+}
+
+try {
+  /** @type {Record<string, Record<string, string>>} */
+  const portraitBoxes = {};
+  for (const handedness of HANDEDNESS_VALUES) await runPass(handedness, portraitBoxes);
+  // Portrait ignores handedness: every region is where it was with the other value.
+  for (const [name, byValue] of Object.entries(portraitBoxes)) {
+    if (new Set(Object.values(byValue)).size > 1) {
+      failedViewports += 1;
+      report.push(`  - ${name}: portrait layout differs between right- and left-handed`);
+    }
   }
 } finally {
   cdp.close();

@@ -9,6 +9,7 @@ import * as genClient from "./gen/gen_client.js";
 import * as generating from "./dialogs/generating.js";
 import * as board from "./board.js";
 import * as theme from "./menus/theme.js";
+import * as handedness from "./menus/handedness.js";
 import * as appWire from "./app_wire.js";
 
 const requireElement = appWire.requireElement;
@@ -66,6 +67,7 @@ export async function bootSudokuWebApp(root = document) {
     clientLog.clientLog("startup", "info", "host_config_loaded", { log_level: boot?.config?.log_level ?? null });
     if (!boot.ok) throw new Error(boot.error ?? "session init failed");
     theme.primeWebBootChrome(boot, root);
+    handedness.applyHandednessFromConfig(boot.config, root);
 
     // Boot phase 5: wire the UI around the idle session.
     const session = sessionMod.createWebSessionFromStartup(boot);

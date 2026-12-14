@@ -3,6 +3,7 @@
 import * as clipboardMod from "../clipboard.js";
 import * as files from "../files.js";
 import * as generate from "../gen/generate.js";
+import * as handednessMod from "../menus/handedness.js";
 import * as hostApi from "../host_api.js";
 import * as saveHandle from "../save_handle.js";
 import * as sessionMod from "./session.js";
@@ -127,6 +128,10 @@ export function sharedSteps(ctx) {
         config: step.config,
         msg: step.text ?? null,
       });
+      // Every Config change (and boot's first game) ends in show_game, so this is the one place the page-facing
+      // value reaches the page: the attribute the landscape CSS keys on.
+      // A host with no page (tests' fakes, a headless run) has no root element to mark.
+      if (doc?.documentElement) handednessMod.applyHandednessFromConfig(step.config, doc);
       sessionMod.showCurrentFileLabel(step.file);
     },
     generateGame: (difficulty) => generate.generateWithModal(game, /** @type {import("../types").GeneratingModal} */ (generatingModal), { difficulty, genWorker }),
