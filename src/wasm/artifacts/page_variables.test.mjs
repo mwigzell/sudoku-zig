@@ -19,6 +19,11 @@ const PAINT_PROPERTY = /^(background|background-color|color|border|border-color|
  */
 const ELEMENTS = [
   { element: "M background and rule", selector: "#menu-bar", paints: { background: "--menu-bg", "border-bottom": "--menubar-rule" } },
+  {
+    element: "D outline, background and text",
+    selector: "#status-bar",
+    paints: { border: "--status-outline", background: "--status-bg", color: "--status-fg" },
+  },
   { element: "P outline", selector: "#play-pad", paints: { background: "--pad-bg", border: "--pad-outline" } },
   {
     element: "E key",
@@ -28,7 +33,7 @@ const ELEMENTS = [
 ];
 
 /** The six variables the tables mark "to add"; each must be defined in :root. */
-const REQUIRED_VARIABLES = ["--menu-bg", "--key-bg", "--menubar-rule", "--pad-outline", "--key-border", "--key-fg"];
+const REQUIRED_VARIABLES = ["--menu-bg", "--key-bg", "--menubar-rule", "--pad-outline", "--status-outline", "--key-border", "--key-fg"];
 
 /**
  * Every declaration of every rule whose selector is exactly `selector`, wherever it sits in the sheet.

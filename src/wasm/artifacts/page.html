@@ -122,10 +122,10 @@
       --key-border: var(--status-border);
       --key-fg: var(--status-fg);
       --pad-outline: #333844;
+      /* The status bar's outline starts out the pad outline's colour; it is its own variable to change apart. */
+      --status-outline: var(--pad-outline);
       /* Corner radius of the status bar and the pad. */
       --part-radius: 6px;
-      /* Status bar top and bottom line: 0px is off, 1px is on. */
-      --status-rule-width: 0px;
     }
 
     [data-theme="light"] {
@@ -456,12 +456,12 @@
       cursor: default;
     }
 
-    /* Flush with the game box's sides and square, so it has no side lines. Portrait and landscape both place it.
+    /* Flush with the game box's sides, outlined on all four with rounded corners. Portrait and landscape both place it.
        A message longer than the bar scrolls inside it, and `data-more` fades the bottom edge while text is hidden. */
     #status-bar {
       width: 100%;
       min-width: 0;
-      /* Room for the two rule lines is kept even when they are off, so the layout does not move when they come on. */
+      /* The 1px outline sits inside the height, top and bottom, so the bar takes 2px more than its content. */
       height: calc(var(--status-min-height) + 2px);
       flex: none;
       overflow-y: auto;
@@ -472,8 +472,7 @@
       /* Attached to the board: a small gutter, no air of its own. */
       margin-top: var(--pad-gap);
       margin-bottom: 0;
-      border: 0 solid var(--status-border);
-      border-block-width: var(--status-rule-width);
+      border: 1px solid var(--status-outline);
       border-radius: var(--part-radius);
       background: var(--status-bg);
       color: var(--status-fg);
@@ -1122,7 +1121,7 @@
         margin-top: var(--f-below-menu);
       }
 
-      /* The status bar sits inside the box, flush with its sides, with square corners. */
+      /* The status bar sits inside the box, flush with its sides. */
       #status-bar {
         margin-top: var(--f-v);
       }
@@ -1254,7 +1253,7 @@
       #play-pad [data-play-key="9"] { grid-area: 5 / 2; }
       #play-pad [data-play-key="0"] { grid-area: 5 / 3; }
 
-      /* Under the board and pad with no F between: height is compact. Flush with the board's left and the pad's right, square. */
+      /* Under the board and pad with no F between: height is compact. Flush with the board's left and the pad's right. */
       #status-bar {
         grid-column: 2 / 5;
         grid-row: 5;

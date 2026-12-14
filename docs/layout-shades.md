@@ -49,7 +49,7 @@ in `page.html` (a dark and a light set); this table names the variables, not the
 | Board frame | `--frame-border` | |
 | Cell lines (C) | `--line-cell` | |
 | Region lines | `--line-box` | |
-| Status bar top and bottom rule (D) | `--status-border` | off while `--status-rule-width` is 0px |
+| Status bar outline (D) | `--status-outline` | starts as `--pad-outline`'s colour |
 | Pad outline (P) | `--pad-outline` | |
 | Pad key border (E) | `--key-border` | |
 | Dropdown and dialog borders | `--overlay-border` | |
@@ -245,5 +245,5 @@ Set in `page.html`; the colours are placeholders the owner picks later.
 | Game box | none |
 | Menubar | 1px bottom rule (`--menubar-rule`) |
 | Board frame | 1px (`--frame-border`), the matrix has its own cell and region lines |
-| Status bar | top and bottom rule off: `--status-rule-width` is 0px, set it to 1px to turn them on; no side lines |
+| Status bar | 1px, `--status-outline`, rounded corners (`--part-radius`) |
 | Pad | 1px, `--pad-outline` |

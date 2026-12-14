@@ -53,8 +53,8 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
   its list: a missing entry fails the page import, no boot-ready signal arrives, and the app shows its generic "update
   WebView" text, which hides the cause. Check the log for the file.
 - `#menu-bar` has no min-width of its own; the portrait and landscape blocks set `min-width: 0`.
-- The status bar's top and bottom rule is off: `--status-rule-width` is `0px`, `1px` turns it on. Its height always includes
-  2px for the rule, so the layout does not move when it is turned on (the gate fails by 2px without it at 720x360).
+- The status bar has a 1px outline (`--status-outline`) on all four sides. Its height includes the 2px the outline takes
+  (the gate fails by 2px without it at 720x360).
 
 ## Workflow
 1. Edit with a node script or `edit` (unique strings; assert uniqueness). No `&#NNNN;` entities (standards gate): use literal chars.
