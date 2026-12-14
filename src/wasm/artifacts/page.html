@@ -275,9 +275,14 @@
       height: 1em;
       fill: none;
       stroke: currentColor;
-      stroke-width: 2;
+      stroke-width: var(--menu-icon-stroke, 2);
       stroke-linejoin: round;
       stroke-linecap: round;
+    }
+
+    /* The gear has more ink than three bars, so it takes a thinner line to look as light as the hamburger. */
+    #settings-gear .menu-icon {
+      --menu-icon-stroke: 1.5;
     }
 
     #menu-toggle:hover,
