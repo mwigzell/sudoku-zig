@@ -465,7 +465,7 @@ async function openShell(cdp, url, viewport) {
 /**
  * Measure the shell in the loaded page.
  * @param {Awaited<ReturnType<typeof connectCdp>>} cdp client
- * @returns {Promise<{ scrollHeight: number, padOverflow: number, scrollWidth: number, innerWidth: number, innerHeight: number, regions: Record<string, { top: number, left: number, bottom: number, right: number, width: number, height: number } | null> }>}
+ * @returns {Promise<{ scrollHeight: number, padOverflow: number, scrollWidth: number, innerWidth: number, innerHeight: number, icons: { menu: { width: number, height: number } | null, gear: { width: number, height: number } | null }, regions: Record<string, { top: number, left: number, bottom: number, right: number, width: number, height: number } | null> }>}
  */
 async function measure(cdp) {
   const expression = `(() => {
@@ -477,6 +477,14 @@ async function measure(cdp) {
       const r = el.getBoundingClientRect();
       regions[selector] = { top: r.top, left: r.left, bottom: r.bottom, right: r.right, width: r.width, height: r.height };
     }
+    // The menubar's two icons are drawn, not typed, so one size means one look on every font.
+    const iconSize = (selector) => {
+      const icon = document.querySelector(selector + ' svg');
+      if (!icon) return null;
+      const r = icon.getBoundingClientRect();
+      return { width: r.width, height: r.height };
+    };
+    const icons = { menu: iconSize('#menu-toggle'), gear: iconSize('#settings-gear') };
     const padBox = document.querySelector('#play-pad').getBoundingClientRect();
     const keyBottoms = [...document.querySelectorAll('#play-pad .play-pad-btn')].map((el) => el.getBoundingClientRect().bottom);
     return {
@@ -486,6 +494,7 @@ async function measure(cdp) {
       scrollWidth: scrolling.scrollWidth,
       innerWidth: window.innerWidth,
       innerHeight: window.innerHeight,
+      icons,
       regions,
     };
   })()`;
@@ -588,6 +597,20 @@ function landscapeFailures(layout, board, handedness) {
 }
 
 /**
+ * The menubar's hamburger and gear are drawn icons of one size: a missing one, or a pair that differ, is a failure.
+ * @param {{ menu: { width: number, height: number } | null, gear: { width: number, height: number } | null }} icons
+ * @returns {string[]} human-readable failures
+ */
+function menubarIconFailures(icons) {
+  const { menu, gear } = icons;
+  if (!menu || !gear) return [`the menubar icons are not both drawn as SVG (menu ${!!menu}, gear ${!!gear})`];
+  if (Math.abs(menu.width - gear.width) > EDGE_TOLERANCE_PX || Math.abs(menu.height - gear.height) > EDGE_TOLERANCE_PX) {
+    return [`the menubar icons differ in size (menu ${menu.width}x${menu.height}, gear ${gear.width}x${gear.height})`];
+  }
+  return [];
+}
+
+/**
  * Report every way the shell fails to fit one viewport — empty means it fits.
  * @param {Awaited<ReturnType<typeof measure>>} layout measured layout
  * @param {number} scrollY document scroll offset after a downward scroll
@@ -644,6 +667,7 @@ function fitFailures(layout, scrollY, bands) {
   if (layout.padOverflow > EDGE_TOLERANCE_PX) {
     failures.push(`the pad's keys hang ${layout.padOverflow.toFixed(1)}px below the pad's box: its last row is clipped`);
   }
+  failures.push(...menubarIconFailures(layout.icons));
   if (scrollY !== 0) failures.push(`document scrolls on demand (scrollY ${scrollY} after scrollTo(0, 40))`);
   // Below the board the status bar owns the space: it is centred on it, and centred on the board's column.
   const board = layout.regions["#board"];
