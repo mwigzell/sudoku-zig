@@ -96,6 +96,11 @@ public final class FileBridgeTest {
         "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"light\",\"show_region\":false,"
             + "\"warn_solvability\":false,\"auto_restore\":false,\"auto_new\":false,\"auto_save\":false}}";
 
+    /** Theme System, nothing to restore: the page takes its theme from the phone. */
+    private static final String SYSTEM_THEME_CONFIG =
+        "{\"config\":{\"difficulty\":\"easy\",\"log_level\":\"info\",\"theme\":\"system\",\"show_region\":false,"
+            + "\"warn_solvability\":false,\"auto_restore\":false,\"auto_new\":false,\"auto_save\":false}}";
+
     /** Settings bytes that cannot parse: the store refuses them, so the boot stops before it serves. */
     private static final String CORRUPT_CONFIG = "{\"config\":{";
     /**
@@ -111,6 +116,8 @@ public final class FileBridgeTest {
      * The splash can hold for several seconds (boot-ready plus the minimum), so the watch must outlast it to
      * observe the bars taking the theme after it releases. */
     private static final long LAUNCH_WATCH_MS = 30_000;
+    /** Inset from the WebView's corner for sampling the page background. */
+    private static final int CORNER_INSET_PX = 4;
     private static final int DARK_RGB_SUM = 120;
     private static final int LIGHT_RGB_SUM = 600;
     private static final Pattern MEDIA_ROW =
@@ -263,6 +270,46 @@ public final class FileBridgeTest {
     @After
     public void removeChosenNameFiles() throws IOException {
         deleteChosenNameFiles();
+    }
+
+    /** The page's background as drawn now: a pixel in the WebView's bottom-left corner, clear of the board and pad. */
+    private int pageBackgroundRgbSum() {
+        final Rect page = need(By.clazz(WEB_VIEW), UI_WAIT_MS).getVisibleBounds();
+        final Bitmap frame = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+        assertNotNull("no screenshot", frame);
+        final int sum = rgbSum(frame.getPixel(page.left + CORNER_INSET_PX, page.bottom - CORNER_INSET_PX));
+        frame.recycle();
+        return sum;
+    }
+
+    /** Poll until the page background is dark (or light), since the page applies its theme after it boots. */
+    private void awaitPageTheme(boolean dark, String when) {
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        int sum = pageBackgroundRgbSum();
+        while (SystemClock.uptimeMillis() < deadline) {
+            sum = pageBackgroundRgbSum();
+            if (dark ? sum < DARK_RGB_SUM : sum > LIGHT_RGB_SUM) return;
+            SystemClock.sleep(POLL_MS);
+        }
+        fail("the page is not " + (dark ? "dark " : "light ") + when + " (background rgb sum " + sum + ")");
+    }
+
+    /** With the app's theme on System the page follows the phone's dark mode, at launch and when the mode flips. */
+    @Test
+    public void theSystemThemeFollowsThePhonesDarkMode() throws IOException {
+        writeConfig(SYSTEM_THEME_CONFIG);
+        try {
+            sh("cmd uimode night yes\n");
+            sh("am force-stop " + APP + "\n");
+            launchApp();
+            awaitPageTheme(true, "at launch with the phone dark");
+            // A dark mode change is not in the manifest's configChanges: the page is created again with the new theme.
+            sh("cmd uimode night no\n");
+            need(By.res("board"), UI_WAIT_MS);
+            awaitPageTheme(false, "after the phone went light");
+        } finally {
+            sh("cmd uimode night no\n");
+        }
     }
 
     @Test
