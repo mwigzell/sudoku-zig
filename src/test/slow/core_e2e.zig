@@ -17,18 +17,13 @@ const board = @import("../../core/board/board.zig");
 const cell = @import("../../core/board/cell.zig");
 const styler_t = @import("../../native/ascii/styler.zig");
 const parser = @import("../../native/ascii/parser.zig");
+const menu_entry = @import("../../native/ascii/menu_entry.zig");
+const menuPick = menu_entry.menuPick;
+const settingsPick = menu_entry.settingsPick;
+const choicePick = menu_entry.choicePick;
 
 const Sudoku = shell.Sudoku;
 const Host = host_mod.Host;
-
-/// The pick that chooses `field`'s row in the terminal Settings menu, ending in `ending` ("" or "\n"). The menu
-/// numbers its rows from `config_table.rows`, so a row added there moves the numbers; tests ask the table.
-fn settingsPick(comptime field: []const u8, comptime ending: []const u8) []const u8 {
-    inline for (config_table.rows, 1..) |r, number| {
-        if (comptime std.mem.eql(u8, r.field, field)) return std.fmt.comptimePrint("{d}", .{number}) ++ ending;
-    }
-    @compileError("no Settings row for " ++ field);
-}
 
 test "core_e2e: given_empty_cell_when_filled_then_digit_lands" {
     // Arrange: fresh engine via Sudoku.init through real AsciiRenderer
@@ -78,8 +73,8 @@ test "core_e2e: given_auto_pencil_on_when_pencil_toggled_then_candidates_draw_an
     // menu -> 14 (Settings) -> the Auto Pencil row turns the setting on;
     // P toggles the Pencil switch, so candidates draw, then digits only; quit ends the loop.
     const responses = [_][]const u8{
-        "menu", "14", settingsPick("auto_pencil", ""),
-        "P",    "P",  "quit",
+        "menu", menuPick(.settings, ""), settingsPick("auto_pencil", ""),
+        "P",    "P",                     "quit",
     };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
@@ -141,10 +136,10 @@ test "core_e2e: given_open_file_when_saved_then_same_path_reused" {
     // menu → open → path → menu → save → quit (no filename line after save)
     const responses = [_][]const u8{
         "m",
-        "2",
+        menuPick(.open, ""),
         tmp_path,
         "m",
-        "1",
+        menuPick(.save, ""),
         "quit",
     };
     var host = Host.createForTest(cfg, &responses);
@@ -173,7 +168,7 @@ test "core_e2e: given_save_as_when_written_then_file_and_board_agree" {
     // Canned responses: command → dialog filename → quit
     const responses = [_][]const u8{
         "m",
-        "6",
+        menuPick(.save_as, ""),
         "test_save_as.sud",
         "quit",
     };
@@ -204,7 +199,7 @@ test "core_e2e: given_save_as_failure_when_attempted_then_current_file_kept" {
 
     const responses = [_][]const u8{
         "m",
-        "6",
+        menuPick(.save_as, ""),
         bad_path,
         "quit",
     };
@@ -234,7 +229,7 @@ test "core_e2e: given_a_game_when_new_then_board_and_history_reset" {
     const responses = [_][]const u8{
         "fill A3 7",
         "m",
-        "5", // menu → New
+        menuPick(.new, ""), // menu → New
         "2", // difficulty dialog → Medium (fresh generated puzzle)
         "2", // generated puzzle offer → Continue
         "1", // Replace file? → Replace (the new game overwrites the default file)
@@ -274,7 +269,7 @@ test "core_e2e: given_import_when_valid_then_board_loads_and_history_clears" {
     const responses = [_][]const u8{
         "fill A3 7",
         "m",
-        "3",
+        menuPick(.import, ""),
         tmp_path,
         "quit",
     };
@@ -304,7 +299,7 @@ test "core_e2e: given_import_when_invalid_then_board_and_history_intact" {
     const responses = [_][]const u8{
         "fill A3 7",
         "m",
-        "3",
+        menuPick(.import, ""),
         "/tmp/sudoku_e2e_import_fail_test.txt",
         "quit",
     };
@@ -339,7 +334,7 @@ test "core_e2e: given_export_when_run_then_one_line_file_written" {
     const responses = [_][]const u8{
         "fill A3 7",
         "m",
-        "4",
+        menuPick(.@"export", ""),
         tmp_path,
         "quit",
     };
@@ -370,7 +365,7 @@ test "core_e2e: given_copy_when_run_then_puzzle_printed_history_untouched" {
     const responses = [_][]const u8{
         "fill A3 7",
         "m",
-        "12",
+        menuPick(.copy_puzzle, ""),
         "quit",
     };
     var host = Host.createForTest(cfg, &responses);
@@ -400,7 +395,7 @@ test "core_e2e: given_export_failure_when_attempted_then_board_intact" {
     const responses = [_][]const u8{
         "fill A3 7",
         "m",
-        "4",
+        menuPick(.@"export", ""),
         "/tmp/sudoku_e2e_export_missing_dir/x.txt",
         "quit",
     };
@@ -464,7 +459,7 @@ test "core_e2e: given_open_when_ok_status_then_non_blocking_next_line_is_command
     defer gpa.free(fill_cmd);
     const responses = [_][]const u8{
         "m",
-        "2",
+        menuPick(.open, ""),
         tmp_path,
         fill_cmd,
         "quit",
@@ -581,7 +576,7 @@ test "core_e2e: given_show_region_off_when_filled_then_no_shading" {
     const col_letters = "ABCDEFGHI";
     const fill_cmd = try std.fmt.allocPrint(gpa, "fill {c}{d} 7", .{ col_letters[pick.c], pick.r + 1 });
     defer gpa.free(fill_cmd);
-    const responses = [_][]const u8{ fill_cmd, "m", "7", "quit" };
+    const responses = [_][]const u8{ fill_cmd, "m", menuPick(.show_region, ""), "quit" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -611,7 +606,7 @@ test "core_e2e: given_settings_when_difficulty_changed_then_config_persists" {
     defer std.testing.allocator.free(data_path);
 
     const cfg = config.Config.default();
-    const responses = [_][]const u8{ "menu\n", "14\n", settingsPick("difficulty", "\n"), "3\n", "quit\n" };
+    const responses = [_][]const u8{ "menu\n", menuPick(.settings, "\n"), settingsPick("difficulty", "\n"), choicePick("difficulty", "hard", "\n"), "quit\n" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -636,7 +631,7 @@ test "core_e2e: given_settings_when_warning_changed_then_config_persists" {
     defer std.testing.allocator.free(data_path);
 
     const cfg = config.Config.default();
-    const responses = [_][]const u8{ "menu\n", "14\n", settingsPick("warn_solvability", "\n"), "quit\n" };
+    const responses = [_][]const u8{ "menu\n", menuPick(.settings, "\n"), settingsPick("warn_solvability", "\n"), "quit\n" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -665,9 +660,9 @@ test "core_e2e: given_settings_when_auto_flags_changed_then_config_persists" {
     cfg.auto_new = false;
     cfg.auto_save = false;
     const responses = [_][]const u8{
-        "menu\n", "14\n", settingsPick("auto_restore", "\n"), // auto_restore on
-        "menu\n", "14\n", settingsPick("auto_new", "\n"), // auto_new on
-        "menu\n", "14\n", settingsPick("auto_save", "\n"), // auto_save on
+        "menu\n", menuPick(.settings, "\n"), settingsPick("auto_restore", "\n"), // auto_restore on
+        "menu\n", menuPick(.settings, "\n"), settingsPick("auto_new", "\n"), // auto_new on
+        "menu\n", menuPick(.settings, "\n"), settingsPick("auto_save", "\n"), // auto_save on
         "quit\n",
     };
     var host = Host.createForTest(cfg, &responses);
@@ -701,15 +696,15 @@ test "core_e2e: given_a_save_when_reopened_then_snapshot_restores" {
     // the saved snapshot; then fill A3 7 → save_as → fill A3 1 → open → quit.
     const responses = [_][]const u8{
         "m",
-        "14",
+        menuPick(.settings, ""),
         settingsPick("auto_save", ""),
         "fill A3 7",
         "m",
-        "6",
+        menuPick(.save_as, ""),
         tmp_path,
         "fill A3 1",
         "m",
-        "2",
+        menuPick(.open, ""),
         tmp_path,
         "quit",
     };
@@ -773,7 +768,7 @@ test "core_e2e: given_a_game_when_new_with_puzzle_then_board_replaced_history_cl
     const responses = [_][]const u8{
         "fill A3 7",
         "m",
-        "5",
+        menuPick(.new, ""),
         "2",
         "2", // generated puzzle offer → Continue
         "1", // Replace file? → Replace (the new game overwrites the default file)
@@ -803,7 +798,7 @@ test "core_e2e: given_a_game_when_new_without_puzzle_then_generates_at_difficult
     const responses = [_][]const u8{
         "fill A3 7",
         "m",
-        "5",
+        menuPick(.new, ""),
         "1",
         "2", // generated puzzle offer → Continue
         "1", // Replace file? → Replace (the new game overwrites the default file)
@@ -856,7 +851,7 @@ test "core_e2e: given_an_empty_cell_when_hinted_then_a_placement_is_reported" {
     // menu → 8 (Hint) → quit; the hint reports a placement sentence.
     const responses = [_][]const u8{
         "m",
-        "8",
+        menuPick(.hint, ""),
         "quit",
     };
     var host = Host.createForTest(cfg, &responses);
@@ -880,7 +875,7 @@ test "core_e2e: given_a_game_when_solved_then_board_is_complete" {
     // menu → 11 (Solve) → quit; the board is complete afterwards.
     const responses = [_][]const u8{
         "m",
-        "11",
+        menuPick(.solve, ""),
         "quit",
     };
     var host = Host.createForTest(cfg, &responses);

@@ -20,6 +20,11 @@ const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 
 const config = @import("../../core/config.zig");
 const config_table = @import("../../core/config_table.zig");
+const menu_entry = @import("menu_entry.zig");
+const MenuEntry = menu_entry.MenuEntry;
+const menuPick = menu_entry.menuPick;
+const settingsPick = menu_entry.settingsPick;
+const choicePick = menu_entry.choicePick;
 const logger = @import("../../core/logger.zig");
 const Difficulty = @import("../../core/puzzle_gen/mod.zig").Difficulty;
 const flow_step = @import("../../core/flow/step.zig");
@@ -83,6 +88,8 @@ const SAVE_AS_PROMPT = "Save as (Enter keeps the current file): ";
 const PRESS_ENTER_PROMPT = "Press Enter to continue... ";
 /// The Menu's last row: a bare Enter closes it.
 const MENU_BACK_ROW = "  Enter) Back\n";
+/// Follows the label of a Menu row whose pick is ignored for now.
+const MENU_UNAVAILABLE = " (unavailable)";
 /// Asks for a button by number; `{d}`s are the button count and the default's number.
 const CHOOSE_BUTTON_FMT = "Choose 1-{d} (Enter: {d}): ";
 
@@ -106,10 +113,11 @@ fn numberedPick(pick: []const u8, count: usize) ?usize {
     return if (n >= 1 and n <= count) n - 1 else null;
 }
 
-fn menuPickIsQuit(pick: []const u8) bool {
-    return std.mem.eql(u8, pick, "10") or
-        std.ascii.eqlIgnoreCase(pick, "q") or
-        std.ascii.eqlIgnoreCase(pick, "quit");
+/// The Menu entry a typed answer chooses: its number, or "q"/"quit" for Quit; null for anything else.
+fn menuPickEntry(pick: []const u8) ?MenuEntry {
+    const is_quit_word = std.ascii.eqlIgnoreCase(pick, "q") or std.ascii.eqlIgnoreCase(pick, "quit");
+    if (is_quit_word) return .quit;
+    return MenuEntry.fromPick(pick);
 }
 
 /// Terminal implementation of the Renderer Facade.
@@ -387,77 +395,85 @@ pub fn AsciiRenderer(StylerType: type) type {
         /// Numbered session/view submenu — file operations, view, hint, quit. Returns the
         /// picked command, or null when the player goes back (a bare Enter).
         pub fn showMenu(self: *@This(), cfg: config.Config) facade.Error!?_command.ParseCommandResult {
-            const region = comptime config_table.row("show_region");
-            const marks = comptime config_table.row("show_marks");
-            const auto_save = comptime config_table.row("auto_save");
-            const auto_save_state = auto_save.valueLabel(config_table.get(cfg, auto_save));
-            // Auto Pencil draws its own candidates, so the player's Show Pencil Marks has no pick to make.
-            const marks_available = !cfg.auto_pencil;
-            self.writer.writeAll("\nMenu:\n") catch return facade.Error.System;
-            if (cfg.auto_save) {
-                self.writer.print("  1) Save (auto: {s})\n", .{auto_save_state}) catch return facade.Error.System;
-            } else {
-                self.writer.writeAll("  1) Save\n") catch return facade.Error.System;
-            }
-            self.writer.writeAll("  2) Open\n") catch return facade.Error.System;
-            self.writer.writeAll("  3) Import\n") catch return facade.Error.System;
-            self.writer.writeAll("  4) Export\n") catch return facade.Error.System;
-            self.writer.writeAll("  5) New\n") catch return facade.Error.System;
-            self.writer.writeAll("  6) Save As\n") catch return facade.Error.System;
-            self.writer.print("  7) {s} ({s})\n", .{ region.label, region.valueLabel(config_table.get(cfg, region)) }) catch return facade.Error.System;
-            self.writer.writeAll("  8) Hint\n") catch return facade.Error.System;
-            self.writer.writeAll("  9) About\n") catch return facade.Error.System;
-            self.writer.writeAll("  10) Quit\n") catch return facade.Error.System;
-            if (self.can_solve) {
-                self.writer.writeAll("  11) Solve\n") catch return facade.Error.System;
-            } else {
-                self.writer.writeAll("  11) Solve (unavailable)\n") catch return facade.Error.System;
-            }
-            self.writer.writeAll("  12) Copy puzzle\n") catch return facade.Error.System;
-            self.writer.writeAll("  13) Paste puzzle\n") catch return facade.Error.System;
-            self.writer.writeAll("  14) Settings\n") catch return facade.Error.System;
-            if (marks_available) {
-                self.writer.print("  15) {s} ({s})\n", .{ marks.label, marks.valueLabel(config_table.get(cfg, marks)) }) catch return facade.Error.System;
-            } else {
-                self.writer.print("  15) {s} (unavailable)\n", .{marks.label}) catch return facade.Error.System;
-            }
-            self.writer.writeAll(MENU_BACK_ROW ++ "> ") catch return facade.Error.System;
+            self.drawMenu(cfg) catch return facade.Error.System;
 
             const pick = self.readLine() catch return facade.Error.System;
             defer self.allocator.free(pick);
 
             if (pick.len == 0) return null;
 
-            if (std.mem.eql(u8, pick, "1")) return .{ .valid = _command.Command{ .save = .{ .path = null } } };
-            if (std.mem.eql(u8, pick, "2")) return .{ .valid = _command.Command{ .open = .{ .path = null } } };
-            if (std.mem.eql(u8, pick, "3")) return .{ .valid = _command.Command{ .import = .{ .path = null } } };
-            if (std.mem.eql(u8, pick, "4")) return .{ .valid = _command.Command{ .@"export" = .{ .path = null } } };
-            if (std.mem.eql(u8, pick, "5")) return .{ .valid = _command.Command{ .new = .{ .puzzle = null } } };
-            if (std.mem.eql(u8, pick, "6")) return .{ .valid = _command.Command{ .save_as = .{ .path = null } } };
-            if (std.mem.eql(u8, pick, "7")) return .{ .valid = .{ .set_config = config_table.toggle(cfg, region) } };
-            if (std.mem.eql(u8, pick, "8")) {
-                return .{ .valid = .{ .hint = .{} } };
-            }
-            if (std.mem.eql(u8, pick, "9")) {
-                try self.showAbout();
+            const entry = menuPickEntry(pick) orelse {
+                try self.acknowledge("invalid menu choice");
                 return try self.showMenu(cfg);
+            };
+            return try self.runMenuEntry(entry, cfg);
+        }
+
+        /// Writes the Menu: one numbered row per `MenuEntry`, then the Back row and the prompt.
+        fn drawMenu(self: *@This(), cfg: config.Config) Io.Writer.Error!void {
+            try self.writer.writeAll("\nMenu:\n");
+            for (std.enums.values(MenuEntry)) |entry| {
+                try self.writer.print("  {d}) {s}", .{ entry.number(), entry.label() });
+                try self.writeMenuDetail(entry, cfg);
+                try self.writer.writeAll("\n");
             }
-            if (menuPickIsQuit(pick)) return .{ .valid = _command.Command.quit };
-            if (std.mem.eql(u8, pick, "11")) {
-                if (!self.can_solve) return try self.showMenu(cfg);
-                return .{ .valid = _command.Command{ .solve_for_me = {} } };
+            try self.writer.writeAll(MENU_BACK_ROW ++ "> ");
+        }
+
+        /// Writes what follows an entry's label when its row depends on state; most rows have none.
+        fn writeMenuDetail(self: *@This(), entry: MenuEntry, cfg: config.Config) Io.Writer.Error!void {
+            switch (entry) {
+                .save => if (cfg.auto_save) {
+                    const auto_save = comptime config_table.row("auto_save");
+                    const state = auto_save.valueLabel(config_table.get(cfg, auto_save));
+                    try self.writer.print(" (auto: {s})", .{state});
+                },
+                .show_region => {
+                    const region = comptime config_table.row("show_region");
+                    try self.writer.print(" ({s})", .{region.valueLabel(config_table.get(cfg, region))});
+                },
+                .solve => if (!self.can_solve) try self.writer.writeAll(MENU_UNAVAILABLE),
+                // Auto Pencil draws its own candidates, so the player's Show Pencil Marks has no pick to make.
+                .pencil_marks => if (cfg.auto_pencil) {
+                    try self.writer.writeAll(MENU_UNAVAILABLE);
+                } else {
+                    const marks = comptime config_table.row("show_marks");
+                    try self.writer.print(" ({s})", .{marks.valueLabel(config_table.get(cfg, marks))});
+                },
+                else => {},
             }
-            if (std.mem.eql(u8, pick, "12")) return .{ .valid = _command.Command{ .copy = {} } };
-            if (std.mem.eql(u8, pick, "13")) return .{ .valid = _command.Command{ .paste = .{ .line = null } } };
-            if (std.mem.eql(u8, pick, "14")) {
-                return try self.showSettingsMenu(cfg);
+        }
+
+        /// Carries out the picked entry: its command, or a sub-dialog; an unavailable entry redraws the Menu.
+        fn runMenuEntry(self: *@This(), entry: MenuEntry, cfg: config.Config) facade.Error!?_command.ParseCommandResult {
+            const region = comptime config_table.row("show_region");
+            const marks = comptime config_table.row("show_marks");
+            switch (entry) {
+                .save => return .{ .valid = _command.Command{ .save = .{ .path = null } } },
+                .open => return .{ .valid = _command.Command{ .open = .{ .path = null } } },
+                .import => return .{ .valid = _command.Command{ .import = .{ .path = null } } },
+                .@"export" => return .{ .valid = _command.Command{ .@"export" = .{ .path = null } } },
+                .new => return .{ .valid = _command.Command{ .new = .{ .puzzle = null } } },
+                .save_as => return .{ .valid = _command.Command{ .save_as = .{ .path = null } } },
+                .show_region => return .{ .valid = .{ .set_config = config_table.toggle(cfg, region) } },
+                .hint => return .{ .valid = .{ .hint = .{} } },
+                .about => {
+                    try self.showAbout();
+                    return try self.showMenu(cfg);
+                },
+                .quit => return .{ .valid = _command.Command.quit },
+                .solve => {
+                    if (!self.can_solve) return try self.showMenu(cfg);
+                    return .{ .valid = _command.Command{ .solve_for_me = {} } };
+                },
+                .copy_puzzle => return .{ .valid = _command.Command{ .copy = {} } },
+                .paste_puzzle => return .{ .valid = _command.Command{ .paste = .{ .line = null } } },
+                .settings => return try self.showSettingsMenu(cfg),
+                .pencil_marks => {
+                    if (cfg.auto_pencil) return try self.showMenu(cfg);
+                    return .{ .valid = .{ .set_config = config_table.toggle(cfg, marks) } };
+                },
             }
-            if (std.mem.eql(u8, pick, "15")) {
-                if (!marks_available) return try self.showMenu(cfg);
-                return .{ .valid = .{ .set_config = config_table.toggle(cfg, marks) } };
-            }
-            try self.acknowledge("invalid menu choice");
-            return try self.showMenu(cfg);
         }
 
         /// Help/About — product metadata with acknowledgement.
@@ -874,7 +890,7 @@ test "getCommandInput: New opens the difficulty dialog; the pick rides the comma
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
     var s = styler.PlainStyler{};
-    const responses = [_][]const u8{ "m\n", "5\n", "1\n" };
+    const responses = [_][]const u8{ "m\n", menuPick(.new, "\n"), "1\n" };
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -925,7 +941,7 @@ test "getCommandInput: New dialog rejects retired pick slots beyond the three di
     defer aw.deinit();
     var s = styler.PlainStyler{};
     // Difficulty dialog only accepts 1-3; an invalid difficulty choice must be rejected.
-    const responses = [_][]const u8{ "m\n", "5\n", "4\n" };
+    const responses = [_][]const u8{ "m\n", menuPick(.new, "\n"), "4\n" };
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -1060,7 +1076,7 @@ test "getCommandInput: save never prompts; core names the target" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
     var s = styler.PlainStyler{};
-    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", "1\n", "m\n", "1\n" });
+    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", menuPick(.save, "\n"), "m\n", menuPick(.save, "\n") });
     defer renderer.deinit();
     var names: [_command.Commands.len][]const u8 = undefined;
     const count = save_legend.getNames(&names);
@@ -1091,7 +1107,7 @@ test "getCommandInput: save as carries the typed path, or none for core's sugges
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
     var s = styler.PlainStyler{};
-    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", "6\n", "mine.sud\n", "m\n", "6\n", "\n" });
+    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", menuPick(.save_as, "\n"), "mine.sud\n", "m\n", menuPick(.save_as, "\n"), "\n" });
     defer renderer.deinit();
     var names: [_command.Commands.len][]const u8 = undefined;
     const count = save_legend.getNames(&names);
@@ -1105,7 +1121,7 @@ test "getCommandInput: open carries the typed path" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
     var s = styler.PlainStyler{};
-    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", "2\n", "game.sud\n" });
+    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", menuPick(.open, "\n"), "game.sud\n" });
     defer renderer.deinit();
     var names: [_command.Commands.len][]const u8 = undefined;
     const count = save_legend.getNames(&names);
@@ -1118,7 +1134,7 @@ test "getCommandInput: paste carries the typed puzzle" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
     var s = styler.PlainStyler{};
-    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", "13\n", line ++ "\n" });
+    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", menuPick(.paste_puzzle, "\n"), line ++ "\n" });
     defer renderer.deinit();
     var names: [_command.Commands.len][]const u8 = undefined;
     const count = save_legend.getNames(&names);
@@ -1172,7 +1188,7 @@ test "showMenu: quit pick returns quit command" {
     defer aw.deinit();
 
     var s = styler.PlainStyler{};
-    const responses = [_][]const u8{"10\n"};
+    const responses = [_][]const u8{menuPick(.quit, "\n")};
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -1195,7 +1211,7 @@ test "showMenu: paste pick returns paste command with null line" {
     defer aw.deinit();
 
     var s = styler.PlainStyler{};
-    const responses = [_][]const u8{"13\n"};
+    const responses = [_][]const u8{menuPick(.paste_puzzle, "\n")};
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -1221,7 +1237,7 @@ test "showMenu: copy pick returns copy command" {
     defer aw.deinit();
 
     var s = styler.PlainStyler{};
-    const responses = [_][]const u8{"12\n"};
+    const responses = [_][]const u8{menuPick(.copy_puzzle, "\n")};
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -1244,7 +1260,7 @@ test "showMenu: import pick returns import command with null path" {
     defer aw.deinit();
 
     var s = styler.PlainStyler{};
-    const responses = [_][]const u8{"3\n"};
+    const responses = [_][]const u8{menuPick(.import, "\n")};
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -1269,7 +1285,7 @@ test "showMenu: solve pick is ignored when unavailable" {
     defer aw.deinit();
 
     var s = styler.PlainStyler{};
-    const responses = [_][]const u8{ "11\n", "10\n" };
+    const responses = [_][]const u8{ menuPick(.solve, "\n"), menuPick(.quit, "\n") };
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -1295,7 +1311,7 @@ test "showMenu: solve pick returns solve when available" {
     defer aw.deinit();
 
     var s = styler.PlainStyler{};
-    const responses = [_][]const u8{"11\n"};
+    const responses = [_][]const u8{menuPick(.solve, "\n")};
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -1342,7 +1358,7 @@ test "showMenu: invalid pick re-shows menu until valid choice" {
     defer aw.deinit();
 
     var s = styler.PlainStyler{};
-    const responses = [_][]const u8{ "x\n", "\n", "10\n" };
+    const responses = [_][]const u8{ "x\n", "\n", menuPick(.quit, "\n") };
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -1370,7 +1386,7 @@ test "showMenu: hint pick is board-wide (core picks the cell)" {
     defer aw.deinit();
 
     var s = styler.PlainStyler{};
-    const responses = [_][]const u8{"8\n"};
+    const responses = [_][]const u8{menuPick(.hint, "\n")};
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -1398,7 +1414,7 @@ test "showMenu: Show Region flips the field with set_config" {
     defer aw.deinit();
 
     var s = styler.PlainStyler{};
-    const responses = [_][]const u8{"7\n"};
+    const responses = [_][]const u8{menuPick(.show_region, "\n")};
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -1424,7 +1440,7 @@ test "showMenu: Settings lists every config table row; an on/off row flips its f
     defer aw.deinit();
 
     var s = styler.PlainStyler{};
-    const responses = [_][]const u8{ "14\n", "1\n" };
+    const responses = [_][]const u8{ menuPick(.settings, "\n"), settingsPick("warn_solvability", "\n") };
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -1454,7 +1470,7 @@ test "showMenu: the test-only Config field is listed in Settings and set like an
     var pick_buf: [8]u8 = undefined;
     // The test build's row is appended after the app's rows, so it is the last Settings entry.
     const pick = try std.fmt.bufPrint(&pick_buf, "{d}\n", .{config_table.rows.len});
-    var renderer = scriptedRenderer(&aw, &s, &.{ "14\n", pick });
+    var renderer = scriptedRenderer(&aw, &s, &.{ menuPick(.settings, "\n"), pick });
 
     const result = (try renderer.showMenu(test_cfg)).?;
     try std.testing.expectEqualStrings("test_probe", result.valid.set_config.field);
@@ -1466,7 +1482,7 @@ test "showMenu: Settings offers a choice row's choices and sends the picked name
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
     var s = styler.PlainStyler{};
-    var renderer = scriptedRenderer(&aw, &s, &.{ "14\n", "4\n", "2\n" });
+    var renderer = scriptedRenderer(&aw, &s, &.{ menuPick(.settings, "\n"), settingsPick("theme", "\n"), choicePick("theme", "light", "\n") });
 
     const result = (try renderer.showMenu(test_cfg)).?;
     try std.testing.expectEqualStrings("theme", result.valid.set_config.field);
@@ -1475,15 +1491,15 @@ test "showMenu: Settings offers a choice row's choices and sends the picked name
     const dark = theme.choiceLabel("dark").?;
     const written = aw.writer.buffered();
     var buf: [64]u8 = undefined;
-    try std.testing.expect(std.mem.indexOf(u8, written, try std.fmt.bufPrint(&buf, "4) {s} ({s})", .{ theme.label, dark })) != null);
-    try std.testing.expect(std.mem.indexOf(u8, written, try std.fmt.bufPrint(&buf, "3) {s}", .{dark})) != null);
+    try std.testing.expect(std.mem.indexOf(u8, written, try std.fmt.bufPrint(&buf, "{s}) {s} ({s})", .{ settingsPick("theme", ""), theme.label, dark })) != null);
+    try std.testing.expect(std.mem.indexOf(u8, written, try std.fmt.bufPrint(&buf, "{s}) {s}", .{ choicePick("theme", "dark", ""), dark })) != null);
 }
 
 test "getCommandInput: a bare Enter in Settings leaves the menu quietly" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
     var s = styler.PlainStyler{};
-    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", "14\n", "\n" });
+    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", menuPick(.settings, "\n"), "\n" });
     defer renderer.deinit();
     var names: [_command.Commands.len][]const u8 = undefined;
     const count = save_legend.getNames(&names);
@@ -1505,7 +1521,7 @@ test "getCommandInput: a bare Enter in a choice list leaves the menu and sends n
     defer aw.deinit();
     var s = styler.PlainStyler{};
     // Settings → Theme → a bare Enter at the choice list.
-    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", "14\n", "4\n", "\n" });
+    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", menuPick(.settings, "\n"), settingsPick("theme", "\n"), "\n" });
     defer renderer.deinit();
     var names: [_command.Commands.len][]const u8 = undefined;
     const count = save_legend.getNames(&names);
@@ -1527,7 +1543,7 @@ test "showMenu: a number past the last Settings row is refused" {
     var buf: [32]u8 = undefined;
     const past_last = try std.fmt.bufPrint(&buf, "{d}\n", .{config_table.rows.len + 1});
     // The refusal's acknowledgement reads a line of its own before Settings is drawn again.
-    var renderer = scriptedRenderer(&aw, &s, &.{ "14\n", past_last, "\n", "\n" });
+    var renderer = scriptedRenderer(&aw, &s, &.{ menuPick(.settings, "\n"), past_last, "\n", "\n" });
 
     try std.testing.expect((try renderer.showMenu(test_cfg)) == null);
     const written = aw.writer.buffered();
@@ -1539,8 +1555,9 @@ test "showMenu: a number past a choice list's last choice is refused" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
     var s = styler.PlainStyler{};
+    const past_last_choice = std.fmt.comptimePrint("{d}\n", .{comptime config_table.row("theme").kind.choices.len + 1});
     // The refusal's acknowledgement reads a line of its own before the choice list is drawn again.
-    var renderer = scriptedRenderer(&aw, &s, &.{ "14\n", "4\n", "9\n", "\n", "\n" });
+    var renderer = scriptedRenderer(&aw, &s, &.{ menuPick(.settings, "\n"), settingsPick("theme", "\n"), past_last_choice, "\n", "\n" });
 
     try std.testing.expect((try renderer.showMenu(test_cfg)) == null);
     const written = aw.writer.buffered();
@@ -1552,7 +1569,7 @@ test "showMenu: Show Pencil Marks shows its state and toggles the setting" {
     defer aw.deinit();
 
     var s = styler.PlainStyler{};
-    const responses = [_][]const u8{"15\n"};
+    const responses = [_][]const u8{menuPick(.pencil_marks, "\n")};
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -1567,7 +1584,7 @@ test "showMenu: Show Pencil Marks shows its state and toggles the setting" {
     try std.testing.expectEqualStrings("show_marks", result.valid.set_config.field);
     try std.testing.expect(!result.valid.set_config.value.on);
     var buf: [64]u8 = undefined;
-    const marks_row = try std.fmt.bufPrint(&buf, "15) {s} ({s})", .{ config_table.row("show_marks").label, config_table.ON_LABEL });
+    const marks_row = try std.fmt.bufPrint(&buf, "{d}) {s} ({s})", .{ MenuEntry.pencil_marks.number(), config_table.row("show_marks").label, config_table.ON_LABEL });
     try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), marks_row) != null);
 }
 
@@ -1577,7 +1594,7 @@ test "showMenu: Show Pencil Marks reads unavailable and its pick is ignored whil
 
     var s = styler.PlainStyler{};
     // The ignored pick falls through to Quit, so the menu is not merely re-drawn.
-    const responses = [_][]const u8{ "15\n", "10\n" };
+    const responses = [_][]const u8{ menuPick(.pencil_marks, "\n"), menuPick(.quit, "\n") };
     const source: input_source.ReaderSource = .{
         .mock = input_source.MockSource.init(std.testing.allocator, &responses),
     };
@@ -1596,7 +1613,7 @@ test "showMenu: Show Pencil Marks reads unavailable and its pick is ignored whil
         .error_msg => try std.testing.expect(false),
     }
     var buf: [64]u8 = undefined;
-    const marks_row = try std.fmt.bufPrint(&buf, "15) {s} (unavailable)", .{config_table.row("show_marks").label});
+    const marks_row = try std.fmt.bufPrint(&buf, "{d}) {s} (unavailable)", .{ MenuEntry.pencil_marks.number(), config_table.row("show_marks").label });
     const written = aw.writer.buffered();
     try std.testing.expect(std.mem.indexOf(u8, written, marks_row) != null);
     try std.testing.expect(std.mem.indexOf(u8, written, "invalid menu choice") == null);
@@ -1670,4 +1687,50 @@ test "render: region shading when selection provided" {
 test "renderer prompt messages read as sentences" {
     const sentence = @import("../../test/sentence.zig");
     try sentence.expectSentence(NO_COMMANDS_MSG);
+}
+
+/// One Menu row as the player sees it: the entry's number from `MenuEntry`, the text spelled out here.
+fn menuRow(comptime entry: MenuEntry, comptime text: []const u8) []const u8 {
+    return std.fmt.comptimePrint("  {d}) {s}\n", .{ comptime entry.number(), text });
+}
+
+test "showMenu: every row reads as pinned in every state" {
+    inline for (.{ false, true }) |auto_save| inline for (.{ false, true }) |solve| inline for (.{ false, true }) |auto_pencil| {
+        var aw = Io.Writer.Allocating.init(std.testing.allocator);
+        defer aw.deinit();
+        var s = styler.PlainStyler{};
+        var renderer = scriptedRenderer(&aw, &s, &.{"\n"});
+        renderer.can_solve = solve;
+        var cfg = test_cfg;
+        cfg.auto_save = auto_save;
+        cfg.auto_pencil = auto_pencil;
+
+        try std.testing.expect((try renderer.showMenu(cfg)) == null);
+
+        const save_text = if (auto_save) "Save (auto: On)" else "Save";
+        const solve_text = if (solve) "Solve" else "Solve (unavailable)";
+        const marks_text = if (auto_pencil) "Pencil Marks (unavailable)" else "Pencil Marks (On)";
+        const expected_rows = [_][]const u8{
+            menuRow(.save, save_text),
+            menuRow(.open, "Open"),
+            menuRow(.import, "Import"),
+            menuRow(.@"export", "Export"),
+            menuRow(.new, "New"),
+            menuRow(.save_as, "Save As"),
+            menuRow(.show_region, "Show Region (Off)"),
+            menuRow(.hint, "Hint"),
+            menuRow(.about, "About"),
+            menuRow(.quit, "Quit"),
+            menuRow(.solve, solve_text),
+            menuRow(.copy_puzzle, "Copy puzzle"),
+            menuRow(.paste_puzzle, "Paste puzzle"),
+            menuRow(.settings, "Settings"),
+            menuRow(.pencil_marks, marks_text),
+        };
+        const written = aw.writer.buffered();
+        try std.testing.expect(std.mem.startsWith(u8, written, "\nMenu:\n"));
+        try std.testing.expect(std.mem.endsWith(u8, written, MENU_BACK_ROW ++ "> "));
+        // A row in the wrong order or state would not sit on a line of its own.
+        for (expected_rows) |row| try std.testing.expect(std.mem.indexOf(u8, written, row) != null);
+    };
 }

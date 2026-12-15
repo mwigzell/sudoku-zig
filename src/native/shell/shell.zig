@@ -256,6 +256,7 @@ const board = @import("../../core/board/board.zig");
 const cell = @import("../../core/board/cell.zig");
 const styler_t = @import("../ascii/styler.zig");
 const ascii_renderer = @import("../ascii/renderer.zig");
+const menuPick = @import("../ascii/menu_entry.zig").menuPick;
 
 const config_store = @import("../../core/config_store.zig");
 const save_defaults = @import("../../core/save_defaults.zig");
@@ -358,7 +359,7 @@ test "new shows core's generation progress through the renderer" {
         .log_level = .info,
     };
     // The empty answer takes the Continue default on the generated-puzzle offer.
-    const responses = [_][]const u8{ "m", "5", "1", "", "quit" };
+    const responses = [_][]const u8{ "m", menuPick(.new, ""), "1", "", "quit" };
     var host = host_mod.Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -384,7 +385,7 @@ test "new command with auto_save enabled does not print saved-to status" {
 
     const responses = [_][]const u8{
         "m",
-        "5",
+        menuPick(.new, ""),
         "2",
         "",
         "quit",
@@ -410,7 +411,7 @@ test "save as to a typed path shows its saved-to status after the later flows ru
     defer std.Io.Dir.deleteFileAbsolute(io, tmp_path) catch {};
 
     const cfg = config.Config.default();
-    const responses = [_][]const u8{ "m", "6", tmp_path ++ "\n", "quit" };
+    const responses = [_][]const u8{ "m", menuPick(.save_as, ""), tmp_path ++ "\n", "quit" };
     var host = host_mod.Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -429,7 +430,7 @@ test "save as to a typed path shows its saved-to status after the later flows ru
 test "menu save while autosave is on writes nothing and says why" {
     var cfg = config.Config.default();
     cfg.auto_save = true;
-    const responses = [_][]const u8{ "m", "1", "quit" };
+    const responses = [_][]const u8{ "m", menuPick(.save, ""), "quit" };
     var host = host_mod.Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -1039,7 +1040,7 @@ test "autosave: successful open updates current_file pointer" {
     defer std.heap.page_allocator.free(save_buf);
     try setup_transport.write(setup_transport.context, tmp_path, save_buf);
 
-    const responses = [_][]const u8{ "m", "2", tmp_path, "quit" };
+    const responses = [_][]const u8{ "m", menuPick(.open, ""), tmp_path, "quit" };
     var host = host_mod.Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
