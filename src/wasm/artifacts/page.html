@@ -361,7 +361,6 @@
       z-index: 5;
       display: flex;
       flex-direction: column;
-      min-width: var(--menu-panel-min-width, 10rem);
       margin: 0;
       padding: 0.25rem 0;
       border: 1px solid var(--overlay-border);
@@ -1080,11 +1079,6 @@
       }
 
       @media (orientation: portrait) {
-        :root {
-          /* Help is the last title; at 10rem its panel ends 2px past a 360px screen. */
-          --menu-panel-min-width: 9rem;
-        }
-
         .menu-trigger {
           padding: 0.45rem calc(0.55rem * var(--menu-title-scale, 1));
         }
