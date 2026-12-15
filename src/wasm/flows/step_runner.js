@@ -303,9 +303,9 @@ async function stepThrough(game, first, handlers) {
         break;
       }
       case STEP_GENERATED_READY: {
-        // Core names the answer index of each button; the handler reports which one the player pressed.
+        // Core names the answer index of each button (step.cancel, step.retry, step.continue); the handler reports which one the player pressed.
         const choice = await handlers.generatedReady(step);
-        step = game.flowNext({ input: INPUT_PRESSED, index: choice === "retry" ? step.retry : step.continue });
+        step = game.flowNext({ input: INPUT_PRESSED, index: step[choice] });
         break;
       }
       case STEP_FORGET_LOCATOR: {

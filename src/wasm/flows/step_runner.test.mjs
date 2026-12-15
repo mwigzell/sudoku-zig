@@ -1,6 +1,7 @@
 // step_runner.test.mjs — core save/autosave/startup/command flows driven through the web step runner (real wasm).
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as stepRunnerMod from "./step_runner.js";
 import * as clientLog from "../client_log.js";
 import * as hostApi from "../host_api.js";
@@ -397,6 +398,24 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   await stepRunner.runFlow(await loadGame({ auto_new: true, difficulty: "medium" }), { flow: stepRunner.FLOW_STARTUP }, retried);
   assert.deepEqual(retried.log.slice(0, 2), [["generate", "medium"], ["generate", "medium"]]);
   assert.notEqual(retried.log[2][1], WELCOME);
+
+  // Cancel on the offered puzzle drops it: startup ends on the idle board.
+  const dropped = startupRecorder({ generated: { ok: true, line } });
+  dropped.generatedReady = () => "cancel";
+  await stepRunner.runFlow(await loadGame({ auto_new: true }), { flow: stepRunner.FLOW_STARTUP }, dropped);
+  assert.deepEqual(dropped.log, [["generate", "easy"], ["show", WELCOME, null]]);
+
+  // The page's Generating buttons are matched to core's offer by label, so their text must be core's labels.
+  let offered = null;
+  const probe = startupRecorder({ generated: { ok: true, line } });
+  probe.generatedReady = (step) => {
+    offered = step;
+    return "continue";
+  };
+  await stepRunner.runFlow(await loadGame({ auto_new: true }), { flow: stepRunner.FLOW_STARTUP }, probe);
+  const pageHtml = readFileSync(new URL("../artifacts/page.html", import.meta.url), "utf8");
+  const pageLabels = [...pageHtml.matchAll(/id="generating-modal-(?:cancel|retry|continue)"[^>]*>([^<]*)</g)].map((m) => m[1]);
+  assert.deepEqual(pageLabels, offered.enabled);
 
   const failed = startupRecorder({ generated: { ok: false } });
   const outcome = await stepRunner.runFlow(await loadGame({ auto_new: true }), { flow: stepRunner.FLOW_STARTUP }, failed);

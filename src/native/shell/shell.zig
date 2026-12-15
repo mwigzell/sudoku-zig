@@ -306,7 +306,7 @@ const DeterministicFacade = struct {
             yes = self.replace_answers[self.replace_idx];
             self.replace_idx += 1;
         }
-        return if (yes) flow_mod.step.QUESTION_OK else flow_mod.step.QUESTION_CANCEL;
+        return if (yes) prompt.defaultAnswer() else prompt.dismissAnswer() orelse 0;
     }
 
     /// Feeds pre-scripted command results into Sudoku.turn for deterministic flow tests.
@@ -586,6 +586,42 @@ test "startup: an accepted new game is written and shows core's saved-to line be
     try std.testing.expectEqual(@as(usize, 2), facade_impl.replace_prompts);
     try std.testing.expectEqualStrings(std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{MemoryTransport.DIR ++ "/startup.sud"}), facade_impl.last_render_msg.?);
     try std.testing.expect(!app.engine.state.board.isSolved());
+}
+
+test "startup: cancelling the offered new game keeps the restored game and writes nothing" {
+    const test_defaults = @import("../../test/config_defaults.zig");
+    const solved_line = "534678912672195348198342567859761423426853791713924856961537284287419635345286179";
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+
+    var transport = MemoryTransport.init(std.testing.allocator);
+    defer transport.deinit();
+    var solved = try game_engine.GameEngine.init(solved_line, test_defaults.testConfigDefaults());
+    defer solved.deinit();
+    const bytes = try solved.toSaveFormat(std.testing.allocator);
+    defer std.testing.allocator.free(bytes);
+    try transport.put(MemoryTransport.DIR ++ "/startup.sud", bytes);
+
+    var cfg = test_defaults.testConfigDefaults();
+    cfg.auto_restore = true;
+    cfg.auto_new = true;
+    cfg.auto_save = true;
+    // Yes to "start a new game" on the solved restore; then no (dismiss) on the offer is Cancel.
+    var facade_impl = DeterministicFacade{ .steps = &[_]command.ParseCommandResult{}, .replace_answers = &[_]bool{ true, false } };
+    var out = std.Io.Writer.Allocating.init(std.testing.allocator);
+    defer out.deinit();
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport.asTransport(), &out.writer, storage_mod.ConfigPersist.init(io, data_path));
+    defer app.deinit();
+
+    try app.runStartupFlow(SaveHandle.other("startup.sud"));
+
+    try std.testing.expectEqual(@as(usize, 2), facade_impl.replace_prompts);
+    try std.testing.expect(app.engine.state.board.isSolved());
+    const saved_to = std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{MemoryTransport.DIR ++ "/startup.sud"});
+    try std.testing.expect(!std.mem.eql(u8, saved_to, facade_impl.last_render_msg orelse ""));
 }
 
 test "startup restores the game and follows the kinds stored in config.json" {

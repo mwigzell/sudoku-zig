@@ -468,9 +468,9 @@ const createElement = (tag) => ({
   select() {},
 });
 
-/** A generating dialog answered from the scenario's answers: yes presses Continue, no presses Retry. */
-function scriptedModal(answers) {
-  return { ...generatingModalStub(), waitForContinue: async () => ((answers.shift() ?? true) ? "continue" : "retry") };
+/** A generating dialog answered from the scenario's `offer_answers` (Continue once they run out). */
+function scriptedModal(offerAnswers) {
+  return { ...generatingModalStub(), waitForContinue: async () => offerAnswers.shift() ?? "continue" };
 }
 
 /** First empty cell and the lowest digit that does not repeat in its row, column or box. */
@@ -534,7 +534,7 @@ async function launch(platform, cfg, world, ui) {
     fetchFn: world.fetchFn,
     statusEl: ui.statusEl,
     promptDialog: ui.promptDialog,
-    generatingModal: scriptedModal(ui.answers),
+    generatingModal: scriptedModal(ui.offerAnswers),
     win,
     doc,
     clipboard,
@@ -753,8 +753,10 @@ async function runScenario(scenario, platform) {
   const cfg = { theme: NATIVE_DEFAULT_THEME, ...scenario.config };
   const world = await makeWorld(scenario);
   const answers = [...(scenario.answers ?? [])];
+  const offerAnswers = [...(scenario.offer_answers ?? [])];
   const ui = {
     answers,
+    offerAnswers,
     statusEl: { textContent: "", className: "" },
     promptDialog: {
       show: async (step) => {
@@ -777,11 +779,13 @@ async function runScenario(scenario, platform) {
       run.recorder.recording = false;
       // The setup New is not part of the scenario: it must not consume the scenario's answers.
       const scenarioAnswers = answers.splice(0);
+      const scenarioOfferAnswers = offerAnswers.splice(0);
       const generatePuzzle = run.game.generatePuzzle;
       run.game.generatePuzzle = () => ({ ok: true, line: scenario.puzzle_line });
       await stepRunner.runCommand(run.game, { action: "new", difficulty: "easy" }, run.steps);
       run.game.generatePuzzle = generatePuzzle;
       answers.push(...scenarioAnswers);
+      offerAnswers.push(...scenarioOfferAnswers);
       run.recorder.recording = true;
       world.written.length = 0;
     }

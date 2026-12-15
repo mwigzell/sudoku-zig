@@ -213,9 +213,9 @@ pub const GeneratingDialog = struct {
         return .{ .cancel = true, .retry = false, .@"continue" = false };
     }
 
-    /// Once a puzzle is ready Cancel is grey; Retry and Continue work.
+    /// Once a puzzle is ready all three work: Cancel drops the puzzle, Retry generates another, Continue loads it.
     pub fn ready() GeneratingDialog {
-        return .{ .cancel = false, .retry = true, .@"continue" = true };
+        return .{ .cancel = true, .retry = true, .@"continue" = true };
     }
 
     /// The labels of the enabled buttons, in dialog order, written into `out`; returns the used part.
@@ -246,8 +246,18 @@ pub const GENERATED_RETRY_LABEL: []const u8 = "Retry";
 /// Label of the Generating dialog's Continue button.
 pub const GENERATED_CONTINUE_LABEL: []const u8 = "Continue";
 
-/// Index of Retry among the buttons of `GeneratedReady.prompt()`; Continue follows it.
-const PROMPT_RETRY_INDEX: usize = 0;
+/// The ready dialog's enabled buttons' labels in dialog order, filled at compile time for `GeneratedReady.prompt()`;
+/// only the first `READY_LABEL_COUNT` are set.
+const READY_LABELS: [GENERATING_BUTTON_COUNT][]const u8 = blk: {
+    var out: [GENERATING_BUTTON_COUNT][]const u8 = undefined;
+    _ = GeneratingDialog.ready().enabledLabels(&out);
+    break :blk out;
+};
+/// How many of `READY_LABELS` the ready dialog enables.
+const READY_LABEL_COUNT: usize = blk: {
+    var out: [GENERATING_BUTTON_COUNT][]const u8 = undefined;
+    break :blk GeneratingDialog.ready().enabledLabels(&out).len;
+};
 
 /// The puzzle on offer after generation, with the dialog's enabled buttons.
 pub const GeneratedReady = struct {
@@ -256,19 +266,29 @@ pub const GeneratedReady = struct {
     /// The buttons the player can press.
     dialog: GeneratingDialog,
 
-    /// The offer as a prompt for a front end with no Generating modal: the enabled buttons (see `GeneratingDialog.ready`), Retry then Continue.
+    /// The offer as a prompt for a front end with no Generating modal: the buttons `GeneratingDialog.ready`
+    /// enables, in dialog order (Cancel, Retry, Continue); dismissing answers Cancel.
     pub fn prompt() PromptMessage {
         return .{
             .type = .information,
             .title = puzzle_gen.GENERATING_TITLE,
             .text = puzzle_gen.GENERATING_DONE_MSG,
-            .buttons = &.{ GENERATED_RETRY_LABEL, GENERATED_CONTINUE_LABEL },
+            .buttons = READY_LABELS[0..READY_LABEL_COUNT],
+            .cancel = GENERATED_CANCEL,
         };
     }
 
-    /// The dialog answer (`GENERATED_RETRY` or `GENERATED_CONTINUE`) for the button index pressed on `prompt()`.
+    /// The dialog answer (`GENERATED_CANCEL`, `GENERATED_RETRY` or `GENERATED_CONTINUE`) for the button index pressed on `prompt()`.
     pub fn answerFor(pressed_index: usize) usize {
-        return if (pressed_index == PROMPT_RETRY_INDEX) GENERATED_RETRY else GENERATED_CONTINUE;
+        const dialog = GeneratingDialog.ready();
+        const enabled = [GENERATING_BUTTON_COUNT]bool{ dialog.cancel, dialog.retry, dialog.@"continue" };
+        var seen: usize = 0;
+        for (enabled, 0..) |on, answer| {
+            if (!on) continue;
+            if (seen == pressed_index) return answer;
+            seen += 1;
+        }
+        return GENERATED_CONTINUE;
     }
 };
 
@@ -360,4 +380,16 @@ test "a prompt's default is the rightmost button, and dismissing answers its can
     named.cancel = 0;
     try std.testing.expectEqual(@as(?usize, 0), named.dismissAnswer());
     try std.testing.expectEqual(@as(?usize, 0), makeErrorPrompt("x").dismissAnswer());
+}
+
+test "the ready offer's prompt lists Cancel, Retry, Continue; each button answers its dialog button; dismissing cancels" {
+    const prompt = GeneratedReady.prompt();
+    try std.testing.expectEqual(@as(usize, 3), prompt.buttons.len);
+    try std.testing.expectEqualStrings(GENERATED_CANCEL_LABEL, prompt.buttons[GENERATED_CANCEL]);
+    try std.testing.expectEqualStrings(GENERATED_RETRY_LABEL, prompt.buttons[GENERATED_RETRY]);
+    try std.testing.expectEqualStrings(GENERATED_CONTINUE_LABEL, prompt.buttons[GENERATED_CONTINUE]);
+    try std.testing.expectEqual(GENERATED_CANCEL, GeneratedReady.answerFor(0));
+    try std.testing.expectEqual(GENERATED_RETRY, GeneratedReady.answerFor(1));
+    try std.testing.expectEqual(GENERATED_CONTINUE, GeneratedReady.answerFor(prompt.defaultAnswer()));
+    try std.testing.expectEqual(@as(?usize, GENERATED_CANCEL), prompt.dismissAnswer());
 }

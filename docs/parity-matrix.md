@@ -109,6 +109,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `startup_idle` | With nothing to restore and Auto New off, startup shows the empty board and its idle status. | native, web, android | — |
 | `startup_new_game` | With Auto New on and Auto Save off, startup generates a new game and writes nothing. | native, web, android | — |
 | `startup_generated_retry` | With Auto New on, Retry on the generated puzzle generates another at the same difficulty; Continue shows it. | native, web, android | — |
+| `startup_generated_cancel` | With Auto New on, Cancel on the generated puzzle drops it and starts on the idle board; nothing is written. | native, web, android | — |
 | `startup_new_game_auto_saves` | With Auto New and Auto Save on, a fresh install's generated game is written to the default file before the first move. | native, web, android | — |
 | `startup_new_onto_a_remembered_file_asks` | With Auto Save on, Auto New without restore onto a file the player named earlier asks once before replacing it, then writes the new game. | native, web, android | — |
 | `startup_new_onto_an_existing_default_file_replaces` | With Auto Save and Always Replace on, a new game at startup replaces the existing default file without asking. | native, web, android | — |
@@ -121,6 +122,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `startup_restore_missing` | A current file that is gone: startup reports the failed restore and asks whether to delete it. | native, web, android | — |
 | `new_generated_retry` | New: Retry on the generated puzzle generates another at the chosen difficulty; Continue replaces the board. | native, web, android | — |
 | `new_generated` | New generates a game at the chosen difficulty and replaces the board. | native, web, android | — |
+| `new_generated_cancel` | New: Cancel on the generated puzzle drops it and keeps the board as it was. | native, web, android | — |
 | `new_puzzle_line` | New with a puzzle line typed on the command loads it without generating. | native | web: Web and Android New always generates; only the terminal can type a puzzle line.; android: Web and Android New always generates; only the terminal can type a puzzle line. |
 | `new_cancelled` | Cancelling generation keeps the board as it was. | web, android | native: Terminal generation always produces a puzzle and has no cancel. |
 | `new_failed` | A failed generation shows core's error and keeps the board. | web, android | native: Terminal generation always produces a puzzle and has no cancel. |

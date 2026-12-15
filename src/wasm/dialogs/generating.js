@@ -12,7 +12,7 @@ function waitForDialogPaint() {
 }
 
 /**
- * Wire Continue dismiss; disabled until `setReady(true)`.
+ * Wire the dialog's buttons; all grey until core's offer lights them (`showOffer`).
  * `genText` is core's dialog text (`game.getGenText()`); `createElement` defaults to the page's `document`.
  * @param {{ genText: import("../types").GenText, el: HTMLElement, titleEl: HTMLElement, continueBtn: HTMLButtonElement, cancelBtn: HTMLButtonElement, retryBtn?: HTMLButtonElement, spinnerEl: HTMLElement, msgEl: HTMLElement, progressRowsEl: HTMLElement, createElement?: (tag: string) => HTMLElement }} elements
  */
@@ -28,7 +28,7 @@ export function wireGeneratingModal({
   progressRowsEl,
   createElement,
 }) {
-  /** Which button ended the wait for the player's answer. @typedef {"continue" | "retry"} Choice */
+  /** Which button ended the wait for the player's answer. @typedef {"cancel" | "continue" | "retry"} Choice */
   /** @type {((choice: Choice) => void) | null} */
   let continueResolve = null;
   /** @type {(() => void) | null} */
@@ -78,9 +78,11 @@ export function wireGeneratingModal({
     if (!retryBtn.disabled) answer("retry");
   });
 
+  // While generating the handler stops the worker; once a puzzle is offered Cancel answers core instead.
   cancelBtn?.addEventListener("click", () => {
     if (cancelBtn.disabled) return;
-    cancelHandler?.();
+    if (cancelHandler) cancelHandler();
+    else answer("cancel");
   });
 
   return {
@@ -112,15 +114,22 @@ export function wireGeneratingModal({
         genProgressRows.renderGenProgressRows(progressRowsEl, progressRowState, mkEl, genText);
       }
     },
-    /** @param {boolean} ready */
+    /** The puzzle is ready: stop the spinner and say so; the buttons stay grey until core's offer names which are lit. @param {boolean} ready */
     setReady(ready) {
-      continueBtn.disabled = !ready;
-      if (cancelBtn) cancelBtn.disabled = true;
-      if (retryBtn) retryBtn.disabled = !ready;
+      setButtonsDisabled(true);
       if (ready) {
         showSpinner(false);
         setMessage(genText.done);
       }
+    },
+    /** Light the buttons core enabled on its `generated_ready` step; a button is matched by its label. @param {string[]} enabled */
+    showOffer(enabled) {
+      const lit = (/** @type {HTMLButtonElement | undefined} */ btn) => {
+        if (btn) btn.disabled = !enabled.includes((btn.textContent ?? "").trim());
+      };
+      lit(cancelBtn);
+      lit(retryBtn);
+      lit(continueBtn);
     },
     setCancelling() {
       setButtonsDisabled(true);
@@ -148,8 +157,8 @@ export function wireGeneratingModal({
 }
 
 /**
- * Open modal, run gen task. On success the modal stays open with Retry and Continue lit, for core's
- * `generated_ready` step to wait on; on cancel or failure it closes.
+ * Open modal, run gen task. On success the modal stays open, buttons grey until core's `generated_ready`
+ * step lights them (`showOffer`); on cancel or failure it closes.
  * @param {import("../types").GeneratingModal} modal
  * @param {(cancelRef: import("../types").CancelRef) => Promise<import("../types").GenerateResult>} task
  * @returns {Promise<import("../types").GenerateResult>}

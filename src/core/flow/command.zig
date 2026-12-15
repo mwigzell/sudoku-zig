@@ -189,7 +189,8 @@ pub const CommandFlow = struct {
         return self.offer.make(line);
     }
 
-    /// Retry generates again; Continue loads the puzzle. Cancel is grey, so any other answer is an error.
+    /// Retry generates again; Continue loads the puzzle; Cancel drops it and ends the flow as a cancelled
+    /// generation does. Any other answer is an error.
     fn answerOffer(self: *CommandFlow, input: Input) Step {
         const pressed = switch (input) {
             .pressed => |i| i,
@@ -199,10 +200,17 @@ pub const CommandFlow = struct {
             self.phase = if (self.after_win_new) .generating_after_win else .gathering;
             return self.generateStep();
         }
+        if (pressed == step_mod.GENERATED_CANCEL) return self.cancelGenerated();
         if (pressed != step_mod.GENERATED_CONTINUE) {
             return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
         }
         return self.load(.new_game, self.offer.line());
+    }
+
+    /// The player gave up on New: after a win the solved board stays, otherwise the load simply ends.
+    fn cancelGenerated(self: *CommandFlow) Step {
+        if (self.after_win_new) return self.showWonBoard();
+        return self.finish(.{ .show_status = LOAD_ENDED_STATUS });
     }
 
     /// The `generate_game` step for this flow: a New command's own difficulty, else the configured one.
@@ -886,7 +894,7 @@ test "New: retry generates again at the difficulty the command asked for" {
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .hard } });
     try testing.expectEqual(puzzle_gen.Difficulty.hard, flow.next(.start).generate_game);
     const offered = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
-    try testing.expect(offered.generated_ready.dialog.retry and !offered.generated_ready.dialog.cancel);
+    try testing.expect(offered.generated_ready.dialog.retry and offered.generated_ready.dialog.cancel);
     const again = flow.next(.{ .pressed = step_mod.GENERATED_RETRY });
     try testing.expectEqual(puzzle_gen.Difficulty.hard, again.generate_game);
     const shown = generateAndContinue(&flow);
@@ -905,6 +913,40 @@ test "stopping generation ends New by clearing the status; a wrong answer is an 
     var wrong = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{} });
     _ = wrong.next(.start);
     try testing.expectEqualStrings(step_mod.UNEXPECTED_INPUT_MSG, wrong.next(.ack).prompt_message.text);
+}
+
+test "Cancel on the ready puzzle ends New like a cancelled generation and loads nothing" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{} });
+    _ = flow.next(.start);
+    const offered = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
+    try testing.expect(offered.generated_ready.dialog.cancel);
+    const stopped = flow.next(.{ .pressed = step_mod.GENERATED_CANCEL });
+    try testing.expectEqualStrings(LOAD_ENDED_STATUS, stopped.show_status);
+    try testing.expectEqual(Step.done, flow.next(.ack));
+}
+
+test "Cancel on the ready puzzle after a win keeps the solved board and writes nothing" {
+    var cfg = config.Config.default();
+    cfg.auto_new = true;
+    cfg.auto_save = true;
+    // One gap at row 4, col 4 (digit 6); the fill completes the board and fires the win dialog.
+    const nearly_solved = "483921657967345821251876493548132976729504138136798245372689514814253769695417382";
+    var engine = try game_engine.GameEngine.init(nearly_solved, cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .fill = .{ .row = 4, .col = 4, .digit = .six } });
+    _ = flow.next(.start).show_game;
+    _ = flow.next(.ack);
+    try testing.expect(flow.next(.{ .pressed = step_mod.QUESTION_OK }) == .generate_game);
+    const offered = flow.next(.{ .generated = .{ .line = puzzle_gen.PuzzleGen.easy() } });
+    try testing.expect(offered == .generated_ready);
+    const kept = flow.next(.{ .pressed = step_mod.GENERATED_CANCEL });
+    try testing.expect(kept == .show_game);
+    try testing.expect(engine.state.board.isSolved());
 }
 
 test "every message a command can show in a dialog reads as a sentence" {

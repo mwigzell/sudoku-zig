@@ -154,6 +154,22 @@ const Expect = struct {
 /// An entry that cannot run the scenario yet; the drift check requires the gap and an open issue.
 const Skip = struct { entry: []const u8, gap: []const u8, issue: u32 };
 
+/// What a scenario presses on the generated-puzzle offer; the offer's buttons are not a yes/no question.
+const OfferAnswer = enum {
+    cancel,
+    retry,
+    @"continue",
+
+    /// The label of the offer button this answer presses.
+    fn label(self: OfferAnswer) []const u8 {
+        return switch (self) {
+            .cancel => flow_mod.step.GENERATED_CANCEL_LABEL,
+            .retry => flow_mod.step.GENERATED_RETRY_LABEL,
+            .@"continue" => flow_mod.step.GENERATED_CONTINUE_LABEL,
+        };
+    }
+};
+
 const Scenario = struct {
     name: []const u8,
     summary: []const u8,
@@ -165,6 +181,8 @@ const Scenario = struct {
     puzzle_line: ?[]const u8 = null,
     world: World = .{},
     answers: []const bool = &.{},
+    /// The presses on each generated-puzzle offer in order; Continue once they run out.
+    offer_answers: []const OfferAnswer = &.{},
     steps: []const Step = &.{},
     expect: Expect = .{},
 
@@ -254,6 +272,8 @@ const Recorder = struct {
     events: std.ArrayListUnmanaged(Event) = .empty,
     answers: []const bool = &.{},
     answered: usize = 0,
+    offer_answers: []const OfferAnswer = &.{},
+    offers_answered: usize = 0,
     /// The command the next `turn` reads.
     pending: ?command.Command = null,
     last_status: ?[]const u8 = null,
@@ -291,12 +311,26 @@ const Recorder = struct {
     /// A question is answered from the scenario (yes, the default, when the answers run out); an error is acknowledged.
     pub fn promptMessage(self: *Recorder, prompt: flow_mod.PromptMessage) !usize {
         if (prompt.buttons.len == 1) return 0;
+        if (std.mem.eql(u8, prompt.title, puzzle_gen.GENERATING_TITLE)) return self.pressOffer(prompt);
         var yes = true;
         if (self.answered < self.answers.len) {
             yes = self.answers[self.answered];
             self.answered += 1;
         }
         return if (yes) prompt.defaultAnswer() else prompt.dismissAnswer() orelse 0;
+    }
+
+    /// The offer's button the scenario presses next (Continue once its list runs out).
+    fn pressOffer(self: *Recorder, prompt: flow_mod.PromptMessage) usize {
+        var pressed: OfferAnswer = .@"continue";
+        if (self.offers_answered < self.offer_answers.len) {
+            pressed = self.offer_answers[self.offers_answered];
+            self.offers_answered += 1;
+        }
+        for (prompt.buttons, 0..) |label, i| {
+            if (std.mem.eql(u8, label, pressed.label())) return i;
+        }
+        return prompt.defaultAnswer();
     }
 
     /// The scenario step being run, once; then quit, so `turn()` returns.
@@ -603,7 +637,7 @@ fn stageUnwritableSettings(gpa: std.mem.Allocator, io: std.Io, data_dir: []const
 fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scenario: Scenario) !Transcript {
     const gpa = std.testing.allocator;
     const cfg = try scenarioConfig(scenario.config);
-    var recorder = Recorder{ .arena = arena, .answers = scenario.answers };
+    var recorder = Recorder{ .arena = arena, .answers = scenario.answers, .offer_answers = scenario.offer_answers };
     var transport = MemoryTransport.init(gpa);
     defer transport.deinit();
     transport.fail_writes = scenario.world.fail_writes;

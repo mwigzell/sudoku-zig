@@ -41,7 +41,7 @@
         "puzzle_line": "483921657967345821251876493548132976729504138136798245372689514814253769695417382",
         "moves": [{"row": 4, "col": 4, "digit": 6}]
       },
-      "answers": [true, true],
+      "answers": [true],
       "steps": [{"relaunch": true}],
       "expect": {"questions": 2, "solved_after_startup": false, "written": ["startup.sud"], "probes": []}
     },
@@ -828,7 +828,7 @@
       "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
       "summary": "New after Open writes the new game immediately, asking once before replacing the opened file; the next move autosaves without asking.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
-      "answers": [true, true],
+      "answers": [true],
       "steps": [
         {
           "open": {
@@ -879,8 +879,15 @@
       "name": "startup_generated_retry",
       "summary": "With Auto New on, Retry on the generated puzzle generates another at the same difficulty; Continue shows it.",
       "config": {"auto_new": true, "difficulty": "medium"},
-      "answers": [false, true],
+      "offer_answers": ["retry", "continue"],
       "expect": {"questions": 2, "errors": 0, "written": []}
+    },
+    {
+      "name": "startup_generated_cancel",
+      "summary": "With Auto New on, Cancel on the generated puzzle drops it and starts on the idle board; nothing is written.",
+      "config": {"auto_new": true, "difficulty": "medium"},
+      "offer_answers": ["cancel"],
+      "expect": {"questions": 1, "errors": 0, "written": [], "probes": []}
     },
     {
       "name": "startup_new_game_auto_saves",
@@ -896,7 +903,7 @@
         "name": "mine.sud",
         "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
       },
-      "answers": [true, true],
+      "answers": [true],
       "expect": {"questions": 2, "written": ["mine.sud"], "probes": []}
     },
     {
@@ -909,7 +916,7 @@
           "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
         }
       ],
-      "answers": [true, false],
+      "answers": [false],
       "expect": {"questions": 2, "written": [], "probes": []}
     },
     {
@@ -985,9 +992,17 @@
       "name": "new_generated_retry",
       "summary": "New: Retry on the generated puzzle generates another at the chosen difficulty; Continue replaces the board.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "answers": [false, true],
+      "offer_answers": ["retry", "continue"],
       "steps": [{"new": "medium"}],
       "expect": {"questions": 2, "errors": 0, "legend": {"undo": false}}
+    },
+    {
+      "name": "new_generated_cancel",
+      "summary": "New: Cancel on the generated puzzle drops it and keeps the board as it was.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "offer_answers": ["cancel"],
+      "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"new": "medium"}],
+      "expect": {"questions": 1, "errors": 0, "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]}
     },
     {
       "name": "new_puzzle_line",
@@ -1103,7 +1118,7 @@
         {"new": "easy"},
         {"save": true}
       ],
-      "answers": [true, false],
+      "answers": [false],
       "expect": {"questions": 2, "written": []}
     },
     {

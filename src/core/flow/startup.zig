@@ -167,7 +167,7 @@ pub const StartupFlow = struct {
                 };
                 const line = switch (generated) {
                     .line => |l| l,
-                    .cancelled => return if (self.restored) self.finish(.done) else self.showIdle(.showing_idle),
+                    .cancelled => return self.cancelGenerated(),
                     .failed => |msg| return self.generateFailed(msg),
                 };
                 self.phase = .offering_generated;
@@ -179,7 +179,7 @@ pub const StartupFlow = struct {
                     else => return self.fail(UNEXPECTED_INPUT_MSG),
                 };
                 if (pressed == step_mod.GENERATED_RETRY) return self.generate();
-                // Cancel is grey once a puzzle is ready; only Retry and Continue answer.
+                if (pressed == step_mod.GENERATED_CANCEL) return self.cancelGenerated();
                 if (pressed != step_mod.GENERATED_CONTINUE) return self.fail(UNEXPECTED_INPUT_MSG);
                 return switch (self.engine.newFromOneLinePuzzle(self.offer.line())) {
                     .error_msg => |msg| self.generateFailed(msg),
@@ -243,6 +243,11 @@ pub const StartupFlow = struct {
             },
             .finished => return .done,
         }
+    }
+
+    /// The player gave up on the new game: a restored game stays, otherwise the idle board shows.
+    fn cancelGenerated(self: *StartupFlow) Step {
+        return if (self.restored) self.finish(.done) else self.showIdle(.showing_idle);
     }
 
     fn generate(self: *StartupFlow) Step {
@@ -646,6 +651,33 @@ test "startup new cancelled shows the idle board" {
     const shown = f.next(.{ .generated = .cancelled });
     try std.testing.expectEqualStrings(startup_policy.IDLE_STARTUP_STATUS, shown.show_game.frame.status.?);
     try std.testing.expectEqual(Step.done, f.next(.ack));
+}
+
+test "startup new: Cancel on the ready puzzle shows the idle board" {
+    var h = try Harness.init();
+    defer h.deinit();
+    var f = h.flow(.{ .auto_restore = false, .auto_new = true, .difficulty = .easy }, null);
+    _ = f.next(.start);
+    const offered = f.next(.{ .generated = .{ .line = open_line } });
+    try std.testing.expect(offered.generated_ready.dialog.cancel);
+    const shown = f.next(.{ .pressed = step_mod.GENERATED_CANCEL });
+    try std.testing.expectEqualStrings(startup_policy.IDLE_STARTUP_STATUS, shown.show_game.frame.status.?);
+    try std.testing.expectEqual(Step.done, f.next(.ack));
+}
+
+test "startup new after a solved restore: Cancel on the ready puzzle keeps the restored game" {
+    var h = try Harness.init();
+    defer h.deinit();
+    const bytes = try Harness.saveBytes(solved_line);
+    defer std.testing.allocator.free(bytes);
+    var f = h.flow(.{ .auto_restore = true, .auto_new = true, .difficulty = .easy }, test_file);
+    _ = f.next(.start);
+    _ = f.next(.{ .read = .{ .file = .{ .bytes = bytes } } });
+    _ = f.next(.ack);
+    _ = f.next(.{ .pressed = step_mod.QUESTION_OK });
+    _ = f.next(.{ .generated = .{ .line = open_line } });
+    try std.testing.expectEqual(Step.done, f.next(.{ .pressed = step_mod.GENERATED_CANCEL }));
+    try std.testing.expect(h.engine.state.board.isSolved());
 }
 
 test "startup new failure shows the idle board, then the error" {

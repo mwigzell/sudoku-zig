@@ -1014,7 +1014,8 @@ public final class FileBridgeTest {
             assertPageFitsScreen("in landscape");
             final Rect board = need(By.res("board"), UI_WAIT_MS).getVisibleBounds();
             final Rect pad = need(By.res("play-pad"), UI_WAIT_MS).getVisibleBounds();
-            assertTrue("the pad is not beside the board in landscape: " + pad + " vs " + board, pad.left >= board.right);
+            // Default Handedness is right: the board sits on the right and the controls (the pad) on the left.
+            assertTrue("the pad is not left of the board in landscape: " + pad + " vs " + board, pad.right <= board.left);
             device.setOrientationNatural();
             device.waitForIdle();
             assertPageFitsScreen("back in portrait");

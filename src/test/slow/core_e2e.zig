@@ -19,6 +19,13 @@ const styler_t = @import("../../native/ascii/styler.zig");
 const parser = @import("../../native/ascii/parser.zig");
 const menu_entry = @import("../../native/ascii/menu_entry.zig");
 const menuPick = menu_entry.menuPick;
+const step_mod = @import("../../core/flow/step.zig");
+
+/// The terminal answer that presses Cancel on the generated-puzzle offer: its 1-based button number.
+const OFFER_CANCEL = std.fmt.comptimePrint("{d}", .{step_mod.GENERATED_CANCEL + 1});
+
+/// The terminal answer that presses Continue on the generated-puzzle offer: its 1-based button number.
+const OFFER_CONTINUE = std.fmt.comptimePrint("{d}", .{step_mod.GENERATED_CONTINUE + 1});
 const settingsPick = menu_entry.settingsPick;
 const choicePick = menu_entry.choicePick;
 
@@ -231,7 +238,7 @@ test "core_e2e: given_a_game_when_new_then_board_and_history_reset" {
         "m",
         menuPick(.new, ""), // menu → New
         "2", // difficulty dialog → Medium (fresh generated puzzle)
-        "2", // generated puzzle offer → Continue
+        OFFER_CONTINUE, // generated puzzle offer → Continue
         "1", // Replace file? → Replace (the new game overwrites the default file)
         "quit",
     };
@@ -770,7 +777,7 @@ test "core_e2e: given_a_game_when_new_with_puzzle_then_board_replaced_history_cl
         "m",
         menuPick(.new, ""),
         "2",
-        "2", // generated puzzle offer → Continue
+        OFFER_CONTINUE, // generated puzzle offer → Continue
         "1", // Replace file? → Replace (the new game overwrites the default file)
         "quit",
     };
@@ -800,7 +807,7 @@ test "core_e2e: given_a_game_when_new_without_puzzle_then_generates_at_difficult
         "m",
         menuPick(.new, ""),
         "1",
-        "2", // generated puzzle offer → Continue
+        OFFER_CONTINUE, // generated puzzle offer → Continue
         "1", // Replace file? → Replace (the new game overwrites the default file)
         "quit",
     };
@@ -819,6 +826,35 @@ test "core_e2e: given_a_game_when_new_without_puzzle_then_generates_at_difficult
     try std.testing.expectEqual(@as(usize, 0), sudoku.engine.state.history.entries.items.len);
     try std.testing.expectEqual(puzzle_gen.Difficulty.easy, sudoku.cfg.difficulty);
     try std.testing.expectEqualStrings(game_engine.NEW_GAME_STARTED_MSG, sudoku.engine.state.status.optional().?);
+}
+
+test "core_e2e: given_a_generated_puzzle_when_cancelled_then_the_game_and_its_history_stay" {
+    const cfg = config.Config.default();
+
+    // fill A3 7 (adds history) → new at Easy → Cancel the offered puzzle → quit
+    const responses = [_][]const u8{
+        "fill A3 7",
+        "m",
+        menuPick(.new, ""),
+        "1",
+        OFFER_CANCEL, // generated puzzle offer → Cancel: no Replace question follows
+        "quit",
+    };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku.deinit();
+
+    try sudoku.showGame();
+    while (true) if (try sudoku.turn()) break;
+
+    // The offered puzzle was dropped: the earlier fill is still in the history and the board was not replaced.
+    try std.testing.expectEqual(@as(usize, 1), sudoku.engine.state.history.entries.items.len);
+    const generated = try board.fromPuzzle(puzzle_gen.PuzzleGen.easy());
+    try std.testing.expect(!board.equal(sudoku.engine.state.board, generated));
 }
 
 test "core_e2e: given_a_fill_when_undone_and_redone_then_digit_returns" {

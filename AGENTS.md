@@ -207,6 +207,15 @@ Test discovery uses **`src/entry_native.zig`** as the entry point (there is no `
 
 Caveat: a new source file with tests is only visible if it is **imported by something in entry_native.zig's graph**. If you add `src/foo.zig` with tests and it isn't imported by an existing module, its tests are silently skipped. Make sure it is reachable from the domain (e.g. imported by `native/shell/shell.zig` or another module), and verify with `zig build test` that the new tests actually run.
 
+### Parity and e2e triggers (check before reporting done)
+
+`zig build verify` does not run the slow suite, and a green unit run does not prove the cross-front-end contract. A change that touches any of these **must** check both lanes before it is called done:
+
+- **Triggers:** a flow `Step` kind, `Input`, dialog state or buttons (`src/core/flow/**`, `PromptMessage` labels, order or count), the wasm boundary JSON (`src/wasm/boundary.zig`), a web step handler or dialog (`src/wasm/flows`, `src/wasm/dialogs`), or a native prompt or menu (`src/native/shell`, `src/native/ascii`).
+- **Parity:** does a player-visible flow change? Then add or adjust a scenario in `src/test/fixtures/parity_scenarios.json` and `docs/parity-matrix.md`. Adding, removing or reordering a prompt or button shifts every scenario's `answers` list that passes through it; read the lists, do not wait for the run to fail.
+- **E2E:** `src/test/slow/core_e2e.zig` types terminal input (button numbers, menu picks), so a changed prompt breaks it silently under `verify`. Run `zig build verify-slow`. Add an e2e case for the change, or **say in the final report that none was added and why**.
+- **Report line:** the final message names both: `Parity: <scenario added/adjusted, or why none>. E2E: <case added, or why none>. verify-slow: <result>.`
+
 ### Tests use the text's constant, not a copy
 
 A test that checks user-facing text compares against the owner's constant or formatter (Zig `*_MSG`/`*_FMT`, `formatProgressEvent`; JS reads core's text through wasm: `test_support.coreText.X`, `fillText(coreText.X_FMT, …)`, `genText`; add a constant to `boundary.writeCoreTextJson` when a JS test needs it). Spell a sentence out only in the one test that pins the wording itself. Tests that only check placement or plumbing pass neutral placeholders (`"progress line 1"`), not copies of core's sentences.

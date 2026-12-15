@@ -139,9 +139,10 @@ export function sharedSteps(ctx) {
       sessionMod.showCurrentFileLabel(step.file);
     },
     generateGame: (difficulty) => generate.generateWithModal(game, /** @type {import("../types").GeneratingModal} */ (generatingModal), { difficulty, genWorker }),
-    // The Generating modal stayed open, lit for Retry and Continue; the player's press answers core.
-    generatedReady: async () => {
+    // The Generating modal stayed open; core's step says which buttons to light, and the player's press answers core.
+    generatedReady: async (step) => {
       const modal = /** @type {import("../types").GeneratingModal} */ (generatingModal);
+      modal.showOffer(step.enabled);
       const choice = await modal.waitForContinue();
       modal.close();
       return choice;

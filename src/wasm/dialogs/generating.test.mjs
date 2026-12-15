@@ -20,8 +20,10 @@ async function flushDialogPaint() {
   await Promise.resolve();
 }
 
-function makeContinueBtn() {
+/** A stub button; `textContent` is the label core's offer names it by. */
+function makeContinueBtn(textContent = "Continue label") {
   return {
+    textContent,
     disabled: false,
     handlers: {},
     addEventListener(type, fn) {
@@ -49,6 +51,8 @@ function makeContinueBtn() {
   assert.equal(msgEl.textContent, genText.busy);
 
   modal.setReady(true);
+  assert.equal(continueBtn.disabled, true, "grey until core's offer lights it");
+  modal.showOffer(["Continue label"]);
   assert.equal(continueBtn.disabled, false);
   assert.equal(spinnerEl.hidden, true, "spinner hidden when ready");
   assert.equal(msgEl.textContent, genText.done);
@@ -72,7 +76,8 @@ function makeContinueBtn() {
   assert.equal(out.ok, true);
   assert.equal(out.value, 42);
   assert.equal(el.hidden, false, "the dialog stays open for core's generated_ready step");
-  assert.equal(continueBtn.disabled, false);
+  assert.equal(continueBtn.disabled, true, "grey until core's offer lights it");
+  modal.showOffer(["Continue label"]);
   assert.equal(spinnerEl.hidden, true, "runWithGeneratingDialog hides spinner when done");
   assert.equal(msgEl.textContent, genText.done);
   const choice = modal.waitForContinue();
@@ -81,11 +86,11 @@ function makeContinueBtn() {
 }
 
 {
-  // Retry: grey while busy, lit with Continue on success (Cancel grey); pressing it answers `retry`.
+  // Each button is grey while busy and lit only when core's offer names it; pressing it answers its choice.
   const el = { hidden: true };
-  const continueBtn = makeContinueBtn();
-  const cancelBtn = makeContinueBtn();
-  const retryBtn = makeContinueBtn();
+  const continueBtn = makeContinueBtn("Continue label");
+  const cancelBtn = makeContinueBtn("Cancel label");
+  const retryBtn = makeContinueBtn("Retry label");
   const modal = wireModal({ genText, el, continueBtn, cancelBtn, retryBtn, spinnerEl: { hidden: true } });
   modal.open();
   assert.equal(retryBtn.disabled, true, "Retry is grey while generating");
@@ -94,13 +99,22 @@ function makeContinueBtn() {
 
   let runs = 0;
   await generating.runWithGeneratingDialog(modal, asFake(async () => ({ ok: true, value: ++runs })));
-  assert.equal(cancelBtn.disabled, true, "Cancel is grey on success");
-  assert.equal(retryBtn.disabled, false, "Retry is lit on success");
-  assert.equal(continueBtn.disabled, false);
+  assert.deepEqual([cancelBtn.disabled, retryBtn.disabled, continueBtn.disabled], [true, true, true], "grey until core offers");
+  modal.showOffer(["Cancel label", "Retry label", "Continue label"]);
+  assert.deepEqual([cancelBtn.disabled, retryBtn.disabled, continueBtn.disabled], [false, false, false]);
   const choice = modal.waitForContinue();
   retryBtn.click();
   assert.equal(await choice, "retry");
   assert.equal(runs, 1, "the dialog does not run the task again: core asks for that");
+
+  // Cancel, once the puzzle is offered, answers core with `cancel`.
+  const dropped = modal.waitForContinue();
+  cancelBtn.click();
+  assert.equal(await dropped, "cancel");
+
+  // A button core did not name stays grey.
+  modal.showOffer(["Retry label", "Continue label"]);
+  assert.equal(cancelBtn.disabled, true);
 }
 
 {

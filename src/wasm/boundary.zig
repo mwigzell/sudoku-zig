@@ -485,7 +485,7 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
                 if (i > 0) try std.Io.Writer.writeAll(w, ",");
                 try writeJsonString(w, label);
             }
-            try std.Io.Writer.print(w, "],\"retry\":{d},\"continue\":{d}", .{ flow.step.GENERATED_RETRY, flow.step.GENERATED_CONTINUE });
+            try std.Io.Writer.print(w, "],\"cancel\":{d},\"retry\":{d},\"continue\":{d}", .{ flow.step.GENERATED_CANCEL, flow.step.GENERATED_RETRY, flow.step.GENERATED_CONTINUE });
         },
         .forget_locator => |f| {
             try std.Io.Writer.writeAll(w, ",\"path\":");
@@ -1209,6 +1209,9 @@ test "step JSON carries the tag and its payload" {
     try std.testing.expectEqualStrings("{\"step\":\"autosave\",\"target\":{\"locator\":\"a.sud\",\"is_default\":false,\"scheme\":\"path\"},\"replace\":true}", out.finishJson());
     try writeStepJson(out, .{ .export_puzzle = "p.txt" });
     try std.testing.expectEqualStrings("{\"step\":\"export_puzzle\",\"name\":\"p.txt\"}", out.finishJson());
+    var offer = flow.step.GeneratedOffer{};
+    try writeStepJson(out, offer.make("p"));
+    try std.testing.expect(std.mem.indexOf(u8, out.finishJson(), "\"enabled\":[\"Cancel\",\"Retry\",\"Continue\"],\"cancel\":0,\"retry\":1,\"continue\":2") != null);
     try writeStepJson(out, .reclaim_file);
     try std.testing.expectEqualStrings("{\"step\":\"reclaim_file\"}", out.finishJson());
     try writeStepJson(out, .copy_puzzle);
