@@ -8,6 +8,7 @@ const file_transport = @import("../../native/shell/file_transport.zig");
 const storage = @import("../../native/shell/storage.zig");
 const config = @import("../../core/config.zig");
 const config_store = @import("../../core/config_store.zig");
+const config_table = @import("../../core/config_table.zig");
 const game_engine = @import("../../core/engine/game_engine.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const frame_mod = @import("../../core/frame.zig");
@@ -19,6 +20,15 @@ const parser = @import("../../native/ascii/parser.zig");
 
 const Sudoku = shell.Sudoku;
 const Host = host_mod.Host;
+
+/// The pick that chooses `field`'s row in the terminal Settings menu, ending in `ending` ("" or "\n"). The menu
+/// numbers its rows from `config_table.rows`, so a row added there moves the numbers; tests ask the table.
+fn settingsPick(comptime field: []const u8, comptime ending: []const u8) []const u8 {
+    inline for (config_table.rows, 1..) |r, number| {
+        if (comptime std.mem.eql(u8, r.field, field)) return std.fmt.comptimePrint("{d}", .{number}) ++ ending;
+    }
+    @compileError("no Settings row for " ++ field);
+}
 
 test "core_e2e: given_empty_cell_when_filled_then_digit_lands" {
     // Arrange: fresh engine via Sudoku.init through real AsciiRenderer
@@ -65,10 +75,10 @@ test "core_e2e: given_auto_pencil_on_when_pencil_toggled_then_candidates_draw_an
         .auto_pencil = false,
     };
 
-    // menu -> 14 (Settings) -> 9 (Auto Pencil) turns the setting on;
+    // menu -> 14 (Settings) -> the Auto Pencil row turns the setting on;
     // P toggles the Pencil switch, so candidates draw, then digits only; quit ends the loop.
     const responses = [_][]const u8{
-        "menu", "14", "9",
+        "menu", "14", settingsPick("auto_pencil", ""),
         "P",    "P",  "quit",
     };
     var host = Host.createForTest(cfg, &responses);
@@ -601,7 +611,7 @@ test "core_e2e: given_settings_when_difficulty_changed_then_config_persists" {
     defer std.testing.allocator.free(data_path);
 
     const cfg = config.Config.default();
-    const responses = [_][]const u8{ "menu\n", "14\n", "2\n", "3\n", "quit\n" };
+    const responses = [_][]const u8{ "menu\n", "14\n", settingsPick("difficulty", "\n"), "3\n", "quit\n" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -626,7 +636,7 @@ test "core_e2e: given_settings_when_warning_changed_then_config_persists" {
     defer std.testing.allocator.free(data_path);
 
     const cfg = config.Config.default();
-    const responses = [_][]const u8{ "menu\n", "14\n", "1\n", "quit\n" };
+    const responses = [_][]const u8{ "menu\n", "14\n", settingsPick("warn_solvability", "\n"), "quit\n" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -655,9 +665,9 @@ test "core_e2e: given_settings_when_auto_flags_changed_then_config_persists" {
     cfg.auto_new = false;
     cfg.auto_save = false;
     const responses = [_][]const u8{
-        "menu\n", "14\n", "5\n", // auto_restore on
-        "menu\n", "14\n", "6\n", // auto_new on
-        "menu\n", "14\n", "7\n", // auto_save on
+        "menu\n", "14\n", settingsPick("auto_restore", "\n"), // auto_restore on
+        "menu\n", "14\n", settingsPick("auto_new", "\n"), // auto_new on
+        "menu\n", "14\n", settingsPick("auto_save", "\n"), // auto_save on
         "quit\n",
     };
     var host = Host.createForTest(cfg, &responses);
@@ -692,7 +702,7 @@ test "core_e2e: given_a_save_when_reopened_then_snapshot_restores" {
     const responses = [_][]const u8{
         "m",
         "14",
-        "7",
+        settingsPick("auto_save", ""),
         "fill A3 7",
         "m",
         "6",
