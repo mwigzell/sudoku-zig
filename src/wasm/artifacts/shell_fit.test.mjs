@@ -767,13 +767,15 @@ const UNHIDDEN_DIALOGS = ["prompt-dialog", "about-modal", "new-difficulty-modal"
 const DIALOG_BOX_SELECTOR = ".prompt-dialog, .about-dialog, .settings-dialog, .generating-dialog";
 
 /**
- * Open every menu dropdown and dialog at the gate size and measure each against the viewport.
+ * LANDSCAPE ONLY: open every menu dropdown and dialog at the landscape floor and measure each against the viewport.
+ * Do not call it at a portrait size: it is not a portrait check, and a portrait run reports overflow that is not a
+ * portrait finding. Portrait needs its own check, named for portrait.
  * A box taller than the viewport must scroll inside itself, so it is never allowed past the edge.
  * @param {Awaited<ReturnType<typeof connectCdp>>} cdp client
  * @param {string} url shell page url
  * @returns {Promise<string[]>} human-readable failures
  */
-async function overlayFailures(cdp, url) {
+async function landscapeOverlayFailures(cdp, url) {
   drainPageErrors();
   await openShell(cdp, url, LANDSCAPE_FLOOR);
   const expression = `(async () => {
@@ -832,6 +834,8 @@ async function overlayFailures(cdp, url) {
   const result = await evaluate(cdp, expression);
   const failures = [];
   const { width, height } = result.viewport;
+  // Guard against reuse at a portrait size: fail loudly instead of reporting a false overflow.
+  if (width < height) throw new Error(`landscapeOverlayFailures ran at a portrait viewport (${width}x${height})`);
   if (!result.settingsInFileMenu) failures.push("Settings is not in the File menu (the gear is a shortcut, not a replacement)");
   if (result.titles.right > width + EDGE_TOLERANCE_PX) {
     failures.push(`menu titles end at ${result.titles.right.toFixed(0)}px, past the ${width}px viewport (title scale ${result.titles.scale})`);
@@ -1007,7 +1011,7 @@ async function runPass(handedness, portraitBoxes) {
   const later = [
     await resizeFailures(cdp, url),
     await boardFloorFailures(cdp, url),
-    await overlayFailures(cdp, url),
+    await landscapeOverlayFailures(cdp, url),
   ];
   for (const failure of later.flat()) {
     failedViewports += 1;
