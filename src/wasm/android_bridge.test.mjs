@@ -20,12 +20,18 @@ function runInWindow(win) {
   assert.equal(win.platformMenuRows, undefined, "web lists no platform Help rows");
 }
 
-// ── Java bridge present: Android is the platform that lists Help rows; the list starts empty ──
+// ── Java bridge present: Android lists a Share Me Help row whose click asks Java for the share sheet ──
 {
-  const win = runInWindow({ __SudokuAndroidBridge: {} });
+  const shared = [];
+  const win = runInWindow({ __SudokuAndroidBridge: { shareApp: () => shared.push("shareApp") } });
   // The array is made inside the vm context, so compare its content, not its prototype.
   assert.ok(Array.isArray(win.platformMenuRows));
-  assert.equal(win.platformMenuRows.length, 0);
+  assert.equal(win.platformMenuRows.length, 1);
+  const [row] = win.platformMenuRows;
+  assert.equal(row.id, "help-share");
+  assert.equal(row.label, "Share Me");
+  row.onClick();
+  assert.deepEqual(shared, ["shareApp"]);
 }
 
 // ── Java bridge present: AndroidFileBridge exists at once and parses the Java strings ──

@@ -147,6 +147,9 @@ public final class FileBridgeTest {
     // Page ids: the prompt dialog (core's question, its cancel button on the left, its answer on the right)
     // and the file label in the menu bar.
     private static final String MENU_TOGGLE = "menu-toggle";
+    /** The invitation the app shares; spelled out here because Java has no shared text constant to read. */
+    private static final String SHARE_TEXT_PREFIX = "Try Sudoku Zig: ";
+    private static final String PLAY_LISTING_URL_PREFIX = "https://play.google.com/store/apps/details?id=";
     private static final String ASK_TEXT = "prompt-dialog-text";
     private static final String ASK_OK = "prompt-dialog-button-1";
     private static final String ASK_CANCEL = "prompt-dialog-button-0";
@@ -359,6 +362,19 @@ public final class FileBridgeTest {
         // Gesture navigation's bar is shorter than `navigation_bar_height`; the page must stop short of the screen's bottom.
         assertTrue("the page runs under the navigation bar: bottom " + page.bottom + ", screen " + device.getDisplayHeight(),
             page.bottom < device.getDisplayHeight());
+    }
+
+    /** Help → Share Me opens the system share sheet over the invitation text with this app's Play link. */
+    @Test
+    public void shareMeOpensTheShareSheetWithThePlayLink() throws IOException {
+        launchApp();
+        openMenu("Help");
+        need(By.res("help-share"), UI_WAIT_MS).click();
+        // The sheet is another app's window; its preview carries the text the app handed it.
+        need(By.textContains(SHARE_TEXT_PREFIX + PLAY_LISTING_URL_PREFIX + APP), UI_WAIT_MS);
+        assertFalse("the game is behind the share sheet", device.hasObject(By.res(MENU_TOGGLE)));
+        device.pressBack();
+        need(By.res(MENU_TOGGLE), UI_WAIT_MS);
     }
 
     @Test

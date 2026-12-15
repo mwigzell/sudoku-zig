@@ -65,6 +65,8 @@ public final class MainActivity extends Activity {
     private static final long SPLASH_BOOT_TIMEOUT_MS = 12000L;
     private static final String MIME_OCTET_STREAM = "application/octet-stream";
     private static final String MIME_TEXT_PLAIN = "text/plain";
+    private static final String PLAY_LISTING_URL_PREFIX = "https://play.google.com/store/apps/details?id=";
+    private static final String SHARE_TEXT_PREFIX = "Try Sudoku Zig: ";
     private static final String[] OPEN_MIME_TYPES = new String[] {
         MIME_OCTET_STREAM,
         MIME_TEXT_PLAIN,
@@ -264,6 +266,14 @@ public final class MainActivity extends Activity {
         return "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>" +
             "<body style=\"margin:0;padding:16px;font-family:sans-serif;background:#16181d;color:#e6e6e6;\">" +
             "<p>" + text + "</p></body></html>";
+    }
+
+    /** The share sheet over a plain-text invitation carrying this app's Play listing link. */
+    private void shareApp() {
+        final Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType(MIME_TEXT_PLAIN);
+        send.putExtra(Intent.EXTRA_TEXT, SHARE_TEXT_PREFIX + PLAY_LISTING_URL_PREFIX + getPackageName());
+        startActivity(Intent.createChooser(send, null));
     }
 
     /** Route Back to the open prompt, or give it back to the system when none is open. */
@@ -931,6 +941,12 @@ public final class MainActivity extends Activity {
                 }
                 applySystemBarsTheme(resolved);
             });
+        }
+
+        /** Open the system share sheet with the app's invitation; the player edits the text in the target app. */
+        @JavascriptInterface
+        public void shareApp() {
+            runOnUiThread(() -> MainActivity.this.shareApp());
         }
 
         /** Hide or show the system bars as the page asks. */

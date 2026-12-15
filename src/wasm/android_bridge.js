@@ -13,7 +13,8 @@
   const targetText = (/** @type {unknown} */ target) => (target ? JSON.stringify(target) : "");
 
   // Android is the platform that lists extra Help rows; the shell reads them when it builds the menu.
-  win.platformMenuRows = [];
+  // The label is Android's own wording; the handler only asks the Java side to open the share sheet.
+  win.platformMenuRows = [{ id: "help-share", label: "Share Me", onClick: () => native.shareApp() }];
 
   /** @type {import("./types").AndroidFileBridge} */
   win.AndroidFileBridge = {
