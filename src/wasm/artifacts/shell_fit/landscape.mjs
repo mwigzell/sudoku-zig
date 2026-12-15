@@ -140,10 +140,8 @@ export async function landscapeOverlayFailures(cdp, url) {
   // Guard against reuse at a portrait size: fail loudly instead of reporting a false overflow.
   if (width < height) throw new Error(`landscapeOverlayFailures ran at a portrait viewport (${width}x${height})`);
   if (!result.settingsInFileMenu) failures.push("Settings is not in the File menu (the gear is a shortcut, not a replacement)");
-  if (result.titles.right > width + EDGE_TOLERANCE_PX) {
-    failures.push(`menu titles end at ${result.titles.right.toFixed(0)}px, past the ${width}px viewport (title scale ${result.titles.scale})`);
-  }
-  // The menubar is one column beside the board: the title row stays inside it, not on the board.
+  // The menubar is one column beside the board: the title row stays inside it, not on the board. The bar is never
+  // wider than the viewport, so this also keeps the row on screen.
   if (result.titles.right > result.titles.barRight + EDGE_TOLERANCE_PX) {
     failures.push(`menu titles end at ${result.titles.right.toFixed(0)}px, past the menubar's ${result.titles.barRight.toFixed(0)}px edge`);
   }
