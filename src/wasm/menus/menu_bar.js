@@ -51,7 +51,7 @@ export const MENU_BAR_MENUS = [
         { id: "viewLight", label: "Light" },
         { id: "viewDark", label: "Dark" },
         { id: "viewRegion", label: "Show Region" },
-        { id: "viewMarks", label: "Show Pencil Marks" },
+        { id: "viewMarks", label: "Pencil Marks" },
       ],
     },
   {

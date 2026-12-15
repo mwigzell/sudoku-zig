@@ -419,7 +419,7 @@ pub fn AsciiRenderer(StylerType: type) type {
             if (marks_available) {
                 self.writer.print("  15) {s} ({s})\n", .{ marks.label, marks.valueLabel(config_table.get(cfg, marks)) }) catch return facade.Error.System;
             } else {
-                self.writer.writeAll("  15) Show Pencil Marks (unavailable)\n") catch return facade.Error.System;
+                self.writer.print("  15) {s} (unavailable)\n", .{marks.label}) catch return facade.Error.System;
             }
             self.writer.writeAll(MENU_BACK_ROW ++ "> ") catch return facade.Error.System;
 
