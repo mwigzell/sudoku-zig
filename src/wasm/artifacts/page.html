@@ -84,7 +84,11 @@
          the board); landscape sets 0.7 of it. 1rem at least. */
       --pad-font-ratio: 0.0464;
       --pad-font: max(1rem, calc(var(--board-size) * var(--pad-font-ratio)));
-      /* Menu items are set smaller than the pad keys, in every orientation: at full size the widest panel (View) runs
+      /* Menu text follows the pad key size but stops growing at this size: on a big window the board, and with it the
+         pad font, grows far past what a menu needs. A phone sits on the pad font's 1rem floor and is unchanged. */
+      --menu-font-max: 1.125rem;
+      --menu-font: min(var(--pad-font), var(--menu-font-max));
+      /* Menu items are set smaller than the titles, in every orientation: at full size the widest panel (View) runs
          past the right edge of a 360px screen. */
       --menu-item-scale: 0.875;
       /* Key rows in the portrait pad (15 keys in 5 columns): the pad's height is this many rows and gaps. */
@@ -327,7 +331,7 @@
       font: inherit;
       /* Same size as the pad keys, so the bar reads as part of the same layout; title_fit.js scales it down
          when the row of titles has no room to its right. */
-      font-size: calc(var(--pad-font) * var(--menu-title-scale, 1));
+      font-size: calc(var(--menu-font) * var(--menu-title-scale, 1));
       padding: 0.5rem 0.875rem;
       border: none;
       border-radius: 0;
@@ -377,7 +381,7 @@
 
     .menu-panel button {
       font: inherit;
-      font-size: calc(var(--pad-font) * var(--menu-item-scale));
+      font-size: calc(var(--menu-font) * var(--menu-item-scale));
       width: 100%;
       padding: 0.5rem 0.875rem;
       border: none;
