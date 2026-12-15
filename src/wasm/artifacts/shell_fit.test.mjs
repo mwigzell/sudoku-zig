@@ -23,6 +23,9 @@ const repoRoot = dirname(dirname(wasmSrc));
 /** The one gate size for menus, dialogs and the key text: the smallest landscape window. */
 const LANDSCAPE_FLOOR = { width: 720, height: 360, label: "landscape floor" };
 
+/** The smallest portrait window (ADR-0027): the portrait menu and dialog check measures at this size. */
+const PORTRAIT_FLOOR = { width: 360, height: 720, label: "portrait floor" };
+
 /** Two platform Help rows, as Android lists them, so the gate measures Help with its longest content. */
 const PLATFORM_ROWS = [
   { id: "gate-rate", label: "Rate Me" },
@@ -767,17 +770,16 @@ const UNHIDDEN_DIALOGS = ["prompt-dialog", "about-modal", "new-difficulty-modal"
 const DIALOG_BOX_SELECTOR = ".prompt-dialog, .about-dialog, .settings-dialog, .generating-dialog";
 
 /**
- * LANDSCAPE ONLY: open every menu dropdown and dialog at the landscape floor and measure each against the viewport.
- * Do not call it at a portrait size: it is not a portrait check, and a portrait run reports overflow that is not a
- * portrait finding. Portrait needs its own check, named for portrait.
- * A box taller than the viewport must scroll inside itself, so it is never allowed past the edge.
+ * Open the shell at a viewport, open every menu dropdown and dialog (Help with the platform rows) and measure each box.
+ * Layout-agnostic: the caller picks the viewport and judges the result.
  * @param {Awaited<ReturnType<typeof connectCdp>>} cdp client
  * @param {string} url shell page url
- * @returns {Promise<string[]>} human-readable failures
+ * @param {{ width: number, height: number, label: string }} viewport window to measure at
+ * @returns {Promise<any>} the measured boxes, title row, viewport and key text sizes
  */
-async function landscapeOverlayFailures(cdp, url) {
+async function measureOverlays(cdp, url, viewport) {
   drainPageErrors();
-  await openShell(cdp, url, LANDSCAPE_FLOOR);
+  await openShell(cdp, url, viewport);
   const expression = `(async () => {
     const out = { boxes: [], padFont: 0, viewport: { width: innerWidth, height: innerHeight } };
     const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
@@ -831,22 +833,17 @@ async function landscapeOverlayFailures(cdp, url) {
     out.cellFont = cell ? parseFloat(getComputedStyle(cell).fontSize) : 0;
     return out;
   })()`;
-  const result = await evaluate(cdp, expression);
+  return evaluate(cdp, expression);
+}
+
+/**
+ * Every menu and dialog must open and lie inside the viewport, scrolling inside itself when taller than it.
+ * @param {{ viewport: { width: number, height: number }, boxes: any[] }} result from measureOverlays
+ * @returns {string[]} human-readable failures
+ */
+function overlayBoxFailures(result) {
   const failures = [];
   const { width, height } = result.viewport;
-  // Guard against reuse at a portrait size: fail loudly instead of reporting a false overflow.
-  if (width < height) throw new Error(`landscapeOverlayFailures ran at a portrait viewport (${width}x${height})`);
-  if (!result.settingsInFileMenu) failures.push("Settings is not in the File menu (the gear is a shortcut, not a replacement)");
-  if (result.titles.right > width + EDGE_TOLERANCE_PX) {
-    failures.push(`menu titles end at ${result.titles.right.toFixed(0)}px, past the ${width}px viewport (title scale ${result.titles.scale})`);
-  }
-  // Right-handed the menubar is at the page's left edge, so the title row never runs past the right edge: nothing to fit.
-  if (activeHandedness === "right" && result.titles.scale !== 1) {
-    failures.push(`menu title scale is ${result.titles.scale} right-handed; the row has room, so it must be 1`);
-  }
-  if (result.titles.scale < MENU_TITLE_SCALE_FLOOR || result.titles.scale > 1) {
-    failures.push(`menu title scale ${result.titles.scale} is outside ${MENU_TITLE_SCALE_FLOOR} to 1`);
-  }
   const opened = new Set(result.boxes.map((box) => box.name));
   for (const expected of ["menu File", "menu Edit", "menu View", "menu Help", "settings", ...UNHIDDEN_DIALOGS]) {
     if (!opened.has(expected)) failures.push(`${expected} did not open at the gate size`);
@@ -862,6 +859,50 @@ async function landscapeOverlayFailures(cdp, url) {
       failures.push(`${box.name} is taller than its box but does not scroll inside itself`);
     }
   }
+  return failures;
+}
+
+/**
+ * Portrait: menus and dialogs at the portrait floor must lie inside the viewport. The title-row, Settings-placement and
+ * key-text checks are landscape's own and are not repeated here.
+ * @param {Awaited<ReturnType<typeof connectCdp>>} cdp client
+ * @param {string} url shell page url
+ * @returns {Promise<string[]>} human-readable failures
+ */
+async function portraitOverlayFailures(cdp, url) {
+  const result = await measureOverlays(cdp, url, PORTRAIT_FLOOR);
+  const { width, height } = result.viewport;
+  if (width >= height) throw new Error(`portraitOverlayFailures ran at a landscape viewport (${width}x${height})`);
+  const failures = overlayBoxFailures(result);
+  for (const error of drainPageErrors()) failures.push(`page error: ${error}`);
+  return failures;
+}
+
+/**
+ * LANDSCAPE ONLY: the menus, dialogs, title row and key text at the landscape floor. Do not call it at a portrait size;
+ * portrait has portraitOverlayFailures.
+ * @param {Awaited<ReturnType<typeof connectCdp>>} cdp client
+ * @param {string} url shell page url
+ * @returns {Promise<string[]>} human-readable failures
+ */
+async function landscapeOverlayFailures(cdp, url) {
+  const result = await measureOverlays(cdp, url, LANDSCAPE_FLOOR);
+  const failures = [];
+  const { width, height } = result.viewport;
+  // Guard against reuse at a portrait size: fail loudly instead of reporting a false overflow.
+  if (width < height) throw new Error(`landscapeOverlayFailures ran at a portrait viewport (${width}x${height})`);
+  if (!result.settingsInFileMenu) failures.push("Settings is not in the File menu (the gear is a shortcut, not a replacement)");
+  if (result.titles.right > width + EDGE_TOLERANCE_PX) {
+    failures.push(`menu titles end at ${result.titles.right.toFixed(0)}px, past the ${width}px viewport (title scale ${result.titles.scale})`);
+  }
+  // Right-handed the menubar is at the page's left edge, so the title row never runs past the right edge: nothing to fit.
+  if (activeHandedness === "right" && result.titles.scale !== 1) {
+    failures.push(`menu title scale is ${result.titles.scale} right-handed; the row has room, so it must be 1`);
+  }
+  if (result.titles.scale < MENU_TITLE_SCALE_FLOOR || result.titles.scale > 1) {
+    failures.push(`menu title scale ${result.titles.scale} is outside ${MENU_TITLE_SCALE_FLOOR} to 1`);
+  }
+  failures.push(...overlayBoxFailures(result));
   if (result.padFont < PAD_FONT_FLOOR_PX - PAD_FONT_TOLERANCE_PX) {
     failures.push(`a pad key's text is ${result.padFont}px, below the ${PAD_FONT_FLOOR_PX}px floor`);
   }
@@ -1012,6 +1053,7 @@ async function runPass(handedness, portraitBoxes) {
     await resizeFailures(cdp, url),
     await boardFloorFailures(cdp, url),
     await landscapeOverlayFailures(cdp, url),
+    await portraitOverlayFailures(cdp, url),
   ];
   for (const failure of later.flat()) {
     failedViewports += 1;

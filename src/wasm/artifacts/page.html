@@ -84,6 +84,9 @@
          the board); landscape sets 0.7 of it. 1rem at least. */
       --pad-font-ratio: 0.0464;
       --pad-font: max(1rem, calc(var(--board-size) * var(--pad-font-ratio)));
+      /* Menu items are set smaller than the pad keys, in every orientation: at full size the widest panel (View) runs
+         past the right edge of a 360px screen. */
+      --menu-item-scale: 0.875;
       /* Key rows in the portrait pad (15 keys in 5 columns): the pad's height is this many rows and gaps. */
       --pad-rows-portrait: 3;
       /* The menubar's icon buttons (hamburger, gear): size as a share of the board, within these limits in portrait. */
@@ -350,7 +353,7 @@
       z-index: 5;
       display: flex;
       flex-direction: column;
-      min-width: 10rem;
+      min-width: var(--menu-panel-min-width, 10rem);
       margin: 0;
       padding: 0.25rem 0;
       border: 1px solid var(--overlay-border);
@@ -374,7 +377,7 @@
 
     .menu-panel button {
       font: inherit;
-      font-size: var(--pad-font);
+      font-size: calc(var(--pad-font) * var(--menu-item-scale));
       width: 100%;
       padding: 0.5rem 0.875rem;
       border: none;
@@ -1069,6 +1072,11 @@
       }
 
       @media (orientation: portrait) {
+        :root {
+          /* Help is the last title; at 10rem its panel ends 2px past a 360px screen. */
+          --menu-panel-min-width: 9rem;
+        }
+
         .menu-trigger {
           padding: 0.45rem 0.55rem;
         }
