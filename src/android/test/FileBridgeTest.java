@@ -150,6 +150,12 @@ public final class FileBridgeTest {
     /** The invitation the app shares; spelled out here because Java has no shared text constant to read. */
     private static final String SHARE_TEXT_PREFIX = "Try Sudoku Zig: ";
     private static final String PLAY_LISTING_URL_PREFIX = "https://play.google.com/store/apps/details?id=";
+    private static final String PLAY_APP_URI_PREFIX = "market://details?id=";
+    /** The sentence the app shows when neither the Play app nor a browser opens. */
+    private static final String RATE_FAILED_MSG = "Can't open Google Play. Install the Play Store or a web browser and try again.";
+    private static final String PLAY_APP = "com.android.vending";
+    /** The apps on the test image that answer an https link. */
+    private static final String[] BROWSER_APPS = { "com.android.chrome", "org.chromium.webview_shell" };
     private static final String ASK_TEXT = "prompt-dialog-text";
     private static final String ASK_OK = "prompt-dialog-button-1";
     private static final String ASK_CANCEL = "prompt-dialog-button-0";
@@ -375,6 +381,50 @@ public final class FileBridgeTest {
         assertFalse("the game is behind the share sheet", device.hasObject(By.res(MENU_TOGGLE)));
         device.pressBack();
         need(By.res(MENU_TOGGLE), UI_WAIT_MS);
+    }
+
+    /**
+     * Help → Rate Me tries the Play app (`market://`), then a browser (`https://`), then tells the player. Each
+     * step is forced by disabling the apps that would answer; the intent a step sent is read off the activity stack.
+     */
+    @Test
+    public void rateMeFallsBackFromThePlayAppToABrowserToADialogAndLogsTheFailure() throws IOException {
+        launchApp();
+        try {
+            tapRateMe();
+            need(By.pkg(PLAY_APP), UI_WAIT_MS);
+            assertTrue("the Play app got the market intent", startedIntentsText().contains(PLAY_APP_URI_PREFIX + APP));
+            device.pressBack();
+
+            sh("pm disable-user --user 0 " + PLAY_APP + "\n");
+            tapRateMe();
+            need(By.pkg(BROWSER_APPS[0]), UI_WAIT_MS);
+            // The system log shortens an https data URI to its host, so the listing's path is not readable here.
+            assertTrue("a browser got the https intent", startedIntentsText().contains("dat=https://play.google.com/"));
+            device.pressBack();
+
+            for (String browser : BROWSER_APPS) sh("pm disable-user --user 0 " + browser + "\n");
+            tapRateMe();
+            need(By.text(RATE_FAILED_MSG), UI_WAIT_MS);
+            final String logged = sh("logcat -d | grep -c 'could not open the Play listing'\n").trim();
+            assertEquals("the failure is logged once", "1", logged);
+        } finally {
+            sh("pm enable " + PLAY_APP + "\n");
+            for (String browser : BROWSER_APPS) sh("pm enable " + browser + "\n");
+        }
+    }
+
+    /** Clear the log, then tap Help → Rate Me, so the log holds only what that tap did. */
+    private void tapRateMe() throws IOException {
+        need(By.res(MENU_TOGGLE), UI_WAIT_MS);
+        sh("logcat -c\n");
+        openMenu("Help");
+        need(By.res("help-rate"), UI_WAIT_MS).click();
+    }
+
+    /** The activity starts the system logged since the log was last cleared: each carries its action and data URI. */
+    private static String startedIntentsText() throws IOException {
+        return sh("logcat -d | grep 'ActivityTaskManager: START'\n");
     }
 
     @Test

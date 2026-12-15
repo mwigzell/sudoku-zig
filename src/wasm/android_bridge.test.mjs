@@ -20,18 +20,20 @@ function runInWindow(win) {
   assert.equal(win.platformMenuRows, undefined, "web lists no platform Help rows");
 }
 
-// ── Java bridge present: Android lists a Share Me Help row whose click asks Java for the share sheet ──
+// ── Java bridge present: Android lists Rate Me and Share Me Help rows; each click asks Java to act ──
 {
-  const shared = [];
-  const win = runInWindow({ __SudokuAndroidBridge: { shareApp: () => shared.push("shareApp") } });
+  const asked = [];
+  const native = { rateApp: () => asked.push("rateApp"), shareApp: () => asked.push("shareApp") };
+  const win = runInWindow({ __SudokuAndroidBridge: native });
   // The array is made inside the vm context, so compare its content, not its prototype.
   assert.ok(Array.isArray(win.platformMenuRows));
-  assert.equal(win.platformMenuRows.length, 1);
-  const [row] = win.platformMenuRows;
-  assert.equal(row.id, "help-share");
-  assert.equal(row.label, "Share Me");
-  row.onClick();
-  assert.deepEqual(shared, ["shareApp"]);
+  const rows = [...win.platformMenuRows];
+  assert.deepEqual(rows.map((row) => [row.id, row.label]), [
+    ["help-rate", "Rate Me"],
+    ["help-share", "Share Me"],
+  ]);
+  for (const row of rows) row.onClick();
+  assert.deepEqual(asked, ["rateApp", "shareApp"]);
 }
 
 // ── Java bridge present: AndroidFileBridge exists at once and parses the Java strings ──

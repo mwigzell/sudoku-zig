@@ -1,6 +1,8 @@
 package com.wigzell.sudoku_zig;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -67,6 +69,8 @@ public final class MainActivity extends Activity {
     private static final String MIME_TEXT_PLAIN = "text/plain";
     private static final String PLAY_LISTING_URL_PREFIX = "https://play.google.com/store/apps/details?id=";
     private static final String SHARE_TEXT_PREFIX = "Try Sudoku Zig: ";
+    private static final String PLAY_APP_URI_PREFIX = "market://details?id=";
+    private static final String RATE_FAILED_MSG = "Can't open Google Play. Install the Play Store or a web browser and try again.";
     private static final String[] OPEN_MIME_TYPES = new String[] {
         MIME_OCTET_STREAM,
         MIME_TEXT_PLAIN,
@@ -274,6 +278,23 @@ public final class MainActivity extends Activity {
         send.setType(MIME_TEXT_PLAIN);
         send.putExtra(Intent.EXTRA_TEXT, SHARE_TEXT_PREFIX + PLAY_LISTING_URL_PREFIX + getPackageName());
         startActivity(Intent.createChooser(send, null));
+    }
+
+    /** Open this app's Play listing in the Play app, else in a browser; tell the player when neither is there. */
+    private void rateApp() {
+        final String id = getPackageName();
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(PLAY_APP_URI_PREFIX + id)));
+            return;
+        } catch (ActivityNotFoundException err) {
+            Log.i(LOG_IDENTITY, "expected: no Play app to open the listing, trying a browser (" + err + ")");
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(PLAY_LISTING_URL_PREFIX + id)));
+        } catch (ActivityNotFoundException err) {
+            Log.w(LOG_IDENTITY, "could not open the Play listing in the Play app or a browser: " + err);
+            new AlertDialog.Builder(this).setMessage(RATE_FAILED_MSG).setPositiveButton(android.R.string.ok, null).show();
+        }
     }
 
     /** Route Back to the open prompt, or give it back to the system when none is open. */
@@ -947,6 +968,12 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void shareApp() {
             runOnUiThread(() -> MainActivity.this.shareApp());
+        }
+
+        /** Open the app's Play listing; the Java side owns the fallbacks and the failure dialog. */
+        @JavascriptInterface
+        public void rateApp() {
+            runOnUiThread(() -> MainActivity.this.rateApp());
         }
 
         /** Hide or show the system bars as the page asks. */
