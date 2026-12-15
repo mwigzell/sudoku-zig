@@ -335,7 +335,8 @@
       /* Same size as the pad keys, so the bar reads as part of the same layout; title_fit.js scales it down
          when the row of titles has no room to its right. */
       font-size: calc(var(--menu-font) * var(--menu-title-scale, 1));
-      padding: 0.5rem 0.875rem;
+      /* The side padding scales with the text: at the scale floor a fixed padding alone is wider than the row's room. */
+      padding: 0.5rem calc(0.875rem * var(--menu-title-scale, 1));
       border: none;
       border-radius: 0;
       background: transparent;
@@ -1085,7 +1086,7 @@
         }
 
         .menu-trigger {
-          padding: 0.45rem 0.55rem;
+          padding: 0.45rem calc(0.55rem * var(--menu-title-scale, 1));
         }
       }
     }

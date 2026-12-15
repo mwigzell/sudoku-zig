@@ -131,10 +131,9 @@ export async function resizeFailures(cdp, url) {
  * portrait has portraitOverlayFailures.
  * @param {import("./browser.mjs").Cdp} cdp client
  * @param {string} url shell page url
- * @param {string} handedness the Config value the page booted with
  * @returns {Promise<string[]>} human-readable failures
  */
-export async function landscapeOverlayFailures(cdp, url, handedness) {
+export async function landscapeOverlayFailures(cdp, url) {
   const result = await measureOverlays(cdp, url, LANDSCAPE_FLOOR);
   const failures = [];
   const { width, height } = result.viewport;
@@ -144,9 +143,9 @@ export async function landscapeOverlayFailures(cdp, url, handedness) {
   if (result.titles.right > width + EDGE_TOLERANCE_PX) {
     failures.push(`menu titles end at ${result.titles.right.toFixed(0)}px, past the ${width}px viewport (title scale ${result.titles.scale})`);
   }
-  // Right-handed the menubar is at the page's left edge, so the title row never runs past the right edge: nothing to fit.
-  if (handedness === "right" && result.titles.scale !== 1) {
-    failures.push(`menu title scale is ${result.titles.scale} right-handed; the row has room, so it must be 1`);
+  // The menubar is one column beside the board: the title row stays inside it, not on the board.
+  if (result.titles.right > result.titles.barRight + EDGE_TOLERANCE_PX) {
+    failures.push(`menu titles end at ${result.titles.right.toFixed(0)}px, past the menubar's ${result.titles.barRight.toFixed(0)}px edge`);
   }
   if (result.titles.scale < MENU_TITLE_SCALE_FLOOR || result.titles.scale > 1) {
     failures.push(`menu title scale ${result.titles.scale} is outside ${MENU_TITLE_SCALE_FLOOR} to 1`);

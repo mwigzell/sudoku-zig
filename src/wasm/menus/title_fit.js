@@ -23,8 +23,19 @@ export function findTitleScale(overflowAt) {
 }
 
 /**
- * Pixels the last menu title ends past the right edge of the page. The titles are hidden until the hamburger is
- * pressed, so they are shown invisibly for the measure and put back.
+ * The right edge the title row must stay inside: the menubar's, or the page's when that is nearer. In landscape the
+ * menubar is one column beside the board, so a row that fits the page can still run onto the board.
+ * @param {number} pageWidth width of the page
+ * @param {number | null} barRight right edge of the menubar; null when there is none
+ * @returns {number}
+ */
+export function titleLimitPx(pageWidth, barRight) {
+  return barRight === null ? pageWidth : Math.min(pageWidth, barRight);
+}
+
+/**
+ * Pixels the last menu title ends past the right edge it must stay inside (see titleLimitPx). The titles are hidden
+ * until the hamburger is pressed, so they are shown invisibly for the measure and put back.
  * @param {Document} doc
  * @returns {number}
  */
@@ -38,7 +49,9 @@ export function titleOverflowPx(doc) {
   const right = last.getBoundingClientRect().right;
   titles.style.display = before.display;
   titles.style.visibility = before.visibility;
-  return right - doc.documentElement.clientWidth;
+  const bar = doc.getElementById("menu-bar");
+  const barRight = bar ? bar.getBoundingClientRect().right : null;
+  return right - titleLimitPx(doc.documentElement.clientWidth, barRight);
 }
 
 /**

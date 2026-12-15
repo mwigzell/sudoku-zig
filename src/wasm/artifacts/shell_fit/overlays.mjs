@@ -41,6 +41,7 @@ export async function measureOverlays(cdp, url, viewport) {
     const triggers = [...document.querySelectorAll(".menu-trigger")];
     out.titles = {
       right: Math.max(...triggers.map((t) => t.getBoundingClientRect().right)),
+      barRight: document.getElementById("menu-bar").getBoundingClientRect().right,
       scale: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--menu-title-scale")) || 1,
     };
     for (const trigger of triggers) {

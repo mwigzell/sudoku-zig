@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findTitleScale, MIN_TITLE_SCALE } from "./title_fit.js";
+import { findTitleScale, MIN_TITLE_SCALE, titleLimitPx } from "./title_fit.js";
 
 test("a row that fits keeps full size", () => {
   assert.equal(findTitleScale(() => -10), 1);
@@ -17,4 +17,13 @@ test("a row too wide shrinks to the first step that fits", () => {
 
 test("a row that never fits stops at the floor", () => {
   assert.equal(findTitleScale(() => 500), MIN_TITLE_SCALE);
+});
+
+test("a menubar narrower than the page is the limit, so the row stays off the board", () => {
+  assert.equal(titleLimitPx(720, 288), 288);
+});
+
+test("the page is the limit when it is nearer than the menubar, or there is no menubar", () => {
+  assert.equal(titleLimitPx(360, 400), 360);
+  assert.equal(titleLimitPx(360, null), 360);
 });

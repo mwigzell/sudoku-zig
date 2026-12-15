@@ -50,7 +50,7 @@ async function runPass(handedness, portraitBoxes) {
   const later = [
     await resizeFailures(cdp, url),
     await boardFloorFailures(cdp, url),
-    await landscapeOverlayFailures(cdp, url, handedness),
+    await landscapeOverlayFailures(cdp, url),
     await portraitOverlayFailures(cdp, url),
   ];
   for (const failure of later.flat()) {
