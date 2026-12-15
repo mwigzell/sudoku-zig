@@ -1,0 +1,104 @@
+// Menus and dialogs opened and measured at one viewport; both orientations judge the boxes with overlayBoxFailures.
+
+import { openShell, evaluate } from "./browser.mjs";
+import { EDGE_TOLERANCE_PX, drainPageErrors } from "./measure.mjs";
+import { PLATFORM_ROWS } from "./viewports.mjs";
+
+/** Dialog wrappers opened by unhiding them: their content comes from a flow the gate does not drive. */
+export const UNHIDDEN_DIALOGS = ["prompt-dialog", "about-modal", "new-difficulty-modal", "generating-modal"];
+
+/** The dialog box inside a wrapper, whichever of the four dialog classes it uses. */
+export const DIALOG_BOX_SELECTOR = ".prompt-dialog, .about-dialog, .settings-dialog, .generating-dialog";
+
+/**
+ * Open the shell at a viewport, open every menu dropdown and dialog (Help with the platform rows) and measure each box.
+ * Layout-agnostic: the caller picks the viewport and judges the result.
+ * @param {import("./browser.mjs").Cdp} cdp client
+ * @param {string} url shell page url
+ * @param {{ width: number, height: number, label: string }} viewport window to measure at
+ * @returns {Promise<any>} the measured boxes, title row, viewport and key text sizes
+ */
+export async function measureOverlays(cdp, url, viewport) {
+  drainPageErrors();
+  await openShell(cdp, url, viewport);
+  const expression = `(async () => {
+    const out = { boxes: [], padFont: 0, viewport: { width: innerWidth, height: innerHeight } };
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+    // Help gets the platform rows the way the shell appends them, so its panel is measured with them.
+    const menuBar = await import(new URL("../menus/menu_bar.js", location.href).href);
+    const platformRows = ${JSON.stringify(PLATFORM_ROWS)}.map((row) => ({ ...row, onClick() {} }));
+    menuBar.appendPlatformRows(document.getElementById("menu-help-panel"), platformRows, document);
+    const record = async (name, box) => {
+      const r = box.getBoundingClientRect();
+      const overflowY = getComputedStyle(box).overflowY;
+      out.boxes.push({
+        name, top: r.top, bottom: r.bottom, left: r.left, right: r.right,
+        scrolls: box.scrollHeight > box.clientHeight + ${EDGE_TOLERANCE_PX}, overflowY,
+      });
+    };
+    document.getElementById("menu-toggle").click();
+    await settle();
+    const triggers = [...document.querySelectorAll(".menu-trigger")];
+    out.titles = {
+      right: Math.max(...triggers.map((t) => t.getBoundingClientRect().right)),
+      scale: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--menu-title-scale")) || 1,
+    };
+    for (const trigger of triggers) {
+      // The menubar opens a title on mousedown (drag-release), so the gate presses it the way a pointer does.
+      trigger.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+      await settle();
+      const panel = document.getElementById(trigger.getAttribute("aria-controls"));
+      if (panel && !panel.hidden) await record("menu " + trigger.textContent.trim(), panel);
+      if (trigger.textContent.trim() === "File") {
+        const item = document.getElementById("file-settings");
+        out.settingsInFileMenu = !!item && !!panel && panel.contains(item) && item.getBoundingClientRect().height > 0;
+      }
+    }
+    document.getElementById("settings-gear").click();
+    await settle();
+    const settings = document.getElementById("settings-modal");
+    if (settings && !settings.hidden) {
+      await record("settings", settings.querySelector(${JSON.stringify(DIALOG_BOX_SELECTOR)}));
+      settings.hidden = true;
+    }
+    for (const id of ${JSON.stringify(UNHIDDEN_DIALOGS)}) {
+      const wrapper = document.getElementById(id);
+      wrapper.hidden = false;
+      await settle();
+      await record(id, wrapper.querySelector(${JSON.stringify(DIALOG_BOX_SELECTOR)}));
+      wrapper.hidden = true;
+    }
+    const keyFonts = [...document.querySelectorAll("#play-pad .play-pad-btn")].map((k) => parseFloat(getComputedStyle(k).fontSize));
+    out.padFont = keyFonts.length > 0 ? Math.min(...keyFonts) : 0;
+    const cell = document.querySelector("#board .cell");
+    out.cellFont = cell ? parseFloat(getComputedStyle(cell).fontSize) : 0;
+    return out;
+  })()`;
+  return evaluate(cdp, expression);
+}
+
+/**
+ * Every menu and dialog must open and lie inside the viewport, scrolling inside itself when taller than it.
+ * @param {{ viewport: { width: number, height: number }, boxes: any[] }} result from measureOverlays
+ * @returns {string[]} human-readable failures
+ */
+export function overlayBoxFailures(result) {
+  const failures = [];
+  const { width, height } = result.viewport;
+  const opened = new Set(result.boxes.map((box) => box.name));
+  for (const expected of ["menu File", "menu Edit", "menu View", "menu Help", "settings", ...UNHIDDEN_DIALOGS]) {
+    if (!opened.has(expected)) failures.push(`${expected} did not open at the gate size`);
+  }
+  for (const box of result.boxes) {
+    const outside =
+      box.top < -EDGE_TOLERANCE_PX || box.left < -EDGE_TOLERANCE_PX ||
+      box.bottom > height + EDGE_TOLERANCE_PX || box.right > width + EDGE_TOLERANCE_PX;
+    if (outside) {
+      failures.push(`${box.name} is outside the ${width}x${height} viewport (left ${box.left.toFixed(0)}, right ${box.right.toFixed(0)}, top ${box.top.toFixed(0)}, bottom ${box.bottom.toFixed(0)})`);
+    }
+    if (box.scrolls && box.overflowY !== "auto" && box.overflowY !== "scroll") {
+      failures.push(`${box.name} is taller than its box but does not scroll inside itself`);
+    }
+  }
+  return failures;
+}
