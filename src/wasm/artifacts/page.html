@@ -361,6 +361,9 @@
       z-index: 5;
       display: flex;
       flex-direction: column;
+      /* The panel is as wide as its widest item. Left to shrink-to-fit it is limited to its title's width and wraps
+         any item of more than one word. */
+      width: max-content;
       margin: 0;
       padding: 0.25rem 0;
       border: 1px solid var(--overlay-border);

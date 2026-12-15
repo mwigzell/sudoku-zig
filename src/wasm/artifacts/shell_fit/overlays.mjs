@@ -28,12 +28,20 @@ export async function measureOverlays(cdp, url, viewport) {
     const menuBar = await import(new URL("../menus/menu_bar.js", location.href).href);
     const platformRows = ${JSON.stringify(PLATFORM_ROWS)}.map((row) => ({ ...row, onClick() {} }));
     menuBar.appendPlatformRows(document.getElementById("menu-help-panel"), platformRows, document);
+    // Items whose text runs onto a second line: a text rect that starts below the first one's bottom.
+    const wrappedItems = (box) => [...box.querySelectorAll("button")].filter((item) => {
+      const range = document.createRange();
+      range.selectNodeContents(item);
+      const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
+      return rects.length > 1 && rects.some((rect) => rect.top >= rects[0].bottom - 1);
+    }).map((item) => item.textContent.trim());
     const record = async (name, box) => {
       const r = box.getBoundingClientRect();
       const overflowY = getComputedStyle(box).overflowY;
       out.boxes.push({
         name, top: r.top, bottom: r.bottom, left: r.left, right: r.right,
         scrolls: box.scrollHeight > box.clientHeight + ${EDGE_TOLERANCE_PX}, overflowY,
+        wrapped: name.startsWith("menu ") ? wrappedItems(box) : [],
       });
     };
     document.getElementById("menu-toggle").click();
@@ -97,6 +105,8 @@ export function overlayBoxFailures(result) {
     if (outside) {
       failures.push(`${box.name} is outside the ${width}x${height} viewport (left ${box.left.toFixed(0)}, right ${box.right.toFixed(0)}, top ${box.top.toFixed(0)}, bottom ${box.bottom.toFixed(0)})`);
     }
+    // A menu panel is as wide as its widest item; an item on two lines means the panel was sized too narrow.
+    if (box.wrapped.length > 0) failures.push(`${box.name} wraps its items: ${box.wrapped.join(", ")}`);
     if (box.scrolls && box.overflowY !== "auto" && box.overflowY !== "scroll") {
       failures.push(`${box.name} is taller than its box but does not scroll inside itself`);
     }
