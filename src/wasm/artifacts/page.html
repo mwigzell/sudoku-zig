@@ -325,7 +325,9 @@
 
     .menu {
       position: relative;
-  flex: 0 0 auto;
+      flex: 0 0 auto;
+      /* The title fills the bar's height (the hamburger sets it), so its panel opens flush under the title. */
+      display: flex;
     }
 
     .menu-trigger {
