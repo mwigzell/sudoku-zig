@@ -379,6 +379,12 @@
       display: none !important;
     }
 
+    /* A scrolling panel clips its fly-outs (overflow-y: auto makes overflow-x auto too), so the panel
+       that holds Import and Export does not scroll; it is short enough to fit. */
+    .menu-panel:has(.menu-sub) {
+      overflow: visible;
+    }
+
     /* Separates a platform's extra rows from the shell's own items. */
     .menu-divider {
       margin: 0.25rem 0;

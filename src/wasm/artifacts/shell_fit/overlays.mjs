@@ -35,6 +35,24 @@ export async function measureOverlays(cdp, url, viewport) {
       const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
       return rects.length > 1 && rects.some((rect) => rect.top >= rects[0].bottom - 1);
     }).map((item) => item.textContent.trim());
+    // A fly-out is clipped when an ancestor that does not overflow visibly ends before the fly-out does.
+    const flyoutVisibility = async (panel) => {
+      const seen = [];
+      for (const sub of panel.querySelectorAll(".menu-sub")) {
+        sub.querySelector(".menu-sub-trigger").focus();
+        await settle();
+        const r = sub.querySelector(".menu-subpanel").getBoundingClientRect();
+        let clipped = r.width === 0;
+        for (let el = sub.parentElement; el && el !== document.body; el = el.parentElement) {
+          const style = getComputedStyle(el);
+          const box = el.getBoundingClientRect();
+          if (style.overflowX !== "visible" && (r.right > box.right + 1 || r.left < box.left - 1)) clipped = true;
+          if (style.overflowY !== "visible" && (r.bottom > box.bottom + 1 || r.top < box.top - 1)) clipped = true;
+        }
+        seen.push({ name: sub.querySelector(".menu-sub-trigger").textContent.trim(), visible: !clipped });
+      }
+      return seen;
+    };
     const record = async (name, box) => {
       const r = box.getBoundingClientRect();
       const overflowY = getComputedStyle(box).overflowY;
@@ -61,6 +79,7 @@ export async function measureOverlays(cdp, url, viewport) {
       if (trigger.textContent.trim() === "File") {
         const item = document.getElementById("file-settings");
         out.settingsInFileMenu = !!item && !!panel && panel.contains(item) && item.getBoundingClientRect().height > 0;
+        out.flyouts = await flyoutVisibility(panel);
       }
     }
     document.getElementById("settings-gear").click();
@@ -88,7 +107,7 @@ export async function measureOverlays(cdp, url, viewport) {
 
 /**
  * Every menu and dialog must open and lie inside the viewport, scrolling inside itself when taller than it.
- * @param {{ viewport: { width: number, height: number }, boxes: any[] }} result from measureOverlays
+ * @param {{ viewport: { width: number, height: number }, boxes: any[], flyouts?: { name: string, visible: boolean }[] }} result from measureOverlays
  * @returns {string[]} human-readable failures
  */
 export function overlayBoxFailures(result) {
@@ -98,6 +117,11 @@ export function overlayBoxFailures(result) {
   for (const expected of ["menu File", "menu Edit", "menu View", "menu Help", "settings", ...UNHIDDEN_DIALOGS]) {
     if (!opened.has(expected)) failures.push(`${expected} did not open at the gate size`);
   }
+  // Import and Export open beside the File panel; a panel that scrolls clips them away.
+  for (const flyout of result.flyouts ?? []) {
+    if (!flyout.visible) failures.push(`the ${flyout.name} fly-out opens but is not visible (clipped by the File menu)`);
+  }
+  if ((result.flyouts ?? []).length === 0) failures.push("the File menu has no Import or Export fly-out to measure");
   for (const box of result.boxes) {
     const outside =
       box.top < -EDGE_TOLERANCE_PX || box.left < -EDGE_TOLERANCE_PX ||
