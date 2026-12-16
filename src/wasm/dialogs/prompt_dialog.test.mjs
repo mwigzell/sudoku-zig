@@ -41,15 +41,13 @@ function wire() {
     textEl: fakeElement(),
     buttonsEl: fakeElement(),
   };
-  const opens = [];
   const dialog = promptDialogMod.wirePromptDialog(
     /** @type {any} */ ({
       ...els,
       doc: { createElement: (tag) => fakeElement(tag) },
-      onOpenChange: (open) => opens.push(open),
     }),
   );
-  return { ...els, dialog, opens };
+  return { ...els, dialog };
 }
 
 /** @returns {import("../types").PromptStep} */
@@ -74,7 +72,15 @@ const THREE = prompt({ type: "information", buttons: ["Left", "Middle", "Right"]
   ui.buttonsEl.children[1].click();
   assert.equal(await answer, 1, "pressing the middle button answers its index");
   assert.equal(ui.el.hidden, true);
-  assert.deepEqual(ui.opens, [true, false]);
+}
+
+{
+  // The dismiss button carries the marker Android's Back looks for; no other button does.
+  const ui = wire();
+  ui.dialog.show(THREE);
+  assert.deepEqual(ui.buttonsEl.children.map((b) => "back" in b.dataset), [true, false, false]);
+  ui.dialog.show(prompt({ buttons: ["Only"], dismiss: null }));
+  assert.deepEqual(ui.buttonsEl.children.map((b) => "back" in b.dataset), [false], "no dismiss, no marker");
 }
 
 {

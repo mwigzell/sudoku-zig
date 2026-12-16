@@ -5,6 +5,13 @@
 (function (win) {
   const bridge = win.__SudokuAndroidBridge;
   if (!bridge) return;
+  /** A modal dialog that is showing. */
+  const OPEN_DIALOG_SELECTOR = '[role="dialog"]:not([hidden]), [role="alertdialog"]:not([hidden])';
+  /** The button inside a dialog that Back presses: its Close, OK or Cancel. */
+  const BACK_BUTTON_SELECTOR = "[data-back]";
+  /** The menu bar while its titles or a dropdown are shown, and the hamburger that closes them. */
+  const OPEN_MENU_SELECTOR = '#menu-bar[data-expanded="true"]';
+  const MENU_TOGGLE_SELECTOR = "#menu-toggle";
   // The Java side returns strings, a boolean or nothing; each wrapper below knows which.
   const native = /** @type {Record<string, (...args: string[]) => any>} */ (bridge);
   /** @param {unknown} value */
@@ -18,6 +25,25 @@
     { id: "help-rate", label: "Rate Me", onClick: () => native.rateApp() },
     { id: "help-share", label: "Share Me", onClick: () => native.shareApp() },
   ];
+
+  // Back, for the activity's Back callback: press the open dialog's dismiss button (marked `data-back`, so a
+  // new dialog needs only that marker), else close the open menu. True when something was open, so the
+  // activity leaves Back to the system only when the player sees nothing to close.
+  win.__sudokuBack = () => {
+    const doc = win.document;
+    const dialog = doc.querySelector(OPEN_DIALOG_SELECTOR);
+    if (dialog) {
+      const dismiss = /** @type {HTMLElement | null} */ (dialog.querySelector(BACK_BUTTON_SELECTOR));
+      // No marked button (a prompt that offers no dismiss) or a disabled one: Back is still the dialog's, so it does nothing.
+      dismiss?.click();
+      return true;
+    }
+    if (doc.querySelector(OPEN_MENU_SELECTOR)) {
+      /** @type {HTMLElement | null} */ (doc.querySelector(MENU_TOGGLE_SELECTOR))?.click();
+      return true;
+    }
+    return false;
+  };
 
   /** @type {import("./types").AndroidFileBridge} */
   win.AndroidFileBridge = {

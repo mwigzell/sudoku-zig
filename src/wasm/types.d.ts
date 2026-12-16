@@ -111,7 +111,6 @@ export type PromptDialogElements = {
   textEl: HTMLElement;
   buttonsEl: HTMLElement;
   doc: Document;
-  onOpenChange?: (open: boolean) => void;
 };
 export type GenWorker =
   | {
@@ -346,8 +345,8 @@ declare global {
     /** File System Access API: Chromium only, absent from the DOM lib. */
     showOpenFilePicker?: (options?: unknown) => Promise<FileSystemFileHandle[]>;
   }
-  /** Closes the open prompt dialog; set by app_wire for the host page. */
-  var __sudokuDismissPrompt: (() => void) | undefined;
+  /** Android's Back: presses the open dialog's dismiss button or closes the open menu; true when it did. */
+  var __sudokuBack: (() => boolean) | undefined;
   /** Extra Help rows the platform lists before the shell builds its menu; absent on web. */
   var platformMenuRows: PlatformMenuRow[] | undefined;
 }

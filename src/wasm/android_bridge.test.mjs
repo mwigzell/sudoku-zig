@@ -101,4 +101,61 @@ function runInWindow(win) {
   ]);
 }
 
+/**
+ * A page with an open dialog (`dialogButton`: its marked button, `"none"` for a dialog with no marked button) and
+ * an open menu, as given; every click that reaches a button is logged.
+ */
+function fakePage({ dialogButton = null, menuOpen = false }) {
+  const clicks = [];
+  const button = (name, disabled = false) => ({ click: () => !disabled && clicks.push(name) });
+  const marked = dialogButton && dialogButton !== "none" ? button(dialogButton.name, dialogButton.disabled) : null;
+  const dialog = dialogButton ? { id: "dialog", querySelector: () => marked } : null;
+  const doc = {
+    querySelector(selector) {
+      if (selector.includes('role="dialog"')) return dialog;
+      if (selector.includes("data-expanded")) return menuOpen ? {} : null;
+      if (selector === "#menu-toggle") return button("menu-toggle");
+      return null;
+    },
+  };
+  return { win: runInWindow({ __SudokuAndroidBridge: {}, document: doc }), clicks };
+}
+
+// ── Back presses the open dialog's marked button and says it handled Back ──
+{
+  const open = fakePage({ dialogButton: { name: "dismiss" } });
+  assert.equal(open.win.__sudokuBack(), true);
+  assert.deepEqual(open.clicks, ["dismiss"]);
+}
+
+// ── a dialog with no marked button, or a grey one, still owns Back but nothing happens ──
+{
+  const bare = fakePage({ dialogButton: "none" });
+  assert.equal(bare.win.__sudokuBack(), true);
+  assert.deepEqual(bare.clicks, []);
+  const grey = fakePage({ dialogButton: { name: "cancel", disabled: true } });
+  assert.equal(grey.win.__sudokuBack(), true);
+  assert.deepEqual(grey.clicks, []);
+}
+
+// ── an open menu is closed through its hamburger; with nothing open Back is not handled ──
+{
+  const menu = fakePage({ menuOpen: true });
+  assert.equal(menu.win.__sudokuBack(), true);
+  assert.deepEqual(menu.clicks, ["menu-toggle"]);
+  const none = fakePage({});
+  assert.equal(none.win.__sudokuBack(), false);
+}
+
+// ── every dialog in the page has a button Back can press ($prompt-dialog builds its own at run time) ──
+{
+  const html = readFileSync(new URL("./artifacts/page.html", import.meta.url), "utf8");
+  const staticDialogs = html.match(/<div [^>]*role="dialog"/g) ?? [];
+  const markers = ["settings-modal-dismiss", "about-modal-dismiss", "generating-modal-cancel", "new-difficulty-cancel"];
+  assert.equal(staticDialogs.length, markers.length, "a new dialog needs its data-back button listed here");
+  for (const id of markers) {
+    assert.match(html, new RegExp(`id="${id}"[^>]* data-back`), `#${id} carries data-back`);
+  }
+}
+
 console.log("android_bridge.test.mjs OK");

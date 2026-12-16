@@ -476,6 +476,19 @@ public final class FileBridgeTest {
     }
 
     @Test
+    public void backClosesAnOpenSettingsDialogAndStaysInTheApp() throws IOException {
+        launchApp();
+        need(By.res("settings-gear"), UI_WAIT_MS).click();
+        need(By.res("settings-modal-title"), UI_WAIT_MS);
+        device.pressBack();
+        assertTrue("Back closed Settings", device.wait(Until.gone(By.res("settings-modal-title")), UI_WAIT_MS));
+        assertEquals("Back stayed in the app", APP, device.getCurrentPackageName());
+
+        device.pressBack();
+        assertTrue("with nothing open Back leaves the app", device.wait(Until.gone(By.pkg(APP)), UI_WAIT_MS));
+    }
+
+    @Test
     public void firstAutosaveCreatesAndBindsTheDefaultFileThenRewritesTheSameEntry() throws IOException {
         launchApp();
         startEasyGame();

@@ -123,7 +123,7 @@ export function wireSudokuApp({
   // Android keeps its flat Open and Save As: they bind the file through the bridge.
   if (!win.AndroidFileBridge) webFileMenu.groupFileItems(menuControls, (tag) => root.createElement(tag));
 
-  const promptDialog = createPromptDialog(root, win);
+  const promptDialog = createPromptDialog(root);
 
   const aboutModal = {
     el: requireElement(root, "about-modal"),
@@ -253,23 +253,17 @@ export function wireSudokuApp({
 }
 
 /**
- * Wire the shared prompt dialog. On Android, Back dismisses an open prompt: the page tells the
- * bridge when one opens or closes, and the activity calls `__sudokuDismissPrompt` on Back.
+ * Wire the shared prompt dialog.
  * @param {Document} root
- * @param {typeof globalThis} win
  * @returns {PromptDialog}
  */
-function createPromptDialog(root, win) {
-  const bridge = win.__SudokuAndroidBridge;
-  const dialog = promptDialogMod.wirePromptDialog({
+function createPromptDialog(root) {
+  return promptDialogMod.wirePromptDialog({
     el: requireElement(root, "prompt-dialog"),
     badgeEl: requireElement(root, "prompt-dialog-badge"),
     titleEl: requireElement(root, "prompt-dialog-title"),
     textEl: requireElement(root, "prompt-dialog-text"),
     buttonsEl: requireElement(root, "prompt-dialog-buttons"),
     doc: root,
-    onOpenChange: bridge ? (open) => bridge.setPromptOpen(open) : undefined,
   });
-  win.__sudokuDismissPrompt = dialog.dismiss;
-  return dialog;
 }

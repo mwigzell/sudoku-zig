@@ -78,7 +78,8 @@ public final class MainActivity extends Activity {
     private static final String[] PUZZLE_MIME_TYPES = new String[] { MIME_TEXT_PLAIN };
     private static final String DEFAULT_SAVE_FILENAME = JniHost.defaultSaveFile();
     private static final String OPENED_FALLBACK_NAME = "opened.sud";
-    private static final String DISMISS_PROMPT_JS = "window.__sudokuDismissPrompt && window.__sudokuDismissPrompt();";
+    /** The page's Back: true when it pressed an open dialog's dismiss button or closed the open menu. */
+    private static final String PAGE_BACK_JS = "window.__sudokuBack ? window.__sudokuBack() : false";
     private static final String DEFAULT_VISIBLE_SAVE_DIR = Environment.DIRECTORY_DOWNLOADS + "/" + JniHost.defaultFolderName();
     private static final String CLIENT_LOG_SCRIPT = "/client_log.js";
     private static final String EXTERNAL_STORAGE_DOCUMENTS_AUTHORITY = "com.android.externalstorage.documents";
@@ -108,9 +109,6 @@ public final class MainActivity extends Activity {
     private ActivityResultWaiter saveWaiter;
     private String pendingSystemBarsTheme;
     private boolean webBootReady;
-    /** While a prompt is open Back dismisses it instead of leaving the app. */
-    private boolean promptOpen;
-    private OnBackInvokedCallback promptBackCallback;
     /** This instance only stood in for the running game and finished at once; it owns nothing to tear down. */
     private boolean duplicateLaunch;
 
@@ -128,6 +126,10 @@ public final class MainActivity extends Activity {
         logStartupIdentity();
 
         webView = new WebView(this);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            OnBackInvokedCallback pageBack = this::sendBackToPage;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, pageBack);
+        }
         webView.setBackgroundColor(Color.parseColor("#16181d"));
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -297,32 +299,22 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Route Back to the open prompt, or give it back to the system when none is open. */
-    private void setPromptOpen(boolean open) {
-        promptOpen = open;
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
-        if (open && promptBackCallback == null) {
-            promptBackCallback = this::dismissPrompt;
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, promptBackCallback);
-        } else if (!open && promptBackCallback != null) {
-            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(promptBackCallback);
-            promptBackCallback = null;
-        }
+    /** Back goes to the page first; when it had nothing open (or has not booted), the system's own Back runs. */
+    private void sendBackToPage() {
+        webView.evaluateJavascript(PAGE_BACK_JS, handled -> {
+            if (!"true".equals(handled)) systemBack();
+        });
     }
 
-    private void dismissPrompt() {
-        webView.evaluateJavascript(DISMISS_PROMPT_JS, null);
-    }
-
-    /** Back before Android 13; later versions use the callback `setPromptOpen` registers. */
-    @Override
     @SuppressWarnings("deprecation")
-    public void onBackPressed() {
-        if (promptOpen) {
-            dismissPrompt();
-            return;
-        }
+    private void systemBack() {
         super.onBackPressed();
+    }
+
+    /** Back before Android 13; later versions use the callback `onCreate` registers. */
+    @Override
+    public void onBackPressed() {
+        sendBackToPage();
     }
 
     @Override
@@ -929,11 +921,6 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public String readCurrentFile(String targetJson) {
             return MainActivity.this.readCurrentFile(SaveHandle.fromJson(targetJson)).toJson();
-        }
-
-        @JavascriptInterface
-        public void setPromptOpen(boolean open) {
-            runOnUiThread(() -> MainActivity.this.setPromptOpen(open));
         }
 
         /** The boot failure sentence; the page shows it instead of the browser's. */

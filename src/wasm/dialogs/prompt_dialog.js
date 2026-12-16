@@ -13,11 +13,11 @@ export const BUTTON_ID_PREFIX = "prompt-dialog-button-";
 export const DEFAULT_BUTTON_CLASS = "prompt-default";
 
 /**
- * Wire the dialog; `onOpenChange` tells the platform when a prompt opens or closes (Android routes Back to it).
+ * Wire the dialog.
  * @param {PromptDialogElements} els
  * @returns {PromptDialog}
  */
-export function wirePromptDialog({ el, badgeEl, titleEl, textEl, buttonsEl, doc, onOpenChange }) {
+export function wirePromptDialog({ el, badgeEl, titleEl, textEl, buttonsEl, doc }) {
   /** @type {{ step: PromptStep, resolve: (index: number) => void } | null} */
   let open = null;
 
@@ -28,7 +28,6 @@ export function wirePromptDialog({ el, badgeEl, titleEl, textEl, buttonsEl, doc,
     open = null;
     el.hidden = true;
     buttonsEl.replaceChildren();
-    onOpenChange?.(false);
     resolve(index);
   };
 
@@ -60,12 +59,13 @@ export function wirePromptDialog({ el, badgeEl, titleEl, textEl, buttonsEl, doc,
           button.id = `${BUTTON_ID_PREFIX}${index}`;
           button.textContent = label;
           if (index === step.default) button.className = DEFAULT_BUTTON_CLASS;
+          // The button Android's Back presses, the one the player gets by dismissing the dialog.
+          if (index === step.dismiss) button.dataset.back = "";
           button.addEventListener("click", () => answer(index));
           return button;
         });
         buttonsEl.replaceChildren(...buttons);
         el.hidden = false;
-        onOpenChange?.(true);
         buttons[step.default]?.focus();
       });
     },
