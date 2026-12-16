@@ -9,6 +9,8 @@ pub const ApkName = "sudoku.apk";
 const OutDir = "zig-out/android";
 const BundleOutDir = "zig-out/android-bundle";
 const SoSubPathDebug = "libsudoku_zig.so";
+/// Segment alignment a 16 KB-page device needs from a native library (Android 15+ images can use 16 KB pages).
+const PageAlignBytes: u64 = 16 * 1024;
 /// The x86_64 build: emulators on x86_64 hosts, alongside the arm64 device build.
 const SoSubPathDebugX86 = "x86_64/libsudoku_zig.so";
 const SoSubPathRelease = "release/libsudoku_zig.so";
@@ -70,10 +72,19 @@ fn addAndroidLib(
     module.linkSystemLibrary("dl", .{});
     module.linkSystemLibrary("log", .{});
 
-    const lib = b.addLibrary(.{ .name = LibName, .root_module = module, .linkage = .dynamic });
+    // The self-hosted x86_64 backend and linker ignore the page-size option below; LLVM with LLD honours it.
+    const lib = b.addLibrary(.{
+        .name = LibName,
+        .root_module = module,
+        .linkage = .dynamic,
+        .use_llvm = if (arch == .x86_64) true else null,
+        .use_lld = if (arch == .x86_64) true else null,
+    });
     lib.root_module.addCSourceFile(.{ .file = b.path(JniHelpersC) });
     lib.setLibCFile(bionicLibCFile(b, sysroot, android_api_level, arch));
     lib.root_module.pic = true;
+    // x86_64 links with 4 KB segments by default; a 16 KB-page device refuses such a library. arm64's default is already larger.
+    if (arch == .x86_64) lib.link_z_max_page_size = PageAlignBytes;
     lib.step.dependOn(wasm_emit);
     lib.step.dependOn(gen_build_info);
     return b.addInstallArtifact(lib, .{ .dest_sub_path = dest_sub_path });
