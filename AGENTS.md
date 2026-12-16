@@ -216,6 +216,15 @@ Caveat: a new source file with tests is only visible if it is **imported by some
 - **E2E:** `src/test/slow/core_e2e.zig` types terminal input (button numbers, menu picks), so a changed prompt breaks it silently under `verify`. Run `zig build verify-slow`. Add an e2e case for the change, or **say in the final report that none was added and why**.
 - **Report line:** the final message names both: `Parity: <scenario added/adjusted, or why none>. E2E: <case added, or why none>. verify-slow: <result>.`
 
+### Parity exemptions need the owner's approval
+
+Adding a `not_on` entry, a runner step only some front ends carry out, a transcript filter or a `World` knob only some arms stage **hides a gap from parity**. Never add one on your own.
+
+- Stop and ask the owner first, naming the scenario, the front end and the reason.
+- The reason is checked against the code by a probe in the same turn, not written from memory or from an existing fixture's text. A reason that says "the platform cannot" must point to the code that shows it.
+- Prefer making the front end answer the same step (an injected seam the runner can stage) over exempting it.
+- The commit that adds the exemption quotes the owner's approval.
+
 ### Tests use the text's constant, not a copy
 
 A test that checks user-facing text compares against the owner's constant or formatter (Zig `*_MSG`/`*_FMT`, `formatProgressEvent`; JS reads core's text through wasm: `test_support.coreText.X`, `fillText(coreText.X_FMT, …)`, `genText`; add a constant to `boundary.writeCoreTextJson` when a JS test needs it). Spell a sentence out only in the one test that pins the wording itself. Tests that only check placement or plumbing pass neutral placeholders (`"progress line 1"`), not copies of core's sentences.
