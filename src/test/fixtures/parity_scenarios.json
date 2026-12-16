@@ -6,7 +6,6 @@
   },
   "steps_not_received": {
     "native": {
-      "paste_puzzle": "The terminal's Paste carries its line with the command.",
       "reclaim_file": "Terminal writes never answer taken, so core never asks to reclaim a file."
     },
     "web": {
@@ -1035,7 +1034,6 @@
     {
       "name": "open_cancelled",
       "summary": "Backing out of Open's picker changes nothing.",
-      "not_on": {"native": "The terminal types the file with the command; there is no picker to cancel."},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [{"open_cancel": true}],
       "expect": {"errors": 0, "written": []}
@@ -1065,7 +1063,6 @@
     {
       "name": "import_cancelled",
       "summary": "Backing out of Import's picker changes nothing.",
-      "not_on": {"native": "The terminal types the file with the command; there is no picker to cancel."},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [{"import_cancel": true}],
       "expect": {"errors": 0}
@@ -1081,9 +1078,6 @@
     {
       "name": "paste_read_failed",
       "summary": "A clipboard that cannot be read shows core's error and keeps the board.",
-      "not_on": {
-        "native": "The terminal has no clipboard: Paste takes its line with the command and Copy prints the puzzle."
-      },
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [{"paste_fails": true}],
       "expect": {"errors": 1}
@@ -1189,28 +1183,9 @@
     {
       "name": "save_as_cancelled",
       "summary": "Backing out of Save As's picker writes nothing.",
-      "not_on": {"native": "The terminal types the file with the command; there is no picker to cancel."},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [{"save_as_cancel": true}],
       "expect": {"errors": 0, "written": []}
-    },
-    {
-      "name": "save_as_exists_asks",
-      "summary": "Save As onto a typed path that is already there: core asks first.",
-      "not_on": {
-        "web": "An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's.",
-        "android": "An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's."
-      },
-      "files": [
-        {
-          "name": "other.sud",
-          "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
-        }
-      ],
-      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "steps": [{"save_as": "other.sud"}],
-      "answers": [true],
-      "expect": {"questions": 1, "written": ["other.sud"]}
     },
     {
       "name": "save_as_failed",
@@ -1322,7 +1297,6 @@
     {
       "name": "export_cancelled",
       "summary": "Backing out of Export's picker writes nothing.",
-      "not_on": {"native": "The terminal types the file with the command; there is no picker to cancel."},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [{"export_cancel": true}],
       "expect": {"errors": 0, "written": []}
@@ -1338,9 +1312,6 @@
     {
       "name": "copy_failed",
       "summary": "A clipboard that cannot be written shows core's error.",
-      "not_on": {
-        "native": "The terminal has no clipboard: Paste takes its line with the command and Copy prints the puzzle."
-      },
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [{"copy_fails": true}],
       "expect": {"errors": 1}

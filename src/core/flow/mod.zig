@@ -10,6 +10,7 @@ const command_mod = @import("command.zig");
 
 pub const step = @import("step.zig");
 pub const file_session = @import("file_session.zig");
+pub const ask_text = @import("ask_text.zig");
 pub const Step = step.Step;
 pub const Input = step.Input;
 pub const PromptMessage = step.PromptMessage;

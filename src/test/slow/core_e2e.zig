@@ -20,6 +20,8 @@ const parser = @import("../../native/ascii/parser.zig");
 const menu_entry = @import("../../native/ascii/menu_entry.zig");
 const menuPick = menu_entry.menuPick;
 const step_mod = @import("../../core/flow/step.zig");
+const flow_mod = @import("../../core/flow/mod.zig");
+const replace_question = @import("../../native/shell/replace_question.zig");
 
 /// The terminal answer that presses Cancel on the generated-puzzle offer: its 1-based button number.
 const OFFER_CANCEL = std.fmt.comptimePrint("{d}", .{step_mod.GENERATED_CANCEL + 1});
@@ -188,6 +190,72 @@ test "core_e2e: given_save_as_when_written_then_file_and_board_agree" {
     defer sudoku_instance.deinit();
     try sudoku_instance.showGame();
     while (true) if (try sudoku_instance.turn()) break;
+}
+
+test "core_e2e: given_save_as_when_the_name_is_empty_then_it_cancels_and_no_file_is_bound" {
+    const cfg: config.Config = .{
+        .difficulty = .hard,
+        .renderers = .{ .preferred = .ansi, .fallback = .ansi },
+        .log_level = .info,
+        .auto_save = false,
+    };
+
+    const responses = [_][]const u8{ "m", menuPick(.save_as, ""), "", "m", menuPick(.@"export", ""), "", "quit" };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku_instance = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku_instance.deinit();
+    try sudoku_instance.showGame();
+    while (true) if (try sudoku_instance.turn()) break;
+
+    try std.testing.expect(sudoku_instance.file_session.saveHandle() == null);
+    const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
+    try std.testing.expect(std.mem.indexOf(u8, contents, flow_mod.save.SAVE_FAILED_MSG) == null);
+}
+
+/// Runs Save As onto a file already holding OLD, the player answering the replace question with `answer`;
+/// returns whether the file still holds OLD afterwards.
+fn saveAsOntoExistingKeepsOld(path: []const u8, answer: []const u8) !bool {
+    const cfg: config.Config = .{
+        .difficulty = .hard,
+        .renderers = .{ .preferred = .ansi, .fallback = .ansi },
+        .log_level = .info,
+        .auto_save = false,
+    };
+    const io = std.testing.io;
+    const old = "OLD";
+    std.Io.Dir.deleteFileAbsolute(io, path) catch {};
+    defer std.Io.Dir.deleteFileAbsolute(io, path) catch {};
+    const transport = file_transport.NativeTransport.make(io);
+    try transport.write(transport.context, path, old);
+
+    const responses = [_][]const u8{ "m", menuPick(.save_as, ""), path, answer, "quit" };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    var sudoku_instance = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku_instance.deinit();
+    try sudoku_instance.showGame();
+    while (true) if (try sudoku_instance.turn()) break;
+
+    const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
+    try std.testing.expect(std.mem.indexOf(u8, contents, replace_question.TITLE) != null);
+    const bytes = try transport.readAll(transport.context, path);
+    defer transport.free(transport.context, bytes);
+    return std.mem.eql(u8, bytes, old);
+}
+
+test "core_e2e: given_save_as_onto_an_existing_file_when_replace_pressed_then_the_file_is_replaced" {
+    // Enter takes the rightmost button, Replace.
+    try std.testing.expect(!try saveAsOntoExistingKeepsOld("/tmp/sudoku_e2e_save_as_replace.sud", ""));
+}
+
+test "core_e2e: given_save_as_onto_an_existing_file_when_cancel_pressed_then_the_file_is_kept" {
+    try std.testing.expect(try saveAsOntoExistingKeepsOld("/tmp/sudoku_e2e_save_as_keep.sud", "1"));
 }
 
 test "core_e2e: given_save_as_failure_when_attempted_then_current_file_kept" {
@@ -388,6 +456,102 @@ test "core_e2e: given_copy_when_run_then_puzzle_printed_history_untouched" {
     const expected = sudoku_instance.engine.toPuzzle();
     const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
     try std.testing.expect(std.mem.indexOf(u8, contents, &expected) != null);
+    try std.testing.expectEqual(@as(usize, 1), sudoku_instance.engine.state.history.entries.items.len);
+    try std.testing.expectEqual(cell.CellValue.seven, sudoku_instance.engine.state.board.getCellValue(2, 0));
+}
+
+test "core_e2e: given_a_copied_puzzle_when_pasted_then_the_copied_board_returns" {
+    const cfg: config.Config = .{
+        .difficulty = .hard,
+        .renderers = .{ .preferred = .ansi, .fallback = .ansi },
+        .log_level = .info,
+        .auto_save = false,
+    };
+
+    const responses = [_][]const u8{
+        "m",
+        menuPick(.copy_puzzle, ""),
+        "fill A3 7",
+        "m",
+        menuPick(.paste_puzzle, ""),
+        "quit",
+    };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku_instance = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku_instance.deinit();
+    try sudoku_instance.showGame();
+    const copied = sudoku_instance.engine.toPuzzle();
+
+    _ = try sudoku_instance.turn(); // Copy
+    _ = try sudoku_instance.turn(); // fill A3 7
+    try std.testing.expect(!std.mem.eql(u8, &copied, &sudoku_instance.engine.toPuzzle()));
+    _ = try sudoku_instance.turn(); // Paste
+
+    try std.testing.expectEqualSlices(u8, &copied, &sudoku_instance.engine.toPuzzle());
+    try std.testing.expectEqual(@as(usize, 0), sudoku_instance.engine.state.history.entries.items.len);
+}
+
+test "core_e2e: given_nothing_copied_when_pasted_then_core_says_so_and_the_board_stays" {
+    const cfg: config.Config = .{
+        .difficulty = .hard,
+        .renderers = .{ .preferred = .ansi, .fallback = .ansi },
+        .log_level = .info,
+    };
+
+    const responses = [_][]const u8{
+        "fill A3 7",
+        "m",
+        menuPick(.paste_puzzle, ""),
+        "",
+        "quit",
+    };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku_instance = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku_instance.deinit();
+    try sudoku_instance.showGame();
+    while (true) if (try sudoku_instance.turn()) break;
+
+    const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
+    try std.testing.expect(std.mem.indexOf(u8, contents, flow_mod.command.PASTE_FAILED_MSG) != null);
+    try std.testing.expectEqual(@as(usize, 1), sudoku_instance.engine.state.history.entries.items.len);
+    try std.testing.expectEqual(cell.CellValue.seven, sudoku_instance.engine.state.board.getCellValue(2, 0));
+}
+
+test "core_e2e: given_open_or_import_when_the_file_name_is_empty_then_it_cancels_and_the_board_stays" {
+    const cfg: config.Config = .{
+        .difficulty = .hard,
+        .renderers = .{ .preferred = .ansi, .fallback = .ansi },
+        .log_level = .info,
+    };
+
+    const responses = [_][]const u8{
+        "fill A3 7",
+        "m",
+        menuPick(.open, ""),
+        "",
+        "m",
+        menuPick(.import, ""),
+        "",
+        "quit",
+    };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku_instance = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku_instance.deinit();
+    try sudoku_instance.showGame();
+    while (true) if (try sudoku_instance.turn()) break;
+
     try std.testing.expectEqual(@as(usize, 1), sudoku_instance.engine.state.history.entries.items.len);
     try std.testing.expectEqual(cell.CellValue.seven, sudoku_instance.engine.state.board.getCellValue(2, 0));
 }

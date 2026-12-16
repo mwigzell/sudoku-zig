@@ -17,8 +17,6 @@ const GameWrite = flow_mod.step.GameWrite;
 
 const log = logger.Logger(.storage);
 
-const OPEN_NO_FILE_MSG: []const u8 = "open: no file specified";
-const IMPORT_NO_FILE_MSG: []const u8 = "import: no file specified";
 const SYSTEM_ERROR_MSG: []const u8 = "system error";
 const RESOLVE_STAGE: []const u8 = "resolve";
 const READ_STAGE: []const u8 = "readAll";
@@ -167,15 +165,15 @@ pub const Storage = struct {
         }
     }
 
-    /// Carry out an `open` step: the terminal has no picker, so read the path typed with the command.
+    /// Carry out an `open` step: the terminal has no picker, so read the path the player typed.
     /// On success `read` owns the bytes and resolved path until the flow takes the next step.
-    pub fn open(self: *const @This(), path: ?[]const u8, scratch: []u8, read: *?ReadResult) flow_mod.step.Read {
-        return self.readTyped(path orelse return .{ .failed = OPEN_NO_FILE_MSG }, scratch, read);
+    pub fn open(self: *const @This(), path: []const u8, scratch: []u8, read: *?ReadResult) flow_mod.step.Read {
+        return self.readTyped(path, scratch, read);
     }
 
-    /// Carry out an `import_puzzle` step: read the path typed with the command, as for `open`.
-    pub fn importPuzzle(self: *const @This(), path: ?[]const u8, scratch: []u8, read: *?ReadResult) flow_mod.step.Read {
-        return self.readTyped(path orelse return .{ .failed = IMPORT_NO_FILE_MSG }, scratch, read);
+    /// Carry out an `import_puzzle` step: read the path the player typed, as for `open`.
+    pub fn importPuzzle(self: *const @This(), path: []const u8, scratch: []u8, read: *?ReadResult) flow_mod.step.Read {
+        return self.readTyped(path, scratch, read);
     }
 
     fn readTyped(self: *const @This(), path: []const u8, scratch: []u8, read: *?ReadResult) flow_mod.step.Read {
@@ -598,15 +596,13 @@ test "a store error maps to a refusal only for the two causes core knows" {
     try std.testing.expectEqualStrings("OutOfMemory", failed.failed);
 }
 
-test "open and importPuzzle: no typed path fails with the command's message; a missing file names the failing stage" {
+test "importPuzzle: a missing file names the failing stage" {
     var root = try TestRoot.init();
     defer root.deinit();
     const store = root.storage();
     var scratch: [flow_mod.file_session.MAX_NAME_LEN]u8 = undefined;
     var read: ?ReadResult = null;
 
-    try std.testing.expectEqualStrings(OPEN_NO_FILE_MSG, store.open(null, &scratch, &read).failed);
-    try std.testing.expectEqualStrings(IMPORT_NO_FILE_MSG, store.importPuzzle(null, &scratch, &read).failed);
     const missing = try root.path("missing.txt");
     defer std.testing.allocator.free(missing);
     try std.testing.expectEqualStrings("readAll: FileNotFound", store.importPuzzle(missing, &scratch, &read).failed);

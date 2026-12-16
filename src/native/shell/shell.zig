@@ -21,13 +21,16 @@ const legend = @import("../../core/renderer/legend.zig");
 const host_mod = @import("../host.zig");
 const gen_progress = @import("gen_progress.zig");
 const storage_mod = @import("storage.zig");
+const clipboard_mod = @import("clipboard.zig");
+const replace_question = @import("replace_question.zig");
 const logger = @import("../../core/logger.zig");
 
 const log = logger.Logger(.shell);
 
 pub const Error = error{ System, UnsupportedRenderer, NoFallbackConfigured };
 
-const PASTE_NO_PUZZLE_MSG: []const u8 = "paste: no puzzle specified";
+const NAME_TOO_LONG_REASON: []const u8 = "save as: the file name is too long";
+const CLIPBOARD_EMPTY_REASON: []const u8 = "paste: nothing was copied";
 const NO_RECLAIM_MSG: []const u8 = "reclaim_file: the terminal has no earlier-install files";
 
 /// One running game: engine, Config and file session side by side, plus the renderer; each entry shows the game, then turns it.
@@ -39,6 +42,8 @@ pub const Sudoku = struct {
     storage: storage_mod.Storage,
     out: *std.Io.Writer,
     file_session: flow_mod.FileSession = .{},
+    /// Copy's slot, read by Paste; a parity run presets it the way web sets its clipboard text.
+    clipboard: clipboard_mod.Clipboard = clipboard_mod.Clipboard.init(std.heap.page_allocator),
     /// The one flow in progress; terminal step text points into it until the next flow starts.
     flow: flow_mod.Flow = undefined,
     /// Sees every step core issues and this shell's answer; the parity tests record transcripts with it.
@@ -92,17 +97,25 @@ pub const Sudoku = struct {
             const input: flow_mod.Input = switch (step) {
                 .resolve_default_target => .{ .default_target = self.storage.resolveDefaultTarget(&scratch) },
                 .prompt_message => |prompt| .{ .pressed = try self.renderer.promptMessage(prompt) },
-                .save, .save_as, .autosave => |target| .{ .wrote = self.storage.saveGame(&self.engine, target, &scratch) },
-                .export_puzzle => |name| .{ .wrote = self.storage.exportPuzzle(&self.engine, name, &scratch) },
+                .save, .autosave => |target| .{ .wrote = self.storage.saveGame(&self.engine, target, &scratch) },
+                .save_as => |write| .{ .wrote = try self.saveAsNamed(write, &scratch) },
+                .export_puzzle => .{ .wrote = try self.exportNamed(&scratch) },
                 .restore => |path| blk: {
                     const read = self.storage.restore(path, &scratch);
                     if (read == .file) read_bytes = @constCast(read.file.bytes);
                     break :blk .{ .read = read };
                 },
-                .open => |path| .{ .read = self.storage.open(path, &scratch, &opened) },
-                .import_puzzle => |path| .{ .read = self.storage.importPuzzle(path, &scratch, &opened) },
-                // The terminal has no clipboard; Paste takes its puzzle with the command.
-                .paste_puzzle => .{ .read = .{ .failed = PASTE_NO_PUZZLE_MSG } },
+                .open => |path| blk: {
+                    const typed = try self.typedPath(path, flow_mod.ask_text.OPEN_PROMPT);
+                    const name = typed orelse break :blk .{ .read = .cancelled };
+                    break :blk .{ .read = self.storage.open(name, &scratch, &opened) };
+                },
+                .import_puzzle => |path| blk: {
+                    const typed = try self.typedPath(path, flow_mod.ask_text.IMPORT_PROMPT);
+                    const name = typed orelse break :blk .{ .read = .cancelled };
+                    break :blk .{ .read = self.storage.importPuzzle(name, &scratch, &opened) };
+                },
+                .paste_puzzle => .{ .read = self.pasteFromSlot() },
                 .show_game => |game| blk: {
                     try self.showStep(game);
                     break :blk .ack;
@@ -127,6 +140,32 @@ pub const Sudoku = struct {
         }
     }
 
+    /// The file name a read step works on: the one the command carried, else what the player types
+    /// at `prompt`. Null means the player gave none, which cancels the read.
+    fn typedPath(self: *@This(), path: ?[]const u8, prompt: []const u8) Error!?[]const u8 {
+        if (path) |given| return given;
+        return self.renderer.askText(prompt);
+    }
+
+    /// Carry out a `save_as` step the way a picker does: the player names the file, and is asked
+    /// before a file already there is replaced. Core's suggested target is not used; an empty name cancels.
+    fn saveAsNamed(self: *@This(), write: flow_mod.step.GameWrite, scratch: []u8) Error!flow_mod.Wrote {
+        const typed = try self.renderer.askText(flow_mod.ask_text.SAVE_AS_PROMPT) orelse return .cancelled;
+        const first = self.storage.saveGame(&self.engine, flow_mod.step.GameWrite.named(typed, write.replace), scratch);
+        if (first != .exists) return first;
+        var text_buf: [flow_mod.file_session.MAX_NAME_LEN + 128]u8 = undefined;
+        const prompt = replace_question.forFile(&text_buf, typed) orelse return .{ .failed = NAME_TOO_LONG_REASON };
+        const pressed = try self.renderer.promptMessage(prompt);
+        if (pressed != flow_mod.step.QUESTION_OK) return .cancelled;
+        return self.storage.saveGame(&self.engine, flow_mod.step.GameWrite.named(typed, true), scratch);
+    }
+
+    /// Carry out an `export_puzzle` step the way a picker does: the player names the file; an empty name cancels.
+    fn exportNamed(self: *@This(), scratch: []u8) Error!flow_mod.Wrote {
+        const typed = try self.renderer.askText(flow_mod.ask_text.EXPORT_PROMPT) orelse return .cancelled;
+        return self.storage.exportPuzzle(&self.engine, typed, scratch);
+    }
+
     /// Carry out a `generate_game` step, reporting progress through the renderer.
     fn generate(self: *@This(), difficulty: puzzle_gen.Difficulty) []const u8 {
         puzzle_gen.PuzzleGen.setPlayProgress(gen_progress.playProgressToFacade, @ptrCast(&self.renderer));
@@ -134,9 +173,16 @@ pub const Sudoku = struct {
         return puzzle_gen.PuzzleGen.generate(difficulty);
     }
 
-    /// Carry out a `copy_puzzle` step: the terminal has no clipboard, so print the puzzle for the player to copy.
+    /// Carry out a `paste_puzzle` step: the puzzle Copy stored, or a failure when nothing was copied.
+    fn pasteFromSlot(self: *@This()) flow_mod.step.Read {
+        const text = self.clipboard.get() orelse return .{ .failed = CLIPBOARD_EMPTY_REASON };
+        return .{ .file = .{ .bytes = text } };
+    }
+
+    /// Carry out a `copy_puzzle` step: store the puzzle in the slot Paste reads, and print it too.
     fn printPuzzle(self: *@This()) flow_mod.step.Outcome {
         const line = self.engine.toPuzzle();
+        self.clipboard.set(&line) catch |err| return .{ .failed = @errorName(err) };
         self.out.writeAll(&line) catch |err| return .{ .failed = @errorName(err) };
         self.out.writeAll("\n") catch |err| return .{ .failed = @errorName(err) };
         return .ok;
@@ -248,6 +294,7 @@ pub const Sudoku = struct {
     /// Release the engine and native transport session state.
     pub fn deinit(self: *@This()) void {
         self.engine.deinit();
+        self.clipboard.deinit();
         file_transport.NativeTransport.deinitSession();
     }
 };
@@ -274,6 +321,11 @@ const DeterministicFacade = struct {
     last_legend: ?legend.Legend = null,
     replace_answers: []const bool = &[_]bool{},
     replace_idx: usize = 0,
+    /// What the player types at each text question, in order; a null answers nothing (cancel).
+    text_answers: []const ?[]const u8 = &.{},
+    text_idx: usize = 0,
+    /// The prompts the shell asked text questions with, last one.
+    last_text_prompt: ?[]const u8 = null,
 
     /// Renderer seam backed by this scripted facade.
     pub fn asFacade(self: *@This()) facade_mod.Facade {
@@ -307,6 +359,14 @@ const DeterministicFacade = struct {
             self.replace_idx += 1;
         }
         return if (yes) prompt.defaultAnswer() else prompt.dismissAnswer() orelse 0;
+    }
+
+    /// Records the prompt and answers from the scripted text answers (nothing once they run out).
+    pub fn askText(self: *@This(), prompt: []const u8) !?[]const u8 {
+        self.last_text_prompt = prompt;
+        if (self.text_idx >= self.text_answers.len) return null;
+        defer self.text_idx += 1;
+        return self.text_answers[self.text_idx];
     }
 
     /// Feeds pre-scripted command results into Sudoku.turn for deterministic flow tests.
@@ -350,6 +410,174 @@ test "with Show Pencil Marks off, a pencil command draws the board with marks an
     try std.testing.expect(facade_impl.last_marks_visible);
     _ = try app.turn();
     try std.testing.expect(!facade_impl.last_marks_visible);
+}
+
+/// Runs `cmd` with no path through a scripted shell whose player answers nothing at the text question;
+/// returns the prompt the shell asked with, after checking the board and errors are untouched.
+fn expectCancelledAsk(cmd: command.Command) ![]const u8 {
+    const steps = [_]command.ParseCommandResult{.{ .valid = cmd }};
+    var facade_impl = DeterministicFacade{ .steps = &steps, .text_answers = &.{null} };
+    var transport_impl = MemoryTransport.init(std.testing.allocator);
+    defer transport_impl.deinit();
+    var out = std.Io.Writer.Allocating.init(std.testing.allocator);
+    defer out.deinit();
+    var app = try Sudoku.init(config.Config.default(), facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, null);
+    defer app.deinit();
+    const before = app.engine.toPuzzle();
+
+    _ = try app.turn();
+
+    try std.testing.expectEqualSlices(u8, &before, &app.engine.toPuzzle());
+    try std.testing.expectEqual(@as(usize, 0), facade_impl.error_calls);
+    return facade_impl.last_text_prompt.?;
+}
+
+test "open without a path asks core's prompt; an empty answer cancels and leaves the board" {
+    const asked = try expectCancelledAsk(.{ .open = .{ .path = null } });
+    try std.testing.expectEqualStrings(flow_mod.ask_text.OPEN_PROMPT, asked);
+}
+
+test "import without a path asks core's prompt; an empty answer cancels and leaves the board" {
+    const asked = try expectCancelledAsk(.{ .import = .{ .path = null } });
+    try std.testing.expectEqualStrings(flow_mod.ask_text.IMPORT_PROMPT, asked);
+}
+
+/// One scripted turn of `cmd`, run with `slot` preloaded in the clipboard; the check sees the app and what it drew.
+fn runWithSlot(cmd: command.Command, slot: ?[]const u8, check: *const fn (*Sudoku, *DeterministicFacade, []const u8) anyerror!void) !void {
+    const steps = [_]command.ParseCommandResult{.{ .valid = cmd }};
+    var facade_impl = DeterministicFacade{ .steps = &steps };
+    var transport_impl = MemoryTransport.init(std.testing.allocator);
+    defer transport_impl.deinit();
+    var out = std.Io.Writer.Allocating.init(std.testing.allocator);
+    defer out.deinit();
+    var app = try Sudoku.init(config.Config.default(), facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, null);
+    defer app.deinit();
+    app.clipboard = clipboard_mod.Clipboard.init(std.testing.allocator);
+    if (slot) |text| try app.clipboard.set(text);
+
+    _ = try app.turn();
+
+    try check(&app, &facade_impl, out.writer.buffered());
+}
+
+const SLOT_PUZZLE = "003020600900305001001806400008102900700000008006708200002609500800203009005010300";
+
+fn expectSlotHoldsBoard(app: *Sudoku, _: *DeterministicFacade, printed: []const u8) !void {
+    const board_line = app.engine.toPuzzle();
+    try std.testing.expectEqualStrings(&board_line, app.clipboard.get().?);
+    try std.testing.expect(std.mem.indexOf(u8, printed, &board_line) != null);
+}
+
+test "copy stores the puzzle in the slot and still prints it" {
+    try runWithSlot(.{ .copy = {} }, null, expectSlotHoldsBoard);
+}
+
+fn expectBoardIsSlotPuzzle(app: *Sudoku, facade_impl: *DeterministicFacade, _: []const u8) !void {
+    try std.testing.expectEqualStrings(SLOT_PUZZLE, &app.engine.toPuzzle());
+    try std.testing.expectEqual(@as(usize, 0), facade_impl.error_calls);
+}
+
+test "paste without a line loads the puzzle in the slot" {
+    try runWithSlot(.{ .paste = .{ .line = null } }, SLOT_PUZZLE, expectBoardIsSlotPuzzle);
+}
+
+fn expectPasteFailedKeepsBoard(app: *Sudoku, facade_impl: *DeterministicFacade, _: []const u8) !void {
+    try std.testing.expect(!std.mem.eql(u8, SLOT_PUZZLE, &app.engine.toPuzzle()));
+    try std.testing.expectEqual(@as(usize, 1), facade_impl.error_calls);
+    try std.testing.expect(app.clipboard.get() == null);
+}
+
+test "paste with an empty slot shows core's error and keeps the board" {
+    try runWithSlot(.{ .paste = .{ .line = null } }, null, expectPasteFailedKeepsBoard);
+}
+
+/// What a scripted Save As or Export left behind.
+const NamedWrite = struct {
+    /// Base names of the files written, in order.
+    written: []const []const u8,
+    /// How many replace questions the shell asked.
+    replace_prompts: usize,
+    /// Errors shown.
+    errors: usize,
+};
+
+/// Runs `cmd` with the player typing `typed` at the text question and answering `replace` at the
+/// replace question; `existing` is a file already in the folder. Calls `check` with what happened.
+fn runNamedWrite(
+    cmd: command.Command,
+    typed: ?[]const u8,
+    replace: bool,
+    existing: ?[]const u8,
+    check: *const fn (NamedWrite, *MemoryTransport) anyerror!void,
+) !void {
+    const steps = [_]command.ParseCommandResult{.{ .valid = cmd }};
+    const texts = [_]?[]const u8{typed};
+    const replies = [_]bool{replace};
+    var facade_impl = DeterministicFacade{ .steps = &steps, .text_answers = &texts, .replace_answers = &replies };
+    var transport_impl = MemoryTransport.init(std.testing.allocator);
+    defer transport_impl.deinit();
+    if (existing) |name| try transport_impl.put(MemoryTransport.DIR ++ "/" ++ "other.sud", name);
+    var out = std.Io.Writer.Allocating.init(std.testing.allocator);
+    defer out.deinit();
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, null);
+    defer app.deinit();
+    const before = transport_impl.written.items.len;
+
+    _ = try app.turn();
+
+    var names: [4][]const u8 = undefined;
+    const wrote = transport_impl.written.items[before..];
+    for (wrote, 0..) |path, i| names[i] = std.fs.path.basename(path);
+    const result = NamedWrite{ .written = names[0..wrote.len], .replace_prompts = facade_impl.replace_prompts, .errors = facade_impl.error_calls };
+    try check(result, &transport_impl);
+}
+
+fn expectWroteOther(result: NamedWrite, _: *MemoryTransport) !void {
+    try std.testing.expectEqual(@as(usize, 1), result.written.len);
+    try std.testing.expectEqualStrings("other.sud", result.written[0]);
+    try std.testing.expectEqual(@as(usize, 0), result.replace_prompts);
+}
+
+fn expectNothingWritten(result: NamedWrite, _: *MemoryTransport) !void {
+    try std.testing.expectEqual(@as(usize, 0), result.written.len);
+    try std.testing.expectEqual(@as(usize, 0), result.errors);
+}
+
+fn expectAskedThenNothingWritten(result: NamedWrite, transport: *MemoryTransport) !void {
+    try expectNothingWritten(result, transport);
+    try std.testing.expectEqual(@as(usize, 1), result.replace_prompts);
+}
+
+fn expectAskedThenReplaced(result: NamedWrite, _: *MemoryTransport) !void {
+    try std.testing.expectEqual(@as(usize, 1), result.replace_prompts);
+    try std.testing.expectEqual(@as(usize, 1), result.written.len);
+    try std.testing.expectEqualStrings("other.sud", result.written[0]);
+}
+
+test "save as writes the file the player names, without asking when it is new" {
+    try runNamedWrite(.{ .save_as = .{ .path = null } }, "other.sud", true, null, expectWroteOther);
+}
+
+test "save as with an empty name cancels and writes nothing" {
+    try runNamedWrite(.{ .save_as = .{ .path = null } }, null, true, null, expectNothingWritten);
+}
+
+test "save as onto an existing file asks first; Replace writes it" {
+    try runNamedWrite(.{ .save_as = .{ .path = null } }, "other.sud", true, "old", expectAskedThenReplaced);
+}
+
+test "save as onto an existing file asks first; Cancel writes nothing" {
+    try runNamedWrite(.{ .save_as = .{ .path = null } }, "other.sud", false, "old", expectAskedThenNothingWritten);
+}
+
+test "export writes the file the player names" {
+    try runNamedWrite(.{ .@"export" = .{ .path = null } }, "other.sud", true, null, expectWroteOther);
+}
+
+test "export with an empty name cancels and writes nothing" {
+    try runNamedWrite(.{ .@"export" = .{ .path = null } }, null, true, null, expectNothingWritten);
 }
 
 test "new shows core's generation progress through the renderer" {
@@ -1327,11 +1555,12 @@ test "replace confirm: save cancel leaves existing target unchanged" {
 
 test "replace confirm: save_as cancel leaves existing target unchanged" {
     const steps = [_]command.ParseCommandResult{
-        .{ .valid = .{ .save_as = .{ .path = "/virtual/existing.sud" } } },
+        .{ .valid = .{ .save_as = .{ .path = null } } },
         .{ .valid = .{ .quit = {} } },
     };
     const replace_answers = [_]bool{false};
-    var facade_impl = DeterministicFacade{ .steps = &steps, .replace_answers = &replace_answers };
+    const typed = [_]?[]const u8{"/virtual/existing.sud"};
+    var facade_impl = DeterministicFacade{ .steps = &steps, .replace_answers = &replace_answers, .text_answers = &typed };
     var transport_impl = MemoryTransport.init(std.testing.allocator);
     defer transport_impl.deinit();
     try transport_impl.put("/virtual/existing.sud", "OLD");

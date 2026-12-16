@@ -36,6 +36,8 @@ const FOLDER_PREFIX = MemoryTransport.DIR ++ "/";
 const UNWRITABLE_DATA_DIR = "/dev/null/sudoku";
 /// The file an `import` step's text is read from.
 const IMPORT_NAME = "puzzle.txt";
+/// The file Export's picker suggests, and so the one a scenario's Export writes.
+const EXPORT_NAME = "puzzle.txt";
 
 /// The issue whose declared parity window turns this run off, or null when parity is on.
 /// The value is the issue number as text: the build's guard already refused a window that is not live.
@@ -111,7 +113,7 @@ const Step = struct {
     select: ?CellAt = null,
     deselect: ?bool = null,
     relaunch: ?bool = null,
-    // Steps only web and Android carry out; a scenario using one names native in `not_on`.
+    // Steps where the player backs out or the clipboard fails: every arm carries them out.
     open_cancel: ?bool = null,
     import_cancel: ?bool = null,
     save_as_cancel: ?bool = null,
@@ -281,6 +283,8 @@ const Recorder = struct {
     last_region: ?[]const usize = null,
     last_is_pencil: bool = false,
     recording: bool = true,
+    /// What the player types when the shell asks for text: null cancels, as a `*_cancel` step does.
+    text_reply: ?[]const u8 = null,
 
     fn asFacade(self: *Recorder) facade_mod.Facade {
         return facade_mod.Make(Recorder).make(self);
@@ -331,6 +335,11 @@ const Recorder = struct {
             if (std.mem.eql(u8, label, pressed.label())) return i;
         }
         return prompt.defaultAnswer();
+    }
+
+    /// The player's reply to a text question: the scenario's `text_reply`, null when it cancels.
+    pub fn askText(self: *Recorder, _: []const u8) !?[]const u8 {
+        return self.text_reply;
     }
 
     /// The scenario step being run, once; then quit, so `turn()` returns.
@@ -521,11 +530,11 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.hint != null) return .{ .hint = .{} };
     if (step.hint_at) |at| return .{ .hint = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
     if (step.solve != null) return .{ .solve_for_me = {} };
-    if (step.paste) |line| return .{ .paste = .{ .line = line } };
+    if (step.paste != null) return .{ .paste = .{ .line = null } };
     if (step.open) |file| return .{ .open = .{ .path = file.name } };
     if (step.import != null) return .{ .import = .{ .path = IMPORT_NAME } };
     if (step.save != null) return .{ .save = .{ .path = null } };
-    if (step.save_as) |name| return .{ .save_as = .{ .path = name } };
+    if (step.save_as != null) return .{ .save_as = .{ .path = null } };
     if (step.copy != null) return .{ .copy = {} };
     if (step.new) |name| return .{ .new = .{ .difficulty = std.meta.stringToEnum(config.Difficulty, name) orelse return error.UnknownDifficulty } };
     if (step.new_line) |line| return .{ .new = .{ .puzzle = line } };
@@ -556,6 +565,14 @@ fn configChange(step: Step, cfg: config.Config) ?config_table.Change {
     if (step.set_theme) |name| return .{ .field = row("theme").field, .value = .{ .choice = name } };
     if (step.set_difficulty) |name| return .{ .field = row("difficulty").field, .value = .{ .choice = name } };
     if (step.set_log_level) |name| return .{ .field = row("log_level").field, .value = .{ .choice = name } };
+    return null;
+}
+
+/// The file name the player types when the shell asks for one at Save As or Export, as the web run's
+/// picker answers it; null is the player backing out. Other steps never ask.
+fn typedName(step: Step) ?[]const u8 {
+    if (step.save_as) |name| return name;
+    if (step.@"export" != null) return EXPORT_NAME;
     return null;
 }
 
@@ -679,6 +696,14 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
         }
         if (step.open) |file| try putFile(gpa, cfg, &transport, settings_dir, file);
         if (step.import) |text| try transport.put(FOLDER_PREFIX ++ IMPORT_NAME, text);
+        // The shell answers core's paste step from its slot; web sets its clipboard text the same way.
+        if (step.paste) |text| try app.clipboard.set(text);
+        // A clipboard that cannot be written is, on the terminal, a stdout that refuses the printed puzzle.
+        var failing_out: std.Io.Writer = .failing;
+        const kept_out = app.out;
+        if (step.copy_fails != null) app.out = &failing_out;
+        defer app.out = kept_out;
+        recorder.text_reply = typedName(step);
         try Rig.run(&app, &recorder, try stepCommand(step, app.engine.eventBoard(), app.cfg));
     }
 

@@ -28,6 +28,7 @@ const choicePick = menu_entry.choicePick;
 const logger = @import("../../core/logger.zig");
 const Difficulty = @import("../../core/puzzle_gen/mod.zig").Difficulty;
 const flow_step = @import("../../core/flow/step.zig");
+const ask_text = @import("../../core/flow/ask_text.zig");
 
 const log = logger.Logger(.renderer);
 
@@ -84,7 +85,6 @@ const LARGE_LINE_BUF = 512;
 /// Minimum visible width (columns) for status/error message boxes. Message
 /// lines and the legend can push it wider — never narrower than this.
 const box_min_width: usize = 80;
-const SAVE_AS_PROMPT = "Save as (Enter keeps the current file): ";
 const PRESS_ENTER_PROMPT = "Press Enter to continue... ";
 /// The Menu's last row: a bare Enter closes it.
 const MENU_BACK_ROW = "  Enter) Back\n";
@@ -101,8 +101,6 @@ fn typeSymbol(message_type: flow_step.MessageType) []const u8 {
         .@"error" => "✖",
     };
 }
-/// Prompt for Edit → Paste; the answer is read exactly as typed.
-const PASTE_PROMPT = "Paste puzzle: ";
 
 /// Zero-based index of a numbered pick in 1..count; null when the answer is not one of them.
 fn numberedPick(pick: []const u8, count: usize) ?usize {
@@ -131,14 +129,8 @@ pub fn AsciiRenderer(StylerType: type) type {
         writer: *Io.Writer,
         styler: *StylerType,
         inputSource: input_source.ReaderSource,
-        // Owned dialog paths for open and save-as; ImportData/SaveData/OpenData borrow them.
-        open_path: ?[]u8 = null,
-        save_as_path: ?[]u8 = null,
-        // Owned dialog path for the import command; not part of the save-handle cache.
-        import_path: ?[]u8 = null,
-        // Owned dialog path for the export command; not part of the save-handle cache.
-        export_path: ?[]u8 = null,
-        paste_line: ?[]u8 = null,
+        // The line the last askText returned; owned here until the next ask or deinit.
+        ask_line: ?[]u8 = null,
         legend_line_width: usize = 0,
         can_solve: bool = false,
 
@@ -147,23 +139,9 @@ pub fn AsciiRenderer(StylerType: type) type {
             return .{ .allocator = allocator, .writer = writer, .styler = styler_ptr, .inputSource = inputSource };
         }
 
-        /// Free the owned dialog paths.
+        /// Free the line the last askText returned.
         pub fn deinit(self: *@This()) void {
-            if (self.open_path) |name| {
-                self.allocator.free(name);
-            }
-            if (self.save_as_path) |name| {
-                self.allocator.free(name);
-            }
-            if (self.import_path) |name| {
-                self.allocator.free(name);
-            }
-            if (self.export_path) |name| {
-                self.allocator.free(name);
-            }
-            if (self.paste_line) |line| {
-                self.allocator.free(line);
-            }
+            if (self.ask_line) |line| self.allocator.free(line);
         }
 
         /// Draw core's frame: column header, borders, styled rows via formatRow,
@@ -258,7 +236,7 @@ pub fn AsciiRenderer(StylerType: type) type {
             return self.allocator.dupe(u8, trimmed) catch return facade.Error.System;
         }
 
-        /// Read one line exactly as typed; a pasted puzzle keeps its edge space blanks.
+        /// Read one line exactly as typed, edge blanks kept.
         fn readRawLine(self: *@This()) facade.Error![]u8 {
             return self.inputSource.readline() catch return facade.Error.System;
         }
@@ -304,48 +282,17 @@ pub fn AsciiRenderer(StylerType: type) type {
             }
         }
 
-        /// Internal — prompt for filename with default, return owned string.
-        /// Prompt for a Save As path; an empty answer returns null so core suggests the name.
-        fn saveAsDialog(self: *@This()) facade.Error!?[]u8 {
-            self.writer.writeAll(SAVE_AS_PROMPT) catch return facade.Error.System;
-            const line = try self.readLine();
-            if (line.len == 0) {
-                self.allocator.free(line);
-                return null;
-            }
-            return line;
-        }
-
-        /// Prompt for a file path; empty input means cancelled.
-        fn pathDialog(self: *@This(), prompt: []const u8) facade.Error!_command.OpenFileResult {
-            self.writer.print("{s}", .{prompt}) catch return facade.Error.System;
-
+        /// Implement Facade askText_fn: show `prompt`, read one line. Null when the line is empty or
+        /// input has ended (the player backed out); the line is borrowed until the next ask.
+        pub fn askText(self: *@This(), prompt: []const u8) facade.Error!?[]const u8 {
+            self.writer.writeAll(prompt) catch return facade.Error.System;
             const line = self.readLine() catch |err| {
-                noteInputEnded("path dialog cancelled", err);
-                return .Cancelled;
+                noteInputEnded("text dialog cancelled", err);
+                return null;
             };
-
-            if (line.len == 0) {
-                defer self.allocator.free(line);
-                return .Cancelled;
-            }
-            return .{ .FileName = line };
-        }
-
-        /// Prompt for a puzzle, read as typed; empty input means cancelled.
-        fn puzzleDialog(self: *@This()) facade.Error!_command.OpenFileResult {
-            self.writer.writeAll(PASTE_PROMPT) catch return facade.Error.System;
-
-            const line = self.readRawLine() catch |err| {
-                noteInputEnded("paste dialog cancelled", err);
-                return .Cancelled;
-            };
-
-            if (line.len == 0) {
-                defer self.allocator.free(line);
-                return .Cancelled;
-            }
-            return .{ .FileName = line };
+            if (self.ask_line) |old| self.allocator.free(old);
+            self.ask_line = line;
+            return if (line.len == 0) null else line;
         }
 
         /// Ask which of `r`'s choices to take; asks again until the answer is one of them.
@@ -532,75 +479,10 @@ pub fn AsciiRenderer(StylerType: type) type {
             }
         }
 
-        /// Ask the dialog a command needs (path, puzzle, difficulty); false when the player cancels.
+        /// Ask the dialog a command needs (the difficulty for New); false when the player cancels.
         fn completeFromDialog(self: *@This(), rsl: *_command.ParseCommandResult) bool {
-            // Intercept save_as: the typed path, or null for core's suggestion.
-            if (std.meta.activeTag(rsl.*) == .valid and
-                std.meta.activeTag(rsl.*.valid) == .save_as)
-            {
-                const path = self.saveAsDialog() catch |err| return noteDialogFailed("save as", err);
-                if (self.save_as_path) |old| self.allocator.free(old);
-                self.save_as_path = path;
-                rsl.*.valid.save_as.path = path;
-            }
-
-            // Intercept open: always prompt for the file.
-            if (std.meta.activeTag(rsl.*) == .valid and
-                std.meta.activeTag(rsl.*.valid) == .open)
-            {
-                const file_result = self.pathDialog("Open file: ") catch |err| return noteDialogFailed("open", err);
-                switch (file_result) {
-                    .FileName => |new_path| {
-                        if (self.open_path) |old| self.allocator.free(old);
-                        self.open_path = new_path;
-                        rsl.*.valid.open.path = new_path;
-                    },
-                    .Cancelled => return false,
-                }
-            }
-
-            // Intercept import: prompt for a text file; no filename cache — import does not change the save handle
-            if (std.meta.activeTag(rsl.*) == .valid and
-                std.meta.activeTag(rsl.*.valid) == .import)
-            {
-                const file_result = self.pathDialog("Import file: ") catch |err| return noteDialogFailed("import", err);
-                switch (file_result) {
-                    .FileName => |path| {
-                        // Renderer owns the import dialog path; ImportData.path borrows it
-                        if (self.import_path) |old| self.allocator.free(old);
-                        self.import_path = path;
-                        rsl.*.valid.import.path = path;
-                    },
-                    .Cancelled => return false,
-                }
-            }
-            // Intercept paste: prompt for a one-line puzzle; engine owns parse/validate.
-            if (std.meta.activeTag(rsl.*) == .valid and std.meta.activeTag(rsl.*.valid) == .paste) {
-                const line_result = self.puzzleDialog() catch |err| return noteDialogFailed("paste", err);
-                switch (line_result) {
-                    .FileName => |line| {
-                        if (self.paste_line) |old| self.allocator.free(old);
-                        self.paste_line = line;
-                        rsl.*.valid.paste.line = line;
-                    },
-                    .Cancelled => return false,
-                }
-            }
-            // Intercept export: prompt for a destination file; no filename cache — like import
-            if (std.meta.activeTag(rsl.*) == .valid and
-                std.meta.activeTag(rsl.*.valid) == .@"export")
-            {
-                const file_result = self.pathDialog("Export file: ") catch |err| return noteDialogFailed("export", err);
-                switch (file_result) {
-                    .FileName => |path| {
-                        // Renderer owns the export dialog path; ExportData.path borrows it
-                        if (self.export_path) |old| self.allocator.free(old);
-                        self.export_path = path;
-                        rsl.*.valid.@"export".path = path;
-                    },
-                    .Cancelled => return false,
-                }
-            }
+            // Open, Import, Paste, Save As and Export carry no input: core's step asks the shell,
+            // which asks the player (askText) or answers from its slot.
             // Intercept new: the chosen difficulty rides the command; core generates.
             if (std.meta.activeTag(rsl.*) == .valid and
                 std.meta.activeTag(rsl.*.valid) == .new)
@@ -776,114 +658,62 @@ fn scriptedRenderer(aw: *Io.Writer.Allocating, s: *styler.PlainStyler, responses
     return AsciiRenderer(styler.PlainStyler).init(std.testing.allocator, &aw.writer, s, source);
 }
 
-test "saveAsDialog: empty input leaves the name to core" {
-    var aw = Io.Writer.Allocating.init(std.testing.allocator);
-    defer aw.deinit();
-    var s = styler.PlainStyler{};
-    var renderer = scriptedRenderer(&aw, &s, &.{"\n"});
-    try std.testing.expect((try renderer.saveAsDialog()) == null);
-    try std.testing.expectEqualStrings(SAVE_AS_PROMPT, aw.writer.buffered());
-}
-
-test "saveAsDialog: custom input returns user filename" {
-    var aw = Io.Writer.Allocating.init(std.testing.allocator);
-    defer aw.deinit();
-    var s = styler.PlainStyler{};
-    var renderer = scriptedRenderer(&aw, &s, &.{"my_puzzle.sud\n"});
-    const name = (try renderer.saveAsDialog()).?;
-    defer std.testing.allocator.free(name);
-    try std.testing.expectEqualStrings("my_puzzle.sud", name);
-}
-
-test "saveAsDialog: EOF is an input failure" {
-    var aw = Io.Writer.Allocating.init(std.testing.allocator);
-    defer aw.deinit();
-    var s = styler.PlainStyler{};
-    var renderer = scriptedRenderer(&aw, &s, &.{});
-    try std.testing.expectError(facade.Error.System, renderer.saveAsDialog());
-}
-
-test "openDialog: user enters a file path" {
-    var aw = Io.Writer.Allocating.init(std.testing.allocator);
-    defer aw.deinit();
-
-    var s = styler.PlainStyler{};
-    const responses = [_][]const u8{"my_save.sud\n"};
+/// A renderer reading `responses`, writing into `aw`: the setup every askText test shares.
+fn askRenderer(
+    aw: *Io.Writer.Allocating,
+    s: *styler.PlainStyler,
+    responses: []const []const u8,
+) AsciiRenderer(styler.PlainStyler) {
     const source: input_source.ReaderSource = .{
-        .mock = input_source.MockSource.init(std.testing.allocator, &responses),
+        .mock = input_source.MockSource.init(std.testing.allocator, responses),
     };
-    var renderer = AsciiRenderer(styler.PlainStyler).init(
-        std.testing.allocator,
-        &aw.writer,
-        &s,
-        source,
-    );
-
-    const result = try renderer.pathDialog("Open file: ");
-
-    switch (result) {
-        .FileName => |path| {
-            defer std.testing.allocator.free(path);
-            try std.testing.expectEqualStrings("my_save.sud", path);
-        },
-        .Cancelled => {
-            try std.testing.expect(false);
-        },
-    }
-
-    const contents = aw.writer.buffered();
-    try std.testing.expectEqualStrings("Open file: ", contents);
+    return AsciiRenderer(styler.PlainStyler).init(std.testing.allocator, &aw.writer, s, source);
 }
 
-test "openDialog: EOF returns Cancelled" {
+test "askText: shows the prompt and returns the typed line" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
-
     var s = styler.PlainStyler{};
-    const source: input_source.ReaderSource = .{
-        .mock = input_source.MockSource.init(std.testing.allocator, &[0][]const u8{}),
-    };
-    var renderer = AsciiRenderer(styler.PlainStyler).init(
-        std.testing.allocator,
-        &aw.writer,
-        &s,
-        source,
-    );
+    var renderer = askRenderer(&aw, &s, &.{"my_save.sud\n"});
+    defer renderer.deinit();
 
-    const result = try renderer.pathDialog("Open file: ");
-    switch (result) {
-        .Cancelled => try std.testing.expect(true),
-        .FileName => |path| {
-            defer std.testing.allocator.free(path);
-            try std.testing.expect(false);
-        },
-    }
+    const answer = try renderer.askText("Open file: ");
+
+    try std.testing.expectEqualStrings("my_save.sud", answer.?);
+    try std.testing.expectEqualStrings("Open file: ", aw.writer.buffered());
 }
 
-test "openDialog: empty input returns Cancelled" {
+test "askText: an empty line answers null" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
-
     var s = styler.PlainStyler{};
-    const responses = [_][]const u8{"\n"};
-    const source: input_source.ReaderSource = .{
-        .mock = input_source.MockSource.init(std.testing.allocator, &responses),
-    };
-    var renderer = AsciiRenderer(styler.PlainStyler).init(
-        std.testing.allocator,
-        &aw.writer,
-        &s,
-        source,
-    );
+    var renderer = askRenderer(&aw, &s, &.{"\n"});
+    defer renderer.deinit();
 
-    const result = try renderer.pathDialog("Open file: ");
-    switch (result) {
-        .Cancelled => try std.testing.expect(true),
-        .FileName => |path| {
-            defer std.testing.allocator.free(path);
-            try std.testing.expect(false);
-        },
-    }
+    try std.testing.expect(try renderer.askText("Open file: ") == null);
+}
+
+test "askText: end of input answers null" {
+    var aw = Io.Writer.Allocating.init(std.testing.allocator);
+    defer aw.deinit();
+    var s = styler.PlainStyler{};
+    var renderer = askRenderer(&aw, &s, &.{});
+    defer renderer.deinit();
+
+    try std.testing.expect(try renderer.askText("Open file: ") == null);
+}
+
+test "askText: a second ask replaces the first line and nothing leaks" {
+    var aw = Io.Writer.Allocating.init(std.testing.allocator);
+    defer aw.deinit();
+    var s = styler.PlainStyler{};
+    var renderer = askRenderer(&aw, &s, &.{ "first.sud\n", "second.sud\n" });
+    defer renderer.deinit();
+
+    _ = try renderer.askText("Open file: ");
+    const answer = try renderer.askText("Open file: ");
+
+    try std.testing.expectEqualStrings("second.sud", answer.?);
 }
 
 test "getCommandInput: New opens the difficulty dialog; the pick rides the command" {
@@ -1084,7 +914,7 @@ test "getCommandInput: save never prompts; core names the target" {
         const result = try renderer.getCommandInput(names[0..count], test_cfg);
         try std.testing.expect(result.valid.save.path == null);
     }
-    try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), SAVE_AS_PROMPT) == null);
+    try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), ask_text.SAVE_AS_PROMPT) == null);
 }
 
 test "getCommandInput: a bare Enter in the Menu goes back quietly, handing core the bare Menu" {
@@ -1103,56 +933,46 @@ test "getCommandInput: a bare Enter in the Menu goes back quietly, handing core 
     try std.testing.expect(std.mem.indexOf(u8, written, MENU_BACK_ROW) != null);
 }
 
-test "getCommandInput: save as carries the typed path, or none for core's suggestion" {
+test "getCommandInput: save as and export carry no path and ask nothing; core's steps ask" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
     var s = styler.PlainStyler{};
-    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", menuPick(.save_as, "\n"), "mine.sud\n", "m\n", menuPick(.save_as, "\n"), "\n" });
+    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", menuPick(.save_as, "\n"), "m\n", menuPick(.@"export", "\n") });
     defer renderer.deinit();
     var names: [_command.Commands.len][]const u8 = undefined;
     const count = save_legend.getNames(&names);
-    const typed = try renderer.getCommandInput(names[0..count], test_cfg);
-    try std.testing.expectEqualStrings("mine.sud", typed.valid.save_as.path.?);
-    const suggested = try renderer.getCommandInput(names[0..count], test_cfg);
-    try std.testing.expect(suggested.valid.save_as.path == null);
+    const save_as = try renderer.getCommandInput(names[0..count], test_cfg);
+    try std.testing.expect(save_as.valid.save_as.path == null);
+    const exported = try renderer.getCommandInput(names[0..count], test_cfg);
+    try std.testing.expect(exported.valid.@"export".path == null);
+    const written = aw.writer.buffered();
+    try std.testing.expect(std.mem.indexOf(u8, written, ask_text.SAVE_AS_PROMPT) == null);
+    try std.testing.expect(std.mem.indexOf(u8, written, ask_text.EXPORT_PROMPT) == null);
 }
 
-test "getCommandInput: open carries the typed path" {
+test "getCommandInput: open carries no path and asks nothing; core's step asks" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
     var s = styler.PlainStyler{};
-    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", menuPick(.open, "\n"), "game.sud\n" });
+    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", menuPick(.open, "\n") });
     defer renderer.deinit();
     var names: [_command.Commands.len][]const u8 = undefined;
     const count = save_legend.getNames(&names);
     const result = try renderer.getCommandInput(names[0..count], test_cfg);
-    try std.testing.expectEqualStrings("game.sud", result.valid.open.path.?);
+    try std.testing.expect(result.valid.open.path == null);
+    try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), ask_text.OPEN_PROMPT) == null);
 }
 
-test "getCommandInput: paste carries the typed puzzle" {
-    const line = "003020600900305001001806400008102900700000008006708200002609500800203009005010300";
+test "getCommandInput: paste asks nothing and carries no line; the shell answers core's step from its slot" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
     var s = styler.PlainStyler{};
-    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", menuPick(.paste_puzzle, "\n"), line ++ "\n" });
+    var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", menuPick(.paste_puzzle, "\n") });
     defer renderer.deinit();
     var names: [_command.Commands.len][]const u8 = undefined;
     const count = save_legend.getNames(&names);
     const result = try renderer.getCommandInput(names[0..count], test_cfg);
-    try std.testing.expectEqualStrings(line, result.valid.paste.line.?);
-}
-
-test "getCommandInput: a pasted puzzle keeps its edge space blanks while commands are trimmed" {
-    const line = " " ++ "03020600900305001001806400008102900700000008006708200002609500800203009005010300"[0..79] ++ " ";
-    var aw = Io.Writer.Allocating.init(std.testing.allocator);
-    defer aw.deinit();
-    var s = styler.PlainStyler{};
-    var renderer = scriptedRenderer(&aw, &s, &.{ " m \n", " 13 \n", line ++ "\n" });
-    defer renderer.deinit();
-    var names: [_command.Commands.len][]const u8 = undefined;
-    const count = save_legend.getNames(&names);
-    const result = try renderer.getCommandInput(names[0..count], test_cfg);
-    try std.testing.expectEqualStrings(line, result.valid.paste.line.?);
+    try std.testing.expect(result.valid.paste.line == null);
 }
 
 test "showAbout: writes name version commit build date and licence" {

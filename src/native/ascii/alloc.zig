@@ -96,6 +96,11 @@ fn ctx(S: type) type {
             return self.renderer.promptMessage(prompt);
         }
 
+        /// Forward text questions from the facade to the concrete renderer.
+        pub fn askText(self: *@This(), prompt: []const u8) facade.Error!?[]const u8 {
+            return self.renderer.askText(prompt);
+        }
+
         pub fn getCommandInput(
             self: *@This(),
             names: []const []const u8,

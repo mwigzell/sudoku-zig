@@ -37,6 +37,8 @@ pub const Facade = struct {
 
     promptMessage_fn: *const fn (*anyopaque, flow_step.PromptMessage) Error!usize,
 
+    askText_fn: *const fn (*anyopaque, []const u8) Error!?[]const u8,
+
     getCommandInput_fn: *const fn (
         *anyopaque,
         []const []const u8,
@@ -62,6 +64,12 @@ pub const Facade = struct {
     /// the index of the button they pressed (interactive). Status lines ride render's status_msg slot.
     pub fn promptMessage(self: *const Facade, prompt: flow_step.PromptMessage) Error!usize {
         return self.promptMessage_fn(self.context, prompt);
+    }
+
+    /// Show `prompt` and read one line of text: the terminal's stand-in for a file picker. Null when
+    /// the player answered nothing. The line is owned by the renderer until its next askText or deinit.
+    pub fn askText(self: *const Facade, prompt: []const u8) Error!?[]const u8 {
+        return self.askText_fn(self.context, prompt);
     }
 
     /// Show a prompt and get user command input, parsed against the offered
@@ -105,6 +113,12 @@ pub fn Make(comptime CT: type) type {
             return self.promptMessage(prompt) catch return error.System;
         }
 
+        /// Forward `askText` through erased context to the concrete renderer.
+        pub fn askText_wrapper(ctx: *anyopaque, prompt: []const u8) Error!?[]const u8 {
+            const self: *CT = @ptrCast(@alignCast(@constCast(ctx)));
+            return self.askText(prompt) catch return error.System;
+        }
+
         /// Forward `getCommandInput` through erased context with the player's Config.
         pub fn getCommandInput_wrapper(
             ctx: *anyopaque,
@@ -134,6 +148,7 @@ pub fn Make(comptime CT: type) type {
                 .render_fn = render_wrapper,
                 .showLegend_fn = showLegend_wrapper,
                 .promptMessage_fn = promptMessage_wrapper,
+                .askText_fn = askText_wrapper,
                 .getCommandInput_fn = getCommandInput_wrapper,
                 .report_gen_progress_fn = reportGenProgress_wrapper,
                 .deinit_fn = deinit_wrapper,

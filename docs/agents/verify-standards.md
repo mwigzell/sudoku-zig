@@ -65,6 +65,7 @@ It skips comment lines, log calls (`log.*`, `Log.*`, `clientLog`, `console.*`, `
 | `src/android/bootstrap/MainActivity.java` `BOOT_FAILED_MSG` | Android boot failure, before wasm loads |
 | `src/native/ascii/parser.zig` (whole file) | The terminal's command-line help; typing commands is the terminal's own input |
 | `src/native/ascii/renderer.zig` `NO_COMMANDS_MSG` | The terminal menu when it has nothing to offer |
+| `src/native/shell/replace_question.zig` (whole file) | The terminal's stand-in for a picker's own "replace this file?" question; web and Android's pickers ask theirs, core never sees it |
 
 An entry names a file, or a file and a constant; the text sits on the constant's own line. An entry whose file or constant no longer exists fails the check. Add an entry only for text the platform alone implements; anything a core flow implements goes through core's text.
 

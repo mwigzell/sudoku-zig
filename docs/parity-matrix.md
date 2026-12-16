@@ -30,8 +30,6 @@ Each event is one step core issued, with the fields that matter for it, and the 
 
 The final state is the board's cells and givens, whether Undo, Redo and Rewind are offered, the session's file, the status bar, the selected cell and the shaded region the board is drawn with, and every setting. Native reads the selection and region from the last frame the terminal drew; web and Android from the snapshot the page draws.
 
-Two steps differ only in how the terminal takes its input, so they are left out when comparing with native: `paste_puzzle` (the terminal's Paste carries its line) and the `resolve_default_target` before `save_as` (the terminal's Save As carries its file name).
-
 ## Expectations
 
 Each scenario's `expect` is checked on every front end that runs it, on top of the transcript comparison:
@@ -126,12 +124,12 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `new_puzzle_line` | New with a puzzle line typed on the command loads it without generating. | native | web: Web and Android New always generates; only the terminal can type a puzzle line.; android: Web and Android New always generates; only the terminal can type a puzzle line. |
 | `new_cancelled` | Cancelling generation keeps the board as it was. | web, android | native: Terminal generation always produces a puzzle and has no cancel. |
 | `new_failed` | A failed generation shows core's error and keeps the board. | web, android | native: Terminal generation always produces a puzzle and has no cancel. |
-| `open_cancelled` | Backing out of Open's picker changes nothing. | web, android | native: The terminal types the file with the command; there is no picker to cancel. |
+| `open_cancelled` | Backing out of Open's picker changes nothing. | native, web, android | — |
 | `open_read_failed` | A saved game that cannot be read shows core's error and keeps the board. | native, web, android | — |
 | `open_bad_content` | A file that is no saved game shows core's error and keeps the board. | native, web, android | — |
-| `import_cancelled` | Backing out of Import's picker changes nothing. | web, android | native: The terminal types the file with the command; there is no picker to cancel. |
+| `import_cancelled` | Backing out of Import's picker changes nothing. | native, web, android | — |
 | `import_read_failed` | A puzzle file that cannot be read shows core's error and keeps the board. | native, web, android | — |
-| `paste_read_failed` | A clipboard that cannot be read shows core's error and keeps the board. | web, android | native: The terminal has no clipboard: Paste takes its line with the command and Copy prints the puzzle. |
+| `paste_read_failed` | A clipboard that cannot be read shows core's error and keeps the board. | native, web, android | — |
 | `save_bound_file_continues` | Save after Open writes the opened file without asking. | native, android | web: The browser holds no path, so Open and Save As bind nothing on the web. |
 | `save_after_new_on_opened_file_asks` | After Open then New, Save names the opened file but asks before replacing it; Cancel writes nothing. | native, android | web: The browser holds no path, so Open and Save As bind nothing on the web. |
 | `save_default_exists_asks` | With Always Replace off, an unbound Save names the default file; when it is already there core asks first, and OK replaces it. | native | web: An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's.; android: An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's. |
@@ -139,8 +137,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `save_refused_while_auto_save` | With Auto Save on, Save is refused with core's message and writes nothing. | native | web: The File menu greys Save out while Auto Save is on; only the terminal can type it.; android: The File menu greys Save out while Auto Save is on; only the terminal can type it. |
 | `save_write_failed` | A Save whose write fails shows core's error. | native, web, android | — |
 | `save_as_picked` | Save As writes the file the player names and makes it the current file. | native, android | web: The browser holds no path, so Open and Save As bind nothing on the web. |
-| `save_as_cancelled` | Backing out of Save As's picker writes nothing. | web, android | native: The terminal types the file with the command; there is no picker to cancel. |
-| `save_as_exists_asks` | Save As onto a typed path that is already there: core asks first. | native | web: An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's.; android: An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's. |
+| `save_as_cancelled` | Backing out of Save As's picker writes nothing. | native, web, android | — |
 | `save_as_failed` | A Save As whose write fails shows core's error. | native, web, android | — |
 | `autosave_default_exists_replaces` | With Always Replace on, turning Auto Save on for a new game whose default file is already there: the next move replaces it without asking. | native, web, android | — |
 | `autosave_default_exists_asks` | With Always Replace off, turning Auto Save on for a new game whose default file is already there: the next move asks before replacing it. | native, web, android | — |
@@ -150,9 +147,9 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `save_taken_save_as` | Android: the restored game's file belongs to an earlier install; choosing a new name saves the game there. | android | native: Only Android's file bridge reports a file this install may not write (taken).; web: Only Android's file bridge reports a file this install may not write (taken). |
 | `autosave_taken_reclaim` | Android: the default file belongs to an earlier install; core asks, and picking it lets this install write it again. | android | native: Only Android's file bridge reports a file this install may not write (taken).; web: Only Android's file bridge reports a file this install may not write (taken). |
 | `autosave_taken_save_as` | Android: the default file belongs to an earlier install; choosing a new name saves the game there. | android | native: Only Android's file bridge reports a file this install may not write (taken).; web: Only Android's file bridge reports a file this install may not write (taken). |
-| `export_cancelled` | Backing out of Export's picker writes nothing. | web, android | native: The terminal types the file with the command; there is no picker to cancel. |
+| `export_cancelled` | Backing out of Export's picker writes nothing. | native, web, android | — |
 | `export_failed` | An Export whose write fails shows core's error. | native, web, android | — |
-| `copy_failed` | A clipboard that cannot be written shows core's error. | web, android | native: The terminal has no clipboard: Paste takes its line with the command and Copy prints the puzzle. |
+| `copy_failed` | A clipboard that cannot be written shows core's error. | native, web, android | — |
 | `undo_redo_and_targeted_hint` | Undo then Redo brings a move back; a hint on a chosen cell reports that cell. | native, web, android | — |
 | `settings_dialog_changes` | Each Settings change runs through core and stores the settings. | native, web, android | — |
 | `settings_persist_failed` | Settings that cannot be stored show core's error. | native, web, android | — |

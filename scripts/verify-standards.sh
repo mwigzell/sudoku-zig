@@ -365,6 +365,7 @@ ADAPTER_TEXT_ALLOWED=(
   "src/android/bootstrap/MainActivity.java BOOT_FAILED_MSG"
   "src/native/ascii/parser.zig"
   "src/native/ascii/renderer.zig NO_COMMANDS_MSG"
+  "src/native/shell/replace_question.zig"
 )
 
 is_adapter_file() {

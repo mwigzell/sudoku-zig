@@ -85,9 +85,6 @@ const DELETE_FILE_HEADER = "X-Sudoku-Delete-File";
 /** Response header naming which refusal stopped a pointer write, as the served host answers it. */
 const REFUSAL_HEADER = "X-Sudoku-Refusal";
 
-/** Native Paste takes its line with the command, so core issues no `paste_puzzle` step there. */
-const NOT_ON_NATIVE_STEPS = new Set([stepRunner.STEP_PASTE_PUZZLE]);
-
 /** Response headers naming the refusal kind, the way the host's one answer does. */
 const refusalHeaders = (reason) => ({ get: (name) => (name === REFUSAL_HEADER ? reason : null) });
 
@@ -863,14 +860,6 @@ const firstDifferenceFound = (got, reference) => Object.keys(firstDifference(got
   );
 }
 
-/** The terminal types Save As's file with the command, so core asks it for no default target first. */
-const pickerTargetBeforeSaveAs = (events, i) =>
-  events[i].step === stepRunner.STEP_RESOLVE_DEFAULT_TARGET && events[i + 1]?.step === stepRunner.STEP_SAVE_AS;
-const withoutNativeOnlyGaps = (t) => ({
-  ...t,
-  events: t.events.filter((e, i, all) => !NOT_ON_NATIVE_STEPS.has(e.step) && !pickerTargetBeforeSaveAs(all, i)),
-});
-
 /**
  * Compare every shared scenario's web and Android runs against the native transcript, and check that
  * each front end received the step kinds the matrix says it does. Throws on the first drift.
@@ -902,9 +891,8 @@ async function checkParity() {
     const reference = native ?? ran[WEB];
     for (const [platform, transcript] of Object.entries(ran)) {
       if (!reference || reference === transcript) continue;
-      const got = native ? withoutNativeOnlyGaps(transcript) : transcript;
-      if (!firstDifferenceFound(got, reference)) continue;
-      failures.push(`${scenario.name} on ${platform} differs from ${label}: ${JSON.stringify(firstDifference(got, reference))}`);
+      if (!firstDifferenceFound(transcript, reference)) continue;
+      failures.push(`${scenario.name} on ${platform} differs from ${label}: ${JSON.stringify(firstDifference(transcript, reference))}`);
     }
   }
   assert.deepEqual(failures, [], `parity: ${failures.length} front-end differences:\n${failures.join("\n")}`);
