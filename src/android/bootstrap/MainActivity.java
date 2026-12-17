@@ -963,6 +963,12 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> MainActivity.this.rateApp());
         }
 
+        /** Core's save_guard flow ended (the game was saved, discarded or clean): go back as the system does. */
+        @JavascriptInterface
+        public void saveGuardDone() {
+            runOnUiThread(() -> MainActivity.this.systemBack());
+        }
+
         /** Hide or show the system bars as the page asks. */
         @JavascriptInterface
         public void setSystemBarsHidden(boolean hidden) {

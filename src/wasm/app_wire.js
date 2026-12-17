@@ -17,6 +17,10 @@ import * as marks from "./menus/marks.js";
 import * as help from "./menus/help.js";
 import * as settings from "./menus/settings.js";
 import * as shortcuts from "./menus/shortcuts.js";
+import * as stepRunner from "./flows/step_runner.js";
+
+/** The meta command Android's Back sends; core asks to save when the game is unsaved. */
+const SAVE_GUARD_COMMAND = "save_guard";
 
 /**
  * @typedef {import("./types").GameApi} GameApi
@@ -230,6 +234,11 @@ export function wireSudokuApp({
   });
 
   settings.wireSettingsGear(root.querySelector("#settings-gear"), menuControls.settings);
+
+  // Android's Back at the main screen runs core's save_guard through the same step handlers as any command.
+  if (win.AndroidFileBridge) {
+    win.__sudokuSaveGuard = () => stepRunner.runCommand(game, { action: SAVE_GUARD_COMMAND }, steps);
+  }
 
   shortcuts.wireShortcuts(root, win.navigator);
 

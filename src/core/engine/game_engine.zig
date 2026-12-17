@@ -475,6 +475,7 @@ pub const GameEngine = struct {
             // and then the game is shown again as it is.
             .menu => self.unchanged(),
             .set_config => @panic("config commands run in the core command flow"),
+            .save_guard => @panic("save_guard runs in the core command flow"),
             .save, .open, .import, .@"export", .copy, .paste, .new, .save_as => @panic("load and write commands run in the core command flow"),
         };
         // Stamp the win transition on the result so the flow can reward it without re-deriving

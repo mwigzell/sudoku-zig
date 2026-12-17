@@ -136,6 +136,7 @@ pub fn parseAction(json_text: []const u8) !command.Command {
     const parsed = try std.json.parseFromSlice(JsonAction, std.heap.page_allocator, json_text, .{});
     defer parsed.deinit();
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "set_config")) return .{ .set_config = try parseChange(parsed.value) };
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "save_guard")) return .{ .save_guard = {} };
 
     const row: ?u4 = if (parsed.value.row) |r| blk: {
         if (r > 8) return error.InvalidCoordinate;
@@ -1286,4 +1287,9 @@ test "the core text table carries the unsaved-game question and its labels" {
         defer std.testing.allocator.free(pair);
         try std.testing.expect(std.mem.indexOf(u8, json, pair) != null);
     }
+}
+
+test "parseAction reads save_guard as the meta command" {
+    const parsed = try parseAction("{\"action\":\"save_guard\"}");
+    try std.testing.expect(parsed == .save_guard);
 }

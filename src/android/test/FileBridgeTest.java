@@ -436,6 +436,42 @@ public final class FileBridgeTest {
         assertTrue("Back left the app", device.wait(Until.gone(By.pkg(APP)), UI_WAIT_MS));
     }
 
+    @Test
+    public void backOnAnUnsavedGameAsksAndDontSaveLeavesTheAppWritingNothing() throws IOException {
+        writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
+        launchApp();
+        startEasyGame();
+        fillAnEmptyCell();
+
+        device.pressBack();
+        assertEquals("core's question for a game with unwritten changes", NOT_SAVED_QUESTION,
+            need(By.res(ASK_TEXT), UI_WAIT_MS).getText());
+        need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
+        assertTrue("Don't save went back", device.wait(Until.gone(By.pkg(APP)), UI_WAIT_MS));
+        assertEquals("Don't save wrote nothing", 0, defaultOrRenamedEntries().size());
+    }
+
+    @Test
+    public void backOnAnUnsavedGameAsksAgainAfterACancelledSaveThenSaveLeavesTheApp() throws IOException {
+        writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
+        launchApp();
+        startEasyGame();
+        fillAnEmptyCell();
+
+        device.pressBack();
+        need(By.res(ASK_TEXT), UI_WAIT_MS);
+        need(By.res(ASK_OK), UI_WAIT_MS).click();
+        need(By.res(PICKER_SAVE), UI_WAIT_MS);
+        backOutOfPicker();
+        assertEquals("a cancelled Save picker asks again", NOT_SAVED_QUESTION,
+            need(By.res(ASK_TEXT), UI_WAIT_MS).getText());
+
+        need(By.res(ASK_OK), UI_WAIT_MS).click();
+        saveInCreatePicker(CHOSEN_NAME);
+        awaitChosenNamePath();
+        assertTrue("a Save that landed went back", device.wait(Until.gone(By.pkg(APP)), UI_WAIT_MS));
+    }
+
     /**
      * Back destroys the activity while the process lives on: on Android 11 by itself, on later versions with
      * "Don't keep activities". Launching without waiting lets a hung teardown fail the board check instead of the shell.

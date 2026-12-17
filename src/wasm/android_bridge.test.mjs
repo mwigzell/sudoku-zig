@@ -144,7 +144,34 @@ function fakePage({ dialogButton = null, menuOpen = false }) {
   assert.equal(menu.win.__sudokuBack(), true);
   assert.deepEqual(menu.clicks, ["menu-toggle"]);
   const none = fakePage({});
-  assert.equal(none.win.__sudokuBack(), false);
+  assert.equal(none.win.__sudokuBack(), false, "no guard wired yet: the system goes back");
+}
+
+// ── nothing open: Back starts core's save_guard and reports handled; Java goes back only when the flow settles ──
+{
+  const events = [];
+  const page = fakePage({});
+  page.win.__SudokuAndroidBridge.saveGuardDone = () => events.push("saveGuardDone");
+  /** @type {(value?: unknown) => void} */
+  let settle = () => {};
+  page.win.__sudokuSaveGuard = () => {
+    events.push("guard");
+    return new Promise((resolve) => (settle = resolve));
+  };
+  assert.equal(page.win.__sudokuBack(), true);
+  assert.deepEqual(events, ["guard"], "Java is not told while the question is open");
+  settle();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, ["guard", "saveGuardDone"]);
+}
+
+// ── a dialog or menu still owns Back: the guard is not started ──
+{
+  const events = [];
+  const page = fakePage({ menuOpen: true });
+  page.win.__sudokuSaveGuard = () => events.push("guard");
+  assert.equal(page.win.__sudokuBack(), true);
+  assert.deepEqual(events, []);
 }
 
 // ── every dialog in the page has a button Back can press ($prompt-dialog builds its own at run time) ──

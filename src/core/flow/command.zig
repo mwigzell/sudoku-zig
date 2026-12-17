@@ -260,7 +260,8 @@ pub const CommandFlow = struct {
             .copy => return self.startWrite(.{ .@"export" = ExportFlow.toClipboard() }),
             .set_config => |change| return self.setConfig(change),
             // Quit has nothing to draw or write: the guard's verdict was its whole flow, and the shell ends the loop.
-            .quit => return self.finish(.done),
+            // Android Back is the same: the guard's verdict is the whole flow, and the page goes back.
+            .quit, .save_guard => return self.finish(.done),
             else => return self.show(self.engine.exec(self.cmd)),
         };
         self.phase = .gathering;
@@ -1133,5 +1134,28 @@ test "Quit on a clean game ends in done at once, drawing nothing" {
     var session = FileSession{};
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .quit = {} });
+    try testing.expect(flow.next(.start) == .done);
+}
+
+test "save_guard on a dirty game asks first, and Don't save ends the flow in done" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    session.markDirty();
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .save_guard = {} });
+    const asked = flow.next(.start).prompt_message;
+    try testing.expectEqualStrings(discard_guard.NOT_SAVED_TEXT, asked.text);
+    try testing.expect(flow.next(.{ .pressed = discard_guard.ANSWER_DONT_SAVE }) == .done);
+}
+
+test "save_guard on a clean game ends in done at once, drawing nothing" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .save_guard = {} });
     try testing.expect(flow.next(.start) == .done);
 }

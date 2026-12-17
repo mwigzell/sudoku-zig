@@ -2,7 +2,8 @@
   "flowless_commands": {
     "menu": "The terminal renderer opens its menu itself; the command never reaches core.",
     "settings": "The terminal renderer opens its Settings screen itself; the command never reaches core.",
-    "quit": "Quit ends the terminal loop before any flow runs."
+    "quit": "Quit ends the terminal loop before any flow runs.",
+    "save_guard": "Android-only: sent when Back is pressed at the main screen; no other front end has Back."
   },
   "steps_not_received": {
     "native": {

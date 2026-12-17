@@ -115,15 +115,16 @@ pub fn commandTriggersAutoSave(tag: command.CommandTag) bool {
         // at once: nothing is left for a closing app to flush.
         .select, .deselect, .toggle_pencil_mode => true,
         .quit, .menu, .save, .@"export", .copy, .new, .save_as, .set_config => false,
-        .settings => false,
+        .save_guard, .settings => false,
     };
 }
 
-/// True when the command throws the current game away (a load, a new game, or exit), so every
+/// True when the command throws the current game away (a load, a new game, or exit; Android
+/// Back is `save_guard`), so every
 /// front end's guard asks before running it while the game holds unsaved changes.
 pub fn commandDiscardsGame(tag: command.CommandTag) bool {
     return switch (tag) {
-        .new, .open, .import, .paste, .quit => true,
+        .new, .open, .import, .paste, .quit, .save_guard => true,
         .fill, .clear, .undo, .redo, .hint, .solve_for_me, .pencil => false,
         .bookmark, .rewind, .select, .deselect, .toggle_pencil_mode => false,
         .menu, .save, .@"export", .copy, .save_as, .set_config, .settings => false,
@@ -266,8 +267,8 @@ test "SavePolicy reads both save settings from the config" {
     try std.testing.expect(policy.always_replace);
 }
 
-test "commandDiscardsGame names New, Open, Import, Paste and Quit, and no other command" {
-    const discarding = [_]command.CommandTag{ .new, .open, .import, .paste, .quit };
+test "commandDiscardsGame names New, Open, Import, Paste, Quit and save_guard, and no other command" {
+    const discarding = [_]command.CommandTag{ .new, .open, .import, .paste, .quit, .save_guard };
     for (std.enums.values(command.CommandTag)) |tag| {
         const expected = std.mem.indexOfScalar(command.CommandTag, &discarding, tag) != null;
         try std.testing.expectEqual(expected, commandDiscardsGame(tag));
