@@ -119,6 +119,17 @@ pub fn commandTriggersAutoSave(tag: command.CommandTag) bool {
     };
 }
 
+/// True when the command throws the current game away (a load, a new game, or exit), so every
+/// front end's guard asks before running it while the game holds unsaved changes.
+pub fn commandDiscardsGame(tag: command.CommandTag) bool {
+    return switch (tag) {
+        .new, .open, .import, .paste, .quit => true,
+        .fill, .clear, .undo, .redo, .hint, .solve_for_me, .pencil => false,
+        .bookmark, .rewind, .select, .deselect, .toggle_pencil_mode => false,
+        .menu, .save, .@"export", .copy, .save_as, .set_config, .settings => false,
+    };
+}
+
 test "overwrite policy requires confirm for every intent when target exists" {
     const intents = [_]WriteIntent{ .save, .save_as, .auto_save };
     for (intents) |intent| {
@@ -253,4 +264,12 @@ test "SavePolicy reads both save settings from the config" {
     const policy = SavePolicy.fromConfig(&cfg);
     try std.testing.expect(!policy.auto_save);
     try std.testing.expect(policy.always_replace);
+}
+
+test "commandDiscardsGame names New, Open, Import, Paste and Quit, and no other command" {
+    const discarding = [_]command.CommandTag{ .new, .open, .import, .paste, .quit };
+    for (std.enums.values(command.CommandTag)) |tag| {
+        const expected = std.mem.indexOfScalar(command.CommandTag, &discarding, tag) != null;
+        try std.testing.expectEqual(expected, commandDiscardsGame(tag));
+    }
 }
