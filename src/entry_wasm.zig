@@ -213,18 +213,11 @@ export fn setFrontEnd(in_ptr: u32, in_len: u32) callconv(.c) void {
     host_front_end = found;
 }
 
-/// Help contents (sections and entry titles) for the registered front end as JSON.
-export fn getHelpContents() callconv(.c) u32 {
+/// Answer one Help query (payload is JSON: contents, or one entry by id) for the registered front end.
+export fn helpQuery(in_ptr: u32, in_len: u32) callconv(.c) u32 {
     const out = outBuffer();
-    boundary.writeHelpContentsJson(out, host_front_end) catch |err| return exportWriteFailed(out, err);
-    return returnJson(out);
-}
-
-/// One Help entry's rendered HTML by id (payload is the id) as JSON.
-export fn getHelpEntry(in_ptr: u32, in_len: u32) callconv(.c) u32 {
-    const out = outBuffer();
-    const id = @as([*]const u8, @ptrFromInt(in_ptr))[0..in_len];
-    boundary.writeHelpEntryJson(out, host_front_end, id) catch |err| return exportWriteFailed(out, err);
+    const json = @as([*]const u8, @ptrFromInt(in_ptr))[0..in_len];
+    boundary.writeHelpQueryJson(out, host_front_end, json) catch |err| return exportWriteFailed(out, err);
     return returnJson(out);
 }
 

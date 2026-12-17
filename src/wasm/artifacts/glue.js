@@ -185,7 +185,7 @@ export async function loadArtifact(wasmBytes) {
 
     /** @returns {import("../types").HelpContents} core's Help sections and entry titles */
     getHelpContents() {
-      return readJson(exports.getHelpContents());
+      return callJsonPayload(exports.helpQuery, { query: "contents" });
     },
 
     /**
@@ -193,9 +193,7 @@ export async function loadArtifact(wasmBytes) {
      * @returns {import("../types").HelpEntry} the entry's HTML rendered by core
      */
     getHelpEntry(id) {
-      const bytes = new TextEncoder().encode(id);
-      writeBytes(memory, SCRATCH, bytes);
-      return readJson(exports.getHelpEntry(SCRATCH, bytes.length));
+      return callJsonPayload(exports.helpQuery, { query: "entry", id });
     },
 
     /** @returns {import("../types").GenText} */
