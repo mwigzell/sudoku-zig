@@ -3,6 +3,9 @@
 
 const std = @import("std");
 const catalog = @import("../../core/help/catalog.zig");
+const logger = @import("../../core/logger.zig");
+
+const log = logger.Logger(.renderer);
 
 const Writer = std.Io.Writer;
 
@@ -28,7 +31,10 @@ pub fn writeContents(w: *Writer, sections: []const catalog.Section) Writer.Error
 
 /// The entry a typed contents number picks; null for text that is not a listed number.
 pub fn entryAt(sections: []const catalog.Section, pick: []const u8) ?catalog.Entry {
-    const wanted = std.fmt.parseInt(usize, pick, 10) catch return null;
+    const wanted = std.fmt.parseInt(usize, pick, 10) catch |err| {
+        log.info("expected: help answer '{s}' is not a number ({s})", .{ pick, @errorName(err) });
+        return null;
+    };
     var number: usize = 1;
     for (sections) |section| {
         for (section.entries) |entry| {
