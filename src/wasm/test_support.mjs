@@ -75,10 +75,15 @@ export const PUZZLE_LINE = "5300700006001950000980000608000600034008030017000200
 
 /**
  * Run a load command on a real wasm game, answering its gather step with `answer(step)`.
- * An autosave the load triggers is answered as a write onto a new file that worked.
+ * An autosave the load triggers is answered as a write onto a new file that worked. Core's unsaved-game
+ * question, when the game holds unsaved play, is answered Don't save, as a player discarding it would.
  */
 function loadNow(game, action, answer) {
-  let step = answer(game.commandStart(action));
+  let first = game.commandStart(action);
+  if (first.step === "prompt_message" && first.text === coreText.NOT_SAVED_TEXT) {
+    first = game.flowNext({ input: "pressed", index: first.buttons.indexOf(coreText.NOT_SAVED_DONT_SAVE_LABEL) });
+  }
+  let step = answer(first);
   let shown = null;
   while (step.step !== "done" && step.step !== "show_status" && step.step !== "prompt_message") {
     if (step.step === "show_game") shown = step;
