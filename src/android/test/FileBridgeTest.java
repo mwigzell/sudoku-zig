@@ -156,6 +156,8 @@ public final class FileBridgeTest {
     private static final String PLAY_APP = "com.android.vending";
     /** The apps on the test image that answer an https link. */
     private static final String[] BROWSER_APPS = { "com.android.chrome", "org.chromium.webview_shell" };
+    /** The one place this suite pins the unsaved-game question's wording (core's NOT_SAVED_TEXT). */
+    private static final String NOT_SAVED_QUESTION = "Your game is not saved.";
     private static final String ASK_TEXT = "prompt-dialog-text";
     private static final String ASK_OK = "prompt-dialog-button-1";
     private static final String ASK_CANCEL = "prompt-dialog-button-0";
@@ -887,6 +889,42 @@ public final class FileBridgeTest {
         openMenu("Edit");
         need(By.res("edit-solve"), UI_WAIT_MS).click();
         awaitStoredIsDefault(true);
+    }
+
+    @Test
+    public void newOnAnUnsavedGameAsksFirstAndDontSaveWritesNothingWhileSaveWritesTheFile() throws IOException {
+        writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
+        launchApp();
+        startEasyGame();
+        fillAnEmptyCell();
+
+        chooseNewEasy();
+        assertEquals("core's question for a game with unwritten changes", NOT_SAVED_QUESTION,
+            need(By.res(ASK_TEXT), UI_WAIT_MS).getText());
+        need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
+        continueGeneration();
+        assertEquals("Don't save wrote nothing", 0, defaultOrRenamedEntries().size());
+
+        tappedCells.clear();
+        fillAnEmptyCell();
+        chooseNewEasy();
+        need(By.res(ASK_TEXT), UI_WAIT_MS);
+        need(By.res(ASK_OK), UI_WAIT_MS).click();
+        need(By.res(PICKER_SAVE), UI_WAIT_MS);
+        backOutOfPicker();
+        assertEquals("a cancelled Save picker asks again", NOT_SAVED_QUESTION,
+            need(By.res(ASK_TEXT), UI_WAIT_MS).getText());
+
+        need(By.res(ASK_OK), UI_WAIT_MS).click();
+        saveInCreatePicker(CHOSEN_NAME);
+        awaitChosenNamePath();
+        continueGeneration();
+    }
+
+    private void chooseNewEasy() {
+        openMenu("File");
+        need(By.res("file-new"), UI_WAIT_MS).click();
+        need(By.text("Easy").clickable(true), UI_WAIT_MS).click();
     }
 
     @Test
