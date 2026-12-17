@@ -259,6 +259,8 @@ pub const CommandFlow = struct {
             .@"export" => |data| return self.startWrite(.{ .@"export" = ExportFlow.toFile(data.path) }),
             .copy => return self.startWrite(.{ .@"export" = ExportFlow.toClipboard() }),
             .set_config => |change| return self.setConfig(change),
+            // Quit has nothing to draw or write: the guard's verdict was its whole flow, and the shell ends the loop.
+            .quit => return self.finish(.done),
             else => return self.show(self.engine.exec(self.cmd)),
         };
         self.phase = .gathering;
@@ -1108,4 +1110,28 @@ test "a clean game and a command that discards nothing are not asked about" {
     var move = CommandFlow.init(&engine, &dirty, &cfg, .{ .undo = {} });
     const step = move.next(.start);
     if (step == .prompt_message) try testing.expect(!std.mem.eql(u8, discard_guard.NOT_SAVED_TEXT, step.prompt_message.text));
+}
+
+test "Quit on a dirty game asks first, and Don't save ends the flow in done" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    session.markDirty();
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .quit = {} });
+    const asked = flow.next(.start).prompt_message;
+    try testing.expectEqualStrings(discard_guard.NOT_SAVED_TEXT, asked.text);
+    const step = flow.next(.{ .pressed = discard_guard.ANSWER_DONT_SAVE });
+    try testing.expect(step == .done);
+}
+
+test "Quit on a clean game ends in done at once, drawing nothing" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .quit = {} });
+    try testing.expect(flow.next(.start) == .done);
 }

@@ -345,6 +345,7 @@ test "core_e2e: given_import_when_valid_then_board_loads_and_history_clears" {
         "fill A3 7",
         "m",
         menuPick(.import, ""),
+        DONT_SAVE, // the fill left the game unsaved
         tmp_path,
         "quit",
     };
@@ -474,6 +475,7 @@ test "core_e2e: given_a_copied_puzzle_when_pasted_then_the_copied_board_returns"
         "fill A3 7",
         "m",
         menuPick(.paste_puzzle, ""),
+        DONT_SAVE, // the fill left the game unsaved
         "quit",
     };
     var host = Host.createForTest(cfg, &responses);
@@ -876,6 +878,7 @@ test "core_e2e: given_a_save_when_reopened_then_snapshot_restores" {
         "fill A3 1",
         "m",
         menuPick(.open, ""),
+        DONT_SAVE, // the second fill left the game unsaved
         tmp_path,
         "quit",
     };
@@ -1163,4 +1166,84 @@ test "core_e2e: given_a_cell_with_auto_pencil_off_when_pencil_mark_toggled_then_
     while (true) if (try sudoku.turn()) break;
 
     try std.testing.expectEqual(@as(board.MarkSet, 0), sudoku.engine.state.board.marksAt(0, 0));
+}
+
+const discard_guard = @import("../../core/flow/discard_guard.zig");
+
+/// The terminal answers for the unsaved-game question: its buttons' 1-based numbers.
+const DONT_SAVE = std.fmt.comptimePrint("{d}", .{discard_guard.ANSWER_DONT_SAVE + 1});
+const SAVE = std.fmt.comptimePrint("{d}", .{discard_guard.ANSWER_SAVE + 1});
+
+/// Plays one move with Auto Save off, quits with `answers` to the questions, and returns how many times the
+/// unsaved-game question was shown. `data_path` is the settings folder; a game opened from `open_path` is
+/// the file a Save writes.
+fn quitDirtyGame(data_path: []const u8, open_path: ?[]const u8, answers: []const []const u8) !usize {
+    const cfg: config.Config = .{
+        .difficulty = .hard,
+        .renderers = .{ .preferred = .ansi, .fallback = .ansi },
+        .log_level = .info,
+        .auto_save = false,
+    };
+    var responses: std.ArrayListUnmanaged([]const u8) = .empty;
+    defer responses.deinit(std.testing.allocator);
+    if (open_path) |path| try responses.appendSlice(std.testing.allocator, &.{ "m", menuPick(.open, ""), path });
+    try responses.append(std.testing.allocator, "fill A3 7");
+    try responses.append(std.testing.allocator, "quit");
+    try responses.appendSlice(std.testing.allocator, answers);
+
+    var host = Host.createForTest(cfg, responses.items);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const io = std.testing.io;
+    const persist = storage.ConfigPersist.init(io, data_path);
+    var app = try Sudoku.init(cfg, facade, file_transport.NativeTransport.make(io), host.writer(), persist);
+    defer app.deinit();
+    try app.showGame();
+    while (true) if (try app.turn()) break;
+
+    const shown = std.Io.Writer.buffered(&host.session.writer.mock.writer);
+    return std.mem.count(u8, shown, discard_guard.NOT_SAVED_TEXT);
+}
+
+test "core_e2e: given_an_unsaved_game_when_quit_then_the_question_is_asked_and_dont_save_ends_without_a_file" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+
+    const asked = try quitDirtyGame(data_path, null, &.{DONT_SAVE});
+    try std.testing.expectEqual(@as(usize, 1), asked);
+    const default_file = try std.fmt.allocPrint(std.testing.allocator, "{s}/sudoku.sud", .{data_path});
+    defer std.testing.allocator.free(default_file);
+    try std.testing.expectError(error.FileNotFound, std.Io.Dir.cwd().access(std.testing.io, default_file, .{}));
+}
+
+test "core_e2e: given_an_unsaved_game_when_quit_and_save_then_the_game_is_written_and_the_program_ends" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const data_path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer std.testing.allocator.free(data_path);
+    const game_path = "/tmp/sudoku_e2e_quit_save.sud";
+    defer std.Io.Dir.deleteFileAbsolute(io, game_path) catch {};
+    const transport = file_transport.NativeTransport.make(io);
+    var original = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.hard(), config.Config.default());
+    defer original.deinit();
+    const before = try original.toSaveFormat(std.testing.allocator);
+    defer std.testing.allocator.free(before);
+    try transport.write(transport.context, game_path, before);
+
+    const asked = try quitDirtyGame(data_path, game_path, &.{SAVE});
+    try std.testing.expectEqual(@as(usize, 1), asked);
+    const after = try transport.readAll(transport.context, game_path);
+    defer transport.free(transport.context, after);
+    try std.testing.expect(!std.mem.eql(u8, before, after));
+}
+
+test "core_e2e: given_an_unsaved_game_when_quit_and_the_save_fails_then_the_question_is_asked_again" {
+    const missing_dir = "/tmp/sudoku_e2e_missing_data_dir";
+    // Save fails, the error is acknowledged, and the question comes back; Don't save then ends it.
+    const asked = try quitDirtyGame(missing_dir, null, &.{ SAVE, "1", DONT_SAVE });
+    try std.testing.expectEqual(@as(usize, 2), asked);
 }

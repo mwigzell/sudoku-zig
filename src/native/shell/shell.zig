@@ -247,8 +247,9 @@ pub const Sudoku = struct {
                 return false;
             },
             .valid => |cmd| {
-                if (cmd == .quit) return try self.handleEvent(self.engine.exec(cmd));
                 try self.runCommandFlow(cmd);
+                // Quit's flow ends only once core's guard let it go: saved, or Don't save.
+                if (cmd == .quit) return try self.handleEvent(self.engine.exec(cmd));
                 return false;
             },
         }
@@ -307,6 +308,7 @@ const menuPick = @import("../ascii/menu_entry.zig").menuPick;
 
 const config_store = @import("../../core/config_store.zig");
 const save_defaults = @import("../../core/save_defaults.zig");
+const discard_guard = @import("../../core/flow/discard_guard.zig");
 
 /// Scripted renderer: feeds preset commands and yes/no answers, records what the shell showed.
 const DeterministicFacade = struct {
@@ -352,6 +354,8 @@ const DeterministicFacade = struct {
             self.error_calls += 1;
             return 0;
         }
+        // Quit on an unsaved game asks first; these tests are about other questions, so it is Don't save.
+        if (std.mem.eql(u8, prompt.text, discard_guard.NOT_SAVED_TEXT)) return discard_guard.ANSWER_DONT_SAVE;
         self.replace_prompts += 1;
         var yes = true;
         if (self.replace_idx < self.replace_answers.len) {
@@ -980,6 +984,7 @@ test "win state stays manual: no automatic transition after You win" {
         "fill E5 6",
         "1",
         "quit",
+        "1", // the fill left the game unsaved: Don't save
     };
     var host = host_mod.Host.createForTest(cfg, &responses);
     defer host.deinit();
@@ -1334,7 +1339,8 @@ test "autosave: save failure surfaces error and keeps existing current_file poin
     const handle = SaveHandle.other(bad_path);
     try config_store.setSaveHandle(std.testing.allocator, io, data_path, handle);
 
-    const responses = [_][]const u8{ "fill A3 7", "quit" };
+    // The failed autosave's error is acknowledged with Enter and leaves the game unsaved, so Quit asks; "1" is Don't save.
+    const responses = [_][]const u8{ "fill A3 7", "", "quit", "1" };
     var host = host_mod.Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
