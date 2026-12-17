@@ -400,6 +400,21 @@ export type AboutInfo = {
   licence?: string;
 };
 
+/** Front ends that run the web shell; the name core's `setFrontEnd` expects. */
+export type FrontEndName = "web" | "android";
+
+/** One Help entry in core's contents (`getHelpContents`). */
+export type HelpEntryRef = { id: string; title: string };
+
+/** One Help section in core's contents. */
+export type HelpSection = { id: string; title: string; entries: HelpEntryRef[] };
+
+/** Core's Help contents: the sections the Help menu lists. */
+export type HelpContents = { sections: HelpSection[] };
+
+/** One Help entry (`getHelpEntry`): core's rendered HTML, or `ok: false` for an unknown id. */
+export type HelpEntry = { ok: boolean; id?: string; title?: string; html?: string; error?: string };
+
 declare global {
   /** File System Access API save picker: Chromium only, absent from the DOM lib. */
   var showSaveFilePicker:

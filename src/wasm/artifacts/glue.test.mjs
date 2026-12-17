@@ -404,3 +404,17 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 }
 
 console.log("glue.test.mjs OK");
+
+// ── help catalog ──
+{
+  const help = await glue.loadArtifact(wasmBytes);
+  const titles = () => help.getHelpContents().sections.map((section) => section.title);
+  assert.deepEqual(titles(), ["Rules", "Features", "Game Controls"], "web Help lists three sections");
+  const entry = help.getHelpEntry("pencil");
+  assert.equal(entry.ok, true);
+  assert.match(entry.html ?? "", /^<p>/, "the entry body is core-rendered HTML");
+  assert.equal(help.getHelpEntry("nope").ok, false, "an unknown id answers ok:false");
+  help.setFrontEnd("android");
+  const controls = help.getHelpEntry("game_controls");
+  assert.match(controls.html ?? "", /Tap a cell/, "Android registers its own Game Controls text");
+}

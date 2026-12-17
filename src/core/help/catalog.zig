@@ -80,7 +80,7 @@ pub fn sections(front_end: FrontEnd) []const Section {
 }
 
 fn warnMissing(front_end: FrontEnd) void {
-    const slot = &warned_missing[@intFromEnum(front_end)];
+    const slot = &warned_missing[@backingInt(front_end)];
     if (slot.*) return;
     slot.* = true;
     log.warn("front end {s} has no help_controls content; Game Controls omitted", .{@tagName(front_end)});
