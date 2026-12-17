@@ -160,6 +160,8 @@ _Avoid_: rollback (implies undoing a transaction); restore (that is reading a fi
 
 ### Flows and steps
 
+Step list: `docs/flow-steps.md`. How a command runs through a flow on each front end, with diagrams: `docs/command-flow.md`.
+
 **Flow**:
 One piece of core behaviour run to its end: a command (Save, Save As, Export, Open, …), autosave, or startup. Core decides every move (`src/core/flow/`).
 _Avoid_: naming a flow after one platform's handler

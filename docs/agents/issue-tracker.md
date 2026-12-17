@@ -47,8 +47,8 @@ An issue that a sandcastle run steps through writes its steps in a `## Steps` se
 ```markdown
 ## Steps
 
-- [ ] **1.** The file: `config.json`, read and written generically.
-- [ ] **2.** Config leaves the engine: platforms hold Config beside the engine.
+- [ ] **1.** **Config is a file.** Read and write `config.json` generically. Why: every front end needs the same settings store.
+- [ ] **2.** **Config leaves the engine.** Platforms hold Config beside the engine. Why: the engine should not own settings it does not use.
 ```
 
 - One `- [ ]` item is one step: one implementer session, one reviewer session, one commit on the run branch.
@@ -57,6 +57,9 @@ An issue that a sandcastle run steps through writes its steps in a `## Steps` se
 - Acceptance criteria stay checkboxes under their own heading, written `- [ ] **AC1.** …`. They are judged once, against the whole branch, at the end of the run — never per step.
 - **Number every step and every criterion** (`**1.**`, `**AC1.**`) and cite them by number in issues, parity windows and chat. The number goes inside the checkbox bullet: a `1. [ ]` list shows as a bare checkbox on GitHub and the planner refuses it.
 - Write the step's text as the work to be done now: the implementer performs it as written and stops there. A step that needs a later step to make sense is two steps.
+- **Open each step with a bold lead phrase** that carries its subject and verb (`**Core tracks a dirty flag.**`, `**Android Back asks when dirty.**`), so the list reads as a summary of the work.
+- **Then say what and why.** The step's sentences say what is done, in plain words, and why it is needed (`Why: ...`). No shorthand that only the author can decode: a reader who has not seen the conversation must understand the step.
+- **Point the agent at the code.** The step names the major areas of work, and the specific files, functions and methods where they are known (`FileSession` in `src/core/flow/file_session.zig`, `AutosaveFlow.next`, `commandTriggersAutoSave` in `src/core/file_policy.zig`). It also names the well-known plumbing flow the change travels through (for example command → flow `Step` → wasm boundary JSON → web step handler, or `MainActivity.sendBackToPage` → `window.__sudokuBack`), so the run starts reading in the right place. A path or name that triage has not confirmed by a probe is marked unverified, not written as fact.
 
 Triage fixes the step shape while it is already editing the body.
 
