@@ -3,6 +3,7 @@
 // Prod supplies real (io, alloc); the test entry provides std.testing internally (see createForTest). No renderer knowledge lives in Sudoku.
 const std = @import("std");
 const config = @import("../core/config.zig");
+const help_front_end = @import("../core/help/front_end.zig");
 const facade_mod = @import("../core/renderer/facade.zig");
 const frame_mod = @import("../core/frame.zig");
 const io_session = @import("io_session.zig");
@@ -72,8 +73,8 @@ pub const Host = struct {
     fn terminalFacade(self: *Host, choice: config.RendererKind) Error!facade_mod.Facade {
         if (!self.have_session) self.openSession();
         return switch (choice) {
-            .ansi => Alloc.makeFacade(&self.session),
-            .ascii => Alloc.makePlainFacade(&self.session),
+            .ansi => Alloc.makeFacade(&self.session, help_front_end.fromRenderer(choice)),
+            .ascii => Alloc.makePlainFacade(&self.session, help_front_end.fromRenderer(choice)),
             else => unreachable,
         };
     }

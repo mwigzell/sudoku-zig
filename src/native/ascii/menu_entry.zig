@@ -16,6 +16,7 @@ pub const MenuEntry = enum {
     show_region,
     hint,
     about,
+    help,
     quit,
     solve,
     copy_puzzle,
@@ -25,7 +26,7 @@ pub const MenuEntry = enum {
 
     /// The number the player types to choose this entry.
     pub fn number(self: MenuEntry) usize {
-        return @backingInt(self) + 1;
+        return @as(usize, @backingInt(self)) + 1;
     }
 
     /// The row's text before any state detail; the config-backed rows borrow the table's label.
@@ -40,6 +41,7 @@ pub const MenuEntry = enum {
             .show_region => comptime config_table.row("show_region").label,
             .hint => "Hint",
             .about => "About",
+            .help => "Help",
             .quit => "Quit",
             .solve => "Solve",
             .copy_puzzle => "Copy puzzle",

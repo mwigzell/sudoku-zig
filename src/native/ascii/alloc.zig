@@ -12,13 +12,14 @@ const config = @import("../../core/config.zig");
 const io_session = @import("../../native/io_session.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const flow_step = @import("../../core/flow/step.zig");
+const FrontEnd = @import("../../core/help/front_end.zig").FrontEnd;
 
 pub const Alloc = struct {
     /// Static factory — resolve the reader branch, allocate styler/renderer/context,
     /// wire the vtable, and return the Facade. Both branches borrow the session's
     /// writer; the session owns and frees its buffer.
-    pub fn makeFacade(session: *io_session.IoSession) facade.Error!facade.Facade {
-        return if (session.reader.isMock()) mockBranch(session) else prodBranch(session);
+    pub fn makeFacade(session: *io_session.IoSession, front_end: FrontEnd) facade.Error!facade.Facade {
+        return if (session.reader.isMock()) mockBranch(session, front_end) else prodBranch(session, front_end);
     }
     /// Shared body of both branches: allocate styler, renderer and context,
     /// wire them, and return the facade (the facade's deinit destroys all three).
@@ -26,6 +27,7 @@ pub const Alloc = struct {
         S: type,
         Ctx: type,
         session: *io_session.IoSession,
+        front_end: FrontEnd,
     ) facade.Error!facade.Facade {
         const alloc = session.alloc;
         const writer = session.writer.writer();
@@ -34,6 +36,7 @@ pub const Alloc = struct {
         const R = ascii_renderer.AsciiRenderer(S);
         const renderer_ptr = alloc.create(R) catch return facade.Error.System;
         renderer_ptr.* = R.init(alloc, writer, styler_ptr, session.reader);
+        renderer_ptr.front_end = front_end;
 
         const ctx_value = Ctx{
             .allocator = alloc,
@@ -48,22 +51,22 @@ pub const Alloc = struct {
     }
 
     /// Production branch: AnsiStyler.
-    fn prodBranch(session: *io_session.IoSession) facade.Error!facade.Facade {
-        return buildContext(styler.AnsiStyler, ProdFacadeContext, session);
+    fn prodBranch(session: *io_session.IoSession, front_end: FrontEnd) facade.Error!facade.Facade {
+        return buildContext(styler.AnsiStyler, ProdFacadeContext, session, front_end);
     }
 
     /// Mock branch: AnsiStyler — same styling as prod; only I/O is canned.
-    fn mockBranch(session: *io_session.IoSession) facade.Error!facade.Facade {
-        return buildContext(styler.AnsiStyler, ProdFacadeContext, session);
+    fn mockBranch(session: *io_session.IoSession, front_end: FrontEnd) facade.Error!facade.Facade {
+        return buildContext(styler.AnsiStyler, ProdFacadeContext, session, front_end);
     }
     /// Plain-styled variant: PlainStyler on the production branch.
-    pub fn makePlainFacade(session: *io_session.IoSession) facade.Error!facade.Facade {
-        return plainBranch(session);
+    pub fn makePlainFacade(session: *io_session.IoSession, front_end: FrontEnd) facade.Error!facade.Facade {
+        return plainBranch(session, front_end);
     }
 
     /// Plain-style context — structurally the same one the mock branch uses.
-    fn plainBranch(session: *io_session.IoSession) facade.Error!facade.Facade {
-        return buildContext(styler.PlainStyler, MockFacadeContext, session);
+    fn plainBranch(session: *io_session.IoSession, front_end: FrontEnd) facade.Error!facade.Facade {
+        return buildContext(styler.PlainStyler, MockFacadeContext, session, front_end);
     }
 };
 
@@ -189,7 +192,7 @@ test "Alloc.makeFacade returns Facade" {
         .alloc = alloc,
     };
     defer session.deinit();
-    var facade_result = Alloc.makeFacade(&session) catch return error.Test;
+    var facade_result = Alloc.makeFacade(&session, .ansi) catch return error.Test;
     facade_result.deinit();
 }
 test "integrated e2e - prodBranch renders real grid into in-memory writer" {
@@ -204,7 +207,7 @@ test "integrated e2e - prodBranch renders real grid into in-memory writer" {
         .alloc = alloc,
     };
     defer session.deinit();
-    var fac = try Alloc.makeFacade(&session);
+    var fac = try Alloc.makeFacade(&session, .ansi);
     defer fac.deinit();
 
     const b = board.Board.init();
@@ -229,7 +232,7 @@ test "integrated e2e - prodBranch showLegend writes into session writer buffer" 
         .alloc = alloc,
     };
     defer session.deinit();
-    var fac = try Alloc.makeFacade(&session);
+    var fac = try Alloc.makeFacade(&session, .ansi);
     defer fac.deinit();
 
     const commands = legend.Legend{
