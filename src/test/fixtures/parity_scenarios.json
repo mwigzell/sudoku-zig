@@ -185,13 +185,13 @@
       "summary": "Pasting a valid puzzle replaces the board with new givens and clears undo history.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "answers": [],
+      "answers": [false],
       "steps": [
         {"fill": {"row": 0, "col": 0, "digit": 4}},
         {"paste": "483921657967345821251876493548132976729564138136798245372689514814253769695417380"}
       ],
       "expect": {
-        "questions": 0,
+        "questions": 1,
         "written": [],
         "legend": {"undo": false, "redo": false},
         "probes": [{"row": 0, "col": 0, "value": 4, "given": true}, {"row": 8, "col": 8, "value": 0, "given": false}]
@@ -202,13 +202,13 @@
       "summary": "Pasting an invalid line shows an error and leaves the board and undo history as they were.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "answers": [],
+      "answers": [false],
       "steps": [
         {"fill": {"row": 8, "col": 8, "digit": 2}},
         {"paste": "48392165796734582125187649354813297672956413x136798245372689514814253769695417380"}
       ],
       "expect": {
-        "questions": 0,
+        "questions": 1,
         "written": [],
         "errors": 1,
         "legend": {"undo": true, "redo": false},
@@ -598,12 +598,14 @@
       "name": "paste_drops_selection",
       "summary": "Pasting a puzzle loads a new game with nothing selected.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": [false],
       "steps": [
         {"toggle_region": true},
         {"fill": {"row": 0, "col": 0, "digit": 4}},
         {"paste": "483921657967345821251876493548132976729564138136798245372689514814253769695417380"}
       ],
       "expect": {
+        "questions": 1,
         "errors": 0,
         "nothing_selected": true
       }
@@ -633,12 +635,14 @@
       "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
       "summary": "Opening a saved game restores the selection the save was left with.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": [false],
       "steps": [
         {"toggle_region": true},
         {"fill": {"row": 0, "col": 0, "digit": 4}},
         {"open": {"name": "saved.sud", "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300", "moves": [{"row": 0, "col": 1, "digit": 8}]}}
       ],
       "expect": {
+        "questions": 1,
         "errors": 0,
         "selected": {"row": 0, "col": 1}
       }
@@ -984,8 +988,9 @@
       "name": "new_generated",
       "summary": "New generates a game at the chosen difficulty and replaces the board.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": [false],
       "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"new": "medium"}],
-      "expect": {"errors": 0, "legend": {"undo": false}}
+      "expect": {"questions": 2, "errors": 0, "legend": {"undo": false}}
     },
     {
       "name": "new_generated_retry",
@@ -999,9 +1004,10 @@
       "name": "new_generated_cancel",
       "summary": "New: Cancel on the generated puzzle drops it and keeps the board as it was.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": [false],
       "offer_answers": ["cancel"],
       "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"new": "medium"}],
-      "expect": {"questions": 1, "errors": 0, "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]}
+      "expect": {"questions": 2, "errors": 0, "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]}
     },
     {
       "name": "new_puzzle_line",
@@ -1019,8 +1025,9 @@
       "not_on": {"native": "Terminal generation always produces a puzzle and has no cancel."},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "world": {"generate": "cancelled"},
+      "answers": [false],
       "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"new": "easy"}],
-      "expect": {"errors": 0, "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]}
+      "expect": {"questions": 1, "errors": 0, "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]}
     },
     {
       "name": "new_failed",
@@ -1066,6 +1073,32 @@
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [{"import_cancel": true}],
       "expect": {"errors": 0}
+    },
+    {
+      "name": "import_unsaved_asks_first",
+      "summary": "With Auto Save off and unsaved changes, Import first asks that the game is not saved; Don't save writes nothing, then the import replaces the board.",
+      "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": [false],
+      "steps": [
+        {"fill": {"row": 0, "col": 0, "digit": 4}},
+        {"import": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"}
+      ],
+      "expect": {
+        "questions": 1,
+        "errors": 0,
+        "written": [],
+        "probes": [{"row": 0, "col": 0, "value": 5, "given": true}]
+      }
+    },
+    {
+      "name": "new_unsaved_save_writes_first",
+      "summary": "With Auto Save off and unsaved changes, New first asks that the game is not saved; Save writes the default file, then New generates a game.",
+      "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": [true],
+      "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"new": "medium"}],
+      "expect": {"questions": 2, "errors": 0, "written": ["sudoku.sud"], "legend": {"undo": false}}
     },
     {
       "name": "import_read_failed",

@@ -128,6 +128,8 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `open_read_failed` | A saved game that cannot be read shows core's error and keeps the board. | native, web, android | — |
 | `open_bad_content` | A file that is no saved game shows core's error and keeps the board. | native, web, android | — |
 | `import_cancelled` | Backing out of Import's picker changes nothing. | native, web, android | — |
+| `import_unsaved_asks_first` | With Auto Save off and unsaved changes, Import first asks that the game is not saved; Don't save writes nothing, then the import replaces the board. | native, web, android | — |
+| `new_unsaved_save_writes_first` | With Auto Save off and unsaved changes, New first asks that the game is not saved; Save writes the default file, then New generates a game. | native, web, android | — |
 | `import_read_failed` | A puzzle file that cannot be read shows core's error and keeps the board. | native, web, android | — |
 | `paste_read_failed` | A clipboard that cannot be read shows core's error and keeps the board. | native, web, android | — |
 | `save_bound_file_continues` | Save after Open writes the opened file without asking. | native, android | web: The browser holds no path, so Open and Save As bind nothing on the web. |
