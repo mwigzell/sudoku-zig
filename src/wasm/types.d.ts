@@ -11,6 +11,7 @@ export type ExecAction =
   | { action: "bookmark" }
   | { action: "rewind" }
   | { action: "quit" }
+  | { action: "save_guard" }
   | { action: "solve" }
   | { action: "hint"; row?: number; col?: number }
   | { action: "select"; row: number; col: number }
@@ -347,6 +348,8 @@ declare global {
   }
   /** Android's Back: presses the open dialog's dismiss button or closes the open menu; true when it did. */
   var __sudokuBack: (() => boolean) | undefined;
+  /** Runs core's `save_guard` flow; resolves when it ends. Set by the app on Android once it holds the game. */
+  var __sudokuSaveGuard: (() => Promise<unknown>) | undefined;
   /** Extra Help rows the platform lists before the shell builds its menu; absent on web. */
   var platformMenuRows: PlatformMenuRow[] | undefined;
 }

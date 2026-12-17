@@ -22,6 +22,7 @@ const SaveHandle = save_handle.SaveHandle;
 const startup_policy = @import("../core/startup/policy.zig");
 const flow_command = @import("../core/flow/command.zig");
 const flow_config = @import("../core/flow/config.zig");
+const flow_discard = @import("../core/flow/discard_guard.zig");
 const flow_export = @import("../core/flow/export.zig");
 const flow_forget = @import("../core/flow/forget.zig");
 const bookmark_command = @import("../core/engine/bookmark.zig");
@@ -135,6 +136,7 @@ pub fn parseAction(json_text: []const u8) !command.Command {
     const parsed = try std.json.parseFromSlice(JsonAction, std.heap.page_allocator, json_text, .{});
     defer parsed.deinit();
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "set_config")) return .{ .set_config = try parseChange(parsed.value) };
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "save_guard")) return .{ .save_guard = {} };
 
     const row: ?u4 = if (parsed.value.row) |r| blk: {
         if (r > 8) return error.InvalidCoordinate;
@@ -595,6 +597,10 @@ pub fn writeCoreTextJson(out: OutBuffer) !void {
         .{ .key = "LOAD_ENDED_STATUS", .text = flow_command.LOAD_ENDED_STATUS },
         .{ .key = "WIN_TITLE", .text = flow_command.WIN_TITLE },
         .{ .key = "WIN_TEXT", .text = flow_command.WIN_TEXT },
+        .{ .key = "NOT_SAVED_TITLE", .text = flow_discard.NOT_SAVED_TITLE },
+        .{ .key = "NOT_SAVED_TEXT", .text = flow_discard.NOT_SAVED_TEXT },
+        .{ .key = "NOT_SAVED_DONT_SAVE_LABEL", .text = flow_discard.DONT_SAVE_LABEL },
+        .{ .key = "NOT_SAVED_SAVE_LABEL", .text = flow_discard.SAVE_LABEL },
         .{ .key = "PERSIST_FAILED_MSG", .text = flow_config.PERSIST_FAILED_MSG },
         .{ .key = "UNKNOWN_FIELD_MSG", .text = config_table.UNKNOWN_FIELD_MSG },
         .{ .key = "BAD_VALUE_MSG", .text = config_table.BAD_VALUE_MSG },
@@ -608,7 +614,6 @@ pub fn writeCoreTextJson(out: OutBuffer) !void {
         .{ .key = "RESTORE_SOLVED_PROMPT", .text = startup_policy.RESTORE_SOLVED_PROMPT },
         .{ .key = "RESTORE_SOLVED_OK_LABEL", .text = startup_policy.RESTORE_SOLVED_OK_LABEL },
         .{ .key = "RESTORE_SOLVED_CANCEL_LABEL", .text = startup_policy.RESTORE_SOLVED_CANCEL_LABEL },
-        .{ .key = "REWOUND_FMT", .text = bookmark_command.REWOUND_FMT },
         // What a command did to the board: the sentences a page draws for a move, a mark and their undo.
         .{ .key = "FILLED_FMT", .text = game_engine.FILLED_FMT },
         .{ .key = "CLEARED_FMT", .text = game_engine.CLEARED_FMT },
@@ -1263,4 +1268,28 @@ test "a target on the wire carries its scheme and a media store uri" {
     const path = "{\"flow\":\"startup\",\"path\":\"/current-file\",\"target\":{\"locator\":\"g.sud\",\"is_default\":false,\"scheme\":\"path\"}}";
     const path_startup = (try parseFlowStart(a, path)).startup.?;
     try std.testing.expectEqual(save_handle.Scheme.path, path_startup.target.scheme);
+}
+
+test "the core text table carries the unsaved-game question and its labels" {
+    var buf: [16384]u8 = undefined;
+    var len: u32 = 0;
+    const out: OutBuffer = .{ .buf = &buf, .len = &len };
+    try writeCoreTextJson(out);
+    const json = out.finishJson();
+    const expected = [_]struct { key: []const u8, text: []const u8 }{
+        .{ .key = "NOT_SAVED_TITLE", .text = flow_discard.NOT_SAVED_TITLE },
+        .{ .key = "NOT_SAVED_TEXT", .text = flow_discard.NOT_SAVED_TEXT },
+        .{ .key = "NOT_SAVED_DONT_SAVE_LABEL", .text = flow_discard.DONT_SAVE_LABEL },
+        .{ .key = "NOT_SAVED_SAVE_LABEL", .text = flow_discard.SAVE_LABEL },
+    };
+    for (expected) |entry| {
+        const pair = try std.fmt.allocPrint(std.testing.allocator, "\"{s}\":\"{s}\"", .{ entry.key, entry.text });
+        defer std.testing.allocator.free(pair);
+        try std.testing.expect(std.mem.indexOf(u8, json, pair) != null);
+    }
+}
+
+test "parseAction reads save_guard as the meta command" {
+    const parsed = try parseAction("{\"action\":\"save_guard\"}");
+    try std.testing.expect(parsed == .save_guard);
 }

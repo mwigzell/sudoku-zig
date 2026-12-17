@@ -54,6 +54,8 @@ pub const FileSession = struct {
     /// The file a save flow is writing, named but not yet written: it becomes `current` when the
     /// write lands.
     pending: Slot = .{},
+    /// True while the game holds changes no write or load has covered; the guards read it.
+    dirty: bool = false,
 
     /// The file autosave follows; null until something is opened, restored or written.
     pub fn saveHandle(self: *const FileSession) ?SaveHandle {
@@ -75,9 +77,26 @@ pub const FileSession = struct {
         self.pending.keep(target);
     }
 
-    /// Apply a lifecycle event to the write context.
+    /// Apply a lifecycle event to the write context; every event is a write or a load that landed, so it
+    /// also leaves the game clean.
     pub fn apply(self: *FileSession, event: file_policy.WriteContextEvent) void {
         self.write_context = file_policy.nextWriteContext(self.write_context, event);
+        self.markClean();
+    }
+
+    /// Whether the game has changes that were never written. Core-only state, not saved data.
+    pub fn isDirty(self: *const FileSession) bool {
+        return self.dirty;
+    }
+
+    /// Record that the game changed since it was last written or loaded.
+    pub fn markDirty(self: *FileSession) void {
+        self.dirty = true;
+    }
+
+    /// Record that the game matches what was last written or loaded.
+    pub fn markClean(self: *FileSession) void {
+        self.dirty = false;
     }
 
     /// Record a load that replaced the game: an opened file becomes the current file and later
@@ -89,7 +108,7 @@ pub const FileSession = struct {
                 if (target) |t| self.setSaveHandle(t);
                 self.apply(.open_success);
             },
-            .open_unbound => {},
+            .open_unbound => self.markClean(),
             .import => self.apply(.import_success),
             .paste => self.apply(.paste_success),
         }
@@ -162,4 +181,23 @@ test "file session follows write context events" {
     try std.testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
     session.apply(.new_game_success);
     try std.testing.expectEqual(file_policy.WriteContext.detached, session.write_context);
+}
+
+test "a new session is clean and marking dirties it until a write event clears it" {
+    var session = FileSession{};
+    try std.testing.expect(!session.isDirty());
+    session.markDirty();
+    try std.testing.expect(session.isDirty());
+    session.apply(.save_success);
+    try std.testing.expect(!session.isDirty());
+}
+
+test "every load clears the dirty flag, including a file kept off the session" {
+    const loads = [_]Load{ .new_game, .{ .open = null }, .{ .open_unbound = "a.sud" }, .import, .paste };
+    for (loads) |load| {
+        var session = FileSession{};
+        session.markDirty();
+        session.noteLoad(load);
+        try std.testing.expect(!session.isDirty());
+    }
 }

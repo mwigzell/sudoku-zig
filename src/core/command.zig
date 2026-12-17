@@ -48,6 +48,8 @@ pub const CommandTag = enum {
     solve_for_me,
     hint,
     set_config,
+    /// Android Back at the main screen: asks to save when the game is unsaved, then ends.
+    save_guard,
     settings,
     pencil,
     toggle_pencil_mode,
@@ -77,6 +79,8 @@ pub const Command = union(CommandTag) {
     hint: HintData,
     /// Change one Config field; core checks the field and value against the config table.
     set_config: config_table.Change,
+    /// Android Back at the main screen; a meta command with no name, key or typed form.
+    save_guard: void,
     settings: void,
     pencil: PencilData,
     toggle_pencil_mode: void,
@@ -162,9 +166,9 @@ pub const ExportFileResult = SaveFileResult;
 
 const std = @import("std");
 
-test "CommandTag enum has 24 variants" {
+test "CommandTag enum has 25 variants" {
     const info = @typeInfo(CommandTag).@"enum";
-    try std.testing.expectEqual(@as(usize, 24), info.field_names.len);
+    try std.testing.expectEqual(@as(usize, 25), info.field_names.len);
 }
 
 test "getName returns correct display name for each tag" {
@@ -189,8 +193,8 @@ test "getName returns correct display name for each tag" {
 
 test "comptime invariant: CommandTag covers terminal line plus session and config commands" {
     const enum_field_count = @typeInfo(CommandTag).@"enum".field_names.len;
-    // Commands + SessionCommands + set_config, settings, Pencil and select/deselect cover all CommandTag variants.
-    try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len + 5);
+    // Commands + SessionCommands + set_config, save_guard, settings, Pencil and select/deselect cover all CommandTag variants.
+    try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len + 6);
 }
 
 test "comptime invariant: Bookmark and Rewind are main-line terminal commands" {

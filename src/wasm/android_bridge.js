@@ -42,8 +42,25 @@
       /** @type {HTMLElement | null} */ (doc.querySelector(MENU_TOGGLE_SELECTOR))?.click();
       return true;
     }
-    return false;
+    // Nothing open: core's save_guard decides whether to ask. `__sudokuSaveGuard` is the app's, set once it
+    // holds the game; before that the system goes back. Java cannot wait for the flow, so it is told when it ends.
+    const guard = win.__sudokuSaveGuard;
+    if (!guard) return false;
+    goBackWhenGuardEnds(guard);
+    return true;
   };
+
+  /**
+   * Run the guard, then tell Java to go back. A guard that fails to run is logged and Back still goes, so it is never stuck.
+   * @param {() => Promise<unknown>} guard
+   */
+  function goBackWhenGuardEnds(guard) {
+    const goBack = () => native.saveGuardDone();
+    Promise.resolve(guard()).then(goBack, (err) => {
+      console.warn(`save_guard failed: ${err}`);
+      goBack();
+    });
+  }
 
   /** @type {import("./types").AndroidFileBridge} */
   win.AndroidFileBridge = {

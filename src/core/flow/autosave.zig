@@ -36,6 +36,7 @@ pub const AutosaveFlow = struct {
         switch (self.phase) {
             .start => {
                 if (input != .start) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
+                self.markDirtyIfChanged();
                 if (!self.policy.auto_save) return self.finish(.done);
                 return self.startAfterCommand(self.tag);
             },
@@ -54,9 +55,19 @@ pub const AutosaveFlow = struct {
         }
     }
 
+    /// A command on the autosave list that changed the game leaves it dirty until a write covers it,
+    /// whether or not autosave is on. A load replaced the game with what was just read, so it stays clean.
+    fn markDirtyIfChanged(self: *AutosaveFlow) void {
+        if (!self.changed or !file_policy.commandTraits(self.tag).triggers_autosave) return;
+        switch (self.tag) {
+            .open, .import, .paste => {},
+            else => self.session.markDirty(),
+        }
+    }
+
     fn startAfterCommand(self: *AutosaveFlow, tag: command.CommandTag) Step {
         if (!self.changed) return self.finish(.done);
-        if (!file_policy.commandTriggersAutoSave(tag)) return self.finish(.done);
+        if (!file_policy.commandTraits(tag).triggers_autosave) return self.finish(.done);
         if (self.session.saveHandle()) |current| return self.saveTo(current);
         self.phase = .resolving;
         return .resolve_default_target;
@@ -130,4 +141,40 @@ test "autosave write failure is shown" {
     var flow = AutosaveFlow.afterCommand(&session, AUTO_ON, .fill, true);
     _ = flow.next(.start);
     try testing.expectEqualStrings(save_mod.SAVE_FAILED_MSG, flow.next(.{ .wrote = .{ .failed = "AccessDenied" } }).prompt_message.text);
+}
+
+test "a changing command marks the game dirty whether or not autosave writes" {
+    var off_session = FileSession{};
+    var off = AutosaveFlow.afterCommand(&off_session, SavePolicy.off, .fill, true);
+    try testing.expect(off.next(.start) == .done);
+    try testing.expect(off_session.isDirty());
+
+    var on_session = FileSession{};
+    var on = AutosaveFlow.afterCommand(&on_session, AUTO_ON, .fill, true);
+    _ = on.next(.start);
+    try testing.expect(on_session.isDirty());
+    _ = on.next(.{ .default_target = SaveHandle.other("sudoku.sud") });
+    _ = on.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } });
+    try testing.expect(!on_session.isDirty());
+}
+
+test "a command that changed nothing, or never changes the game, leaves it clean" {
+    var unchanged_session = FileSession{};
+    var unchanged = AutosaveFlow.afterCommand(&unchanged_session, SavePolicy.off, .fill, false);
+    _ = unchanged.next(.start);
+    try testing.expect(!unchanged_session.isDirty());
+
+    var config_session = FileSession{};
+    var config = AutosaveFlow.afterCommand(&config_session, SavePolicy.off, .set_config, true);
+    _ = config.next(.start);
+    try testing.expect(!config_session.isDirty());
+}
+
+test "open, import and paste leave the game clean" {
+    for ([_]command.CommandTag{ .open, .import, .paste }) |tag| {
+        var session = FileSession{};
+        var flow = AutosaveFlow.afterCommand(&session, SavePolicy.off, tag, true);
+        _ = flow.next(.start);
+        try testing.expect(!session.isDirty());
+    }
 }

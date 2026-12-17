@@ -12,13 +12,15 @@ const step_mod = @import("step.zig");
 const file_session_mod = @import("file_session.zig");
 const config_flow = @import("config.zig");
 const autosave_mod = @import("autosave.zig");
+const discard_guard = @import("discard_guard.zig");
 const save_mod = @import("save.zig");
 const export_mod = @import("export.zig");
 const forget_mod = @import("forget.zig");
 const startup_config = @import("../startup/config.zig");
 const startup_policy = @import("../startup/policy.zig");
 const logger = @import("../logger.zig");
-const SavePolicy = @import("../file_policy.zig").SavePolicy;
+const file_policy = @import("../file_policy.zig");
+const SavePolicy = file_policy.SavePolicy;
 
 const log = logger.Logger(.flow);
 
@@ -27,6 +29,7 @@ const Input = step_mod.Input;
 const FileSession = file_session_mod.FileSession;
 const ConfigFlow = config_flow.ConfigFlow;
 const AutosaveFlow = autosave_mod.AutosaveFlow;
+const DiscardGuard = discard_guard.DiscardGuard;
 const SaveFlow = save_mod.SaveFlow;
 const ExportFlow = export_mod.ExportFlow;
 
@@ -93,6 +96,8 @@ pub const CommandFlow = struct {
     cmd: command.Command,
     phase: Phase = .start,
     persist: ConfigFlow = undefined,
+    /// The question asked before a command that throws the game away runs.
+    guard: DiscardGuard = undefined,
     autosave: AutosaveFlow = undefined,
     write: Write = undefined,
     /// The new game's first write, run when Auto Save is on; reports where it landed.
@@ -104,7 +109,7 @@ pub const CommandFlow = struct {
     /// The generated puzzle on offer in the Generating dialog.
     offer: step_mod.GeneratedOffer = .{},
 
-    const Phase = enum { start, gathering, writing, showing, won_showing, won, generating_after_win, offering, resolving_new, writing_new, persisting, autosaving, clearing, finished };
+    const Phase = enum { start, guarding, gathering, writing, showing, won_showing, won, generating_after_win, offering, resolving_new, writing_new, persisting, autosaving, clearing, finished };
     const Write = union(enum) { save: SaveFlow, @"export": ExportFlow };
 
     /// Run `cmd` on `engine` under `cfg`; `session` is the file the follow-up autosave writes.
@@ -117,8 +122,10 @@ pub const CommandFlow = struct {
         switch (self.phase) {
             .start => {
                 if (input != .start) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
-                return self.gather();
+                if (!file_policy.commandTraits(self.cmd).discards_game) return self.gather();
+                return self.startGuard();
             },
+            .guarding => return self.continueGuard(input),
             .gathering => return self.gathered(input),
             .writing => return self.continueWrite(input),
             .showing => {
@@ -222,6 +229,21 @@ pub const CommandFlow = struct {
         return .{ .generate_game = difficulty };
     }
 
+    /// Ask before a discarding command runs, when the game holds unsaved changes.
+    fn startGuard(self: *CommandFlow) Step {
+        self.guard = DiscardGuard.init(self.session, SavePolicy.fromConfig(self.cfg));
+        self.phase = .guarding;
+        return self.continueGuard(.start);
+    }
+
+    /// Carry the guard's verdict: show its step, or run the command once the game is saved or discarded.
+    fn continueGuard(self: *CommandFlow, input: Input) Step {
+        return switch (self.guard.next(input)) {
+            .ask => |step| step,
+            .proceed => self.gather(),
+        };
+    }
+
     /// Ask the platform for what a load needs, unless the command already carries it.
     fn gather(self: *CommandFlow) Step {
         const step: Step = switch (self.cmd) {
@@ -237,6 +259,10 @@ pub const CommandFlow = struct {
             .@"export" => |data| return self.startWrite(.{ .@"export" = ExportFlow.toFile(data.path) }),
             .copy => return self.startWrite(.{ .@"export" = ExportFlow.toClipboard() }),
             .set_config => |change| return self.setConfig(change),
+            // Quit has nothing to draw or write: the guard's verdict was its whole flow, and the shell ends the loop.
+            .quit => return self.finish(.done),
+            // Android Back: the guard's verdict is the whole flow, and the page goes back.
+            .save_guard => return self.finish(.done),
             else => return self.show(self.engine.exec(self.cmd)),
         };
         self.phase = .gathering;
@@ -1016,4 +1042,155 @@ test "an import over an existing default file replaces it without asking" {
     } };
     const step = try autosaveOverExistingDefault(.{ .import = .{ .path = null } }, .{ .read = picked });
     try testing.expect(step.autosave.replace);
+}
+
+// --- guard tests ---
+
+const NEW_EASY: command.Command = .{ .new = .{ .difficulty = .easy } };
+
+/// The default save file the tests name.
+fn defaultFile() SaveHandle {
+    return SaveHandle.other("sudoku.sud");
+}
+
+fn dirtySession() FileSession {
+    var session = FileSession{};
+    session.markDirty();
+    return session;
+}
+
+test "a discarding command on a dirty game asks first and runs nothing until answered" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = dirtySession();
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, NEW_EASY);
+    const asked = flow.next(.start).prompt_message;
+    try testing.expectEqualStrings(discard_guard.NOT_SAVED_TEXT, asked.text);
+    try testing.expectEqual(@as(usize, 2), asked.buttons.len);
+    try testing.expect(session.isDirty());
+}
+
+test "Don't save runs the discarding command" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = dirtySession();
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, NEW_EASY);
+    _ = flow.next(.start);
+    const step = flow.next(.{ .pressed = discard_guard.Answer.dont_save.index() });
+    try testing.expectEqual(puzzle_gen.Difficulty.easy, step.generate_game);
+}
+
+test "Save that lands runs the discarding command; a failed Save shows the error and asks again" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var landed_session = dirtySession();
+    var landed = CommandFlow.init(&engine, &landed_session, &cfg, NEW_EASY);
+    _ = landed.next(.start);
+    _ = landed.next(.{ .pressed = discard_guard.Answer.save.index() });
+    _ = landed.next(.{ .default_target = defaultFile() });
+    const after = landed.next(.{ .wrote = .{ .ok = defaultFile() } });
+    try testing.expectEqual(puzzle_gen.Difficulty.easy, after.generate_game);
+
+    var failed_session = dirtySession();
+    var failed = CommandFlow.init(&engine, &failed_session, &cfg, NEW_EASY);
+    _ = failed.next(.start);
+    _ = failed.next(.{ .pressed = discard_guard.Answer.save.index() });
+    _ = failed.next(.{ .default_target = defaultFile() });
+    const error_step = failed.next(.{ .wrote = .{ .failed = "AccessDenied" } });
+    try testing.expectEqualStrings(save_mod.SAVE_FAILED_MSG, error_step.prompt_message.text);
+    // Acknowledging the error asks the question again; the command has not run.
+    const again = failed.next(.ack).prompt_message;
+    try testing.expectEqualStrings(discard_guard.NOT_SAVED_TEXT, again.text);
+}
+
+test "a clean game and a command that discards nothing are not asked about" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var clean = FileSession{};
+    var new_flow = CommandFlow.init(&engine, &clean, &cfg, NEW_EASY);
+    try testing.expect(new_flow.next(.start) == .generate_game);
+
+    var dirty = FileSession{};
+    dirty.markDirty();
+    var move = CommandFlow.init(&engine, &dirty, &cfg, .{ .undo = {} });
+    const step = move.next(.start);
+    if (step == .prompt_message) try testing.expect(!std.mem.eql(u8, discard_guard.NOT_SAVED_TEXT, step.prompt_message.text));
+}
+
+test "Quit on a dirty game asks first, and Don't save ends the flow in done" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = dirtySession();
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .quit = {} });
+    const asked = flow.next(.start).prompt_message;
+    try testing.expectEqualStrings(discard_guard.NOT_SAVED_TEXT, asked.text);
+    const step = flow.next(.{ .pressed = discard_guard.Answer.dont_save.index() });
+    try testing.expect(step == .done);
+}
+
+test "Quit on a clean game ends in done at once, drawing nothing" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .quit = {} });
+    try testing.expect(flow.next(.start) == .done);
+}
+
+test "save_guard on a dirty game asks first, and Don't save ends the flow in done" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = dirtySession();
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .save_guard = {} });
+    const asked = flow.next(.start).prompt_message;
+    try testing.expectEqualStrings(discard_guard.NOT_SAVED_TEXT, asked.text);
+    try testing.expect(flow.next(.{ .pressed = discard_guard.Answer.dont_save.index() }) == .done);
+}
+
+test "save_guard on a clean game ends in done at once, drawing nothing" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .save_guard = {} });
+    try testing.expect(flow.next(.start) == .done);
+}
+
+test "a change made with Auto Save off is still asked about after Auto Save is switched on" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+
+    var move = CommandFlow.init(&engine, &session, &cfg, .{ .fill = .{ .row = 0, .col = 0, .digit = .four } });
+    _ = move.next(.start).show_game;
+    try testing.expect(move.next(.ack) == .done);
+    try testing.expect(session.isDirty());
+
+    const turn_on: config_table.Change = .{ .field = "auto_save", .value = .{ .on = true } };
+    var switch_on = CommandFlow.init(&engine, &session, &cfg, .{ .set_config = turn_on });
+    _ = switch_on.next(.start).show_game;
+    _ = switch_on.next(.ack);
+    try testing.expect(switch_on.next(.{ .persisted = .ok }) == .done);
+    try testing.expect(cfg.auto_save);
+    try testing.expect(session.isDirty());
+
+    var discard = CommandFlow.init(&engine, &session, &cfg, NEW_EASY);
+    const asked = discard.next(.start).prompt_message;
+    try testing.expectEqualStrings(discard_guard.NOT_SAVED_TEXT, asked.text);
 }

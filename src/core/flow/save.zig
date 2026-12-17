@@ -60,6 +60,8 @@ pub const SaveFlow = struct {
     /// Report the outcome in core's words: a new game's write does, a move's autosave does not.
     report: bool = false,
     taken_text_len: usize = 0,
+    /// Core's sentence when the bytes landed but could not be made the current file; null otherwise.
+    warning: ?[]const u8 = null,
 
     const Phase = enum { start, naming, writing, asking, asking_taken, picking, finished };
     const WriteStep = enum { save, save_as, autosave };
@@ -274,6 +276,7 @@ pub const SaveFlow = struct {
 
     /// The player's own file was written and the current file stays as it is: only the status names it.
     fn storedElsewhere(self: *SaveFlow, name: []const u8) Step {
+        self.session.markClean();
         const text = std.fmt.bufPrint(&self.text_buf, file_policy.SAVED_TO_FMT, .{name}) catch
             return self.finish(.{ .show_status = name });
         return self.finish(.{ .show_status = text });
@@ -288,7 +291,10 @@ pub const SaveFlow = struct {
     /// keeps the file it had, and core's sentence says the game file was written and what to
     /// repair, so no front end words this itself. The store's own line carries the reason.
     fn writtenNotCurrent(self: *SaveFlow, reason: forget_mod.Refusal) Step {
-        return self.finish(.{ .show_status = writtenNotCurrentMsg(reason) });
+        self.session.markClean();
+        const text = writtenNotCurrentMsg(reason);
+        self.warning = text;
+        return self.finish(.{ .show_status = text });
     }
 
     fn fail(self: *SaveFlow, msg: []const u8) Step {
@@ -609,4 +615,29 @@ test "a new game onto the default file asks when always replace is off" {
     var session = FileSession{};
     var flow = SaveFlow.newGame(&session, defaultFileTarget(), SavePolicy.off);
     try testing.expect(asksReplace(&flow));
+}
+
+test "a save clears the dirty flag whichever way the write lands, and a failed or cancelled one keeps it" {
+    const landed = [_]step_mod.Wrote{
+        .{ .ok = SaveHandle.other("game.sud") },
+        .{ .unbound = "game.sud" },
+        .{ .written_not_current = .settings_unreadable },
+    };
+    for (landed) |wrote| {
+        var session = FileSession{};
+        session.markDirty();
+        var flow = SaveFlow.forCommand(&session, .save_as, "game.sud", SavePolicy.off);
+        _ = flow.next(.start);
+        _ = flow.next(.{ .wrote = wrote });
+        try testing.expect(!session.isDirty());
+    }
+    const unwritten = [_]step_mod.Wrote{ .cancelled, .{ .failed = "AccessDenied" } };
+    for (unwritten) |wrote| {
+        var session = FileSession{};
+        session.markDirty();
+        var flow = SaveFlow.forCommand(&session, .save_as, "game.sud", SavePolicy.off);
+        _ = flow.next(.start);
+        _ = flow.next(.{ .wrote = wrote });
+        try testing.expect(session.isDirty());
+    }
 }
