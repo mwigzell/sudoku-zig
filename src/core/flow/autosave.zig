@@ -58,7 +58,7 @@ pub const AutosaveFlow = struct {
     /// A command on the autosave list that changed the game leaves it dirty until a write covers it,
     /// whether or not autosave is on. A load replaced the game with what was just read, so it stays clean.
     fn markDirtyIfChanged(self: *AutosaveFlow) void {
-        if (!self.changed or !file_policy.commandTriggersAutoSave(self.tag)) return;
+        if (!self.changed or !file_policy.commandTraits(self.tag).triggers_autosave) return;
         switch (self.tag) {
             .open, .import, .paste => {},
             else => self.session.markDirty(),
@@ -67,7 +67,7 @@ pub const AutosaveFlow = struct {
 
     fn startAfterCommand(self: *AutosaveFlow, tag: command.CommandTag) Step {
         if (!self.changed) return self.finish(.done);
-        if (!file_policy.commandTriggersAutoSave(tag)) return self.finish(.done);
+        if (!file_policy.commandTraits(tag).triggers_autosave) return self.finish(.done);
         if (self.session.saveHandle()) |current| return self.saveTo(current);
         self.phase = .resolving;
         return .resolve_default_target;

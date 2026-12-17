@@ -46,14 +46,21 @@
     // holds the game; before that the system goes back. Java cannot wait for the flow, so it is told when it ends.
     const guard = win.__sudokuSaveGuard;
     if (!guard) return false;
+    goBackWhenGuardEnds(guard);
+    return true;
+  };
+
+  /**
+   * Run the guard, then tell Java to go back. A guard that fails to run is logged and Back still goes, so it is never stuck.
+   * @param {() => Promise<unknown>} guard
+   */
+  function goBackWhenGuardEnds(guard) {
     const goBack = () => native.saveGuardDone();
     Promise.resolve(guard()).then(goBack, (err) => {
-      // The guard failed to run: log it, and still go back so Back is never stuck.
       console.warn(`save_guard failed: ${err}`);
       goBack();
     });
-    return true;
-  };
+  }
 
   /** @type {import("./types").AndroidFileBridge} */
   win.AndroidFileBridge = {

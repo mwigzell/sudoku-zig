@@ -1171,8 +1171,10 @@ test "core_e2e: given_a_cell_with_auto_pencil_off_when_pencil_mark_toggled_then_
 const discard_guard = @import("../../core/flow/discard_guard.zig");
 
 /// The terminal answers for the unsaved-game question: its buttons' 1-based numbers.
-const DONT_SAVE = std.fmt.comptimePrint("{d}", .{discard_guard.ANSWER_DONT_SAVE + 1});
-const SAVE = std.fmt.comptimePrint("{d}", .{discard_guard.ANSWER_SAVE + 1});
+const DONT_SAVE = std.fmt.comptimePrint("{d}", .{discard_guard.Answer.dont_save.index() + 1});
+const SAVE = std.fmt.comptimePrint("{d}", .{discard_guard.Answer.save.index() + 1});
+/// The terminal answer that acknowledges an error: the one button of a core error prompt.
+const ACK_ERROR = "1";
 
 /// Plays one move with Auto Save off, quits with `answers` to the questions, and returns how many times the
 /// unsaved-game question was shown. `data_path` is the settings folder; a game opened from `open_path` is
@@ -1244,6 +1246,6 @@ test "core_e2e: given_an_unsaved_game_when_quit_and_save_then_the_game_is_writte
 test "core_e2e: given_an_unsaved_game_when_quit_and_the_save_fails_then_the_question_is_asked_again" {
     const missing_dir = "/tmp/sudoku_e2e_missing_data_dir";
     // Save fails, the error is acknowledged, and the question comes back; Don't save then ends it.
-    const asked = try quitDirtyGame(missing_dir, null, &.{ SAVE, "1", DONT_SAVE });
+    const asked = try quitDirtyGame(missing_dir, null, &.{ SAVE, ACK_ERROR, DONT_SAVE });
     try std.testing.expectEqual(@as(usize, 2), asked);
 }

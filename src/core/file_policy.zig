@@ -105,29 +105,32 @@ pub fn nextWriteContext(current: WriteContext, event: WriteContextEvent) WriteCo
     };
 }
 
-/// True when the command changes what the saved game holds, so autosave writes it afterwards.
-pub fn commandTriggersAutoSave(tag: command.CommandTag) bool {
+/// What a command does to the saved game and the settings; every front end reads it from `commandTraits`, so a
+/// new `CommandTag` is classified once, in one place.
+pub const CommandTraits = struct {
+    /// The command changes what the saved game holds, so autosave writes it afterwards.
+    triggers_autosave: bool = false,
+    /// The command throws the current game away (a load, a new game, or exit; Android's Back is
+    /// `save_guard`), so every front end's guard asks before running it while the game holds unsaved changes.
+    discards_game: bool = false,
+    /// The command's change belongs in `config.json`.
+    persists_config: bool = false,
+};
+
+/// The traits of `tag`: the one table that classifies every command.
+pub fn commandTraits(tag: command.CommandTag) CommandTraits {
     return switch (tag) {
-        .fill, .clear, .undo, .redo, .hint, .solve_for_me, .open, .import, .paste, .pencil => true,
+        .fill, .clear, .undo, .redo, .hint, .solve_for_me, .pencil => .{ .triggers_autosave = true },
         // A bookmark is saved data too, so pinning or rewinding writes what the game now holds.
-        .bookmark, .rewind => true,
+        .bookmark, .rewind => .{ .triggers_autosave = true },
         // The saved game holds the selected cell and the pencil flag, so changing them is written
         // at once: nothing is left for a closing app to flush.
-        .select, .deselect, .toggle_pencil_mode => true,
-        .quit, .menu, .save, .@"export", .copy, .new, .save_as, .set_config => false,
-        .save_guard, .settings => false,
-    };
-}
-
-/// True when the command throws the current game away (a load, a new game, or exit; Android
-/// Back is `save_guard`), so every
-/// front end's guard asks before running it while the game holds unsaved changes.
-pub fn commandDiscardsGame(tag: command.CommandTag) bool {
-    return switch (tag) {
-        .new, .open, .import, .paste, .quit, .save_guard => true,
-        .fill, .clear, .undo, .redo, .hint, .solve_for_me, .pencil => false,
-        .bookmark, .rewind, .select, .deselect, .toggle_pencil_mode => false,
-        .menu, .save, .@"export", .copy, .save_as, .set_config, .settings => false,
+        .select, .deselect, .toggle_pencil_mode => .{ .triggers_autosave = true },
+        // A load replaces the game, then autosave writes what was loaded.
+        .open, .import, .paste => .{ .triggers_autosave = true, .discards_game = true },
+        .new, .quit, .save_guard => .{ .discards_game = true },
+        .set_config => .{ .persists_config = true },
+        .menu, .save, .@"export", .copy, .save_as, .settings => .{},
     };
 }
 
@@ -208,16 +211,16 @@ test "nextWriteContext maps new/import/paste/idle events to detached" {
 
 test "game-changing commands trigger autosave; saves and settings do not" {
     for ([_]command.CommandTag{ .fill, .undo, .hint, .solve_for_me, .open, .paste }) |tag| {
-        try std.testing.expect(commandTriggersAutoSave(tag));
+        try std.testing.expect(commandTraits(tag).triggers_autosave);
     }
     for ([_]command.CommandTag{ .save, .save_as, .@"export", .set_config }) |tag| {
-        try std.testing.expect(!commandTriggersAutoSave(tag));
+        try std.testing.expect(!commandTraits(tag).triggers_autosave);
     }
 }
 
 test "selecting a cell and the pencil flag trigger autosave: the saved game holds both" {
     for ([_]command.CommandTag{ .select, .deselect, .toggle_pencil_mode }) |tag| {
-        try std.testing.expect(commandTriggersAutoSave(tag));
+        try std.testing.expect(commandTraits(tag).triggers_autosave);
     }
 }
 
@@ -267,10 +270,10 @@ test "SavePolicy reads both save settings from the config" {
     try std.testing.expect(policy.always_replace);
 }
 
-test "commandDiscardsGame names New, Open, Import, Paste, Quit and save_guard, and no other command" {
+test "commandTraits.discards_game names New, Open, Import, Paste, Quit and save_guard, and no other command" {
     const discarding = [_]command.CommandTag{ .new, .open, .import, .paste, .quit, .save_guard };
     for (std.enums.values(command.CommandTag)) |tag| {
         const expected = std.mem.indexOfScalar(command.CommandTag, &discarding, tag) != null;
-        try std.testing.expectEqual(expected, commandDiscardsGame(tag));
+        try std.testing.expectEqual(expected, commandTraits(tag).discards_game);
     }
 }

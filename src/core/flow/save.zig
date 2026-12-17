@@ -60,6 +60,8 @@ pub const SaveFlow = struct {
     /// Report the outcome in core's words: a new game's write does, a move's autosave does not.
     report: bool = false,
     taken_text_len: usize = 0,
+    /// Core's sentence when the bytes landed but could not be made the current file; null otherwise.
+    warning: ?[]const u8 = null,
 
     const Phase = enum { start, naming, writing, asking, asking_taken, picking, finished };
     const WriteStep = enum { save, save_as, autosave };
@@ -290,7 +292,9 @@ pub const SaveFlow = struct {
     /// repair, so no front end words this itself. The store's own line carries the reason.
     fn writtenNotCurrent(self: *SaveFlow, reason: forget_mod.Refusal) Step {
         self.session.markClean();
-        return self.finish(.{ .show_status = writtenNotCurrentMsg(reason) });
+        const text = writtenNotCurrentMsg(reason);
+        self.warning = text;
+        return self.finish(.{ .show_status = text });
     }
 
     fn fail(self: *SaveFlow, msg: []const u8) Step {

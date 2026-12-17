@@ -355,7 +355,7 @@ const DeterministicFacade = struct {
             return 0;
         }
         // Quit on an unsaved game asks first; these tests are about other questions, so it is Don't save.
-        if (std.mem.eql(u8, prompt.text, discard_guard.NOT_SAVED_TEXT)) return discard_guard.ANSWER_DONT_SAVE;
+        if (std.mem.eql(u8, prompt.text, discard_guard.NOT_SAVED_TEXT)) return discard_guard.Answer.dont_save.index();
         self.replace_prompts += 1;
         var yes = true;
         if (self.replace_idx < self.replace_answers.len) {
