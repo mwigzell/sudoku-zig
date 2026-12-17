@@ -5,26 +5,26 @@ const file_policy = @import("../file_policy.zig");
 const step_mod = @import("step.zig");
 const file_session_mod = @import("file_session.zig");
 const save_mod = @import("save.zig");
+const logger = @import("../logger.zig");
 
 const Step = step_mod.Step;
 const Input = step_mod.Input;
 const FileSession = file_session_mod.FileSession;
 const SaveFlow = save_mod.SaveFlow;
 const SavePolicy = file_policy.SavePolicy;
+const log = logger.Logger(.flow);
 
 /// The question's title.
 pub const NOT_SAVED_TITLE = "Unsaved game";
 /// The question the player answers before a discarding command runs.
 pub const NOT_SAVED_TEXT = "Your game is not saved.";
 /// Button labels, left to right; the rightmost is the default.
-pub const CANCEL_LABEL = "Cancel";
 pub const DONT_SAVE_LABEL = "Don't save";
 pub const SAVE_LABEL = "Save";
 
 /// Button indices of the question, in the order the labels are shown.
-pub const ANSWER_CANCEL: usize = 0;
-pub const ANSWER_DONT_SAVE: usize = 1;
-pub const ANSWER_SAVE: usize = 2;
+pub const ANSWER_DONT_SAVE: usize = 0;
+pub const ANSWER_SAVE: usize = 1;
 
 /// What the guard tells the flow that asked it.
 pub const Verdict = union(enum) {
@@ -32,20 +32,15 @@ pub const Verdict = union(enum) {
     ask: Step,
     /// The command may run: the game was clean, was saved, or the player chose not to save it.
     proceed,
-    /// The player cancelled the question: the command is dropped quietly.
-    cancelled,
-    /// A Save did not land: the command is dropped and this step (the Save's own error or end) is shown.
-    unsaved: Step,
 };
 
-/// The question as a prompt: Cancel, Don't save, Save; dismissing it answers Cancel.
+/// The question as a prompt: Don't save, Save. Dismissing it answers nothing, so only a button leaves it.
 pub fn makePrompt() Step {
     return .{ .prompt_message = .{
         .type = .warning,
         .title = NOT_SAVED_TITLE,
         .text = NOT_SAVED_TEXT,
-        .buttons = &.{ CANCEL_LABEL, DONT_SAVE_LABEL, SAVE_LABEL },
-        .cancel = ANSWER_CANCEL,
+        .buttons = &.{ DONT_SAVE_LABEL, SAVE_LABEL },
     } };
 }
 
@@ -68,10 +63,9 @@ pub const DiscardGuard = struct {
     pub fn next(self: *DiscardGuard, input: Input) Verdict {
         switch (self.phase) {
             .start => {
-                if (input != .start) return unexpected();
+                if (input != .start) return self.unexpected();
                 if (!self.session.isDirty()) return .proceed;
-                self.phase = .asking;
-                return .{ .ask = makePrompt() };
+                return self.askAgain();
             },
             .asking => return self.answered(input),
             .saving => return self.saved(self.save.next(input)),
@@ -81,13 +75,12 @@ pub const DiscardGuard = struct {
     fn answered(self: *DiscardGuard, input: Input) Verdict {
         const pressed = switch (input) {
             .pressed => |i| i,
-            else => return unexpected(),
+            else => return self.unexpected(),
         };
         return switch (pressed) {
-            ANSWER_CANCEL => .cancelled,
             ANSWER_DONT_SAVE => .proceed,
             ANSWER_SAVE => self.startSave(),
-            else => unexpected(),
+            else => self.unexpected(),
         };
     }
 
@@ -97,15 +90,23 @@ pub const DiscardGuard = struct {
         return self.saved(self.save.next(.start));
     }
 
-    /// A Save step that is not terminal goes on to the adapter; a terminal one is judged by the flag.
+    /// A Save step that is not terminal goes on to the adapter; when the Save ends, the flag says whether
+    /// it landed, and a game still dirty is asked about again.
     fn saved(self: *DiscardGuard, step: Step) Verdict {
         if (!step_mod.isTerminal(step)) return .{ .ask = step };
-        if (self.session.isDirty()) return .{ .unsaved = step };
+        if (self.session.isDirty()) return self.askAgain();
         return .proceed;
     }
 
-    fn unexpected() Verdict {
-        return .{ .unsaved = step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG) };
+    fn askAgain(self: *DiscardGuard) Verdict {
+        self.phase = .asking;
+        return .{ .ask = makePrompt() };
+    }
+
+    /// An answer the question does not offer is logged and the question is asked again.
+    fn unexpected(self: *DiscardGuard) Verdict {
+        log.warn("discard guard got an answer it did not ask for", .{});
+        return self.askAgain();
     }
 };
 
@@ -135,15 +136,15 @@ test "a clean game is not asked about" {
     try testing.expect(guard.next(.start) == .proceed);
 }
 
-test "a dirty game is asked Cancel, Don't save, Save, and Cancel drops the command" {
+test "a dirty game is asked Don't save, Save" {
     var session = dirtySession();
     var guard = DiscardGuard.init(&session, SavePolicy.off);
     const asked = guard.next(.start).ask.prompt_message;
     try testing.expectEqualStrings(NOT_SAVED_TEXT, asked.text);
-    const labels = [_][]const u8{ CANCEL_LABEL, DONT_SAVE_LABEL, SAVE_LABEL };
+    const labels = [_][]const u8{ DONT_SAVE_LABEL, SAVE_LABEL };
     try testing.expectEqual(labels.len, asked.buttons.len);
     for (labels, asked.buttons) |label, shown| try testing.expectEqualStrings(label, shown);
-    try testing.expect(guard.next(.{ .pressed = ANSWER_CANCEL }) == .cancelled);
+    try testing.expect(asked.dismissAnswer() == null);
 }
 
 test "Don't save lets the command run and leaves the game dirty" {
@@ -162,30 +163,36 @@ test "Save that lands lets the command run" {
     try testing.expect(!session.isDirty());
 }
 
-test "Save whose picker is cancelled drops the command" {
+test "Save whose picker is cancelled asks the question again" {
     var session = dirtySession();
     var guard = DiscardGuard.init(&session, SavePolicy.off);
     try saveUpToWrite(&guard);
-    const verdict = guard.next(.{ .wrote = .cancelled });
-    try testing.expect(verdict.unsaved == .done);
+    const again = guard.next(.{ .wrote = .cancelled }).ask.prompt_message;
+    try testing.expectEqualStrings(NOT_SAVED_TEXT, again.text);
     try testing.expect(session.isDirty());
 }
 
-test "Save that fails drops the command and shows the Save's error" {
+test "Save that fails shows the Save's error, then asks the question again until a Save lands" {
     var session = dirtySession();
     var guard = DiscardGuard.init(&session, SavePolicy.off);
     try saveUpToWrite(&guard);
     const shown = guard.next(.{ .wrote = .{ .failed = "AccessDenied" } });
     try testing.expectEqualStrings(save_mod.SAVE_FAILED_MSG, shown.ask.prompt_message.text);
     // The error is acknowledged, the Save ends, and the flag says it did not land.
-    try testing.expect(guard.next(.ack).unsaved == .done);
+    const again = guard.next(.ack).ask.prompt_message;
+    try testing.expectEqualStrings(NOT_SAVED_TEXT, again.text);
     try testing.expect(session.isDirty());
+
+    // The second try lands.
+    _ = guard.next(.{ .pressed = ANSWER_SAVE });
+    _ = guard.next(.{ .default_target = SaveHandle.other("sudoku.sud") });
+    try testing.expect(guard.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .proceed);
 }
 
-test "an answer the question does not offer ends the guard with an error" {
+test "an answer the question does not offer asks it again" {
     var session = dirtySession();
     var guard = DiscardGuard.init(&session, SavePolicy.off);
     _ = guard.next(.start);
-    const verdict = guard.next(.{ .pressed = ANSWER_SAVE + 1 });
-    try testing.expectEqualStrings(step_mod.UNEXPECTED_INPUT_MSG, verdict.unsaved.prompt_message.text);
+    const again = guard.next(.{ .pressed = ANSWER_SAVE + 1 }).ask.prompt_message;
+    try testing.expectEqualStrings(NOT_SAVED_TEXT, again.text);
 }

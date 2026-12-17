@@ -598,7 +598,6 @@ pub fn writeCoreTextJson(out: OutBuffer) !void {
         .{ .key = "WIN_TEXT", .text = flow_command.WIN_TEXT },
         .{ .key = "NOT_SAVED_TITLE", .text = flow_discard.NOT_SAVED_TITLE },
         .{ .key = "NOT_SAVED_TEXT", .text = flow_discard.NOT_SAVED_TEXT },
-        .{ .key = "NOT_SAVED_CANCEL_LABEL", .text = flow_discard.CANCEL_LABEL },
         .{ .key = "NOT_SAVED_DONT_SAVE_LABEL", .text = flow_discard.DONT_SAVE_LABEL },
         .{ .key = "NOT_SAVED_SAVE_LABEL", .text = flow_discard.SAVE_LABEL },
         .{ .key = "PERSIST_FAILED_MSG", .text = flow_config.PERSIST_FAILED_MSG },
@@ -1279,7 +1278,6 @@ test "the core text table carries the unsaved-game question and its labels" {
     const expected = [_]struct { key: []const u8, text: []const u8 }{
         .{ .key = "NOT_SAVED_TITLE", .text = flow_discard.NOT_SAVED_TITLE },
         .{ .key = "NOT_SAVED_TEXT", .text = flow_discard.NOT_SAVED_TEXT },
-        .{ .key = "NOT_SAVED_CANCEL_LABEL", .text = flow_discard.CANCEL_LABEL },
         .{ .key = "NOT_SAVED_DONT_SAVE_LABEL", .text = flow_discard.DONT_SAVE_LABEL },
         .{ .key = "NOT_SAVED_SAVE_LABEL", .text = flow_discard.SAVE_LABEL },
     };

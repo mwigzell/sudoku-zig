@@ -236,13 +236,11 @@ pub const CommandFlow = struct {
         return self.continueGuard(.start);
     }
 
-    /// Carry the guard's verdict: run the command, drop it quietly, or show why a Save did not land.
+    /// Carry the guard's verdict: show its step, or run the command once the game is saved or discarded.
     fn continueGuard(self: *CommandFlow, input: Input) Step {
         return switch (self.guard.next(input)) {
             .ask => |step| step,
             .proceed => self.gather(),
-            .cancelled => self.finish(.{ .show_status = LOAD_ENDED_STATUS }),
-            .unsaved => |step| self.finish(step),
         };
     }
 
@@ -1042,7 +1040,7 @@ test "an import over an existing default file replaces it without asking" {
     try testing.expect(step.autosave.replace);
 }
 
-test "a discarding command on a dirty game asks first, and Cancel keeps the game and runs nothing" {
+test "a discarding command on a dirty game asks first and runs nothing until answered" {
     var cfg = config.Config.default();
     var engine = try testEngine(cfg);
     defer engine.deinit();
@@ -1052,8 +1050,7 @@ test "a discarding command on a dirty game asks first, and Cancel keeps the game
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .new = .{ .difficulty = .easy } });
     const asked = flow.next(.start).prompt_message;
     try testing.expectEqualStrings(discard_guard.NOT_SAVED_TEXT, asked.text);
-    const ended = flow.next(.{ .pressed = discard_guard.ANSWER_CANCEL });
-    try testing.expectEqualStrings(LOAD_ENDED_STATUS, ended.show_status);
+    try testing.expectEqual(@as(usize, 2), asked.buttons.len);
     try testing.expect(session.isDirty());
 }
 
@@ -1070,7 +1067,7 @@ test "Don't save runs the discarding command" {
     try testing.expectEqual(puzzle_gen.Difficulty.easy, step.generate_game);
 }
 
-test "Save that lands runs the discarding command; a failed Save drops it and shows the error" {
+test "Save that lands runs the discarding command; a failed Save shows the error and asks again" {
     var cfg = config.Config.default();
     cfg.auto_save = false;
     var engine = try testEngine(cfg);
@@ -1092,7 +1089,9 @@ test "Save that lands runs the discarding command; a failed Save drops it and sh
     _ = failed.next(.{ .default_target = SaveHandle.other("sudoku.sud") });
     const error_step = failed.next(.{ .wrote = .{ .failed = "AccessDenied" } });
     try testing.expectEqualStrings(save_mod.SAVE_FAILED_MSG, error_step.prompt_message.text);
-    try testing.expect(failed.next(.ack) == .done);
+    // Acknowledging the error asks the question again; the command has not run.
+    const again = failed.next(.ack).prompt_message;
+    try testing.expectEqualStrings(discard_guard.NOT_SAVED_TEXT, again.text);
 }
 
 test "a clean game and a command that discards nothing are not asked about" {
