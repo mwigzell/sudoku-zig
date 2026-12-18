@@ -415,6 +415,16 @@ export type HelpContents = { sections: HelpSection[] };
 /** One Help entry (`getHelpEntry`): core's rendered HTML, or `ok: false` for an unknown id. */
 export type HelpEntry = { ok: boolean; id?: string; title?: string; html?: string; error?: string };
 
+/** The Help viewer's page elements; `help_viewer.js` draws core's contents and entries into them. */
+export type HelpViewer = {
+  el: HTMLElement;
+  titleEl: HTMLElement;
+  tocEl: HTMLElement;
+  bodyEl: HTMLElement;
+  contentsBtn: HTMLButtonElement;
+  closeBtn: HTMLButtonElement;
+};
+
 declare global {
   /** File System Access API save picker: Chromium only, absent from the DOM lib. */
   var showSaveFilePicker:

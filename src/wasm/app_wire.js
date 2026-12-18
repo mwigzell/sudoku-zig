@@ -15,6 +15,7 @@ import * as fileMenu from "./menus/file_menu.js";
 import * as region from "./menus/region.js";
 import * as marks from "./menus/marks.js";
 import * as help from "./menus/help.js";
+import * as helpViewer from "./menus/help_viewer.js";
 import * as settings from "./menus/settings.js";
 import * as shortcuts from "./menus/shortcuts.js";
 import * as stepRunner from "./flows/step_runner.js";
@@ -227,6 +228,14 @@ export function wireSudokuApp({
     steps,
   });
   help.wireHelpAbout(menuControls.about, game, aboutModal);
+  helpViewer.wireHelpViewer({
+    game,
+    view: helpViewerFromDom(root),
+    panel: requireElement(root, "menu-help-panel"),
+    before: menuControls.about,
+    closeMenus: () => menuBar.closeAll?.(),
+    doc: root,
+  });
   settings.wireSettingsMenu(menuControls.settings, game, session, settingsModal, {
     closeMenus: () => menuBar.closeAll?.(),
     onChange: syncViews,
@@ -275,4 +284,20 @@ function createPromptDialog(root) {
     buttonsEl: requireElement(root, "prompt-dialog-buttons"),
     doc: root,
   });
+}
+
+/**
+ * The Help viewer's elements, found by id.
+ * @param {Document} root
+ * @returns {import("./types").HelpViewer}
+ */
+function helpViewerFromDom(root) {
+  return {
+    el: requireElement(root, "help-viewer"),
+    titleEl: requireElement(root, "help-viewer-title"),
+    tocEl: requireElement(root, "help-viewer-toc"),
+    bodyEl: requireElement(root, "help-viewer-body"),
+    contentsBtn: /** @type {HTMLButtonElement} */ (requireElement(root, "help-viewer-contents")),
+    closeBtn: /** @type {HTMLButtonElement} */ (requireElement(root, "help-viewer-close")),
+  };
 }

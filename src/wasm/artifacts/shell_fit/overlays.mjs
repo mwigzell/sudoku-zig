@@ -7,6 +7,9 @@ import { PLATFORM_ROWS } from "./viewports.mjs";
 /** Dialog wrappers opened by unhiding them: their content comes from a flow the gate does not drive. */
 export const UNHIDDEN_DIALOGS = ["prompt-dialog", "about-modal", "new-difficulty-modal", "generating-modal"];
 
+/** The Help viewer's measured boxes: the page-filling overlay, its contents list and an entry. */
+const HELP_VIEWER_BOXES = ["help viewer", "help contents", "help entry"];
+
 /** The dialog box inside a wrapper, whichever of the four dialog classes it uses. */
 export const DIALOG_BOX_SELECTOR = ".prompt-dialog, .about-dialog, .settings-dialog, .generating-dialog";
 
@@ -96,6 +99,17 @@ export async function measureOverlays(cdp, url, viewport) {
       await record(id, wrapper.querySelector(${JSON.stringify(DIALOG_BOX_SELECTOR)}));
       wrapper.hidden = true;
     }
+    // The Help viewer opens through its menu row; the contents and the longest entry are each measured.
+    document.getElementById("help-section-features").click();
+    await settle();
+    const viewer = document.getElementById("help-viewer");
+    await record("help viewer", viewer);
+    await record("help contents", document.getElementById("help-viewer-toc"));
+    const controlsEntry = [...document.querySelectorAll("#help-viewer-toc button")].find((b) => b.textContent === "Game Controls");
+    controlsEntry.click();
+    await settle();
+    await record("help entry", document.getElementById("help-viewer-body"));
+    viewer.hidden = true;
     const keyFonts = [...document.querySelectorAll("#play-pad .play-pad-btn")].map((k) => parseFloat(getComputedStyle(k).fontSize));
     out.padFont = keyFonts.length > 0 ? Math.min(...keyFonts) : 0;
     const cell = document.querySelector("#board .cell");
@@ -114,7 +128,7 @@ export function overlayBoxFailures(result) {
   const failures = [];
   const { width, height } = result.viewport;
   const opened = new Set(result.boxes.map((box) => box.name));
-  for (const expected of ["menu File", "menu Edit", "menu View", "menu Help", "settings", ...UNHIDDEN_DIALOGS]) {
+  for (const expected of ["menu File", "menu Edit", "menu View", "menu Help", "settings", ...UNHIDDEN_DIALOGS, ...HELP_VIEWER_BOXES]) {
     if (!opened.has(expected)) failures.push(`${expected} did not open at the gate size`);
   }
   // Import and Export open beside the File panel; a panel that scrolls clips them away.

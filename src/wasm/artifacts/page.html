@@ -622,6 +622,71 @@
       display: none;
     }
 
+    /* The Help viewer fills the page: a bar, then the contents or one entry, scrolling inside itself. */
+    #help-viewer {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--overlay-bg);
+      color: var(--status-fg);
+      z-index: 10;
+    }
+
+    #help-viewer[hidden],
+    #help-viewer-toc[hidden],
+    #help-viewer-body[hidden],
+    #help-viewer-contents[hidden] {
+      display: none;
+    }
+
+    .help-viewer-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 0.75rem;
+      border-bottom: 1px solid var(--overlay-border);
+    }
+
+    #help-viewer-title {
+      flex: 1;
+      margin: 0;
+      font-size: 1.1rem;
+    }
+
+    #help-viewer-toc,
+    #help-viewer-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      box-sizing: border-box;
+      padding: 0.75rem 1rem;
+    }
+
+    #help-viewer-toc h3 {
+      margin: 0.75rem 0 0.25rem;
+      font-size: 1rem;
+    }
+
+    #help-viewer-toc button,
+    #help-viewer-contents,
+    #help-viewer-close {
+      font: inherit;
+      padding: 0.375rem 0.875rem;
+      border: 1px solid var(--status-border);
+      border-radius: 6px;
+      background: var(--cell-bg);
+      color: var(--status-fg);
+      cursor: pointer;
+    }
+
+    #help-viewer-toc button {
+      display: block;
+      width: 100%;
+      margin: 0.25rem 0;
+      text-align: left;
+    }
+
     #generating-modal {
       position: fixed;
       inset: 0;
@@ -1413,6 +1478,16 @@
       <p id="about-copyright"></p>
       <button type="button" id="about-modal-dismiss" data-back>OK</button>
     </div>
+  </div>
+
+  <div id="help-viewer" hidden role="dialog" aria-modal="true" aria-labelledby="help-viewer-title">
+    <header class="help-viewer-bar">
+      <button type="button" id="help-viewer-contents" hidden>Contents</button>
+      <h2 id="help-viewer-title">Help</h2>
+      <button type="button" id="help-viewer-close" data-back>Close</button>
+    </header>
+    <nav id="help-viewer-toc" aria-label="Help contents"></nav>
+    <article id="help-viewer-body" hidden></article>
   </div>
 
   <div id="generating-modal" hidden role="dialog" aria-modal="true" aria-labelledby="generating-modal-title">

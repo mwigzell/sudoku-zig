@@ -1,0 +1,118 @@
+// help_viewer.js — the Help viewer: a page-filling overlay showing core's contents, then one entry at a time.
+// Core supplies the contents tree and each entry's HTML; this module only draws and routes them.
+
+const SECTION_ROW_ID_PREFIX = "help-section-";
+const BACK_ATTR = "data-back";
+
+/**
+ * Point Android's Back (and the Escape-style dismiss) at one of the viewer's two buttons: the Contents
+ * button while an entry shows, Close on the contents. Only that button carries `data-back`.
+ * @param {import("../types").HelpViewer} view
+ * @param {HTMLElement} target
+ */
+function setBackTarget(view, target) {
+  for (const button of [view.contentsBtn, view.closeBtn]) {
+    if (button === target) button.setAttribute(BACK_ATTR, "");
+    else button.removeAttribute(BACK_ATTR);
+  }
+}
+
+/**
+ * Build the contents list: each section's title, then one button per entry.
+ * @param {import("../types").HelpViewer} view
+ * @param {import("../types").HelpContents} contents
+ * @param {(entryId: string) => void} onPick
+ * @param {Document} doc
+ * @returns {Map<string, HTMLElement>} each section's element, to scroll to
+ */
+function renderContents(view, contents, onPick, doc) {
+  const sectionEls = new Map();
+  view.tocEl.textContent = "";
+  for (const section of contents.sections) {
+    const sectionEl = doc.createElement("section");
+    const heading = doc.createElement("h3");
+    heading.textContent = section.title;
+    sectionEl.append(heading);
+    for (const entry of section.entries) {
+      const button = doc.createElement("button");
+      button.type = "button";
+      button.textContent = entry.title;
+      button.addEventListener("click", () => onPick(entry.id));
+      sectionEl.append(button);
+    }
+    view.tocEl.append(sectionEl);
+    sectionEls.set(section.id, sectionEl);
+  }
+  return sectionEls;
+}
+
+/**
+ * Add one Help menu row per section, before `before` (About), each opening the viewer at its section.
+ * @param {HTMLElement} panel the Help menu panel
+ * @param {HTMLElement | null} before the row the new ones go in front of
+ * @param {import("../types").HelpSection[]} sections
+ * @param {(sectionId: string) => void} onOpen
+ * @param {Document} doc
+ */
+export function insertSectionRows(panel, before, sections, onOpen, doc) {
+  for (const section of sections) {
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    button.id = `${SECTION_ROW_ID_PREFIX}${section.id}`;
+    button.textContent = section.title;
+    button.addEventListener("click", () => onOpen(section.id));
+    panel.insertBefore(button, before);
+  }
+}
+
+/**
+ * Wire Help: section rows in the menu, and the viewer they open.
+ * @param {{
+ *   game: import("../types").GameApi,
+ *   view: import("../types").HelpViewer,
+ *   panel: HTMLElement,
+ *   before: HTMLElement | null,
+ *   closeMenus: () => void,
+ *   doc: Document,
+ * }} parts
+ */
+export function wireHelpViewer({ game, view, panel, before, closeMenus, doc }) {
+  const contents = game.getHelpContents();
+  const contentsTitle = view.titleEl.textContent ?? "";
+
+  const showEntry = (/** @type {string} */ entryId) => {
+    const entry = game.getHelpEntry(entryId);
+    if (!entry.ok) return;
+    view.titleEl.textContent = entry.title ?? contentsTitle;
+    view.bodyEl.innerHTML = entry.html ?? "";
+    view.bodyEl.scrollTop = 0;
+    view.tocEl.hidden = true;
+    view.bodyEl.hidden = false;
+    view.contentsBtn.hidden = false;
+    setBackTarget(view, view.contentsBtn);
+  };
+
+  const sectionEls = renderContents(view, contents, showEntry, doc);
+
+  const showContents = (/** @type {string | undefined} */ sectionId) => {
+    view.titleEl.textContent = contentsTitle;
+    view.bodyEl.hidden = true;
+    view.tocEl.hidden = false;
+    view.contentsBtn.hidden = true;
+    setBackTarget(view, view.closeBtn);
+    sectionEls.get(sectionId ?? "")?.scrollIntoView?.();
+  };
+
+  view.contentsBtn.addEventListener("click", () => showContents(undefined));
+  view.closeBtn.addEventListener("click", () => {
+    view.el.hidden = true;
+  });
+
+  const open = (/** @type {string} */ sectionId) => {
+    closeMenus();
+    showContents(sectionId);
+    view.el.hidden = false;
+  };
+  insertSectionRows(panel, before, contents.sections, open, doc);
+}

@@ -178,7 +178,13 @@ function fakePage({ dialogButton = null, menuOpen = false }) {
 {
   const html = readFileSync(new URL("./artifacts/page.html", import.meta.url), "utf8");
   const staticDialogs = html.match(/<div [^>]*role="dialog"/g) ?? [];
-  const markers = ["settings-modal-dismiss", "about-modal-dismiss", "generating-modal-cancel", "new-difficulty-cancel"];
+  const markers = [
+    "settings-modal-dismiss",
+    "about-modal-dismiss",
+    "generating-modal-cancel",
+    "new-difficulty-cancel",
+    "help-viewer-close",
+  ];
   assert.equal(staticDialogs.length, markers.length, "a new dialog needs its data-back button listed here");
   for (const id of markers) {
     assert.match(html, new RegExp(`id="${id}"[^>]* data-back`), `#${id} carries data-back`);
