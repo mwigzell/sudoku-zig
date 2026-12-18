@@ -301,3 +301,12 @@ function helpViewerFromDom(root) {
     closeBtn: /** @type {HTMLButtonElement} */ (requireElement(root, "help-viewer-close")),
   };
 }
+
+/**
+ * The identity this page registers with core: Android's when the WebView has the file bridge, else the browser's.
+ * @param {typeof globalThis} [win]
+ * @returns {import("./types").FrontEndName}
+ */
+export function frontEndName(win = globalThis) {
+  return win.AndroidFileBridge ? "android" : "web";
+}
