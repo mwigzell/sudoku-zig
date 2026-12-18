@@ -630,7 +630,7 @@ test("a standards violation stops the branch for accept or drop, exactly as a fa
     const violated = {
       rules: [
         passingStandards().rules[0]!,
-        { rule: "Nothing is silent", verdict: "VIOLATION", evidence: "src/native/serve.zig:88 catches and says nothing" },
+        { rule: "Nothing is silent", verdict: "VIOLATION", evidence: "FIXTURE, not a real finding: fixture/catch.zig:1 catches and says nothing" },
       ],
       shotgun: [],
     };
