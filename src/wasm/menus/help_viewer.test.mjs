@@ -102,6 +102,23 @@ const game = {
   assert.ok(rows.every((row) => row.attrs.role === "menuitem" && row.tag === "button"));
 }
 
+// ── a section of one entry opens that entry; a longer one opens the contents ──
+{
+  const { view, panel } = wire(game);
+  panel.children[0].listeners.click();
+  assert.equal(view.el.hidden, false);
+  assert.equal(view.bodyEl.innerHTML, "<p>body rules</p>", "Rules has one entry: it opens straight to it");
+  assert.equal(view.tocEl.hidden, true);
+  assert.ok("data-back" in view.contentsBtn.attrs, "Back from it goes to the contents");
+
+  view.contentsBtn.listeners.click();
+  assert.equal(view.tocEl.hidden, false);
+  view.closeBtn.listeners.click();
+  panel.children[1].listeners.click();
+  assert.equal(view.tocEl.hidden, false, "Features has several entries: it opens the contents");
+  assert.equal(view.bodyEl.hidden, true);
+}
+
 // ── a section's row opens the viewer on the contents, scrolled to that section ──
 {
   const { view, panel, closed } = wire(game);
@@ -129,7 +146,7 @@ const game = {
 // ── an entry shows core's HTML alone; Back (data-back) is the Contents button until it returns ──
 {
   const { view, panel } = wire(game);
-  panel.children[0].listeners.click();
+  panel.children[1].listeners.click();
   assert.ok("data-back" in view.closeBtn.attrs, "on the contents Back presses Close");
   assert.ok(!("data-back" in view.contentsBtn.attrs));
 
@@ -152,11 +169,11 @@ const game = {
 // ── Close hides the viewer; the next open starts on the contents ──
 {
   const { view, panel } = wire(game);
-  panel.children[0].listeners.click();
+  panel.children[1].listeners.click();
   view.tocEl.children[0].children[1].listeners.click();
   view.closeBtn.listeners.click();
   assert.equal(view.el.hidden, true);
-  panel.children[0].listeners.click();
+  panel.children[1].listeners.click();
   assert.equal(view.tocEl.hidden, false);
   assert.equal(view.bodyEl.hidden, true);
 }
@@ -167,6 +184,7 @@ const game = {
   panel.children[0].listeners.click();
   view.tocEl.children[0].children[1].listeners.click();
   assert.equal(view.tocEl.hidden, false);
+  assert.equal(view.bodyEl.hidden, true, "a refused entry falls back to the contents");
 }
 
 console.log("help_viewer.test.mjs OK");

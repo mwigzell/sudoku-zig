@@ -81,9 +81,10 @@ export function wireHelpViewer({ game, view, panel, before, closeMenus, doc }) {
   const contents = game.getHelpContents();
   const contentsTitle = view.titleEl.textContent ?? "";
 
+  /** @returns {boolean} whether the entry was shown */
   const showEntry = (/** @type {string} */ entryId) => {
     const entry = game.getHelpEntry(entryId);
-    if (!entry.ok) return;
+    if (!entry.ok) return false;
     view.titleEl.textContent = entry.title ?? contentsTitle;
     view.bodyEl.innerHTML = entry.html ?? "";
     view.bodyEl.scrollTop = 0;
@@ -91,6 +92,7 @@ export function wireHelpViewer({ game, view, panel, before, closeMenus, doc }) {
     view.bodyEl.hidden = false;
     view.contentsBtn.hidden = false;
     setBackTarget(view, view.contentsBtn);
+    return true;
   };
 
   const sectionEls = renderContents(view, contents, showEntry, doc);
@@ -109,9 +111,12 @@ export function wireHelpViewer({ game, view, panel, before, closeMenus, doc }) {
     view.el.hidden = true;
   });
 
+  // A section of one entry opens that entry; a longer one opens the contents at its place.
   const open = (/** @type {string} */ sectionId) => {
     closeMenus();
-    showContents(sectionId);
+    const section = contents.sections.find((candidate) => candidate.id === sectionId);
+    const only = section?.entries.length === 1 ? section.entries[0] : undefined;
+    if (!only || !showEntry(only.id)) showContents(sectionId);
     view.el.hidden = false;
   };
   insertSectionRows(panel, before, contents.sections, open, doc);

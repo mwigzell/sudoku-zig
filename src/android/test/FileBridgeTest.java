@@ -514,7 +514,7 @@ public final class FileBridgeTest {
     }
 
     /**
-     * Help opens in the page: Back in an entry returns to the contents, Back on the contents closes the viewer
+     * Help → Game Controls (a one-entry section) opens straight to its entry; Back there returns to the contents, Back on the contents closes the viewer
      * and leaves the game in place, and the contents lists Game Controls with Android's own text.
      */
     @Test
@@ -523,13 +523,11 @@ public final class FileBridgeTest {
         openMenu("Help");
         need(By.res("help-section-game_controls"), UI_WAIT_MS).click();
         need(By.res("help-viewer-close"), UI_WAIT_MS);
-        need(By.clazz("android.widget.Button").text("Game Controls"), UI_WAIT_MS).click();
         need(By.res("help-viewer-contents"), UI_WAIT_MS);
         need(By.textContains("You play by touch"), UI_WAIT_MS);
 
         device.pressBack();
-        assertTrue("Back in an entry showed the contents",
-            device.wait(Until.gone(By.res("help-viewer-contents")), UI_WAIT_MS));
+        need(By.clazz("android.widget.Button").text("Pencil marks"), UI_WAIT_MS);
         assertTrue("the viewer is still open", device.hasObject(By.res("help-viewer-close")));
 
         device.pressBack();
