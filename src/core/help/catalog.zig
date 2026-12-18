@@ -21,13 +21,6 @@ pub const Section = struct {
     entries: []const Entry,
 };
 
-/// Core's note opening Game Controls: "tap" is used loosely across front ends.
-pub const TAP_NOTE =
-    "Help says \"tap\" for the main way to pick something. " ++
-    "Where there is no touch screen it means click or select.";
-
-const GAME_CONTROLS_SEPARATOR = "\n\n";
-
 const rules_entries = [_]Entry{
     .{ .id = "rules", .title = "The Rules", .body = @embedFile("rules.md") },
 };
@@ -50,7 +43,7 @@ fn gameControls(comptime front_end: FrontEnd) ?Section {
     const entries = [_]Entry{.{
         .id = "game_controls",
         .title = "Game Controls",
-        .body = TAP_NOTE ++ GAME_CONTROLS_SEPARATOR ++ text,
+        .body = text,
     }};
     return .{ .id = "game_controls", .title = "Game Controls", .entries = &entries };
 }
@@ -104,10 +97,9 @@ test "web Help lists Rules, Features and Game Controls" {
     try std.testing.expectEqualStrings("Game Controls", found[2].title);
 }
 
-test "Game Controls opens with the tap note and then the front end's own text" {
+test "Game Controls is the front end's own text" {
     const entry = findEntry(.android, "game_controls").?;
-    try std.testing.expect(std.mem.startsWith(u8, entry.body, TAP_NOTE));
-    try std.testing.expect(std.mem.endsWith(u8, entry.body, help_content.content(.android, .help_controls).?));
+    try std.testing.expectEqualStrings(help_content.content(.android, .help_controls).?, entry.body);
 }
 
 test "a front end with no row omits Game Controls and keeps the rest" {

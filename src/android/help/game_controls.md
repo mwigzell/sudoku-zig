@@ -1,5 +1,3 @@
-# Game Controls (Android)
-
 You play by touch.
 
 ## Touch

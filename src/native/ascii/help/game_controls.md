@@ -1,5 +1,3 @@
-# Game Controls (terminal)
-
 You play by typing commands at the prompt. The legend under the board lists the commands you can use right now.
 
 ## Commands

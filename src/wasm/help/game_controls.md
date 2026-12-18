@@ -1,5 +1,3 @@
-# Game Controls (web)
-
 You play with the mouse and the keyboard.
 
 ## Mouse
