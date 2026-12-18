@@ -2,11 +2,9 @@ const std = @import("std");
 const builtin = @import("builtin");
 const puzzle_gen = @import("puzzle_gen/mod.zig");
 const logger = @import("logger.zig");
+const FrontEnd = @import("front_end.zig").FrontEnd;
 
 pub const Difficulty = puzzle_gen.Difficulty;
-
-/// Renderer back-ends available to the native entry layer.
-pub const RendererKind = enum { ansi, ascii, tui, web };
 
 /// Presentation preference for UI shells.
 pub const ViewTheme = enum { dark, light, system };
@@ -22,9 +20,9 @@ const TestProbe = if (builtin.is_test) bool else void;
 /// Renderer choice for one native run: set from the CLI, never saved.
 pub const Renderers = struct {
     /// Tried first by the native Host.
-    preferred: RendererKind,
+    preferred: FrontEnd,
     /// Tried when the preferred renderer cannot be constructed; null forbids a fallback.
-    fallback: ?RendererKind,
+    fallback: ?FrontEnd,
 };
 
 /// The player's configuration. Every field except `renderers` is saved and editable in Settings.

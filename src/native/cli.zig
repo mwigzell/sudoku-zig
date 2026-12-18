@@ -1,6 +1,7 @@
 // argv parsing for the native entries: turns the player's flags into the values core's startup lane applies.
 const std = @import("std");
 const config = @import("../core/config.zig");
+const FrontEnd = @import("../core/front_end.zig").FrontEnd;
 const logger = @import("../core/logger.zig");
 const config_table = @import("../core/config_table.zig");
 const version = @import("../core/version.zig");
@@ -14,7 +15,7 @@ const usage_fmt =
     \\
     \\  -h, --help              Show this help message
     \\  -V, --version           Show version and exit
-    \\  -r, --renderer <kind>   Choose renderer (ansi, ascii, tui, web)
+    \\  -r, --renderer <kind>   Choose renderer (ansi, ascii, tui, web, android)
     \\  -d, --difficulty <level> Puzzle difficulty (easy, medium, hard)
     \\  -v, --log-level <level>  Minimum log severity (debug, info, warn, err, fatal)
 ;
@@ -73,12 +74,8 @@ fn failFlag(comptime fmt: []const u8, args: anytype) noreturn {
     std.process.exit(FLAG_ERROR_EXIT);
 }
 
-fn parseRenderer(kind: []const u8) ?config.RendererKind {
-    if (std.mem.eql(u8, kind, "ansi")) return .ansi;
-    if (std.mem.eql(u8, kind, "ascii")) return .ascii;
-    if (std.mem.eql(u8, kind, "tui")) return .tui;
-    if (std.mem.eql(u8, kind, "web")) return .web;
-    return null;
+fn parseRenderer(kind: []const u8) ?FrontEnd {
+    return std.meta.stringToEnum(FrontEnd, kind);
 }
 
 fn initIt(comptime argv: anytype) std.process.Args.Iterator {
@@ -114,7 +111,7 @@ test "-d medium and -r ascii both set their field" {
     var it = initIt(argv);
     const overrides = parseOverrides(&it);
     try std.testing.expectEqual(config.Difficulty.medium, overrides.difficulty.?);
-    try std.testing.expectEqual(config.RendererKind.ascii, overrides.renderer.?);
+    try std.testing.expectEqual(FrontEnd.ascii, overrides.renderer.?);
 }
 
 test "--difficulty long form sets easy" {
@@ -153,4 +150,9 @@ test "-d medium and -v debug both set their field" {
     const overrides = parseOverrides(&it);
     try std.testing.expectEqual(config.Difficulty.medium, overrides.difficulty.?);
     try std.testing.expectEqual(logger.Severity.debug, overrides.log_level.?);
+}
+
+test "-r android parses, and an unknown renderer name does not" {
+    try std.testing.expectEqual(FrontEnd.android, parseRenderer("android").?);
+    try std.testing.expect(parseRenderer("curses") == null);
 }

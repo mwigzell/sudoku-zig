@@ -12,7 +12,7 @@ const config = @import("../../core/config.zig");
 const io_session = @import("../../native/io_session.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const flow_step = @import("../../core/flow/step.zig");
-const FrontEnd = @import("../../core/help/front_end.zig").FrontEnd;
+const FrontEnd = @import("../../core/front_end.zig").FrontEnd;
 
 pub const Alloc = struct {
     /// Static factory — resolve the reader branch, allocate styler/renderer/context,

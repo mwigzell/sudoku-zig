@@ -13,7 +13,7 @@ const frame_mod = @import("../core/frame.zig");
 const puzzle_gen = @import("../core/puzzle_gen/mod.zig");
 const about = @import("../core/about.zig");
 const help_catalog = @import("../core/help/catalog.zig");
-const help_front_end = @import("../core/help/front_end.zig");
+const FrontEnd = @import("../core/front_end.zig").FrontEnd;
 const help_markdown = @import("../core/help/markdown.zig");
 const legend_mod = @import("../core/renderer/legend.zig");
 const wire = @import("wire.zig");
@@ -548,7 +548,7 @@ var help_html: [HELP_HTML_CAP]u8 = undefined;
 const help_unknown_entry_json = "{\"ok\":false,\"error\":\"unknown_entry\"}";
 
 /// Help contents as JSON: `{"sections":[{"id","title","entries":[{"id","title"}]}]}`.
-fn writeHelpContentsJson(out: OutBuffer, front_end: help_front_end.FrontEnd) !void {
+fn writeHelpContentsJson(out: OutBuffer, front_end: FrontEnd) !void {
     var mutable = out;
     mutable.reset();
     var jw: JsonWriter = undefined;
@@ -575,7 +575,7 @@ const HELP_QUERY_PARSE_BYTES = 512;
 const help_bad_query_json = "{\"ok\":false,\"error\":\"bad_query\"}";
 
 /// Answer one Help query (`{"query":"contents"}` or `{"query":"entry","id":"..."}`) as JSON.
-pub fn writeHelpQueryJson(out: OutBuffer, front_end: help_front_end.FrontEnd, json_text: []const u8) !void {
+pub fn writeHelpQueryJson(out: OutBuffer, front_end: FrontEnd, json_text: []const u8) !void {
     var parse_bytes: [HELP_QUERY_PARSE_BYTES]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&parse_bytes);
     const parsed = std.json.parseFromSliceLeaky(HelpQuery, fixed.allocator(), json_text, .{}) catch |err| {
@@ -609,7 +609,7 @@ fn writeHelpSection(w: *std.Io.Writer, section: help_catalog.Section) !void {
 }
 
 /// One Help entry as JSON `{"ok":true,"id","title","html"}`; an unknown id answers `ok:false`.
-fn writeHelpEntryJson(out: OutBuffer, front_end: help_front_end.FrontEnd, id: []const u8) !void {
+fn writeHelpEntryJson(out: OutBuffer, front_end: FrontEnd, id: []const u8) !void {
     var mutable = out;
     mutable.reset();
     const entry = help_catalog.findEntry(front_end, id) orelse {

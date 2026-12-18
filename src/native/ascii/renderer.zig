@@ -30,7 +30,7 @@ const Difficulty = @import("../../core/puzzle_gen/mod.zig").Difficulty;
 const flow_step = @import("../../core/flow/step.zig");
 const ask_text = @import("../../core/flow/ask_text.zig");
 const help_catalog = @import("../../core/help/catalog.zig");
-const help_front_end = @import("../../core/help/front_end.zig");
+const FrontEnd = @import("../../core/front_end.zig").FrontEnd;
 const help_markdown = @import("../../core/help/markdown.zig");
 const help_view = @import("help_view.zig");
 
@@ -137,8 +137,8 @@ pub fn AsciiRenderer(StylerType: type) type {
         ask_line: ?[]u8 = null,
         legend_line_width: usize = 0,
         can_solve: bool = false,
-        /// Which front end this renderer is; selects its Help content. The factory sets it from the RendererKind.
-        front_end: help_front_end.FrontEnd = .ascii,
+        /// Which front end this renderer is; selects its Help content. The factory sets it.
+        front_end: FrontEnd = .ascii,
 
         /// Construct with writer (all output), styler pointer, and input source.
         pub fn init(allocator: std.mem.Allocator, writer: *Io.Writer, styler_ptr: *StylerType, inputSource: input_source.ReaderSource) @This() {

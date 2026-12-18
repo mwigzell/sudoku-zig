@@ -1,20 +1,7 @@
-// Front-end identity and the per-front-end Help content it selects. A front end registers only its
-// `FrontEnd`; core fetches the files that front end owns, embedded from its own folder under src/.
+// Per-front-end Help content: each front end owns its files, embedded from its own folder under
+// src/; core fetches them by `FrontEnd` and content key.
 const std = @import("std");
-const config = @import("../config.zig");
-
-/// Which front end is running; separate from `RendererKind`, which is the player's native choice.
-pub const FrontEnd = enum { ansi, ascii, tui, web, android };
-
-/// The identity of a native renderer choice.
-pub fn fromRenderer(kind: config.RendererKind) FrontEnd {
-    return switch (kind) {
-        .ansi => .ansi,
-        .ascii => .ascii,
-        .tui => .tui,
-        .web => .web,
-    };
-}
+const FrontEnd = @import("../front_end.zig").FrontEnd;
 
 /// A kind of content each front end supplies for itself.
 pub const ContentKey = enum { help_controls };
@@ -33,11 +20,6 @@ pub fn content(front_end: FrontEnd, key: ContentKey) ?[]const u8 {
             .tui => null,
         },
     };
-}
-
-test "a renderer choice maps to its own identity" {
-    try std.testing.expectEqual(FrontEnd.ascii, fromRenderer(.ascii));
-    try std.testing.expectEqual(FrontEnd.web, fromRenderer(.web));
 }
 
 test "ansi shares the ascii Game Controls file" {

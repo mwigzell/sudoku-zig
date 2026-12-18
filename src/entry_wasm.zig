@@ -15,7 +15,7 @@ const flow = @import("core/flow/mod.zig");
 const SaveHandle = @import("core/save_handle.zig").SaveHandle;
 
 const log = logger.Logger(.wasm);
-const help_front_end = @import("core/help/front_end.zig");
+const FrontEnd = @import("core/front_end.zig").FrontEnd;
 
 const OutCap = 65536;
 var out_buf: [OutCap]u8 = undefined;
@@ -25,7 +25,7 @@ var engine: game_engine.GameEngine = undefined;
 var have_engine: bool = false;
 var host_debug_build: bool = false;
 /// Which front end this page is; the web shell is the default until the Android bridge says otherwise.
-var host_front_end: help_front_end.FrontEnd = .web;
+var host_front_end: FrontEnd = .web;
 var gen_abort_requested: bool = false;
 
 /// The player's Config, held beside the engine; the command flow changes it.
@@ -206,7 +206,7 @@ export fn getAbout() callconv(.c) u32 {
 /// Register this page's front end by name ("web" or "android"); an unknown name keeps the current one.
 export fn setFrontEnd(in_ptr: u32, in_len: u32) callconv(.c) void {
     const name = @as([*]const u8, @ptrFromInt(in_ptr))[0..in_len];
-    const found = std.meta.stringToEnum(help_front_end.FrontEnd, name) orelse {
+    const found = std.meta.stringToEnum(FrontEnd, name) orelse {
         log.warn("unknown front end name: {s}", .{name});
         return;
     };

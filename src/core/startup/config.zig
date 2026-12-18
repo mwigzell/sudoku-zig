@@ -2,6 +2,7 @@
 // Sudoku and wasm GameEngine must use — not JS literals or a second default path.
 const std = @import("std");
 const config = @import("../config.zig");
+const FrontEnd = @import("../front_end.zig").FrontEnd;
 const logger = @import("../logger.zig");
 const config_store = @import("../config_store.zig");
 const save_defaults = @import("../save_defaults.zig");
@@ -53,7 +54,7 @@ pub const CliOverrides = struct {
     /// `-d` / `--difficulty`: puzzle difficulty for new games.
     difficulty: ?config.Difficulty = null,
     /// `-r` / `--renderer`: this run's renderer, never written to the settings file.
-    renderer: ?config.RendererKind = null,
+    renderer: ?FrontEnd = null,
     /// `-v` / `--log-level`: runtime minimum log severity.
     log_level: ?logger.Severity = null,
 
@@ -206,7 +207,7 @@ test "startup applies the given overrides on top of the saved settings and persi
         .log_level = .warn,
     });
     try std.testing.expectEqual(config.Difficulty.hard, cfg.difficulty);
-    try std.testing.expectEqual(config.RendererKind.ascii, cfg.renderers.preferred);
+    try std.testing.expectEqual(FrontEnd.ascii, cfg.renderers.preferred);
     try std.testing.expectEqual(logger.Severity.warn, cfg.log_level);
     // Fields the command line did not touch keep what the file said.
     try std.testing.expectEqual(config.ViewTheme.dark, cfg.theme);

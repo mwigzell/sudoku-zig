@@ -2,9 +2,9 @@
 // Adding an entry or section is a row here; no front end changes.
 const std = @import("std");
 const logger = @import("../logger.zig");
-const front_end_mod = @import("front_end.zig");
+const help_content = @import("content.zig");
+const FrontEnd = @import("../front_end.zig").FrontEnd;
 
-const FrontEnd = front_end_mod.FrontEnd;
 const log = logger.Logger(.help);
 
 /// One page of Help: a stable id (a later hint can point at it), a title and a Markdown body.
@@ -46,7 +46,7 @@ const features_section: Section = .{ .id = "features", .title = "Features", .ent
 
 /// The Game Controls section for `front_end`, or null when it has no `help_controls` row.
 fn gameControls(comptime front_end: FrontEnd) ?Section {
-    const text = front_end_mod.content(front_end, .help_controls) orelse return null;
+    const text = help_content.content(front_end, .help_controls) orelse return null;
     const entries = [_]Entry{.{
         .id = "game_controls",
         .title = "Game Controls",
@@ -107,7 +107,7 @@ test "web Help lists Rules, Features and Game Controls" {
 test "Game Controls opens with the tap note and then the front end's own text" {
     const entry = findEntry(.android, "game_controls").?;
     try std.testing.expect(std.mem.startsWith(u8, entry.body, TAP_NOTE));
-    try std.testing.expect(std.mem.endsWith(u8, entry.body, front_end_mod.content(.android, .help_controls).?));
+    try std.testing.expect(std.mem.endsWith(u8, entry.body, help_content.content(.android, .help_controls).?));
 }
 
 test "a front end with no row omits Game Controls and keeps the rest" {
