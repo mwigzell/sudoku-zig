@@ -18,6 +18,7 @@ import * as help from "./menus/help.js";
 import * as helpViewer from "./menus/help_viewer.js";
 import * as settings from "./menus/settings.js";
 import * as shortcuts from "./menus/shortcuts.js";
+import * as backdrop from "./dialogs/backdrop.js";
 import * as stepRunner from "./flows/step_runner.js";
 
 /** The meta command Android's Back sends; core asks to save when the game is unsaved. */
@@ -250,6 +251,7 @@ export function wireSudokuApp({
   }
 
   shortcuts.wireShortcuts(root, win.navigator);
+  backdrop.wireBackdrop(root);
 
   if (win.matchMedia?.("(pointer: fine)")?.matches === true) {
     board.getPlayGrid(boardEl)?.focus();

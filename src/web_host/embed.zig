@@ -21,6 +21,8 @@ pub const status_bar_js: []const u8 = @embedFile("../wasm/status_bar.js");
 pub const play_pad_js: []const u8 = @embedFile("../wasm/play_pad.js");
 /// Prompt dialog (`/dialogs/prompt_dialog.js`).
 pub const prompt_dialog_js: []const u8 = @embedFile("../wasm/dialogs/prompt_dialog.js");
+/// Backdrop tap rule for every modal (`/dialogs/backdrop.js`).
+pub const backdrop_js: []const u8 = @embedFile("../wasm/dialogs/backdrop.js");
 /// Client diagnostics log (`/client_log.js`).
 pub const client_log_js: []const u8 = @embedFile("../wasm/client_log.js");
 /// Web session and current-file label (`/session.js`).
@@ -121,6 +123,10 @@ test "embedded app_wire.js is non-empty" {
 
 test "embedded status_bar.js is non-empty" {
     try std.testing.expect(status_bar_js.len > 0);
+}
+
+test "embedded backdrop.js is non-empty" {
+    try std.testing.expect(backdrop_js.len > 0);
 }
 
 test "embedded prompt_dialog.js is non-empty" {

@@ -35,9 +35,6 @@ export function wirePromptDialog({ el, badgeEl, titleEl, textEl, buttonsEl, doc 
     if (open && open.step.dismiss != null) answer(open.step.dismiss);
   };
 
-  el.addEventListener("click", (event) => {
-    if (event.target === el) dismiss();
-  });
   el.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     event.stopPropagation();

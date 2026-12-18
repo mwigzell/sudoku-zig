@@ -187,9 +187,4 @@ export function wireSettingsMenu(
     onDismiss?.();
   };
   modal.dismissEl?.addEventListener("click", dismiss);
-  // A tap on the backdrop (the modal's own box, outside the dialog) closes it like Close.
-  const backdrop = modal.el;
-  backdrop.addEventListener("click", (event) => {
-    if (event.target === backdrop) dismiss();
-  });
 }

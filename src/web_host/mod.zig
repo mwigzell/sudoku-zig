@@ -919,6 +919,7 @@ test "web_host: embedded JS transitive imports resolve to embedded routes" {
         .{ .name = "status_bar.js", .body = embed.status_bar_js },
         .{ .name = "play_pad.js", .body = embed.play_pad_js },
         .{ .name = "dialogs/prompt_dialog.js", .body = embed.prompt_dialog_js },
+        .{ .name = "dialogs/backdrop.js", .body = embed.backdrop_js },
         .{ .name = "client_log.js", .body = embed.client_log_js },
         .{ .name = "flows/session.js", .body = embed.session_js },
         .{ .name = "save_handle.js", .body = embed.save_handle_js },
@@ -1069,6 +1070,7 @@ test "web_host: route map resolves every served path" {
         .{ .path = "/status_bar.js", .expected = .status_bar },
         .{ .path = "/play_pad.js", .expected = .play_pad },
         .{ .path = "/dialogs/prompt_dialog.js", .expected = .prompt_dialog },
+        .{ .path = "/dialogs/backdrop.js", .expected = .backdrop },
         .{ .path = "/client_log.js", .expected = .client_log },
         .{ .path = "/flows/session.js", .expected = .session },
         .{ .path = "/save_handle.js", .expected = .save_handle },
@@ -2357,6 +2359,9 @@ test "web_host: allDelivered false until each route marked, true after; re-marki
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.prompt_dialog);
+    try std.testing.expect(!r.allDelivered());
+
+    r.markDelivered(.backdrop);
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.client_log);

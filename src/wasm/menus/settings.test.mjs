@@ -104,14 +104,10 @@ async function settingsHarness() {
   assert.equal(modal.el.hidden, true);
 }
 
-// ── a tap on the backdrop closes the dialog; a tap inside it does not ──
+// ── the backdrop tap is the shared dialogs/backdrop.js rule; settings wires none ──
 {
-  const { btn, modal } = await settingsHarness();
-  btn.onclick(undefined);
-  modal.el.onclick(asFake({ target: {} }));
-  assert.equal(modal.el.hidden, false, "a tap inside the dialog leaves it open");
-  modal.el.onclick(asFake({ target: modal.el }));
-  assert.equal(modal.el.hidden, true, "a tap on the backdrop closes it");
+  const { modal } = await settingsHarness();
+  assert.equal(modal.el.onclick, undefined, "settings wires no backdrop handler");
 }
 
 // ── a select sends the picked choice by name ──

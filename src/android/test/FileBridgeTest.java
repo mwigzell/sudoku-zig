@@ -172,6 +172,8 @@ public final class FileBridgeTest {
     private static final String PICKER_SAVE = "android:id/button1";
     private static final int PICKER_BACK_LIMIT = 5;
     private static final long UI_WAIT_MS = 20_000;
+    /** How far in from the page's top-left corner a tap lands: on a modal's backdrop, clear of its centred box. */
+    private static final int BACKDROP_INSET_PX = 8;
     /** The developer option "Don't keep activities". */
     private static final String ALWAYS_FINISH_ACTIVITIES = "always_finish_activities";
     /** Longer than a minute in a picker. */
@@ -534,6 +536,21 @@ public final class FileBridgeTest {
         assertTrue("Back on the contents closed the viewer",
             device.wait(Until.gone(By.res("help-viewer-close")), UI_WAIT_MS));
         assertEquals("Back stayed in the app", APP, device.getCurrentPackageName());
+        need(By.res(MENU_TOGGLE), UI_WAIT_MS);
+    }
+
+    @Test
+    public void aTapOnTheBackdropClosesTheAboutDialogButATapInsideItDoesNot() throws IOException {
+        launchApp();
+        openAbout();
+        need(By.res("about-modal-title"), UI_WAIT_MS).click();
+        assertTrue("a tap inside the box left About open", device.hasObject(By.res("about-modal-dismiss")));
+
+        final Rect page = need(By.clazz(WEB_VIEW), UI_WAIT_MS).getVisibleBounds();
+        device.click(page.left + BACKDROP_INSET_PX, page.top + BACKDROP_INSET_PX);
+        assertTrue("a tap on the backdrop closed About",
+            device.wait(Until.gone(By.res("about-modal-dismiss")), UI_WAIT_MS));
+        assertEquals("the tap stayed in the app", APP, device.getCurrentPackageName());
         need(By.res(MENU_TOGGLE), UI_WAIT_MS);
     }
 

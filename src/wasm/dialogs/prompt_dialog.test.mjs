@@ -84,14 +84,11 @@ const THREE = prompt({ type: "information", buttons: ["Left", "Middle", "Right"]
 }
 
 {
-  // Escape and a tap outside answer the cancel button core named.
+  // Escape answers the cancel button core named (the backdrop tap is dialogs/backdrop.js).
   const ui = wire();
   const escaped = ui.dialog.show(THREE);
   ui.el.dispatch("keydown", { key: "Escape" });
   assert.equal(await escaped, 0);
-  const tapped = ui.dialog.show(THREE);
-  ui.el.dispatch("click");
-  assert.equal(await tapped, 0);
   const backed = ui.dialog.show(THREE);
   ui.dialog.dismiss();
   assert.equal(await backed, 0, "Android Back dismisses the same way");
@@ -102,7 +99,6 @@ const THREE = prompt({ type: "information", buttons: ["Left", "Middle", "Right"]
   const ui = wire();
   const answer = ui.dialog.show(prompt({ buttons: ["A", "B"], default: 1, dismiss: null }));
   ui.el.dispatch("keydown", { key: "Escape" });
-  ui.el.dispatch("click");
   ui.dialog.dismiss();
   assert.equal(ui.el.hidden, false, "still open");
   ui.buttonsEl.children[1].click();
