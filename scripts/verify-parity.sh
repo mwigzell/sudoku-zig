@@ -73,6 +73,7 @@ done < <(jq -r '.scenarios[] | select(.not_on != null) | .name as $n | .not_on |
 
 STEP_ZIG="src/core/flow/step.zig"
 STEP_RUNNER="src/wasm/flows/step_runner.js"
+STEP_HANDLER_ZIG="src/core/flow/step_handler.zig"
 step_kinds="$(awk '/^pub const Step = union\(enum\) \{/ {on=1; next} on && /^\};/ {exit} on && /^    [a-z_]+[,:]/ {sub(/^    /, ""); sub(/[,:].*/, ""); print}' "$STEP_ZIG")"
 [[ -n "$step_kinds" ]] || violation "no step kinds found in $STEP_ZIG"
 while IFS= read -r kind; do
@@ -80,6 +81,8 @@ while IFS= read -r kind; do
   const_name="$(grep -E "^export const STEP_[A-Z_]+ = \"$kind\";" "$STEP_RUNNER" | sed -E 's/^export const (STEP_[A-Z_]+).*/\1/')"
   if [[ -z "$const_name" ]]; then
     violation "step $kind has no STEP_* constant in $STEP_RUNNER"
+  elif grep -q "\.step = \"$kind\"" "$STEP_HANDLER_ZIG"; then
+    continue # carried out through core's step table, which the runner dispatches without a case
   elif ! grep -q "case $const_name:" "$STEP_RUNNER"; then
     violation "step $kind has no case in $STEP_RUNNER"
   fi

@@ -766,6 +766,34 @@ pub fn writeConfigJson(out: OutBuffer, cfg: config.Config) !void {
     try std.Io.Writer.flush(&jw.writer);
 }
 
+/// Core's step table as JSON (`getStepTable`): `{steps}`, one `{step, method, arg, answer}` per step the
+/// handler interface covers. The page checks its handlers against it and dispatches those steps through it.
+pub fn writeStepTableJson(out: OutBuffer) !void {
+    var mutable = out;
+    out.reset();
+    var jw: JsonWriter = undefined;
+    JsonWriter.init(&mutable, &jw);
+    var s: std.json.Stringify = .{ .writer = &jw.writer };
+    try s.beginObject();
+    try s.objectField("steps");
+    try s.beginArray();
+    for (flow.step_handler.METHODS) |m| {
+        try s.beginObject();
+        try s.objectField("step");
+        try s.write(m.step);
+        try s.objectField("method");
+        try s.write(m.name);
+        try s.objectField("arg");
+        try s.write(@tagName(m.arg));
+        try s.objectField("answer");
+        try s.write(@tagName(m.answer));
+        try s.endObject();
+    }
+    try s.endArray();
+    try s.endObject();
+    try std.Io.Writer.flush(&jw.writer);
+}
+
 /// Core's config table as JSON (`getConfigTable`): `{on, off, rows}` — the words for an on/off value,
 /// then one row per saved field in Settings order, `{field, label, choices}` (`choices` null for on/off).
 pub fn writeConfigTableJson(out: OutBuffer) !void {
@@ -947,6 +975,23 @@ test "parseAction set_config carries the field and a bool or a choice name" {
     try std.testing.expect(try parseAction("{\"action\":\"toggle_pencil_mode\"}") == .toggle_pencil_mode);
     try std.testing.expectError(error.MissingField, parseAction("{\"action\":\"set_config\",\"field\":\"theme\"}"));
     try std.testing.expectError(error.InvalidValue, parseAction("{\"action\":\"set_config\",\"field\":\"theme\",\"value\":3}"));
+}
+
+test "the step table JSON lists every step the handler interface covers" {
+    var buf: [1024]u8 = undefined;
+    var len: u32 = 0;
+    const out: OutBuffer = .{ .buf = &buf, .len = &len };
+    try writeStepTableJson(out);
+    const parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, out.finishJson(), .{});
+    defer parsed.deinit();
+    const entries = parsed.value.object.get("steps").?.array.items;
+    try std.testing.expectEqual(flow.step_handler.METHODS.len, entries.len);
+    for (flow.step_handler.METHODS, entries) |want, got| {
+        try std.testing.expectEqualStrings(want.step, got.object.get("step").?.string);
+        try std.testing.expectEqualStrings(want.name, got.object.get("method").?.string);
+        try std.testing.expectEqualStrings(@tagName(want.arg), got.object.get("arg").?.string);
+        try std.testing.expectEqualStrings(@tagName(want.answer), got.object.get("answer").?.string);
+    }
 }
 
 test "the config table JSON lists every row with its label and choices" {

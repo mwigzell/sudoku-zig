@@ -42,6 +42,7 @@ pub const js_modules = [_]JsModule{
     .{ .path = "/menus/file_menu.js", .body = @embedFile("../wasm/menus/file_menu.js") },
     .{ .path = "/menus/web_file_menu.js", .body = @embedFile("../wasm/menus/web_file_menu.js") },
     .{ .path = "/flows/step_runner.js", .body = @embedFile("../wasm/flows/step_runner.js") },
+    .{ .path = "/flows/step_table.js", .body = @embedFile("../wasm/flows/step_table.js") },
     .{ .path = "/android_bridge.js", .body = @embedFile("../wasm/android_bridge.js") },
     .{ .path = "/dialogs/generating.js", .body = @embedFile("../wasm/dialogs/generating.js") },
     .{ .path = "/gen/gen_progress_rows.js", .body = @embedFile("../wasm/gen/gen_progress_rows.js") },

@@ -20,6 +20,7 @@ import * as settings from "./menus/settings.js";
 import * as shortcuts from "./menus/shortcuts.js";
 import * as backdrop from "./dialogs/backdrop.js";
 import * as stepRunner from "./flows/step_runner.js";
+import * as stepTable from "./flows/step_table.js";
 
 /** The meta command Android's Back sends; core asks to save when the game is unsaved. */
 const SAVE_GUARD_COMMAND = "save_guard";
@@ -67,7 +68,8 @@ function requireControl(control, name) {
  */
 export function platformSteps(game, session, options) {
   const bridge = (options.win ?? globalThis).AndroidFileBridge;
-  return bridge ? androidSteps.androidSteps(game, session, bridge, options) : webSteps.webSteps(game, session, options);
+  if (bridge) return stepTable.register(game, androidSteps.androidSteps(game, session, bridge, options), "android");
+  return stepTable.register(game, webSteps.webSteps(game, session, options), "web");
 }
 
 /** @returns {import("./types").SettingsModal} */

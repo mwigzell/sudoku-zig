@@ -216,6 +216,11 @@ export async function loadArtifact(wasmBytes) {
       return readJson(exports.getConfigTable());
     },
 
+    /** @returns {import("../types").StepTable} the steps core's handler interface covers */
+    getStepTable() {
+      return readJson(exports.getStepTable());
+    },
+
     getState() {
       return readJson(exports.getState());
     },

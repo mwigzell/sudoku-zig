@@ -162,6 +162,18 @@ export type ConfigChoice = { name: string; label: string };
 /** One saved Config field: its name, its label, and its choices (null for an on/off field). */
 export type ConfigRow = { field: string; label: string; choices: ConfigChoice[] | null };
 
+/** One step in core's handler interface: the step on the wire, the handler method that carries it out, what the method
+ * receives (`arg`) and the input its result answers with (`answer`). */
+export type StepTableEntry = {
+  step: string;
+  method: keyof FlowHandlers;
+  arg: "game_write" | "file_name" | "none";
+  answer: "wrote";
+};
+
+/** Core's step table (`getStepTable`): the steps its handler interface covers. */
+export type StepTable = { steps: StepTableEntry[] };
+
 /** Core's config table (`getConfigTable`): the words for on and off, then the rows in Settings order. */
 export type ConfigTable = { on: string; off: string; rows: ConfigRow[] };
 

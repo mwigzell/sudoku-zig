@@ -67,6 +67,7 @@ export async function withCoreFlow(game, { opened = null, openedUri = null, newG
   game.flowFail = (reason) => core.flowFail(reason);
   game.getCurrentTarget = () => core.getCurrentTarget();
   game.getCoreText = () => core.getCoreText();
+  game.getStepTable = () => core.getStepTable();
   return game;
 }
 

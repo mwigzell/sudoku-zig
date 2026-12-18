@@ -2,6 +2,7 @@
 // what happens next; handlers only do the platform work and report back.
 
 import * as saveHandle from "../save_handle.js";
+import * as stepTable from "./step_table.js";
 
 /** @typedef {import("../types").GameApi} GameApi */
 /** @typedef {import("../types").FlowStart} FlowStart */
@@ -44,13 +45,6 @@ const INPUT_COPIED = "copied";
 const INPUT_FORGOT = "forgot";
 const INPUT_ACK = "ack";
 
-/** Game write steps and the handler that carries each out. */
-/** @type {Record<string, "save" | "saveAs" | "autosave">} */
-const GAME_WRITE_HANDLERS = {
-  [STEP_SAVE]: "save",
-  [STEP_SAVE_AS]: "saveAs",
-  [STEP_AUTOSAVE]: "autosave",
-};
 /** Reading steps and the handler that carries each out; the path is the one core named, if any. */
 /** @type {Record<string, "restore" | "open" | "importPuzzle" | "pastePuzzle">} */
 const READ_HANDLERS = {
@@ -150,6 +144,45 @@ function readAnswer(game, result) {
   if (result?.ok === true) return game.flowRead(result.bytes, readFile(result));
   if (result?.cancelled === true) return game.flowNext({ input: INPUT_READ, ok: false, cancelled: true });
   return game.flowNext(failedInput(INPUT_READ, result));
+}
+
+/** The fields a table step can carry for its handler's argument. */
+/** @typedef {{ target?: import("../types").SaveHandle, replace?: boolean, name?: string }} TableStepFields */
+
+/**
+ * What each table `arg` hands the handler method, and the name a result falls back to when the
+ * platform names none.
+ * @type {Record<string, (step: TableStepFields) => { args: unknown[], name: string | null }>}
+ */
+const TABLE_ARGS = {
+  game_write: (step) => {
+    const write = { target: /** @type {import("../types").SaveHandle} */ (step.target), replace: step.replace === true };
+    return { args: [write], name: write.target.locator };
+  },
+  file_name: (step) => ({ args: [step.name], name: step.name ?? null }),
+  none: () => ({ args: [], name: null }),
+};
+
+/** What each table `answer` turns a handler's result into: the wasm input core reads. */
+const TABLE_ANSWERS = {
+  wrote: wroteInput,
+};
+
+/**
+ * Carry out a step through its table entry: call the named handler method with the argument the entry
+ * says, and answer core with the result normalized the way the entry says.
+ * @param {GameApi} game
+ * @param {FlowHandlers} handlers
+ * @param {import("../types").StepTableEntry} entry
+ * @param {FlowStep} step
+ * @returns {Promise<FlowStep>}
+ */
+async function answerFromTable(game, handlers, entry, step) {
+  const { args, name } = TABLE_ARGS[entry.arg](/** @type {TableStepFields} */ (/** @type {unknown} */ (step)));
+  const method = /** @type {(...args: unknown[]) => unknown} */ (handlers[entry.method]);
+  const result = await settle(() => method.apply(handlers, args));
+  const answer = TABLE_ANSWERS[entry.answer](/** @type {import("../types").WriteResult} */ (result), name);
+  return game.flowNext(answer);
 }
 
 /**
@@ -258,28 +291,18 @@ async function stepThrough(game, first, handlers) {
   let step = first;
   while (true) {
     if ("ok" in step && step.ok === false) return failFlow(game, handlers, step.error ?? NO_REASON);
+    // A step core's table covers is carried out through the table; the switch below handles the rest.
+    const entry = stepTable.entryFor(game, /** @type {string} */ (step.step));
+    if (entry) {
+      step = await answerFromTable(game, handlers, entry, step);
+      continue;
+    }
     switch (step.step) {
       case STEP_RESOLVE_DEFAULT_TARGET:
         step = game.flowNext({ input: INPUT_DEFAULT_TARGET, target: await handlers.resolveDefaultTarget() });
         break;
       case STEP_PROMPT_MESSAGE:
         step = game.flowNext({ input: INPUT_PRESSED, index: await handlers.promptMessage(step) });
-        break;
-      case STEP_SAVE:
-      case STEP_SAVE_AS:
-      case STEP_AUTOSAVE: {
-        const write = { target: step.target, replace: step.replace === true };
-        const handler = GAME_WRITE_HANDLERS[step.step];
-        step = game.flowNext(wroteInput(await settle(() => handlers[handler](write)), write.target.locator));
-        break;
-      }
-      case STEP_EXPORT_PUZZLE: {
-        const name = step.name;
-        step = game.flowNext(wroteInput(await settle(() => handlers.exportPuzzle(name)), name));
-        break;
-      }
-      case STEP_RECLAIM_FILE:
-        step = game.flowNext(wroteInput(await settle(() => handlers.reclaimFile()), null));
         break;
       case STEP_COPY_PUZZLE:
         step = game.flowNext(outcomeInput(INPUT_COPIED, await settle(() => handlers.copyPuzzle())));
