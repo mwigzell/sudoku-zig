@@ -44,6 +44,7 @@ pub const RouteResult = enum {
     handedness,
     shortcuts,
     help,
+    help_viewer,
     settings,
     site_webmanifest,
     brand_favicon_16,
@@ -112,6 +113,7 @@ pub const Router = struct {
         if (std.mem.eql(u8, path, "/menus/handedness.js")) return .handedness;
         if (std.mem.eql(u8, path, "/menus/shortcuts.js")) return .shortcuts;
         if (std.mem.eql(u8, path, "/menus/help.js")) return .help;
+        if (std.mem.eql(u8, path, "/menus/help_viewer.js")) return .help_viewer;
         if (std.mem.eql(u8, path, "/menus/settings.js")) return .settings;
         if (std.mem.eql(u8, path, "/site.webmanifest")) return .site_webmanifest;
         if (std.mem.eql(u8, path, "/branding/favicon-16x16.png")) return .brand_favicon_16;
@@ -179,6 +181,7 @@ pub const Router = struct {
             .handedness => embed.handedness_js,
             .shortcuts => embed.shortcuts_js,
             .help => embed.help_js,
+            .help_viewer => embed.help_viewer_js,
             .settings => embed.settings_js,
             .site_webmanifest => embed.site_webmanifest,
             .brand_favicon_16 => embed.brand_favicon_16,
@@ -202,7 +205,7 @@ pub const Router = struct {
             .build_info, .host_config => "application/json",
             .site_webmanifest => "application/manifest+json",
             .brand_favicon_16, .brand_favicon_32, .brand_apple_touch_icon, .brand_android_chrome_192, .brand_android_chrome_512, .brand_splash_mark_256, .brand_about_variant_96 => "image/png",
-            .glue, .gen_client, .gen_worker, .app_boot, .app_wire, .status_bar, .play_pad, .prompt_dialog, .client_log, .session, .save_handle, .host_api, .generate, .clipboard, .files, .steps, .web_steps, .android_steps, .startup, .board, .menu, .menu_bar, .theme, .file_menu, .web_file_menu, .step_runner, .android_bridge, .generating, .gen_progress_rows, .region, .marks, .title_fit, .handedness, .shortcuts, .help, .settings => "text/javascript",
+            .glue, .gen_client, .gen_worker, .app_boot, .app_wire, .status_bar, .play_pad, .prompt_dialog, .client_log, .session, .save_handle, .host_api, .generate, .clipboard, .files, .steps, .web_steps, .android_steps, .startup, .board, .menu, .menu_bar, .theme, .file_menu, .web_file_menu, .step_runner, .android_bridge, .generating, .gen_progress_rows, .region, .marks, .title_fit, .handedness, .shortcuts, .help, .help_viewer, .settings => "text/javascript",
         };
     }
 };

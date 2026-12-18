@@ -76,6 +76,8 @@ pub const handedness_js: []const u8 = @embedFile("../wasm/menus/handedness.js");
 pub const shortcuts_js: []const u8 = @embedFile("../wasm/menus/shortcuts.js");
 /// Help copy (`/help.js`).
 pub const help_js: []const u8 = @embedFile("../wasm/menus/help.js");
+/// Help viewer (`/menus/help_viewer.js`).
+pub const help_viewer_js: []const u8 = @embedFile("../wasm/menus/help_viewer.js");
 /// Settings panel (`/settings.js`).
 pub const settings_js: []const u8 = @embedFile("../wasm/menus/settings.js");
 /// Web app manifest (`/site.webmanifest`).
@@ -217,6 +219,10 @@ test "embedded handedness.js is non-empty" {
 
 test "embedded shortcuts.js is non-empty" {
     try std.testing.expect(shortcuts_js.len > 0);
+}
+
+test "embedded help_viewer.js is non-empty" {
+    try std.testing.expect(help_viewer_js.len > 0);
 }
 
 test "embedded help.js is non-empty" {
