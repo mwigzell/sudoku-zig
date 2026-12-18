@@ -6,6 +6,6 @@ Fill every empty cell with a digit from 1 to 9 so that:
 - each **column** holds every digit once,
 - each **3×3 box** holds every digit once.
 
-A well-made puzzle has exactly one solution. You never need to guess: every step can be worked out from the digits already on the board.
+A well-made puzzle has exactly one solution.
 
 A digit that repeats in a row, column or box is a conflict, and the board marks it.
