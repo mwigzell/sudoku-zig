@@ -55,9 +55,13 @@ const LOOPBACK_HEX = "0100007F:";
 const adb = (...args) => execFileSync("adb", args, { encoding: "utf8", maxBuffer: ADB_MAX_OUTPUT }).trim();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Exactly one device, and it is an emulator. */
+/** Exactly one device (the one `ANDROID_SERIAL` names, when set; adb then targets it too), and it is an emulator. */
 function requireOneEmulator() {
-  const devices = adb("devices").split("\n").slice(1).filter((l) => l.endsWith("\tdevice"));
+  const serial = process.env.ANDROID_SERIAL;
+  const devices = adb("devices")
+    .split("\n")
+    .slice(1)
+    .filter((l) => l.endsWith("\tdevice") && (!serial || l.startsWith(`${serial}\t`)));
   if (devices.length !== 1) throw new Error(`expected exactly one connected device, found ${devices.length}`);
   if (adb("shell", "getprop", "ro.kernel.qemu") !== "1" && !devices[0].startsWith("emulator-")) {
     throw new Error("refusing to run on a real device: the check clears the app and deletes its default save file");
