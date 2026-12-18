@@ -279,10 +279,14 @@ for f in "${CHANGED[@]}"; do
 done
 
 # --- 6. DRY: one route→asset map on Router (web_host) ---
+# Router (router.zig) owns the one path→bytes/content-type map. A copy of its asset switch
+# anywhere else (serveClient, tests) is what 786083c removed; this stops it returning.
 for f in "${CHANGED[@]}"; do
   [[ "$f" == src/web_host/* ]] || continue
-  check_added_pattern "$f" 'fn assetBody' \
-    "parallel assetBody helper (use Router.body/contentType)"
+  if [[ "$f" != src/web_host/router.zig ]]; then
+    check_added_pattern "$f" 'fn assetBody' \
+      "parallel assetBody helper outside router.zig (use Router.body/contentType)"
+  fi
   if [[ -f "$f" ]] && grep -q '^fn serveClient' "$f"; then
     serve_body="$(awk '/^fn serveClient\(/,/^fn [a-zA-Z_]/ { if (/^fn [a-zA-Z_]/ && !/^fn serveClient/) exit; print }' "$f")"
     if echo "$serve_body" | grep -qE 'embed\.(page_html|glue_js)|wasm_bytes\.'; then

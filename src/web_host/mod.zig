@@ -793,7 +793,7 @@ fn serveClient(io: std.Io, session: *Session, rt_router: *Router, client: net.St
 
     const res = Router.route(req_path);
     if (res) |result| {
-        const body: []const u8 = if (result == .host_config)
+        const body: []const u8 = if (result.isHostConfig())
             try session.hostConfigBody()
         else
             Router.body(result);
@@ -913,47 +913,9 @@ test "web_host: page.html module imports resolve to embedded routes" {
 }
 
 test "web_host: embedded JS transitive imports resolve to embedded routes" {
-    const modules = [_]struct { name: []const u8, body: []const u8 }{
-        .{ .name = "app_boot.js", .body = embed.app_boot_js },
-        .{ .name = "app_wire.js", .body = embed.app_wire_js },
-        .{ .name = "status_bar.js", .body = embed.status_bar_js },
-        .{ .name = "play_pad.js", .body = embed.play_pad_js },
-        .{ .name = "dialogs/prompt_dialog.js", .body = embed.prompt_dialog_js },
-        .{ .name = "dialogs/backdrop.js", .body = embed.backdrop_js },
-        .{ .name = "client_log.js", .body = embed.client_log_js },
-        .{ .name = "flows/session.js", .body = embed.session_js },
-        .{ .name = "save_handle.js", .body = embed.save_handle_js },
-        .{ .name = "host_api.js", .body = embed.host_api_js },
-        .{ .name = "gen/generate.js", .body = embed.generate_js },
-        .{ .name = "clipboard.js", .body = embed.clipboard_js },
-        .{ .name = "files.js", .body = embed.files_js },
-        .{ .name = "flows/steps.js", .body = embed.steps_js },
-        .{ .name = "flows/web_steps.js", .body = embed.web_steps_js },
-        .{ .name = "flows/android_steps.js", .body = embed.android_steps_js },
-        .{ .name = "flows/startup.js", .body = embed.startup_js },
-        .{ .name = "board.js", .body = embed.board_js },
-        .{ .name = "menus/menu.js", .body = embed.menu_js },
-        .{ .name = "menus/file_menu.js", .body = embed.file_menu_js },
-        .{ .name = "menus/web_file_menu.js", .body = embed.web_file_menu_js },
-        .{ .name = "flows/step_runner.js", .body = embed.step_runner_js },
-        .{ .name = "gen_worker.js", .body = embed.gen_worker_js },
-        .{ .name = "dialogs/generating.js", .body = embed.generating_js },
-        .{ .name = "gen/gen_progress_rows.js", .body = embed.gen_progress_rows_js },
-        .{ .name = "gen/gen_client.js", .body = embed.gen_client_js },
-        .{ .name = "menus/menu_bar.js", .body = embed.menu_bar_js },
-        .{ .name = "menus/theme.js", .body = embed.theme_js },
-        .{ .name = "menus/region.js", .body = embed.region_js },
-        .{ .name = "menus/marks.js", .body = embed.marks_js },
-        .{ .name = "menus/title_fit.js", .body = embed.title_fit_js },
-        .{ .name = "menus/handedness.js", .body = embed.handedness_js },
-        .{ .name = "menus/shortcuts.js", .body = embed.shortcuts_js },
-        .{ .name = "menus/help.js", .body = embed.help_js },
-        .{ .name = "menus/help_viewer.js", .body = embed.help_viewer_js },
-        .{ .name = "menus/settings.js", .body = embed.settings_js },
-        .{ .name = "android_bridge.js", .body = embed.android_bridge_js },
-    };
-    for (modules) |m| {
-        try expectJsImportsServed(m.body, m.name);
+    for (embed.js_modules) |module| {
+        // expectJsImportsServed resolves imports against a path with no leading slash.
+        try expectJsImportsServed(module.body, module.path[1..]);
     }
 }
 
@@ -967,7 +929,8 @@ test "web_host: page.html loads the Android bridge in its head, before the app m
 }
 
 test "web_host: page.html wasm fetch path is served" {
-    try std.testing.expect(std.mem.indexOf(u8, embed.app_boot_js, "fetch(\"./artifact.wasm\")") != null);
+    const boot = Router.body(try Router.route("/app_boot.js"));
+    try std.testing.expect(std.mem.indexOf(u8, boot, "fetch(\"./artifact.wasm\")") != null);
     const route = try Router.route("/artifact.wasm");
     try std.testing.expect(Router.body(route).len > 0);
 }
@@ -1060,46 +1023,12 @@ test "web_host: every dialog is titled by an h2 heading" {
 }
 
 test "web_host: route map resolves every served path" {
-    const cases = [_]struct { path: []const u8, expected: RouteResult }{
+    for (embed.js_modules, 0..) |module, index| {
+        const expected: RouteResult = .{ .js = index };
+        try std.testing.expectEqual(expected, try Router.route(module.path));
+    }
+    const cases = [_]struct { path: []const u8, expected: router_mod.Asset }{
         .{ .path = "/", .expected = .page },
-        .{ .path = "/glue.js", .expected = .glue },
-        .{ .path = "/gen/gen_client.js", .expected = .gen_client },
-        .{ .path = "/gen_worker.js", .expected = .gen_worker },
-        .{ .path = "/app_boot.js", .expected = .app_boot },
-        .{ .path = "/app_wire.js", .expected = .app_wire },
-        .{ .path = "/status_bar.js", .expected = .status_bar },
-        .{ .path = "/play_pad.js", .expected = .play_pad },
-        .{ .path = "/dialogs/prompt_dialog.js", .expected = .prompt_dialog },
-        .{ .path = "/dialogs/backdrop.js", .expected = .backdrop },
-        .{ .path = "/client_log.js", .expected = .client_log },
-        .{ .path = "/flows/session.js", .expected = .session },
-        .{ .path = "/save_handle.js", .expected = .save_handle },
-        .{ .path = "/host_api.js", .expected = .host_api },
-        .{ .path = "/gen/generate.js", .expected = .generate },
-        .{ .path = "/clipboard.js", .expected = .clipboard },
-        .{ .path = "/files.js", .expected = .files },
-        .{ .path = "/flows/steps.js", .expected = .steps },
-        .{ .path = "/flows/web_steps.js", .expected = .web_steps },
-        .{ .path = "/flows/android_steps.js", .expected = .android_steps },
-        .{ .path = "/flows/startup.js", .expected = .startup },
-        .{ .path = "/board.js", .expected = .board },
-        .{ .path = "/menus/menu.js", .expected = .menu },
-        .{ .path = "/menus/menu_bar.js", .expected = .menu_bar },
-        .{ .path = "/menus/theme.js", .expected = .theme },
-        .{ .path = "/menus/file_menu.js", .expected = .file_menu },
-        .{ .path = "/menus/web_file_menu.js", .expected = .web_file_menu },
-        .{ .path = "/flows/step_runner.js", .expected = .step_runner },
-        .{ .path = "/android_bridge.js", .expected = .android_bridge },
-        .{ .path = "/dialogs/generating.js", .expected = .generating },
-        .{ .path = "/gen/gen_progress_rows.js", .expected = .gen_progress_rows },
-        .{ .path = "/menus/region.js", .expected = .region },
-        .{ .path = "/menus/marks.js", .expected = .marks },
-        .{ .path = "/menus/title_fit.js", .expected = .title_fit },
-        .{ .path = "/menus/handedness.js", .expected = .handedness },
-        .{ .path = "/menus/shortcuts.js", .expected = .shortcuts },
-        .{ .path = "/menus/help.js", .expected = .help },
-        .{ .path = "/menus/help_viewer.js", .expected = .help_viewer },
-        .{ .path = "/menus/settings.js", .expected = .settings },
         .{ .path = "/site.webmanifest", .expected = .site_webmanifest },
         .{ .path = "/branding/favicon-16x16.png", .expected = .brand_favicon_16 },
         .{ .path = "/branding/favicon-32x32.png", .expected = .brand_favicon_32 },
@@ -1113,17 +1042,18 @@ test "web_host: route map resolves every served path" {
         .{ .path = "/artifact.wasm", .expected = .artifact },
     };
     for (cases) |case| {
-        try std.testing.expectEqual(case.expected, try Router.route(case.path));
+        const expected: RouteResult = .{ .asset = case.expected };
+        try std.testing.expectEqual(expected, try Router.route(case.path));
     }
 }
 
 test "web_host: build-info body carries this host's build mode, apart from config" {
     const build_info = @import("../build_info.zig");
     const Info = struct { debug_build: bool };
-    const parsed = try std.json.parseFromSlice(Info, std.testing.allocator, Router.body(.build_info), .{});
+    const parsed = try std.json.parseFromSlice(Info, std.testing.allocator, Router.body(.{ .asset = .build_info }), .{});
     defer parsed.deinit();
     try std.testing.expectEqual(build_info.debug_build, parsed.value.debug_build);
-    try std.testing.expectEqualStrings("application/json", Router.contentType(.build_info));
+    try std.testing.expectEqualStrings("application/json", Router.contentType(.{ .asset = .build_info }));
 }
 
 test "requestBody returns null when header separator is missing" {
@@ -2333,152 +2263,18 @@ test "web_host: allDelivered false until each route marked, true after; re-marki
     var r = Router.init();
     try std.testing.expect(!r.allDelivered());
 
-    r.markDelivered(.page);
-    r.markDelivered(.page);
+    r.markDelivered(.{ .asset = .page });
+    r.markDelivered(.{ .asset = .page });
     try std.testing.expect(!r.allDelivered());
 
-    r.markDelivered(.glue);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.gen_client);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.gen_worker);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.app_boot);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.app_wire);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.status_bar);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.play_pad);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.prompt_dialog);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.backdrop);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.client_log);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.session);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.save_handle);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.host_api);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.generate);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.clipboard);
-    try std.testing.expect(!r.allDelivered());
-
-    for ([_]router_mod.RouteResult{ .files, .steps, .web_steps, .android_steps }) |route| {
-        r.markDelivered(route);
+    for (0..embed.js_modules.len) |index| {
         try std.testing.expect(!r.allDelivered());
+        r.markDelivered(.{ .js = index });
     }
-
-    r.markDelivered(.startup);
-    try std.testing.expect(!r.allDelivered());
-
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.board);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.menu);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.menu_bar);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.theme);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.file_menu);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.web_file_menu);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.step_runner);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.android_bridge);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.generating);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.gen_progress_rows);
-    try std.testing.expect(!r.allDelivered());
-
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.region);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.marks);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.title_fit);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.handedness);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.shortcuts);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.help);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.help_viewer);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.settings);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.site_webmanifest);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.brand_favicon_16);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.brand_favicon_32);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.brand_apple_touch_icon);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.brand_android_chrome_192);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.brand_android_chrome_512);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.brand_splash_mark_256);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.brand_about_variant_96);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.build_info);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.host_config);
-    try std.testing.expect(!r.allDelivered());
-
-    r.markDelivered(.artifact);
+    for (std.enums.values(router_mod.Asset)) |asset| {
+        try std.testing.expect(!r.allDelivered());
+        r.markDelivered(.{ .asset = asset });
+    }
     try std.testing.expect(r.allDelivered());
 }
 

@@ -35,7 +35,7 @@ Rules from `AGENTS.md` and `CONTEXT.md` that grep can check without judgement:
 | Session fields | No new `data_dir` / `last_save_msg` on `GameEngine` |
 | Wasm prefs | No `localStorage` in wasm JS |
 | Retired symbols | No `BootstrapConfig`, `WasmHost`, `WasmTransport`, `WasmRenderer` |
-| Serve DRY | No `assetBody` or inline asset switches in `serveClient` |
+| Serve DRY | No `assetBody` helper outside `router.zig`, no inline asset switches in `serveClient`: `Router` owns the one path→asset map |
 | Wire DRY | No parallel `JsonCell` + `CellSnapshot` structs |
 | Test side effects | No live `openBrowser()` in unit tests |
 | Public API docs | Added Zig `pub` symbols must have a preceding comment line |
