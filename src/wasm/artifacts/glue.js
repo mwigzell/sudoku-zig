@@ -173,6 +173,29 @@ export async function loadArtifact(wasmBytes) {
       return readJson(exports.getAbout());
     },
 
+    /**
+     * Register this page's front end ("web" or "android"); core picks its Help content from it.
+     * @param {import("../types").FrontEndName} name
+     */
+    setFrontEnd(name) {
+      const bytes = new TextEncoder().encode(name);
+      writeBytes(memory, SCRATCH, bytes);
+      exports.setFrontEnd(SCRATCH, bytes.length);
+    },
+
+    /** @returns {import("../types").HelpContents} core's Help sections and entry titles */
+    getHelpContents() {
+      return callJsonPayload(exports.helpQuery, { query: "contents" });
+    },
+
+    /**
+     * @param {string} id entry id from the contents
+     * @returns {import("../types").HelpEntry} the entry's HTML rendered by core
+     */
+    getHelpEntry(id) {
+      return callJsonPayload(exports.helpQuery, { query: "entry", id });
+    },
+
     /** @returns {import("../types").GenText} */
     getGenText() {
       return readJson(exports.getGenText());

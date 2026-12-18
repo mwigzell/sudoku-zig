@@ -29,6 +29,10 @@ const logger = @import("../../core/logger.zig");
 const Difficulty = @import("../../core/puzzle_gen/mod.zig").Difficulty;
 const flow_step = @import("../../core/flow/step.zig");
 const ask_text = @import("../../core/flow/ask_text.zig");
+const help_catalog = @import("../../core/help/catalog.zig");
+const FrontEnd = @import("../../core/front_end.zig").FrontEnd;
+const help_markdown = @import("../../core/help/markdown.zig");
+const help_view = @import("help_view.zig");
 
 const log = logger.Logger(.renderer);
 
@@ -133,6 +137,8 @@ pub fn AsciiRenderer(StylerType: type) type {
         ask_line: ?[]u8 = null,
         legend_line_width: usize = 0,
         can_solve: bool = false,
+        /// Which front end this renderer is; selects its Help content. The factory sets it.
+        front_end: FrontEnd = .ascii,
 
         /// Construct with writer (all output), styler pointer, and input source.
         pub fn init(allocator: std.mem.Allocator, writer: *Io.Writer, styler_ptr: *StylerType, inputSource: input_source.ReaderSource) @This() {
@@ -408,6 +414,10 @@ pub fn AsciiRenderer(StylerType: type) type {
                     try self.showAbout();
                     return try self.showMenu(cfg);
                 },
+                .help => {
+                    try self.showHelp();
+                    return try self.showMenu(cfg);
+                },
                 .quit => return .{ .valid = _command.Command.quit },
                 .solve => {
                     if (!self.can_solve) return try self.showMenu(cfg);
@@ -428,6 +438,42 @@ pub fn AsciiRenderer(StylerType: type) type {
             const text = about_format.formatNativeText(self.allocator) catch return facade.Error.System;
             defer self.allocator.free(text);
             try self.acknowledge(text);
+        }
+
+        /// Help: the contents list; a number opens that entry a page at a time, Enter goes back.
+        pub fn showHelp(self: *@This()) facade.Error!void {
+            const sections = help_catalog.sections(self.front_end);
+            while (true) {
+                help_view.writeContents(self.writer, sections) catch return facade.Error.System;
+                const pick = try self.readLine();
+                defer self.allocator.free(pick);
+                if (pick.len == 0) return;
+                const entry = help_view.entryAt(sections, pick) orelse {
+                    try self.acknowledge("invalid help choice");
+                    continue;
+                };
+                try self.showHelpEntry(entry);
+            }
+        }
+
+        /// One entry as plain text, `help_view.PAGE_LINES` lines at a time; `q` goes back to the contents.
+        fn showHelpEntry(self: *@This(), entry: help_catalog.Entry) facade.Error!void {
+            var text = Io.Writer.Allocating.init(self.allocator);
+            defer text.deinit();
+            help_markdown.renderText(entry.body, &text.writer) catch return facade.Error.System;
+            self.writer.print("\n{s}\n\n", .{entry.title}) catch return facade.Error.System;
+            var pager = help_view.Pager.init(text.written());
+            while (pager.next()) |page| {
+                self.writer.writeAll(page) catch return facade.Error.System;
+                if (!pager.hasMore()) break;
+                self.writer.writeAll(help_view.MORE_PROMPT) catch return facade.Error.System;
+                const answer = try self.readLine();
+                defer self.allocator.free(answer);
+                if (std.ascii.eqlIgnoreCase(answer, "q")) return;
+            }
+            self.writer.writeAll(PRESS_ENTER_PROMPT) catch return facade.Error.System;
+            const done = try self.readLine();
+            self.allocator.free(done);
         }
 
         /// Live puzzle-gen feedback on the session writer (Facade vtable pass-through).
@@ -1122,7 +1168,7 @@ test "showMenu: solve pick is ignored when unavailable" {
         .error_msg => try std.testing.expect(false),
     }
     const written = aw.writer.buffered();
-    try std.testing.expect(std.mem.indexOf(u8, written, "11) Solve (unavailable)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, written, menuRow(.solve, "Solve (unavailable)")) != null);
     try std.testing.expect(std.mem.indexOf(u8, written, "invalid menu choice") == null);
 }
 
@@ -1540,6 +1586,7 @@ test "showMenu: every row reads as pinned in every state" {
             menuRow(.show_region, "Show Region (Off)"),
             menuRow(.hint, "Hint"),
             menuRow(.about, "About"),
+            menuRow(.help, "Help"),
             menuRow(.quit, "Quit"),
             menuRow(.solve, solve_text),
             menuRow(.copy_puzzle, "Copy puzzle"),
@@ -1553,4 +1600,48 @@ test "showMenu: every row reads as pinned in every state" {
         // A row in the wrong order or state would not sit on a line of its own.
         for (expected_rows) |row| try std.testing.expect(std.mem.indexOf(u8, written, row) != null);
     };
+}
+
+test "showHelp: a contents number shows the entry as plain text and Enter goes back" {
+    var aw = Io.Writer.Allocating.init(std.testing.allocator);
+    defer aw.deinit();
+
+    var s = styler.PlainStyler{};
+    const responses = [_][]const u8{ "1\n", "\n", "\n" };
+    const source: input_source.ReaderSource = .{
+        .mock = input_source.MockSource.init(std.testing.allocator, &responses),
+    };
+    var renderer = AsciiRenderer(styler.PlainStyler).init(std.testing.allocator, &aw.writer, &s, source);
+
+    try renderer.showHelp();
+
+    const written = aw.writer.buffered();
+    try std.testing.expect(std.mem.indexOf(u8, written, "Help:\n Rules\n  1) The Rules\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, written, "- each row holds every digit once,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, written, "**") == null);
+}
+
+test "showHelpEntry: a long entry waits after a page, and q goes back without reading on" {
+    var aw = Io.Writer.Allocating.init(std.testing.allocator);
+    defer aw.deinit();
+
+    var body = Io.Writer.Allocating.init(std.testing.allocator);
+    defer body.deinit();
+    for (0..help_view.PAGE_LINES + 5) |i| try body.writer.print("line {d}\n\n", .{i});
+    const long: help_catalog.Entry = .{ .id = "long", .title = "Long", .body = body.written() };
+
+    var s = styler.PlainStyler{};
+    const responses = [_][]const u8{"q\n"};
+    const source: input_source.ReaderSource = .{
+        .mock = input_source.MockSource.init(std.testing.allocator, &responses),
+    };
+    var renderer = AsciiRenderer(styler.PlainStyler).init(std.testing.allocator, &aw.writer, &s, source);
+
+    try renderer.showHelpEntry(long);
+
+    const written = aw.writer.buffered();
+    try std.testing.expect(std.mem.indexOf(u8, written, "line 0") != null);
+    try std.testing.expect(std.mem.indexOf(u8, written, help_view.MORE_PROMPT) != null);
+    try std.testing.expect(std.mem.indexOf(u8, written, "line 24") == null);
+    try std.testing.expect(std.mem.indexOf(u8, written, PRESS_ENTER_PROMPT) == null);
 }

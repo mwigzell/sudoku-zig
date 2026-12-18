@@ -44,6 +44,7 @@ export async function bootSudokuWebApp(root = document) {
     const loaded = await glue.loadArtifact(bytes);
     game = loaded;
     loaded.setLogListener(clientLog.coreLine);
+    loaded.setFrontEnd(appWire.frontEndName());
     clientLog.clientLog("startup", "debug", "wasm_loaded");
 
     // Boot phase 3: wire generation modal and optional worker generation context.

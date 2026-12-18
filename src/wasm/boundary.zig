@@ -6,11 +6,15 @@ const command = @import("../core/command.zig");
 const config = @import("../core/config.zig");
 const config_table = @import("../core/config_table.zig");
 const logger = @import("../core/logger.zig");
+const log = logger.Logger(.wasm);
 const event_mod = @import("../core/event.zig");
 const game_engine = @import("../core/engine/game_engine.zig");
 const frame_mod = @import("../core/frame.zig");
 const puzzle_gen = @import("../core/puzzle_gen/mod.zig");
 const about = @import("../core/about.zig");
+const help_catalog = @import("../core/help/catalog.zig");
+const FrontEnd = @import("../core/front_end.zig").FrontEnd;
+const help_markdown = @import("../core/help/markdown.zig");
 const legend_mod = @import("../core/renderer/legend.zig");
 const wire = @import("wire.zig");
 const flow = @import("../core/flow/mod.zig");
@@ -535,6 +539,96 @@ pub fn writeAboutJson(out: OutBuffer, debug_build: bool) !void {
     }
     try std.Io.Writer.writeAll(&jw.writer, "]}");
     try std.Io.Writer.flush(&jw.writer);
+}
+
+/// Room for one rendered Help entry before it is JSON-escaped into the out buffer.
+const HELP_HTML_CAP = 32768;
+var help_html: [HELP_HTML_CAP]u8 = undefined;
+
+const help_unknown_entry_json = "{\"ok\":false,\"error\":\"unknown_entry\"}";
+
+/// Help contents as JSON: `{"sections":[{"id","title","entries":[{"id","title"}]}]}`.
+fn writeHelpContentsJson(out: OutBuffer, front_end: FrontEnd) !void {
+    var mutable = out;
+    mutable.reset();
+    var jw: JsonWriter = undefined;
+    JsonWriter.init(&mutable, &jw);
+    const w = &jw.writer;
+    try std.Io.Writer.writeAll(w, "{\"sections\":[");
+    for (help_catalog.sections(front_end), 0..) |section, i| {
+        if (i > 0) try std.Io.Writer.writeAll(w, ",");
+        try writeHelpSection(w, section);
+    }
+    try std.Io.Writer.writeAll(w, "]}");
+    try std.Io.Writer.flush(w);
+}
+
+/// The Help questions the shell can ask; one wasm export carries them all.
+const HelpQuery = struct {
+    query: []const u8,
+    id: []const u8 = "",
+};
+
+const HELP_QUERY_CONTENTS = "contents";
+const HELP_QUERY_ENTRY = "entry";
+const HELP_QUERY_PARSE_BYTES = 512;
+const help_bad_query_json = "{\"ok\":false,\"error\":\"bad_query\"}";
+
+/// Answer one Help query (`{"query":"contents"}` or `{"query":"entry","id":"..."}`) as JSON.
+pub fn writeHelpQueryJson(out: OutBuffer, front_end: FrontEnd, json_text: []const u8) !void {
+    var parse_bytes: [HELP_QUERY_PARSE_BYTES]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&parse_bytes);
+    const parsed = std.json.parseFromSliceLeaky(HelpQuery, fixed.allocator(), json_text, .{}) catch |err| {
+        log.warn("help query rejected: {s}", .{@errorName(err)});
+        var mutable = out;
+        mutable.reset();
+        return appendChunk(&mutable, help_bad_query_json);
+    };
+    if (std.mem.eql(u8, parsed.query, HELP_QUERY_CONTENTS)) return writeHelpContentsJson(out, front_end);
+    if (std.mem.eql(u8, parsed.query, HELP_QUERY_ENTRY)) return writeHelpEntryJson(out, front_end, parsed.id);
+    log.warn("help query unknown: {s}", .{parsed.query});
+    var mutable = out;
+    mutable.reset();
+    try appendChunk(&mutable, help_bad_query_json);
+}
+fn writeHelpSection(w: *std.Io.Writer, section: help_catalog.Section) !void {
+    try std.Io.Writer.writeAll(w, "{\"id\":");
+    try writeJsonString(w, section.id);
+    try std.Io.Writer.writeAll(w, ",\"title\":");
+    try writeJsonString(w, section.title);
+    try std.Io.Writer.writeAll(w, ",\"entries\":[");
+    for (section.entries, 0..) |entry, i| {
+        if (i > 0) try std.Io.Writer.writeAll(w, ",");
+        try std.Io.Writer.writeAll(w, "{\"id\":");
+        try writeJsonString(w, entry.id);
+        try std.Io.Writer.writeAll(w, ",\"title\":");
+        try writeJsonString(w, entry.title);
+        try std.Io.Writer.writeAll(w, "}");
+    }
+    try std.Io.Writer.writeAll(w, "]}");
+}
+
+/// One Help entry as JSON `{"ok":true,"id","title","html"}`; an unknown id answers `ok:false`.
+fn writeHelpEntryJson(out: OutBuffer, front_end: FrontEnd, id: []const u8) !void {
+    var mutable = out;
+    mutable.reset();
+    const entry = help_catalog.findEntry(front_end, id) orelse {
+        try appendChunk(&mutable, help_unknown_entry_json);
+        return;
+    };
+    var html = std.Io.Writer.fixed(&help_html);
+    try help_markdown.renderHtml(entry.body, &.{}, &html);
+    var jw: JsonWriter = undefined;
+    JsonWriter.init(&mutable, &jw);
+    const w = &jw.writer;
+    try std.Io.Writer.writeAll(w, "{\"ok\":true,\"id\":");
+    try writeJsonString(w, entry.id);
+    try std.Io.Writer.writeAll(w, ",\"title\":");
+    try writeJsonString(w, entry.title);
+    try std.Io.Writer.writeAll(w, ",\"html\":");
+    try writeJsonString(w, html.buffered());
+    try std.Io.Writer.writeAll(w, "}");
+    try std.Io.Writer.flush(w);
 }
 
 const TextEntry = struct { key: []const u8, text: []const u8 };
@@ -1292,4 +1386,72 @@ test "the core text table carries the unsaved-game question and its labels" {
 test "parseAction reads save_guard as the meta command" {
     const parsed = try parseAction("{\"action\":\"save_guard\"}");
     try std.testing.expect(parsed == .save_guard);
+}
+
+const HelpContentsWire = struct {
+    sections: []const struct {
+        id: []const u8,
+        title: []const u8,
+        entries: []const struct { id: []const u8, title: []const u8 },
+    },
+};
+
+test "writeHelpContentsJson lists every section and entry of the catalog" {
+    var buf: [4096]u8 = undefined;
+    var len: u32 = 0;
+    const out: OutBuffer = .{ .buf = &buf, .len = &len };
+    try writeHelpContentsJson(out, .web);
+
+    const parsed = try std.json.parseFromSlice(HelpContentsWire, std.testing.allocator, out.finishJson(), .{});
+    defer parsed.deinit();
+    const expected = help_catalog.sections(.web);
+    try std.testing.expectEqual(expected.len, parsed.value.sections.len);
+    for (expected, parsed.value.sections) |section, wire_section| {
+        try std.testing.expectEqualStrings(section.title, wire_section.title);
+        try std.testing.expectEqual(section.entries.len, wire_section.entries.len);
+    }
+}
+
+const HelpEntryWire = struct { ok: bool, @"error": []const u8 = "", id: []const u8 = "", title: []const u8 = "", html: []const u8 = "" };
+
+test "writeHelpEntryJson carries the entry's rendered HTML" {
+    var buf: [8192]u8 = undefined;
+    var len: u32 = 0;
+    const out: OutBuffer = .{ .buf = &buf, .len = &len };
+    try writeHelpEntryJson(out, .web, "pencil");
+
+    const parsed = try std.json.parseFromSlice(HelpEntryWire, std.testing.allocator, out.finishJson(), .{});
+    defer parsed.deinit();
+    try std.testing.expect(parsed.value.ok);
+    try std.testing.expectEqualStrings("Pencil marks", parsed.value.title);
+    try std.testing.expect(std.mem.startsWith(u8, parsed.value.html, "<p>"));
+}
+
+test "writeHelpEntryJson answers ok:false for an unknown entry id" {
+    var buf: [256]u8 = undefined;
+    var len: u32 = 0;
+    const out: OutBuffer = .{ .buf = &buf, .len = &len };
+    try writeHelpEntryJson(out, .web, "nope");
+
+    const parsed = try std.json.parseFromSlice(HelpEntryWire, std.testing.allocator, out.finishJson(), .{});
+    defer parsed.deinit();
+    try std.testing.expect(!parsed.value.ok);
+}
+
+test "writeHelpQueryJson answers contents and entry queries and rejects others" {
+    var buf: [8192]u8 = undefined;
+    var len: u32 = 0;
+    const out: OutBuffer = .{ .buf = &buf, .len = &len };
+
+    try writeHelpQueryJson(out, .web, "{\"query\":\"contents\"}");
+    try std.testing.expect(std.mem.startsWith(u8, out.finishJson(), "{\"sections\":"));
+
+    try writeHelpQueryJson(out, .web, "{\"query\":\"entry\",\"id\":\"hint\"}");
+    try std.testing.expect(std.mem.indexOf(u8, out.finishJson(), "\"ok\":true") != null);
+
+    try writeHelpQueryJson(out, .web, "{\"query\":\"nope\"}");
+    try std.testing.expectEqualStrings(help_bad_query_json, out.finishJson());
+
+    try writeHelpQueryJson(out, .web, "not json");
+    try std.testing.expectEqualStrings(help_bad_query_json, out.finishJson());
 }

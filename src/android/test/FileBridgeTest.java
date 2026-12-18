@@ -513,6 +513,30 @@ public final class FileBridgeTest {
         assertTrue("with no prompt open Back leaves the app", device.wait(Until.gone(By.pkg(APP)), UI_WAIT_MS));
     }
 
+    /**
+     * Help → Game Controls (a one-entry section) opens straight to its entry; Back there returns to the contents, Back on the contents closes the viewer
+     * and leaves the game in place, and the contents lists Game Controls with Android's own text.
+     */
+    @Test
+    public void backInAHelpEntryShowsTheContentsAndBackOnTheContentsClosesTheViewer() throws IOException {
+        launchApp();
+        openMenu("Help");
+        need(By.res("help-section-game_controls"), UI_WAIT_MS).click();
+        need(By.res("help-viewer-close"), UI_WAIT_MS);
+        need(By.res("help-viewer-contents"), UI_WAIT_MS);
+        need(By.textContains("You play by touch"), UI_WAIT_MS);
+
+        device.pressBack();
+        need(By.clazz("android.widget.Button").text("Pencil marks"), UI_WAIT_MS);
+        assertTrue("the viewer is still open", device.hasObject(By.res("help-viewer-close")));
+
+        device.pressBack();
+        assertTrue("Back on the contents closed the viewer",
+            device.wait(Until.gone(By.res("help-viewer-close")), UI_WAIT_MS));
+        assertEquals("Back stayed in the app", APP, device.getCurrentPackageName());
+        need(By.res(MENU_TOGGLE), UI_WAIT_MS);
+    }
+
     @Test
     public void backClosesAnOpenSettingsDialogAndStaysInTheApp() throws IOException {
         launchApp();

@@ -246,8 +246,8 @@ _Avoid_: policy here (which file, when to ask, what status to show — core deci
 JS owns fetch, DOM, file UX, and user acknowledgement. Calls wasm exports; never parses SUD0 or projects a terminal screen. Gameplay goes through `exec(action_json)`; file and config commands run core flows. File → Settings is generated from the **Config table**; every Config control sends `set_config`. A tap, an arrow key, tapping the selected cell again or Esc sends `select` / `deselect` to core; the page draws the selection and its region from core's snapshot, and **Edit → Hint** sends the selected cell as the hint target when there is one. A refused `/current-file` write names its cause in the host's `X-Sudoku-Refusal` header: a save's answer carries `written_not_current` with that cause, so core's `WRITTEN_SETTINGS_*` sentence is the only status the player sees, and a refusal with no header keeps the host's body plus core's failure prompt. A forget's answer carries that header value the same way; the page passes it on untouched, because the wasm boundary is the only place a kind is judged — an unknown one ends the flow on core's failure prompt.
 _Avoid_: reintroducing a wasm REPL or ASCII screen feed
 
-**RendererKind** (`-r`, native only):
-The user-facing renderer *place*: `ansi`, `ascii`, `tui`, `web`. `-r web` runs a loopback static server for embedded assets until the process stops (Ctrl+C); there is no native `Sudoku` play loop — the browser + JS shell is the runtime. Renderer selection is native-only; the wasm deployment is web by construction.
+**FrontEnd** (`-r` on native):
+Which front end is running: `ansi`, `ascii`, `tui`, `web`, `android`. On native, `-r` chooses among them and a choice the binary cannot serve (`web`, `android`, `tui` today) is a reported error; web and Android pages register their own identity with core. The identity selects the front end's Help content. `-r web` runs a loopback static server for embedded assets until the process stops (Ctrl+C); there is no native `Sudoku` play loop — the browser + JS shell is the runtime.
 _Avoid_: calling the browser renderer "wasm"
 
 **Host** (`native/host.zig`, terminal only):

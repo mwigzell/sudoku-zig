@@ -3,6 +3,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import * as appWire from "./app_wire.js";
+import { asFake } from "./test_support.mjs";
 
 const source = readFileSync(new URL("./android_bridge.js", import.meta.url), "utf8");
 
@@ -178,11 +180,23 @@ function fakePage({ dialogButton = null, menuOpen = false }) {
 {
   const html = readFileSync(new URL("./artifacts/page.html", import.meta.url), "utf8");
   const staticDialogs = html.match(/<div [^>]*role="dialog"/g) ?? [];
-  const markers = ["settings-modal-dismiss", "about-modal-dismiss", "generating-modal-cancel", "new-difficulty-cancel"];
+  const markers = [
+    "settings-modal-dismiss",
+    "about-modal-dismiss",
+    "generating-modal-cancel",
+    "new-difficulty-cancel",
+    "help-viewer-close",
+  ];
   assert.equal(staticDialogs.length, markers.length, "a new dialog needs its data-back button listed here");
   for (const id of markers) {
     assert.match(html, new RegExp(`id="${id}"[^>]* data-back`), `#${id} carries data-back`);
   }
+}
+
+// ── a page with the file bridge registers as Android, any other as web ──
+{
+  assert.equal(appWire.frontEndName(asFake({ AndroidFileBridge: {} })), "android");
+  assert.equal(appWire.frontEndName(asFake({})), "web");
 }
 
 console.log("android_bridge.test.mjs OK");

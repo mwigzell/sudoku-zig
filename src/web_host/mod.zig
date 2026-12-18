@@ -947,6 +947,7 @@ test "web_host: embedded JS transitive imports resolve to embedded routes" {
         .{ .name = "menus/handedness.js", .body = embed.handedness_js },
         .{ .name = "menus/shortcuts.js", .body = embed.shortcuts_js },
         .{ .name = "menus/help.js", .body = embed.help_js },
+        .{ .name = "menus/help_viewer.js", .body = embed.help_viewer_js },
         .{ .name = "menus/settings.js", .body = embed.settings_js },
         .{ .name = "android_bridge.js", .body = embed.android_bridge_js },
     };
@@ -1095,6 +1096,7 @@ test "web_host: route map resolves every served path" {
         .{ .path = "/menus/handedness.js", .expected = .handedness },
         .{ .path = "/menus/shortcuts.js", .expected = .shortcuts },
         .{ .path = "/menus/help.js", .expected = .help },
+        .{ .path = "/menus/help_viewer.js", .expected = .help_viewer },
         .{ .path = "/menus/settings.js", .expected = .settings },
         .{ .path = "/site.webmanifest", .expected = .site_webmanifest },
         .{ .path = "/branding/favicon-16x16.png", .expected = .brand_favicon_16 },
@@ -2433,6 +2435,9 @@ test "web_host: allDelivered false until each route marked, true after; re-marki
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.help);
+    try std.testing.expect(!r.allDelivered());
+
+    r.markDelivered(.help_viewer);
     try std.testing.expect(!r.allDelivered());
 
     r.markDelivered(.settings);

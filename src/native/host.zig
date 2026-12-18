@@ -3,6 +3,7 @@
 // Prod supplies real (io, alloc); the test entry provides std.testing internally (see createForTest). No renderer knowledge lives in Sudoku.
 const std = @import("std");
 const config = @import("../core/config.zig");
+const FrontEnd = @import("../core/front_end.zig").FrontEnd;
 const facade_mod = @import("../core/renderer/facade.zig");
 const frame_mod = @import("../core/frame.zig");
 const io_session = @import("io_session.zig");
@@ -60,20 +61,21 @@ pub const Host = struct {
     }
 
     /// Per-renderer substrate: build the terminal session or refuse the renderer.
-    fn facadeFor(self: *Host, choice: config.RendererKind) Error!facade_mod.Facade {
+    fn facadeFor(self: *Host, choice: FrontEnd) Error!facade_mod.Facade {
         return switch (choice) {
             .ansi, .ascii => self.terminalFacade(choice),
             .tui => error.UnsupportedRenderer, // ncurses substrate not yet wired
             .web => error.UnsupportedRenderer, // web deployment is serve-and-exit, not stdin/stdout
+            .android => error.UnsupportedRenderer, // Android runs its own entry, not this terminal host
         };
     }
 
     /// Resolve the session lazily, then hand it to the renderer factory.
-    fn terminalFacade(self: *Host, choice: config.RendererKind) Error!facade_mod.Facade {
+    fn terminalFacade(self: *Host, choice: FrontEnd) Error!facade_mod.Facade {
         if (!self.have_session) self.openSession();
         return switch (choice) {
-            .ansi => Alloc.makeFacade(&self.session),
-            .ascii => Alloc.makePlainFacade(&self.session),
+            .ansi => Alloc.makeFacade(&self.session, choice),
+            .ascii => Alloc.makePlainFacade(&self.session, choice),
             else => unreachable,
         };
     }
@@ -227,4 +229,17 @@ test "host: data dir is created once at startup and exists on disk" {
     defer std.testing.allocator.free(data_dir);
     const stat = try std.Io.Dir.cwd().statFile(std.testing.io, data_dir, .{});
     try std.testing.expect(stat.kind == .directory);
+}
+
+test "host: android is a front end this terminal host cannot serve" {
+    const cfg = config.Config{
+        .difficulty = .easy,
+        .renderers = .{ .preferred = .android, .fallback = .android },
+        .log_level = .info,
+    };
+    var host = Host.createForTest(cfg, &[0][]const u8{});
+    defer host.deinit();
+
+    try std.testing.expectError(Host.Error.UnsupportedRenderer, host.facade());
+    try std.testing.expect(!host.have_session);
 }
