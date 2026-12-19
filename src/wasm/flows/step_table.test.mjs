@@ -11,31 +11,19 @@ function handlersFor(table) {
 }
 
 {
-  // The table lists every step, each with the method that carries it out.
+  // Core's table is the one list of steps: each step and method appears once, every entry is reachable by
+  // name, and its arg and answer are kinds the runner can carry out. Core's own test pins the JSON to its list.
   const game = await loadGame();
   const table = game.getStepTable();
-  const methods = table.steps.map((entry) => [entry.step, entry.method]);
-  assert.deepEqual(methods, [
-    ["save", "save"],
-    ["save_as", "saveAs"],
-    ["autosave", "autosave"],
-    ["export_puzzle", "exportPuzzle"],
-    ["reclaim_file", "reclaimFile"],
-    ["restore", "restore"],
-    ["open", "open"],
-    ["import_puzzle", "importPuzzle"],
-    ["paste_puzzle", "pastePuzzle"],
-    ["prompt_message", "promptMessage"],
-    ["generated_ready", "generatedReady"],
-    ["show_game", "showGame"],
-    ["resolve_default_target", "resolveDefaultTarget"],
-    ["generate_game", "generateGame"],
-    ["forget_locator", "forgetLocator"],
-    ["persist_config", "persistConfig"],
-    ["copy_puzzle", "copyPuzzle"],
-    ["show_status", "showStatus"],
-    ["done", "done"],
-  ]);
+  const steps = table.steps.map((entry) => entry.step);
+  const methods = table.steps.map((entry) => entry.method);
+  assert.equal(new Set(steps).size, steps.length, "a step has one entry");
+  assert.equal(new Set(methods).size, methods.length, "a method carries out one step");
+  for (const entry of table.steps) {
+    assert.deepEqual(stepTable.entryFor(game, entry.step), entry);
+    assert.ok(stepRunner.VOCABULARY.args.includes(entry.arg), `${entry.step}: arg ${entry.arg}`);
+    assert.ok(stepRunner.VOCABULARY.answers.includes(entry.answer), `${entry.step}: answer ${entry.answer}`);
+  }
   assert.equal(stepTable.entryFor(game, "save_as")?.method, "saveAs");
   assert.equal(stepTable.entryFor(game, "no_such_step"), undefined, "a step outside the interface has no entry");
   assert.equal(stepTable.entryFor(game, "done")?.answer, stepTable.ANSWER_END, "a step that ends the flow answers nothing");
