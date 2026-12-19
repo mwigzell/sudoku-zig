@@ -139,13 +139,14 @@ export function sharedSteps(ctx) {
       sessionMod.showCurrentFileLabel(step.file);
     },
     generateGame: (difficulty) => generate.generateWithModal(game, /** @type {import("../types").GeneratingModal} */ (generatingModal), { difficulty, genWorker }),
-    // The Generating modal stayed open; core's step says which buttons to light, and the player's press answers core.
+    // The Generating modal stayed open; core's step says which buttons to light, and the player's press answers
+    // core with the answer index core named for that button.
     generatedReady: async (step) => {
       const modal = /** @type {import("../types").GeneratingModal} */ (generatingModal);
       modal.showOffer(step.enabled);
       const choice = await modal.waitForContinue();
       modal.close();
-      return choice;
+      return step[choice];
     },
     // A refused forget is reported to core, which words the status line; the page adds nothing.
     forgetLocator: (forget) => hostApi.forgetLocator(forget.delete, fetchFn),

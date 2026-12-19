@@ -152,6 +152,7 @@ const TABLE_ARGS = {
     return { args: [write], name: write.target.locator };
   },
   file_name: (step) => ({ args: [step.name], name: step.name ?? null }),
+  step: (step) => ({ args: [step], name: null }),
   path: (step) => ({ args: [step.path], name: null }),
   optional_path: (step) => ({ args: [step.path ?? null], name: null }),
   none: () => ({ args: [], name: null }),
@@ -159,12 +160,16 @@ const TABLE_ARGS = {
 
 /**
  * What each table `answer` does with a handler's result: tell core, and return the step core issues next.
- * `name` is what a write falls back to when the platform names none.
- * @type {Record<string, (game: GameApi, result: any, name: string | null) => FlowStep>}
+ * `name` is what a write falls back to when the platform names none. A handler that reports an outcome
+ * (`settled`) has a throw turned into a failed result for core to log; the others (a prompt, a draw) let a
+ * throw end the flow.
+ * @type {Record<string, { settled: boolean, answer: (game: GameApi, result: any, name: string | null) => FlowStep }>}
  */
 const TABLE_ANSWERS = {
-  wrote: (game, result, name) => game.flowNext(wroteInput(result, name)),
-  read: (game, result) => readAnswer(game, result),
+  wrote: { settled: true, answer: (game, result, name) => game.flowNext(wroteInput(result, name)) },
+  read: { settled: true, answer: (game, result) => readAnswer(game, result) },
+  pressed: { settled: false, answer: (game, result) => game.flowNext({ input: INPUT_PRESSED, index: result }) },
+  ack: { settled: false, answer: (game) => game.flowNext({ input: INPUT_ACK }) },
 };
 
 /**
@@ -179,8 +184,9 @@ const TABLE_ANSWERS = {
 async function answerFromTable(game, handlers, entry, step) {
   const { args, name } = TABLE_ARGS[entry.arg](/** @type {TableStepFields} */ (/** @type {unknown} */ (step)));
   const method = /** @type {(...args: unknown[]) => unknown} */ (handlers[entry.method]);
-  const result = await settle(() => method.apply(handlers, args));
-  return TABLE_ANSWERS[entry.answer](game, result, name);
+  const { settled, answer } = TABLE_ANSWERS[entry.answer];
+  const result = settled ? await settle(() => method.apply(handlers, args)) : await method.apply(handlers, args);
+  return answer(game, result, name);
 }
 
 /**
@@ -299,25 +305,12 @@ async function stepThrough(game, first, handlers) {
       case STEP_RESOLVE_DEFAULT_TARGET:
         step = game.flowNext({ input: INPUT_DEFAULT_TARGET, target: await handlers.resolveDefaultTarget() });
         break;
-      case STEP_PROMPT_MESSAGE:
-        step = game.flowNext({ input: INPUT_PRESSED, index: await handlers.promptMessage(step) });
-        break;
       case STEP_COPY_PUZZLE:
         step = game.flowNext(outcomeInput(INPUT_COPIED, await settle(() => handlers.copyPuzzle())));
-        break;
-      case STEP_SHOW_GAME:
-        await handlers.showGame(step);
-        step = game.flowNext({ input: INPUT_ACK });
         break;
       case STEP_GENERATE_GAME: {
         const difficulty = step.difficulty;
         step = game.flowNext(generatedInput(await settle(() => handlers.generateGame(difficulty))));
-        break;
-      }
-      case STEP_GENERATED_READY: {
-        // Core names the answer index of each button (step.cancel, step.retry, step.continue); the handler reports which one the player pressed.
-        const choice = await handlers.generatedReady(step);
-        step = game.flowNext({ input: INPUT_PRESSED, index: step[choice] });
         break;
       }
       case STEP_FORGET_LOCATOR: {

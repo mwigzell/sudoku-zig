@@ -146,6 +146,23 @@ pub const Sudoku = struct {
             return self.shell.pasteFromSlot();
         }
 
+        /// `prompt_message`: the renderer shows it and reports the button pressed.
+        pub fn promptMessage(self: *NativeSteps, prompt: flow_mod.PromptMessage) StepError!usize {
+            return self.shell.renderer.promptMessage(prompt);
+        }
+
+        /// `generated_ready`: the terminal has no Generating modal, so core's offer is a prompt, and the
+        /// button pressed is mapped to the dialog's answer.
+        pub fn generatedReady(self: *NativeSteps, _: flow_mod.step.GeneratedReady) StepError!usize {
+            const index = try self.shell.renderer.promptMessage(flow_mod.step.GeneratedReady.prompt());
+            return flow_mod.step.GeneratedReady.answerFor(index);
+        }
+
+        /// `show_game`: draw what core reports.
+        pub fn showGame(self: *NativeSteps, game: flow_mod.step.ShowGame) StepError!void {
+            try self.shell.showStep(game);
+        }
+
         /// Free what the last read step left; core has taken its answer by the time this runs.
         fn release(self: *NativeSteps) void {
             const transport = self.shell.storage.transport;
@@ -169,19 +186,11 @@ pub const Sudoku = struct {
             const dispatched = try flow_mod.step_handler.dispatch(NativeSteps, &steps, step);
             const input: flow_mod.Input = dispatched orelse switch (step) {
                 .resolve_default_target => .{ .default_target = self.storage.resolveDefaultTarget(&scratch) },
-                .prompt_message => |prompt| .{ .pressed = try self.renderer.promptMessage(prompt) },
                 // The steps in core's interface are answered by `steps` above; the arm only keeps the switch exhaustive.
                 .save, .save_as, .autosave, .export_puzzle, .reclaim_file => unreachable,
                 .restore, .open, .import_puzzle, .paste_puzzle => unreachable,
-                .show_game => |game| blk: {
-                    try self.showStep(game);
-                    break :blk .ack;
-                },
+                .prompt_message, .generated_ready, .show_game => unreachable,
                 .generate_game => |difficulty| .{ .generated = .{ .line = self.generate(difficulty) } },
-                .generated_ready => blk: {
-                    const index = try self.renderer.promptMessage(flow_mod.step.GeneratedReady.prompt());
-                    break :blk .{ .pressed = flow_mod.step.GeneratedReady.answerFor(index) };
-                },
                 .forget_locator => |forget| .{ .forgot = self.storage.forgetLocator(forget) },
                 .persist_config => |cfg| .{ .persisted = self.storage.persistConfig(cfg) },
                 .copy_puzzle => .{ .copied = self.printPuzzle() },

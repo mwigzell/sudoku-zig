@@ -11,7 +11,7 @@ function handlersFor(table) {
 }
 
 {
-  // The table lists the write and read families, each step with the method that carries it out.
+  // The table lists the write, read, press and ack families, each step with the method that carries it out.
   const game = await loadGame();
   const table = game.getStepTable();
   const methods = table.steps.map((entry) => [entry.step, entry.method]);
@@ -25,9 +25,12 @@ function handlersFor(table) {
     ["open", "open"],
     ["import_puzzle", "importPuzzle"],
     ["paste_puzzle", "pastePuzzle"],
+    ["prompt_message", "promptMessage"],
+    ["generated_ready", "generatedReady"],
+    ["show_game", "showGame"],
   ]);
   assert.equal(stepTable.entryFor(game, "save_as")?.method, "saveAs");
-  assert.equal(stepTable.entryFor(game, "show_game"), undefined, "a step outside the interface has no entry");
+  assert.equal(stepTable.entryFor(game, "generate_game"), undefined, "a step outside the interface has no entry");
 }
 
 {

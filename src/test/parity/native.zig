@@ -280,6 +280,32 @@ const StepDescriber = struct {
 
     /// `paste_puzzle`: carries nothing the transcript compares.
     pub fn describePastePuzzle(_: *StepDescriber, _: *TranscriptEvent) Error!void {}
+
+    /// `prompt_message`: the prompt as the player reads it.
+    pub fn describePromptMessage(self: *StepDescriber, event: *TranscriptEvent, prompt: flow_mod.PromptMessage) Error!void {
+        const recorder = self.recorder;
+        event.type = @tagName(prompt.type);
+        event.title = try recorder.text(prompt.title);
+        event.text = try recorder.text(prompt.text);
+        const buttons = try recorder.arena.alloc([]const u8, prompt.buttons.len);
+        for (prompt.buttons, buttons) |label, *out| out.* = try recorder.arena.dupe(u8, label);
+        event.buttons = buttons;
+        event.dismiss = prompt.dismissAnswer();
+    }
+
+    /// `generated_ready`: the buttons the dialog enables, by label.
+    pub fn describeGeneratedReady(self: *StepDescriber, event: *TranscriptEvent, ready: flow_mod.step.GeneratedReady) Error!void {
+        var labels: [flow_mod.step.GENERATING_BUTTON_COUNT][]const u8 = undefined;
+        event.enabled = try self.recorder.arena.dupe([]const u8, ready.dialog.enabledLabels(&labels));
+    }
+
+    /// `show_game`: the status line, the file the game is labelled with, and whether the game was replaced.
+    pub fn describeShowGame(self: *StepDescriber, event: *TranscriptEvent, game: flow_mod.step.ShowGame) Error!void {
+        const recorder = self.recorder;
+        event.status = if (game.frame.status) |s| (if (s.len == 0) null else try recorder.text(s)) else null;
+        event.file = if (game.file) |f| try recorder.baseName(f.locator) else null;
+        event.loaded = if (game.loaded) true else null;
+    }
 };
 
 const FinalConfig = struct {
@@ -435,27 +461,10 @@ const Recorder = struct {
     /// The steps core's interface does not cover yet; the arm for a covered step only keeps the switch exhaustive.
     fn describeOther(self: *Recorder, event: *Event, step: flow_mod.Step) !void {
         switch (step) {
-            .prompt_message => |p| {
-                event.type = @tagName(p.type);
-                event.title = try self.text(p.title);
-                event.text = try self.text(p.text);
-                const buttons = try self.arena.alloc([]const u8, p.buttons.len);
-                for (p.buttons, buttons) |b, *out| out.* = try self.arena.dupe(u8, b);
-                event.buttons = buttons;
-                event.dismiss = p.dismissAnswer();
-            },
             .save, .save_as, .autosave, .export_puzzle, .reclaim_file => unreachable,
             .restore, .open, .import_puzzle, .paste_puzzle => unreachable,
-            .show_game => |g| {
-                event.status = if (g.frame.status) |s| (if (s.len == 0) null else try self.text(s)) else null;
-                event.file = if (g.file) |f| try self.baseName(f.locator) else null;
-                event.loaded = if (g.loaded) true else null;
-            },
+            .prompt_message, .generated_ready, .show_game => unreachable,
             .generate_game => |d| event.difficulty = @tagName(d),
-            .generated_ready => |ready| {
-                var labels: [flow_mod.step.GENERATING_BUTTON_COUNT][]const u8 = undefined;
-                event.enabled = try self.arena.dupe([]const u8, ready.dialog.enabledLabels(&labels));
-            },
             // The web host serves the current file at a fixed address, so restoring and forgetting it compare without its name.
             .forget_locator => |f| event.delete = f.delete,
             .show_status => |s| event.text = try self.text(s),

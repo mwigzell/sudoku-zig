@@ -122,6 +122,11 @@ const STEP_DESCRIBERS = {
   describeOpen: () => {},
   describeImportPuzzle: () => {},
   describePastePuzzle: () => {},
+  describePromptMessage: (event, step) =>
+    Object.assign(event, { type: step.type, title: step.title, text: step.text, buttons: step.buttons, dismiss: step.dismiss }),
+  describeGeneratedReady: (event, step) => Object.assign(event, { enabled: step.enabled }),
+  describeShowGame: (event, step) =>
+    Object.assign(event, { status: baseNamesIn(step.text) || null, file: baseName(step.file ?? null), loaded: step.loaded ? true : null }),
 };
 
 /**
@@ -150,17 +155,8 @@ function describeStep(game, step) {
     return event;
   }
   switch (step.step) {
-    case stepRunner.STEP_PROMPT_MESSAGE:
-      Object.assign(event, { type: step.type, title: step.title, text: step.text, buttons: step.buttons, dismiss: step.dismiss });
-      break;
-    case stepRunner.STEP_SHOW_GAME:
-      Object.assign(event, { status: baseNamesIn(step.text) || null, file: baseName(step.file ?? null), loaded: step.loaded ? true : null });
-      break;
     case stepRunner.STEP_GENERATE_GAME:
       event.difficulty = step.difficulty;
-      break;
-    case stepRunner.STEP_GENERATED_READY:
-      event.enabled = step.enabled;
       break;
     case stepRunner.STEP_FORGET_LOCATOR:
       event.delete = step.delete;
@@ -241,7 +237,7 @@ async function savedGame(file) {
   const game = await loadGame();
   await stepRunner.runCommand(game, { action: "new", difficulty: "easy" }, {
     generateGame: async () => ({ ok: true, line: file.puzzle_line }),
-    generatedReady: async () => "continue",
+    generatedReady: async (step) => step.continue,
     showGame() {},
     resolveDefaultTarget: () => saveHandle.init(DEFAULT_SAVE_NAME, true),
     autosave: async () => ({ ok: true }),

@@ -20,12 +20,23 @@ pub const Arg = enum {
     path,
     /// The step's path, which may be absent: the player chooses the file.
     optional_path,
+    /// The step's own payload, as the page receives it: the step itself.
+    step,
     /// Nothing.
     none,
 };
 
 /// The `Input` a method's result becomes; the name is the `Input` tag the page sends back.
-pub const Answer = enum { wrote, read };
+pub const Answer = enum {
+    /// A write's outcome (`Wrote`).
+    wrote,
+    /// A read's outcome (`Read`).
+    read,
+    /// The index of the button the player pressed.
+    pressed,
+    /// The step was carried out; there is nothing to report.
+    ack,
+};
 
 /// One step in the interface.
 pub const StepMethod = struct {
@@ -50,6 +61,9 @@ pub const METHODS = [_]StepMethod{
     .{ .step = "open", .name = "open", .arg = .optional_path, .answer = .read },
     .{ .step = "import_puzzle", .name = "importPuzzle", .arg = .optional_path, .answer = .read },
     .{ .step = "paste_puzzle", .name = "pastePuzzle", .arg = .none, .answer = .read },
+    .{ .step = "prompt_message", .name = "promptMessage", .arg = .step, .answer = .pressed },
+    .{ .step = "generated_ready", .name = "generatedReady", .arg = .step, .answer = .pressed },
+    .{ .step = "show_game", .name = "showGame", .arg = .step, .answer = .ack },
 };
 
 /// What a method returns for `answer`, before `dispatch` wraps it as the `Input`.
@@ -57,6 +71,8 @@ fn AnswerType(comptime answer: Answer) type {
     return switch (answer) {
         .wrote => Wrote,
         .read => Read,
+        .pressed => usize,
+        .ack => void,
     };
 }
 
@@ -67,6 +83,7 @@ fn MethodFn(comptime H: type, comptime m: StepMethod) type {
         .game_write => fn (*H, GameWrite) Result,
         .file_name, .path => fn (*H, []const u8) Result,
         .optional_path => fn (*H, ?[]const u8) Result,
+        .step => fn (*H, @FieldType(Step, m.step)) Result,
         .none => fn (*H) Result,
     };
 }
@@ -102,6 +119,7 @@ fn DescribeFn(comptime D: type, comptime m: StepMethod) type {
         .game_write => fn (*D, *D.Event, GameWrite) Result,
         .file_name, .path => fn (*D, *D.Event, []const u8) Result,
         .optional_path => fn (*D, *D.Event, ?[]const u8) Result,
+        .step => fn (*D, *D.Event, @FieldType(Step, m.step)) Result,
         .none => fn (*D, *D.Event) Result,
     };
 }
@@ -209,6 +227,23 @@ const RecordingHandler = struct {
         return .cancelled;
     }
 
+    /// Records `promptMessage`, pressing button 1.
+    pub fn promptMessage(self: *RecordingHandler, _: step_mod.PromptMessage) Error!usize {
+        self.called = "promptMessage";
+        return 1;
+    }
+
+    /// Records `generatedReady`, pressing button 2.
+    pub fn generatedReady(self: *RecordingHandler, _: step_mod.GeneratedReady) Error!usize {
+        self.called = "generatedReady";
+        return 2;
+    }
+
+    /// Records `showGame`.
+    pub fn showGame(self: *RecordingHandler, _: step_mod.ShowGame) Error!void {
+        self.called = "showGame";
+    }
+
     fn note(self: *RecordingHandler, name: []const u8, write: GameWrite) Wrote {
         self.called = name;
         self.written = write;
@@ -230,6 +265,10 @@ test "dispatch routes each step to its method and wraps the answer as its input"
         .{ .step = .{ .open = null }, .method = "open", .input = .read },
         .{ .step = .{ .import_puzzle = "p.txt" }, .method = "importPuzzle", .input = .read },
         .{ .step = .paste_puzzle, .method = "pastePuzzle", .input = .read },
+        .{ .step = step_mod.promptError("e"), .method = "promptMessage", .input = .pressed },
+        .{ .step = .{ .generated_ready = undefined }, .method = "generatedReady", .input = .pressed },
+        // The recording handler reads nothing from the game it is shown.
+        .{ .step = .{ .show_game = undefined }, .method = "showGame", .input = .ack },
     };
     for (cases) |case| {
         const input = try dispatch(RecordingHandler, &handler, case.step);
@@ -287,6 +326,21 @@ const RecordingDescriber = struct {
     pub fn describePastePuzzle(_: *RecordingDescriber, event: *Event) Error!void {
         event.called = "describePastePuzzle";
     }
+
+    /// Records `describePromptMessage`.
+    pub fn describePromptMessage(_: *RecordingDescriber, event: *Event, _: step_mod.PromptMessage) Error!void {
+        event.called = "describePromptMessage";
+    }
+
+    /// Records `describeGeneratedReady`.
+    pub fn describeGeneratedReady(_: *RecordingDescriber, event: *Event, _: step_mod.GeneratedReady) Error!void {
+        event.called = "describeGeneratedReady";
+    }
+
+    /// Records `describeShowGame`.
+    pub fn describeShowGame(_: *RecordingDescriber, event: *Event, _: step_mod.ShowGame) Error!void {
+        event.called = "describeShowGame";
+    }
 };
 
 test "describe routes each step to its describer method" {
@@ -302,6 +356,9 @@ test "describe routes each step to its describer method" {
         .{ .step = .{ .open = null }, .method = "describeOpen" },
         .{ .step = .{ .import_puzzle = "p.txt" }, .method = "describeImportPuzzle" },
         .{ .step = .paste_puzzle, .method = "describePastePuzzle" },
+        .{ .step = step_mod.promptError("e"), .method = "describePromptMessage" },
+        .{ .step = .{ .generated_ready = undefined }, .method = "describeGeneratedReady" },
+        .{ .step = .{ .show_game = undefined }, .method = "describeShowGame" },
     };
     for (cases) |case| {
         var event: RecordingDescriber.Event = .{};

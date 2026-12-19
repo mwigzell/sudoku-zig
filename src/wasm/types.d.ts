@@ -167,8 +167,8 @@ export type ConfigRow = { field: string; label: string; choices: ConfigChoice[] 
 export type StepTableEntry = {
   step: string;
   method: keyof FlowHandlers;
-  arg: "game_write" | "file_name" | "path" | "optional_path" | "none";
-  answer: "wrote" | "read";
+  arg: "game_write" | "file_name" | "path" | "optional_path" | "step" | "none";
+  answer: "wrote" | "read" | "pressed" | "ack";
 };
 
 /** Core's step table (`getStepTable`): the steps its handler interface covers. */
@@ -299,7 +299,7 @@ export type FlowHandlers = {
   importPuzzle: (path: string | null) => PickResult | Promise<PickResult>;
   showGame: (step: ShowGameStep) => void | Promise<void>;
   generateGame: (difficulty: string) => GenerateResult | Promise<GenerateResult>;
-  generatedReady: (step: GeneratedReadyStep) => GeneratedChoice | Promise<GeneratedChoice>;
+  generatedReady: (step: GeneratedReadyStep) => number | Promise<number>;
   forgetLocator: (forget: { path: string; delete: boolean }) => PointerWriteResult | void | Promise<PointerWriteResult | void>;
   persistConfig: (config: Config) => PersistResult | Promise<PersistResult>;
   showStatus: (text: string) => void;

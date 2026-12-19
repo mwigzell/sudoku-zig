@@ -49,7 +49,7 @@ function wireFile(controls, game, session, { statusEl = makeStatus(), difficulty
       difficulties.push(difficulty);
       return generated.shift() ?? { ok: true, line: PUZZLE_LINE };
     },
-    generatedReady: async () => /** @type {import("../types").GeneratedChoice} */ ("continue"),
+    generatedReady: async (step) => step.continue,
   };
   fileMenu.wireFileMenu(controls, game, asFake(makeBoard()), statusEl, session, asFake({ sync() {} }), {
     difficultyDialog,

@@ -328,7 +328,7 @@ function startupRecorder({ read, generated, yes = false } = {}) {
       log.push(["generate", difficulty]);
       return generated;
     },
-    generatedReady: () => "continue",
+    generatedReady: (step) => step.continue,
     forgetLocator: (forget) => log.push(["forget", forget.path, forget.delete]),
   };
 }
@@ -394,14 +394,14 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
     retried.log.push(["generate", difficulty]);
     return { ok: true, line };
   };
-  retried.generatedReady = () => choices.shift();
+  retried.generatedReady = (step) => step[choices.shift()];
   await stepRunner.runFlow(await loadGame({ auto_new: true, difficulty: "medium" }), { flow: stepRunner.FLOW_STARTUP }, retried);
   assert.deepEqual(retried.log.slice(0, 2), [["generate", "medium"], ["generate", "medium"]]);
   assert.notEqual(retried.log[2][1], WELCOME);
 
   // Cancel on the offered puzzle drops it: startup ends on the idle board.
   const dropped = startupRecorder({ generated: { ok: true, line } });
-  dropped.generatedReady = () => "cancel";
+  dropped.generatedReady = (step) => step.cancel;
   await stepRunner.runFlow(await loadGame({ auto_new: true }), { flow: stepRunner.FLOW_STARTUP }, dropped);
   assert.deepEqual(dropped.log, [["generate", "easy"], ["show", WELCOME, null]]);
 
@@ -410,7 +410,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const probe = startupRecorder({ generated: { ok: true, line } });
   probe.generatedReady = (step) => {
     offered = step;
-    return "continue";
+    return step.continue;
   };
   await stepRunner.runFlow(await loadGame({ auto_new: true }), { flow: stepRunner.FLOW_STARTUP }, probe);
   const pageHtml = readFileSync(new URL("../artifacts/page.html", import.meta.url), "utf8");
