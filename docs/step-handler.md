@@ -73,7 +73,7 @@ A step with answer `end` has no handler method that must exist. `dispatch` answe
 
 `TABLE_ARGS` and `TABLE_ANSWERS` are the page's side of `Arg` and `Answer`: their keys are the vocabulary. The kind names are strings in the JSON, so the check is at boot, not at compile time.
 
-Web and Android share `sharedSteps`; each platform adds the rest or overrides some. A step a platform never receives answers failed with a reason for the log.
+Web and Android share one handler set, `sharedSteps(ctx)`, which returns every `FlowHandlers` method. A platform supplies only I/O hooks on the context: `store` (Save, autosave, Save As, reclaim), `readFile` (Open, Import), `readCurrent` (Restore's first source, optional) and `exportText` (Export). The context has no browser default for these, so a platform that omits one fails on first use. A step a platform never receives answers failed with a reason for the log.
 
 ## Describers
 
@@ -83,9 +83,9 @@ A parity recorder implements the second interface: `describeX(event, arg)` per r
 
 1. **Declare it.** Add the tag to `Step` (`step.zig`) and a row to `METHODS`, choosing `arg` and `answer` from the tables above. A kind that fits none is a new `Arg` or `Answer` kind: add it to the enums, `AnswerType`/`MethodFn`, `TABLE_ARGS`/`TABLE_ANSWERS` and `types.d.ts`.
 2. **Encode it.** Add its arm to `writeStepJson` (`boundary.zig`); the build fails until you do.
-3. **Handle it.** Add the method to `NativeSteps`, and to the page's handlers (`steps.js` when web and Android do the same). The build, or registration at boot, names the missing one.
+3. **Handle it.** Add the method to `NativeSteps`, and to `sharedSteps` (`steps.js`); when only the I/O differs, add or extend a hook. The build, or registration at boot, names the missing one.
 4. **Describe it.** Add `describeX` to both parity recorders; add the method to the fakes in `step_handler.zig`.
-5. **Type it.** Add the step to `FlowStep` and the method to `FlowHandlers` in `types.d.ts` (and to `SharedHandlers` when shared).
+5. **Type it.** Add the step to `FlowStep` and the method to `FlowHandlers` in `types.d.ts`.
 6. **Issue it.** A flow issues the step and a parity scenario covers it; parity fails for a step nothing issues.
 
 Removing a step is the same list in reverse. The engine is not edited.

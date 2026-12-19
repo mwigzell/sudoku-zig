@@ -70,7 +70,7 @@ export type StepsOptions = {
   clipboard?: ClipboardLike;
   download?: (bytes: Uint8Array, filename: string) => unknown;
   pick?: (options?: Parameters<typeof import("./files.js").pickBytes>[1]) => Promise<PickResult>;
-  exportText?: typeof import("./files.js").persistPuzzleText;
+  exportText?: (bytes: Uint8Array, name: string) => ReturnType<typeof import("./files.js").persistPuzzleText>;
   /** Where Save and autosave write; see `SaveStore`. */
   store?: SaveStore;
   /** Read the player's file once for the Open or Import step; each platform has its own picker. */
@@ -85,11 +85,15 @@ export type SaveStore = {
   folder: Folder;
   fileExists: (kind: SaveKind, write: GameWrite) => boolean | Promise<boolean>;
   writeUserFile?: (kind: SaveKind, bytes: Uint8Array, write: GameWrite) => Promise<WriteResult>;
+  /** The Save As step: where the player's chosen file is written. */
+  saveAs: FlowHandlers["saveAs"];
+  /** The reclaim step: win back a file this install may not write. */
+  reclaim: FlowHandlers["reclaimFile"];
 };
 /** Which player's file a `readFile` hook reads: a saved game (Open) or a puzzle text (Import). */
 export type ReadFileKind = "open" | "import";
 /** `StepsOptions` with every hook resolved, as the handlers use it. */
-export type StepContext = Required<Omit<StepsOptions, "generatingModal" | "genWorker" | "readCurrent" | "readFile" | "store">> & {
+export type StepContext = Required<Omit<StepsOptions, "generatingModal" | "genWorker" | "readCurrent" | "readFile" | "store" | "pick" | "download">> & {
   store: SaveStore;
   readFile: NonNullable<StepsOptions["readFile"]>;
   readCurrent?: StepsOptions["readCurrent"];
@@ -285,26 +289,6 @@ export type PointerWriteResult =
 /** Platform result of a `generate_game` step. */
 export type GenerateResult = { ok: true; line: string } | { ok: false; cancelled?: boolean; error?: string };
 
-/** The handlers web and Android share (`sharedSteps`); each platform adds the rest or overrides some. */
-export type SharedHandlers = Pick<
-  FlowHandlers,
-  | "resolveDefaultTarget"
-  | "promptMessage"
-  | "exportPuzzle"
-  | "copyPuzzle"
-  | "pastePuzzle"
-  | "open"
-  | "importPuzzle"
-  | "save"
-  | "autosave"
-  | "restore"
-  | "showGame"
-  | "generateGame"
-  | "generatedReady"
-  | "forgetLocator"
-  | "persistConfig"
-  | "showStatus"
->;
 
 /** The platform's handler for each step, used by every flow; handlers report facts and never decide what happens next. */
 export type FlowHandlers = {

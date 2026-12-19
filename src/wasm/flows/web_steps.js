@@ -24,20 +24,36 @@ const NO_RECLAIM_REASON = "reclaim_file: browser writes never answer taken";
 
 /**
  * The browser's save store: the host's current file is the file, so there is no user-file write, and
- * the check asks the host.
- * @param {typeof fetch} fetchFn
+ * the check asks the host. Save As writes the player's file once; a browser holds no path, so nothing
+ * is bound to it.
+ * @param {import("../types").StepContext} ctx
+ * @param {NonNullable<StepsOptions["download"]>} download
  * @returns {import("../types").SaveStore}
  */
-function browserStore(fetchFn) {
+function browserStore(ctx, download) {
+  /**
+   * @param {GameWrite} write
+   * @returns {Promise<WriteResult>}
+   */
+  const saveAs = async (write) => {
+    const serialized = ctx.game.toSaveFormat();
+    if (!serialized.ok) return serialized;
+    const saved = await files.persistBytes(serialized.bytes, write.target.locator, { win: ctx.win, download });
+    if (!saved.ok) return saved;
+    clientLog.clientLog(LOG_SCOPE, "info", "saved_game_exported", { name: saved.filename, bytes: serialized.bytes.length });
+    return { ok: true, name: saved.filename };
+  };
   return {
     folder: FOLDER.DEFAULT,
-    fileExists: (_kind, write) => hostApi.hostCurrentFileExists(write.target.locator, fetchFn),
+    fileExists: (_kind, write) => hostApi.hostCurrentFileExists(write.target.locator, ctx.fetchFn),
+    saveAs,
+    reclaim: () => ({ ok: false, error: NO_RECLAIM_REASON }),
   };
 }
 
 /**
  * The browser's `readFile` hook: pick a file once; a browser holds no path, so nothing is bound to it.
- * @param {import("../types").StepContext["pick"]} pick
+ * @param {NonNullable<StepsOptions["pick"]>} pick
  * @returns {NonNullable<StepsOptions["readFile"]>}
  */
 function readBrowserFile(pick) {
@@ -58,27 +74,14 @@ function readBrowserFile(pick) {
  */
 export function webSteps(game, session, options = {}) {
   const base = steps.stepContext(game, session, options);
-  const store = options.store ?? browserStore(base.fetchFn);
-  const ctx = { ...base, store, readFile: options.readFile ?? readBrowserFile(base.pick) };
-  const shared = steps.sharedSteps(ctx);
-  /**
-   * Save As: write the player's file once. The answer names the file; a browser holds no path, so
-   * nothing is bound to it.
-   * @param {GameWrite} write
-   * @returns {Promise<WriteResult>}
-   */
-  const saveAs = async (write) => {
-    const serialized = ctx.game.toSaveFormat();
-    if (!serialized.ok) return serialized;
-    const saved = await files.persistBytes(serialized.bytes, write.target.locator, { win: ctx.win, download: ctx.download });
-    if (!saved.ok) return saved;
-    clientLog.clientLog(LOG_SCOPE, "info", "saved_game_exported", { name: saved.filename, bytes: serialized.bytes.length });
-    return { ok: true, name: saved.filename };
+  const download = options.download ?? ((bytes, name) => files.downloadBytes(bytes, name, base.doc));
+  const pick = options.pick ?? ((opts) => files.pickBytes(base.doc, opts));
+  const exportText = options.exportText ?? ((bytes, name) => files.persistPuzzleText(bytes, name, { win: base.win, download }));
+  const ctx = {
+    ...base,
+    exportText,
+    store: options.store ?? browserStore(base, download),
+    readFile: options.readFile ?? readBrowserFile(pick),
   };
-
-  return {
-    ...shared,
-    saveAs,
-    reclaimFile: () => ({ ok: false, error: NO_RECLAIM_REASON }),
-  };
+  return steps.sharedSteps(ctx);
 }

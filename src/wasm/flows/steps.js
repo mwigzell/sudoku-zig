@@ -1,7 +1,6 @@
 // steps.js — the step handlers web and Android share, and the helpers their own sets build on.
 
 import * as clipboardMod from "../clipboard.js";
-import * as files from "../files.js";
 import * as generate from "../gen/generate.js";
 import * as handednessMod from "../menus/handedness.js";
 import * as hostApi from "../host_api.js";
@@ -21,7 +20,8 @@ import * as themeMod from "../menus/theme.js";
 export const EXISTS = Object.freeze({ ok: false, exists: true });
 
 /**
- * The game, session and platform hooks every handler works with; unset hooks take the browser's.
+ * The game, session and the page-neutral values every handler works with. The file hooks (`store`,
+ * `readFile`, `exportText`, `readCurrent`) have no default: each platform supplies its own.
  * @param {GameApi} game
  * @param {WebSession} session
  * @param {StepsOptions} [options]
@@ -41,9 +41,7 @@ export function stepContext(game, session, options = {}) {
     generatingModal: options.generatingModal,
     genWorker: options.genWorker,
     clipboard: options.clipboard ?? win.navigator?.clipboard,
-    download: options.download ?? ((bytes, name) => files.downloadBytes(bytes, name, doc)),
-    pick: options.pick ?? ((opts) => files.pickBytes(doc, opts)),
-    exportText: options.exportText ?? files.persistPuzzleText,
+    exportText: options.exportText ?? missingExportText,
     readCurrent: options.readCurrent,
     // No browser default: a platform that forgets this hook fails loudly instead of running browser code.
     readFile: options.readFile ?? missingReadFile,
@@ -58,7 +56,14 @@ const missingStore = {
     throw new Error("no store hook for this platform");
   },
   fileExists: () => Promise.reject(new Error("no store hook for this platform")),
+  saveAs: () => Promise.reject(new Error("no store hook for this platform")),
+  reclaim: () => Promise.reject(new Error("no store hook for this platform")),
 };
+
+/** The `exportText` hook of a platform that supplied none. */
+function missingExportText() {
+  return Promise.reject(new Error("no exportText hook for this platform"));
+}
 
 /** The `readFile` hook of a platform that supplied none. */
 function missingReadFile() {
@@ -120,10 +125,10 @@ export async function writeGame(ctx, writeUserFile, name, { folder }) {
 /**
  * Handlers that do the same on web and Android.
  * @param {StepContext} ctx
- * @returns {import("../types").SharedHandlers}
+ * @returns {import("../types").FlowHandlers}
  */
 export function sharedSteps(ctx) {
-  const { game, session, win, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, download, exportText, readCurrent, readFile, store } = ctx;
+  const { game, session, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, exportText, readCurrent, readFile, store } = ctx;
   /**
    * Save and autosave: ask the store whether the file exists, then write through it.
    * @param {import("../types").SaveKind} kind
@@ -142,11 +147,13 @@ export function sharedSteps(ctx) {
     exportPuzzle: async (name) => {
       const exported = game.toPuzzle();
       if (!exported.ok) return exported;
-      const saved = await exportText(exported.bytes, name, { win, download });
+      const saved = await exportText(exported.bytes, name);
       return saved.ok ? { ok: true, name: saved.filename } : saved;
     },
     // Open and Import read the player's file once; where the bytes come from is the platform's hook.
     save: writeHandle("save"),
+    saveAs: store.saveAs,
+    reclaimFile: store.reclaim,
     autosave: writeHandle("autosave"),
     open: () => readFile("open"),
     importPuzzle: () => readFile("import"),

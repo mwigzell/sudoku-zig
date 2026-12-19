@@ -99,6 +99,14 @@ export function androidSteps(game, session, bridge, options = {}) {
       const wrote = kind === "autosave" ? bridge.autosave(base64, name, write.target) : bridge.save(base64, name, write.target);
       return bridgeWrote(await wrote, name);
     },
+    saveAs: (write) => {
+      const name = write.target.locator;
+      return writeThroughBridge((b64) => bridge.saveAs(b64, name, game.getCurrentTarget()), name);
+    },
+    reclaim: () => {
+      const name = game.getCoreText().DEFAULT_SAVE_FILE;
+      return writeThroughBridge((b64) => bridge.reclaimFile(b64), name);
+    },
   };
   const ctx = steps.stepContext(game, session, {
     ...options,
@@ -131,18 +139,5 @@ export function androidSteps(game, session, bridge, options = {}) {
     return { ok: true, bytes: base64ToBytes(out.base64), name: out.name, target: out.target };
   };
 
-  const shared = steps.sharedSteps(ctx);
-
-  return {
-    ...shared,
-    /** @param {GameWrite} write */
-    saveAs: (write) => {
-      const name = write.target.locator;
-      return writeThroughBridge((b64) => bridge.saveAs(b64, name, game.getCurrentTarget()), name);
-    },
-    reclaimFile: () => {
-      const name = game.getCoreText().DEFAULT_SAVE_FILE;
-      return writeThroughBridge((b64) => bridge.reclaimFile(b64), name);
-    },
-  };
+  return steps.sharedSteps(ctx);
 }
