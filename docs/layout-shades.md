@@ -59,11 +59,15 @@ in `page.html` (a dark and a light set); this table names the variables, not the
 
 | Text | Variable | Notes |
 |---|---|---|
-| Window and menubar text (A, M) | `--page-fg` | |
-| Status bar text (D) | `--status-fg` | |
-| Pad key text (E) | `--key-fg` | |
+| Window and menubar text (A, M) | `--page-fg` | dark `#d4d7de`, light `#262a33` |
+| Status bar text (D) | `--status-fg` | dark `#d4d7de`, light `#262a33` |
+| Pad key text (E) | `--key-fg` | follows `--status-fg`; disabled keys are dimmed by opacity |
 | Legend letters (B) | `--label-fg` | |
-| Cell text | `--cell-fg`, `--given-fg`, `--player-fg`, `--mark-fg` | |
+| Cell text | `--cell-fg`, `--given-fg`, `--player-fg`, `--mark-fg` | dark `#d4d7de`, `#d4d7de`, `#8fc3ea`, `#9a9ea8`; light `#262a33`, `#262a33`, `#2f5fd0`, `#4a4f5a` |
+| Lit digit, lit player digit | `--given-fg-lit`, `--player-fg-lit` | full level above rest: dark `#ffffff`, `#c4e4ff`; light `#000000`, `#1a3fa8` |
+
+Resting foregrounds stay below full brightness so a lit state has room above them. `--label-fg` and the badge text variables
+are already well below full or sit on a coloured fill, so they are unchanged.
 
 Variables not listed here (`--board-bg`, `--conflict-bg`, `--region-tint`, badges, `--overlay-bg`, `--status-error`) are not
 traced to an element yet; each gets a row before it is changed.

@@ -54,24 +54,26 @@ function cellRule(className) {
   assert.ok(!/--conflict-fg\s*:/.test(html), "no --conflict-fg variable remains");
 }
 
-// Dark mode: givens white/off-white, player light blue.
+// Dark mode: givens light grey below full white, player light blue.
 {
   const dark = themeBlock(":root");
   const given = varValue(dark, "given-fg");
   const player = varValue(dark, "player-fg");
   assert.notEqual(given, player, "dark given and player foregrounds differ");
+  assert.equal(varValue(dark, "given-fg-lit"), "#ffffff", "dark lit givens are full white");
 }
 
-// Light mode: givens black, player medium dark blue.
+// Light mode: givens dark grey below full black, player medium dark blue.
 {
   const light = themeBlock('\\[data-theme="light"\\]');
   const given = varValue(light, "given-fg");
   const player = varValue(light, "player-fg");
-  assert.equal(given, "black", "light givens are black");
+  assert.equal(given, "#262a33", "light givens rest below full black");
+  assert.equal(varValue(light, "given-fg-lit"), "#000000", "light lit givens are full black");
   assert.notEqual(given, player, "light given and player foregrounds differ");
 }
 
-// Pencil marks get their own foreground variable, defaulting to the given color, so a
+// Pencil marks get their own foreground variable, dimmer than the given color, so a
 // mark never reads as a committed fill digit.
 {
   const marksRule = html.match(/\n\s*\.marks \{([\s\S]*?)\n\s*\}/)?.[1];
@@ -82,6 +84,6 @@ function cellRule(className) {
     const block = themeBlock(selector);
     const mark = varValue(block, "mark-fg");
     const given = varValue(block, "given-fg");
-    assert.equal(mark, given, `${selector} --mark-fg matches --given-fg`);
+    assert.notEqual(mark, given, `${selector} --mark-fg differs from --given-fg`);
   }
 }

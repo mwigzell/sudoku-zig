@@ -13,20 +13,23 @@
   <style>
     :root {
       --page-bg: #16181d;
-      --page-fg: #e6e6e6;
+      --page-fg: #d4d7de;
       --status-bg: #0e1013;
       --status-border: #333844;
-      --status-fg: #e6e6e6;
+      --status-fg: #d4d7de;
       --status-error: #ff9b9b;
       --board-bg: #0e1013;
       --gutter-bg: #0a0c0f;
       --label-fg: #8b939e;
       --frame-border: #5a6270;
       --cell-bg: #16181d;
-      --cell-fg: #e6e6e6;
-      --given-fg: #f2f4f8;
-      --player-fg: #a5d8ff;
-      --mark-fg: #f2f4f8;
+      --cell-fg: #d4d7de;
+      --given-fg: #d4d7de;
+      --player-fg: #8fc3ea;
+      --mark-fg: #9a9ea8;
+      /* Lit levels sit above the resting ones; a lit digit (and a lit player digit) reads brighter, no bold. */
+      --given-fg-lit: #ffffff;
+      --player-fg-lit: #c4e4ff;
       --conflict-bg: #3a1f24;
       --overlay-bg: rgb(27 32 40);
       --overlay-border: rgb(86 97 113);
@@ -138,10 +141,10 @@
 
     [data-theme="light"] {
       --page-bg: #eef0f4;
-      --page-fg: #1a1d24;
+      --page-fg: #262a33;
       --status-bg: #ffffff;
       --status-border: #c8ced8;
-      --status-fg: #1a1d24;
+      --status-fg: #262a33;
       --status-error: #b42318;
       --board-bg: #ffffff;
       --gutter-bg: #eef0f4;
@@ -150,10 +153,12 @@
       --pad-bg: #eef0f4;
       --pad-outline: #c8ced8;
       --cell-bg: #f8f9fb;
-      --cell-fg: #1a1d24;
-      --given-fg: black;
-      --player-fg: #1d4ed8;
-      --mark-fg: black;
+      --cell-fg: #262a33;
+      --given-fg: #262a33;
+      --player-fg: #2f5fd0;
+      --mark-fg: #4a4f5a;
+      --given-fg-lit: #000000;
+      --player-fg-lit: #1a3fa8;
       --conflict-bg: #fef2f2;
       --overlay-bg: rgb(244 247 252);
       --overlay-border: rgb(141 155 176);
