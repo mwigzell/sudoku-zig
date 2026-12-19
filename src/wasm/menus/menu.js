@@ -44,7 +44,7 @@ export function anyMenuOpen(root) {
 export async function handleCopyPuzzle(game, session, steps) {
   if (!session.legend[menuBar.LEGEND_WIRE_COPY]) return { handled: false };
   const outcome = await stepRunner.runCommand(game, { action: COPY_COMMAND }, steps);
-  return { handled: true, ok: outcome.kind === stepRunner.STEP_SHOW_STATUS };
+  return { handled: true, ok: outcome.kind === stepRunner.OUTCOME_SHOW_STATUS };
 }
 
 /**

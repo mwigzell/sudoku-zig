@@ -68,8 +68,8 @@ function requireControl(control, name) {
  */
 export function platformSteps(game, session, options) {
   const bridge = (options.win ?? globalThis).AndroidFileBridge;
-  if (bridge) return stepTable.register(game, androidSteps.androidSteps(game, session, bridge, options), "android");
-  return stepTable.register(game, webSteps.webSteps(game, session, options), "web");
+  if (bridge) return stepTable.register(game, androidSteps.androidSteps(game, session, bridge, options), "android", stepRunner.VOCABULARY);
+  return stepTable.register(game, webSteps.webSteps(game, session, options), "web", stepRunner.VOCABULARY);
 }
 
 /** @returns {import("./types").SettingsModal} */

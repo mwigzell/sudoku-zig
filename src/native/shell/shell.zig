@@ -163,6 +163,31 @@ pub const Sudoku = struct {
             try self.shell.showStep(game);
         }
 
+        /// `resolve_default_target`: the default file the terminal writes to.
+        pub fn resolveDefaultTarget(self: *NativeSteps) StepError!SaveHandle {
+            return self.shell.storage.resolveDefaultTarget(self.scratch);
+        }
+
+        /// `generate_game`: generate in process.
+        pub fn generateGame(self: *NativeSteps, difficulty: puzzle_gen.Difficulty) StepError!flow_mod.step.Generated {
+            return .{ .line = self.shell.generate(difficulty) };
+        }
+
+        /// `forget_locator`: clear the stored current file through storage.
+        pub fn forgetLocator(self: *NativeSteps, forget: flow_mod.step.ForgetLocator) StepError!flow_mod.step.Forgot {
+            return self.shell.storage.forgetLocator(forget);
+        }
+
+        /// `persist_config`: store the Config through storage.
+        pub fn persistConfig(self: *NativeSteps, cfg: config.Config) StepError!flow_mod.step.Outcome {
+            return self.shell.storage.persistConfig(cfg);
+        }
+
+        /// `copy_puzzle`: the terminal prints the puzzle.
+        pub fn copyPuzzle(self: *NativeSteps) StepError!flow_mod.step.Outcome {
+            return self.shell.printPuzzle();
+        }
+
         /// Free what the last read step left; core has taken its answer by the time this runs.
         fn release(self: *NativeSteps) void {
             const transport = self.shell.storage.transport;
@@ -183,21 +208,11 @@ pub const Sudoku = struct {
         var step = self.flow.next(.start);
         while (true) {
             defer steps.release();
+            // A step that ends the flow answers null: the observer sees it and the flow is over.
             const dispatched = try flow_mod.step_handler.dispatch(NativeSteps, &steps, step);
-            const input: flow_mod.Input = dispatched orelse switch (step) {
-                .resolve_default_target => .{ .default_target = self.storage.resolveDefaultTarget(&scratch) },
-                // The steps in core's interface are answered by `steps` above; the arm only keeps the switch exhaustive.
-                .save, .save_as, .autosave, .export_puzzle, .reclaim_file => unreachable,
-                .restore, .open, .import_puzzle, .paste_puzzle => unreachable,
-                .prompt_message, .generated_ready, .show_game => unreachable,
-                .generate_game => |difficulty| .{ .generated = .{ .line = self.generate(difficulty) } },
-                .forget_locator => |forget| .{ .forgot = self.storage.forgetLocator(forget) },
-                .persist_config => |cfg| .{ .persisted = self.storage.persistConfig(cfg) },
-                .copy_puzzle => .{ .copied = self.printPuzzle() },
-                .show_status, .done => {
-                    if (self.step_observer) |o| o.onStep(o.ctx, step, null);
-                    return step;
-                },
+            const input = dispatched orelse {
+                if (self.step_observer) |o| o.onStep(o.ctx, step, null);
+                return step;
             };
             if (self.step_observer) |o| o.onStep(o.ctx, step, input);
             step = self.flow.next(input);

@@ -306,6 +306,34 @@ const StepDescriber = struct {
         event.file = if (game.file) |f| try recorder.baseName(f.locator) else null;
         event.loaded = if (game.loaded) true else null;
     }
+
+    /// `resolve_default_target`: carries nothing the transcript compares.
+    pub fn describeResolveDefaultTarget(_: *StepDescriber, _: *TranscriptEvent) Error!void {}
+
+    /// `generate_game`: the difficulty.
+    pub fn describeGenerateGame(_: *StepDescriber, event: *TranscriptEvent, difficulty: puzzle_gen.Difficulty) Error!void {
+        event.difficulty = @tagName(difficulty);
+    }
+
+    /// `forget_locator`: whether the file is deleted too. The web host serves the current file at a fixed
+    /// address, so forgetting it compares without its name.
+    pub fn describeForgetLocator(_: *StepDescriber, event: *TranscriptEvent, forget: flow_mod.step.ForgetLocator) Error!void {
+        event.delete = forget.delete;
+    }
+
+    /// `persist_config`: carries nothing the transcript compares.
+    pub fn describePersistConfig(_: *StepDescriber, _: *TranscriptEvent, _: config.Config) Error!void {}
+
+    /// `copy_puzzle`: carries nothing the transcript compares.
+    pub fn describeCopyPuzzle(_: *StepDescriber, _: *TranscriptEvent) Error!void {}
+
+    /// `show_status`: the sentence as the player reads it.
+    pub fn describeShowStatus(self: *StepDescriber, event: *TranscriptEvent, status: []const u8) Error!void {
+        event.text = try self.recorder.text(status);
+    }
+
+    /// `done`: carries nothing the transcript compares.
+    pub fn describeDone(_: *StepDescriber, _: *TranscriptEvent) Error!void {}
 };
 
 const FinalConfig = struct {
@@ -452,24 +480,9 @@ const Recorder = struct {
     fn describe(self: *Recorder, step: flow_mod.Step, answer: ?flow_mod.Input) !Event {
         var event: Event = .{ .step = @tagName(step) };
         var describer = StepDescriber{ .recorder = self };
-        const described = try flow_mod.step_handler.describe(StepDescriber, &describer, &event, step);
-        if (!described) try self.describeOther(&event, step);
+        try flow_mod.step_handler.describe(StepDescriber, &describer, &event, step);
         if (answer) |a| event.answer = try self.describeAnswer(a);
         return event;
-    }
-
-    /// The steps core's interface does not cover yet; the arm for a covered step only keeps the switch exhaustive.
-    fn describeOther(self: *Recorder, event: *Event, step: flow_mod.Step) !void {
-        switch (step) {
-            .save, .save_as, .autosave, .export_puzzle, .reclaim_file => unreachable,
-            .restore, .open, .import_puzzle, .paste_puzzle => unreachable,
-            .prompt_message, .generated_ready, .show_game => unreachable,
-            .generate_game => |d| event.difficulty = @tagName(d),
-            // The web host serves the current file at a fixed address, so restoring and forgetting it compare without its name.
-            .forget_locator => |f| event.delete = f.delete,
-            .show_status => |s| event.text = try self.text(s),
-            .resolve_default_target, .copy_puzzle, .persist_config, .done => {},
-        }
     }
 
     /// The answer to a write step: its outcome, and for a success the base name of the file written.

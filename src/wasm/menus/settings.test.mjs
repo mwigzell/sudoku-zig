@@ -43,7 +43,7 @@ import { asFake, configTable, coreText, fakeSettingsDialog, loadGame } from "../
   const onOffRow = configTable.rows.find((r) => r.choices === null);
   const table = { ...configTable, rows: [...configTable.rows, { ...onOffRow, field: extra, label: "extra row" }] };
   const sent = [];
-  const game = { commandStart: (action) => (sent.push(action), { step: "done" }), getStepTable: () => ({ steps: [] }) };
+  const game = { commandStart: (action) => (sent.push(action), { step: "done" }), getStepTable: () => ({ steps: [{ step: "done", method: "done", arg: "none", answer: "end" }] }) };
   const session = { config: { [extra]: false }, configTable: table };
   const { modal, createElement, field } = fakeSettingsDialog();
   settings.wireSettingsMenu(createElement("button"), asFake(game), asFake(session), modal, { steps: asFake({}), createElement });

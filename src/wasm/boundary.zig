@@ -978,7 +978,7 @@ test "parseAction set_config carries the field and a bool or a choice name" {
 }
 
 test "the step table JSON lists every step the handler interface covers" {
-    var buf: [1024]u8 = undefined;
+    var buf: [4096]u8 = undefined;
     var len: u32 = 0;
     const out: OutBuffer = .{ .buf = &buf, .len = &len };
     try writeStepTableJson(out);

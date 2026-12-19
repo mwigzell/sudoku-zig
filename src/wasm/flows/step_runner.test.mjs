@@ -48,11 +48,11 @@ function recordingHandlers({ exists = false, yes = false, write = (name) => ({ o
       return saveHandle.init(defaultName, defaultIsDefault);
     },
     promptMessage: (step) => recordPrompt(log, step, yes),
-    save: writeStep(stepRunner.STEP_SAVE),
-    saveAs: writeStep(stepRunner.STEP_SAVE_AS),
-    autosave: writeStep(stepRunner.STEP_AUTOSAVE),
+    save: writeStep("save"),
+    saveAs: writeStep("save_as"),
+    autosave: writeStep("autosave"),
     exportPuzzle: (name) => {
-      log.push([stepRunner.STEP_EXPORT_PUZZLE, name]);
+      log.push(["export_puzzle", name]);
       return write(name);
     },
     showGame: () => {},
@@ -162,17 +162,17 @@ const REPLACE_ASK = ["ask", coreText.REPLACE_CONFIRM_TITLE, fillText(coreText.RE
   const core = await loadCoreFlow({ autoSave: true });
   const saveAs = saveHandlers();
   await stepRunner.runCommand(core, SAVE_AS, saveAs);
-  assert.deepEqual(writes(saveAs), [stepRunner.STEP_SAVE_AS]);
+  assert.deepEqual(writes(saveAs), ["save_as"]);
   const autosave = recordingHandlers();
   await stepRunner.runCommand(core, FILL, autosave);
-  assert.deepEqual(writes(autosave), [stepRunner.STEP_AUTOSAVE]);
+  assert.deepEqual(writes(autosave), ["autosave"]);
   const exported = recordingHandlers();
   await stepRunner.runCommand(core, { action: "export" }, exported);
-  assert.deepEqual(writes(exported), [stepRunner.STEP_EXPORT_PUZZLE]);
+  assert.deepEqual(writes(exported), ["export_puzzle"]);
   const core2 = await loadCoreFlow();
   const save = saveHandlers();
   await stepRunner.runCommand(core2, SAVE, save);
-  assert.deepEqual(writes(save), [stepRunner.STEP_SAVE]);
+  assert.deepEqual(writes(save), ["save"]);
 }
 
 // A manual Save while Auto Save is on writes nothing and says why; the legend offers no Save.
@@ -506,7 +506,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   assert.equal(named[0].file, null);
   assert.equal(named[0].text, fillText(coreText.OPENED_FMT, "picked.sud"));
 
-  const loadEnded = { kind: stepRunner.STEP_SHOW_STATUS, text: coreText.LOAD_ENDED_STATUS };
+  const loadEnded = { kind: stepRunner.OUTCOME_SHOW_STATUS, text: coreText.LOAD_ENDED_STATUS };
   assert.deepEqual(await stepRunner.runCommand(game, { action: "import" }, handlers(() => ({ ok: false, cancelled: true }))), loadEnded);
   const failed = await stepRunner.runCommand(game, { action: "import" }, handlers(() => ({ ok: false, error: "unreadable" })));
   assert.deepEqual(failed, loadEnded);
@@ -527,7 +527,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const before = game.getState();
   const prompts = promptTexts();
   const denied = await stepRunner.runCommand(game, { action: "paste" }, { pastePuzzle: () => ({ ok: false, error: "denied" }), ...prompts });
-  assert.deepEqual(denied, { kind: stepRunner.STEP_SHOW_STATUS, text: coreText.LOAD_ENDED_STATUS });
+  assert.deepEqual(denied, { kind: stepRunner.OUTCOME_SHOW_STATUS, text: coreText.LOAD_ENDED_STATUS });
   assert.deepEqual(prompts.texts, [coreText.PASTE_FAILED_MSG]);
   assert.deepEqual(game.getState(), before);
 }
@@ -555,7 +555,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const padded = new TextEncoder().encode(`${PUZZLE_LINE}\n`);
   const prompts = promptTexts();
   const rejected = await stepRunner.runCommand(game, { action: "paste" }, { pastePuzzle: () => ({ ok: true, bytes: padded }), ...prompts });
-  assert.deepEqual(rejected, { kind: stepRunner.STEP_SHOW_STATUS, text: coreText.LOAD_ENDED_STATUS });
+  assert.deepEqual(rejected, { kind: stepRunner.OUTCOME_SHOW_STATUS, text: coreText.LOAD_ENDED_STATUS });
   assert.deepEqual(prompts.texts, [coreText.PUZZLE_LENGTH_MSG]);
 }
 

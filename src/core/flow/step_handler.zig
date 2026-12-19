@@ -9,6 +9,10 @@ const Input = step_mod.Input;
 const Wrote = step_mod.Wrote;
 const Read = step_mod.Read;
 const GameWrite = step_mod.GameWrite;
+const SaveHandle = @import("../save_handle.zig").SaveHandle;
+const Generated = step_mod.Generated;
+const Forgot = step_mod.Forgot;
+const Outcome = step_mod.Outcome;
 
 /// What a step hands its handler method.
 pub const Arg = enum {
@@ -22,6 +26,14 @@ pub const Arg = enum {
     optional_path,
     /// The step's own payload, as the page receives it: the step itself.
     step,
+    /// The `generate_game` difficulty.
+    difficulty,
+    /// The `forget_locator` payload: the file to forget and whether to delete it.
+    forget,
+    /// The `persist_config` Config.
+    config,
+    /// The `show_status` sentence.
+    text,
     /// Nothing.
     none,
 };
@@ -36,6 +48,18 @@ pub const Answer = enum {
     pressed,
     /// The step was carried out; there is nothing to report.
     ack,
+    /// The platform's default save handle (`SaveHandle`).
+    default_target,
+    /// A generated puzzle (`Generated`).
+    generated,
+    /// What a forget did (`Forgot`).
+    forgot,
+    /// Whether the config was stored (`Outcome`).
+    persisted,
+    /// Whether the puzzle was copied (`Outcome`).
+    copied,
+    /// The step ends the flow: no handler method, no answer; the runner reports it.
+    end,
 };
 
 /// One step in the interface.
@@ -49,6 +73,9 @@ pub const StepMethod = struct {
     /// How its result answers core.
     answer: Answer,
 };
+
+/// Comptime branches the interface checks may take: they walk every step and compare type names.
+const CHECK_BRANCH_QUOTA = 200_000;
 
 /// Every step the interface covers, in the order the table lists them.
 pub const METHODS = [_]StepMethod{
@@ -64,7 +91,30 @@ pub const METHODS = [_]StepMethod{
     .{ .step = "prompt_message", .name = "promptMessage", .arg = .step, .answer = .pressed },
     .{ .step = "generated_ready", .name = "generatedReady", .arg = .step, .answer = .pressed },
     .{ .step = "show_game", .name = "showGame", .arg = .step, .answer = .ack },
+    .{ .step = "resolve_default_target", .name = "resolveDefaultTarget", .arg = .none, .answer = .default_target },
+    .{ .step = "generate_game", .name = "generateGame", .arg = .difficulty, .answer = .generated },
+    .{ .step = "forget_locator", .name = "forgetLocator", .arg = .forget, .answer = .forgot },
+    .{ .step = "persist_config", .name = "persistConfig", .arg = .config, .answer = .persisted },
+    .{ .step = "copy_puzzle", .name = "copyPuzzle", .arg = .none, .answer = .copied },
+    .{ .step = "show_status", .name = "showStatus", .arg = .text, .answer = .end },
+    .{ .step = "done", .name = "done", .arg = .none, .answer = .end },
 };
+
+/// Compile-time check that `METHODS` names every `Step` once, so a step added to `Step` cannot be
+/// left out of the interface.
+fn requireEveryStep() void {
+    @setEvalBranchQuota(CHECK_BRANCH_QUOTA);
+    for (std.meta.fieldNames(Step)) |field_name| {
+        var rows: usize = 0;
+        for (METHODS) |m| {
+            if (std.mem.eql(u8, m.step, field_name)) rows += 1;
+        }
+        if (rows != 1) @compileError("step `" ++ field_name ++ "` must have exactly one row in METHODS");
+    }
+    for (METHODS) |m| {
+        if (!@hasField(Step, m.step)) @compileError("METHODS names `" ++ m.step ++ "`, which is not a Step");
+    }
+}
 
 /// What a method returns for `answer`, before `dispatch` wraps it as the `Input`.
 fn AnswerType(comptime answer: Answer) type {
@@ -72,7 +122,11 @@ fn AnswerType(comptime answer: Answer) type {
         .wrote => Wrote,
         .read => Read,
         .pressed => usize,
-        .ack => void,
+        .ack, .end => void,
+        .default_target => SaveHandle,
+        .generated => Generated,
+        .forgot => Forgot,
+        .persisted, .copied => Outcome,
     };
 }
 
@@ -83,7 +137,7 @@ fn MethodFn(comptime H: type, comptime m: StepMethod) type {
         .game_write => fn (*H, GameWrite) Result,
         .file_name, .path => fn (*H, []const u8) Result,
         .optional_path => fn (*H, ?[]const u8) Result,
-        .step => fn (*H, @FieldType(Step, m.step)) Result,
+        .step, .difficulty, .forget, .config, .text => fn (*H, @FieldType(Step, m.step)) Result,
         .none => fn (*H) Result,
     };
 }
@@ -94,8 +148,13 @@ fn MethodFn(comptime H: type, comptime m: StepMethod) type {
 /// `H` declares `pub const Error` (what its methods may fail with) and, for each entry of
 /// `METHODS`, a method of the type `MethodFn` gives, taking `*H` first.
 pub fn requireHandler(comptime H: type) void {
+    @setEvalBranchQuota(CHECK_BRANCH_QUOTA);
     if (!@hasDecl(H, "Error")) @compileError(@typeName(H) ++ " must declare `pub const Error`");
-    inline for (METHODS) |m| requireMethod(H, m.name, MethodFn(H, m));
+    comptime requireEveryStep();
+    inline for (METHODS) |m| {
+        // A step that ends the flow has no method to carry it out.
+        if (m.answer != .end) requireMethod(H, m.name, MethodFn(H, m));
+    }
 }
 
 /// Fails the build when `T` lacks method `name` or declares it with a type other than `Expected`.
@@ -119,7 +178,7 @@ fn DescribeFn(comptime D: type, comptime m: StepMethod) type {
         .game_write => fn (*D, *D.Event, GameWrite) Result,
         .file_name, .path => fn (*D, *D.Event, []const u8) Result,
         .optional_path => fn (*D, *D.Event, ?[]const u8) Result,
-        .step => fn (*D, *D.Event, @FieldType(Step, m.step)) Result,
+        .step, .difficulty, .forget, .config, .text => fn (*D, *D.Event, @FieldType(Step, m.step)) Result,
         .none => fn (*D, *D.Event) Result,
     };
 }
@@ -130,14 +189,15 @@ fn DescribeFn(comptime D: type, comptime m: StepMethod) type {
 /// `D` declares `pub const Error` and `pub const Event`, and for each entry a method named
 /// `describeName` of the type `DescribeFn` gives, taking `*D` and `*D.Event` first.
 pub fn requireDescriber(comptime D: type) void {
+    @setEvalBranchQuota(CHECK_BRANCH_QUOTA);
     if (!@hasDecl(D, "Error")) @compileError(@typeName(D) ++ " must declare `pub const Error`");
     if (!@hasDecl(D, "Event")) @compileError(@typeName(D) ++ " must declare `pub const Event`");
+    comptime requireEveryStep();
     inline for (METHODS) |m| requireMethod(D, describeName(m), DescribeFn(D, m));
 }
 
-/// Describe `step` into `event` through `describer`. Returns false for a step the interface does not
-/// cover yet (the caller's own switch still describes those).
-pub fn describe(comptime D: type, describer: *D, event: *D.Event, step: Step) D.Error!bool {
+/// Describe `step` into `event` through `describer`: the one place a recorder meets every step.
+pub fn describe(comptime D: type, describer: *D, event: *D.Event, step: Step) D.Error!void {
     comptime requireDescriber(D);
     inline for (METHODS) |m| {
         if (std.mem.eql(u8, @tagName(step), m.step)) {
@@ -146,19 +206,20 @@ pub fn describe(comptime D: type, describer: *D, event: *D.Event, step: Step) D.
                 .none => try method(describer, event),
                 else => try method(describer, event, @field(step, m.step)),
             }
-            return true;
+            return;
         }
     }
-    return false;
+    unreachable; // `requireDescriber` proved every step has a row.
 }
 
 /// Carry out `step` through `handler` and return the `Input` that answers it. Returns null for a
-/// step the interface does not cover yet (the caller's own switch still handles those).
+/// step that ends the flow (`show_status`, `done`): it has no method, and the runner reports it.
 /// Errors are whatever `H.Error` says its methods may fail with.
 pub fn dispatch(comptime H: type, handler: *H, step: Step) H.Error!?Input {
     comptime requireHandler(H);
     inline for (METHODS) |m| {
         if (std.mem.eql(u8, @tagName(step), m.step)) {
+            if (comptime m.answer == .end) return null;
             const method = @field(H, m.name);
             const answer = switch (m.arg) {
                 .none => try method(handler),
@@ -167,7 +228,7 @@ pub fn dispatch(comptime H: type, handler: *H, step: Step) H.Error!?Input {
             return @unionInit(Input, @tagName(m.answer), answer);
         }
     }
-    return null;
+    unreachable; // `requireHandler` proved every step has a row.
 }
 
 /// A handler that records which method ran and answers each with a fixed result.
@@ -244,6 +305,36 @@ const RecordingHandler = struct {
         self.called = "showGame";
     }
 
+    /// Records `resolveDefaultTarget`.
+    pub fn resolveDefaultTarget(self: *RecordingHandler) Error!SaveHandle {
+        self.called = "resolveDefaultTarget";
+        return SaveHandle.other("d.sud");
+    }
+
+    /// Records `generateGame`.
+    pub fn generateGame(self: *RecordingHandler, _: @FieldType(Step, "generate_game")) Error!Generated {
+        self.called = "generateGame";
+        return .cancelled;
+    }
+
+    /// Records `forgetLocator`.
+    pub fn forgetLocator(self: *RecordingHandler, _: step_mod.ForgetLocator) Error!Forgot {
+        self.called = "forgetLocator";
+        return .forgotten;
+    }
+
+    /// Records `persistConfig`.
+    pub fn persistConfig(self: *RecordingHandler, _: @FieldType(Step, "persist_config")) Error!Outcome {
+        self.called = "persistConfig";
+        return .ok;
+    }
+
+    /// Records `copyPuzzle`.
+    pub fn copyPuzzle(self: *RecordingHandler) Error!Outcome {
+        self.called = "copyPuzzle";
+        return .ok;
+    }
+
     fn note(self: *RecordingHandler, name: []const u8, write: GameWrite) Wrote {
         self.called = name;
         self.written = write;
@@ -269,6 +360,11 @@ test "dispatch routes each step to its method and wraps the answer as its input"
         .{ .step = .{ .generated_ready = undefined }, .method = "generatedReady", .input = .pressed },
         // The recording handler reads nothing from the game it is shown.
         .{ .step = .{ .show_game = undefined }, .method = "showGame", .input = .ack },
+        .{ .step = .resolve_default_target, .method = "resolveDefaultTarget", .input = .default_target },
+        .{ .step = .{ .generate_game = .easy }, .method = "generateGame", .input = .generated },
+        .{ .step = .{ .forget_locator = .{ .path = "p", .delete = false } }, .method = "forgetLocator", .input = .forgot },
+        .{ .step = .{ .persist_config = undefined }, .method = "persistConfig", .input = .persisted },
+        .{ .step = .copy_puzzle, .method = "copyPuzzle", .input = .copied },
     };
     for (cases) |case| {
         const input = try dispatch(RecordingHandler, &handler, case.step);
@@ -341,6 +437,41 @@ const RecordingDescriber = struct {
     pub fn describeShowGame(_: *RecordingDescriber, event: *Event, _: step_mod.ShowGame) Error!void {
         event.called = "describeShowGame";
     }
+
+    /// Records `describeResolveDefaultTarget`.
+    pub fn describeResolveDefaultTarget(_: *RecordingDescriber, event: *Event) Error!void {
+        event.called = "describeResolveDefaultTarget";
+    }
+
+    /// Records `describeGenerateGame`.
+    pub fn describeGenerateGame(_: *RecordingDescriber, event: *Event, _: @FieldType(Step, "generate_game")) Error!void {
+        event.called = "describeGenerateGame";
+    }
+
+    /// Records `describeForgetLocator`.
+    pub fn describeForgetLocator(_: *RecordingDescriber, event: *Event, _: step_mod.ForgetLocator) Error!void {
+        event.called = "describeForgetLocator";
+    }
+
+    /// Records `describePersistConfig`.
+    pub fn describePersistConfig(_: *RecordingDescriber, event: *Event, _: @FieldType(Step, "persist_config")) Error!void {
+        event.called = "describePersistConfig";
+    }
+
+    /// Records `describeCopyPuzzle`.
+    pub fn describeCopyPuzzle(_: *RecordingDescriber, event: *Event) Error!void {
+        event.called = "describeCopyPuzzle";
+    }
+
+    /// Records `describeShowStatus`.
+    pub fn describeShowStatus(_: *RecordingDescriber, event: *Event, _: []const u8) Error!void {
+        event.called = "describeShowStatus";
+    }
+
+    /// Records `describeDone`.
+    pub fn describeDone(_: *RecordingDescriber, event: *Event) Error!void {
+        event.called = "describeDone";
+    }
 };
 
 test "describe routes each step to its describer method" {
@@ -359,19 +490,28 @@ test "describe routes each step to its describer method" {
         .{ .step = step_mod.promptError("e"), .method = "describePromptMessage" },
         .{ .step = .{ .generated_ready = undefined }, .method = "describeGeneratedReady" },
         .{ .step = .{ .show_game = undefined }, .method = "describeShowGame" },
+        .{ .step = .resolve_default_target, .method = "describeResolveDefaultTarget" },
+        .{ .step = .{ .generate_game = .easy }, .method = "describeGenerateGame" },
+        .{ .step = .{ .forget_locator = .{ .path = "p", .delete = false } }, .method = "describeForgetLocator" },
+        .{ .step = .{ .persist_config = undefined }, .method = "describePersistConfig" },
+        .{ .step = .copy_puzzle, .method = "describeCopyPuzzle" },
+        .{ .step = .{ .show_status = "s" }, .method = "describeShowStatus" },
+        .{ .step = .done, .method = "describeDone" },
     };
     for (cases) |case| {
         var event: RecordingDescriber.Event = .{};
-        try std.testing.expect(try describe(RecordingDescriber, &describer, &event, case.step));
+        try describe(RecordingDescriber, &describer, &event, case.step);
         try std.testing.expectEqualStrings(case.method, event.called);
     }
 }
 
-test "describe answers false for a step outside the interface and fills nothing" {
+test "describe routes the steps that end a flow" {
     var describer = RecordingDescriber{};
     var event: RecordingDescriber.Event = .{};
-    try std.testing.expect(!try describe(RecordingDescriber, &describer, &event, .done));
-    try std.testing.expectEqualStrings("", event.called);
+    try describe(RecordingDescriber, &describer, &event, .done);
+    try std.testing.expectEqualStrings("describeDone", event.called);
+    try describe(RecordingDescriber, &describer, &event, .{ .show_status = "s" });
+    try std.testing.expectEqualStrings("describeShowStatus", event.called);
 }
 
 test "dispatch passes the write to the method unchanged" {
@@ -381,7 +521,7 @@ test "dispatch passes the write to the method unchanged" {
     try std.testing.expectEqualDeep(write, handler.written.?);
 }
 
-test "dispatch answers null for a step outside the interface and calls nothing" {
+test "dispatch answers null for a step that ends the flow and calls nothing" {
     var handler = RecordingHandler{};
     const input = try dispatch(RecordingHandler, &handler, .done);
     try std.testing.expect(input == null);

@@ -11,7 +11,7 @@ function handlersFor(table) {
 }
 
 {
-  // The table lists the write, read, press and ack families, each step with the method that carries it out.
+  // The table lists every step, each with the method that carries it out.
   const game = await loadGame();
   const table = game.getStepTable();
   const methods = table.steps.map((entry) => [entry.step, entry.method]);
@@ -28,16 +28,27 @@ function handlersFor(table) {
     ["prompt_message", "promptMessage"],
     ["generated_ready", "generatedReady"],
     ["show_game", "showGame"],
+    ["resolve_default_target", "resolveDefaultTarget"],
+    ["generate_game", "generateGame"],
+    ["forget_locator", "forgetLocator"],
+    ["persist_config", "persistConfig"],
+    ["copy_puzzle", "copyPuzzle"],
+    ["show_status", "showStatus"],
+    ["done", "done"],
   ]);
   assert.equal(stepTable.entryFor(game, "save_as")?.method, "saveAs");
-  assert.equal(stepTable.entryFor(game, "generate_game"), undefined, "a step outside the interface has no entry");
+  assert.equal(stepTable.entryFor(game, "no_such_step"), undefined, "a step outside the interface has no entry");
+  assert.equal(stepTable.entryFor(game, "done")?.answer, stepTable.ANSWER_END, "a step that ends the flow answers nothing");
 }
 
 {
-  // A platform with every method registers, and gets its handlers back unchanged.
+  // A platform with every method registers, and gets its handlers back unchanged. A step that ends the
+  // flow needs no method: showStatus and done may be absent.
   const game = await loadGame();
   const handlers = handlersFor(game.getStepTable());
-  assert.equal(stepTable.register(game, /** @type {any} */ (handlers), "test"), handlers);
+  delete handlers.showStatus;
+  delete handlers.done;
+  assert.equal(stepTable.register(game, /** @type {any} */ (handlers), "test", stepRunner.VOCABULARY), handlers);
 }
 
 {
@@ -46,8 +57,18 @@ function handlersFor(table) {
   const handlers = handlersFor(game.getStepTable());
   delete handlers.saveAs;
   delete handlers.reclaimFile;
-  assert.throws(() => stepTable.register(game, /** @type {any} */ (handlers), "test"), {
+  assert.throws(() => stepTable.register(game, /** @type {any} */ (handlers), "test", stepRunner.VOCABULARY), {
     message: "test step handlers are missing: saveAs, reclaimFile",
+  });
+}
+
+{
+  // A kind core's table uses that the runner lacks fails registration, naming the kind and the step.
+  const game = await loadGame();
+  const handlers = handlersFor(game.getStepTable());
+  const vocabulary = { args: stepRunner.VOCABULARY.args.filter((arg) => arg !== "difficulty"), answers: stepRunner.VOCABULARY.answers };
+  assert.throws(() => stepTable.register(game, /** @type {any} */ (handlers), "test", vocabulary), {
+    message: "the step runner does not know: arg difficulty (generate_game)",
   });
 }
 

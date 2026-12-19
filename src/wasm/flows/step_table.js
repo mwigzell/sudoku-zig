@@ -7,6 +7,9 @@
 /** @typedef {import("../types").StepTableEntry} StepTableEntry */
 /** @typedef {import("../types").FlowHandlers} FlowHandlers */
 
+/** The table `answer` of a step that ends the flow: no handler method must exist, and nothing answers core. */
+export const ANSWER_END = "end";
+
 /** Core's table with its entries by step name, read once per game. */
 /** @typedef {{ table: StepTable, byStep: Map<string, StepTableEntry> }} IndexedTable */
 
@@ -38,15 +41,26 @@ export function entryFor(game, step) {
 
 /**
  * The one place a platform's handlers are checked against core's table: every method the table names
- * must be a function. Throws a sentence naming the platform and each missing method, so the boot error
- * and the log say what to add.
+ * must be a function, and every `arg` and `answer` kind it uses must be one the runner knows. Throws a
+ * sentence naming the platform and each missing method or unknown kind, so the boot error and the log
+ * say what to add.
  * @param {GameApi} game
  * @param {FlowHandlers} handlers
  * @param {string} platform the platform's name, for the reason
+ * @param {{ args: string[], answers: string[] }} vocabulary the kinds the step runner can carry out
  * @returns {FlowHandlers} `handlers`, unchanged
  */
-export function register(game, handlers, platform) {
-  const methods = indexedFor(game).table.steps.map((entry) => entry.method);
+export function register(game, handlers, platform, vocabulary) {
+  const steps = indexedFor(game).table.steps;
+  const unknown = steps.flatMap((entry) => [
+    ...(vocabulary.args.includes(entry.arg) ? [] : [`arg ${entry.arg} (${entry.step})`]),
+    ...(vocabulary.answers.includes(entry.answer) ? [] : [`answer ${entry.answer} (${entry.step})`]),
+  ]);
+  if (unknown.length > 0) throw new Error(`the step runner does not know: ${unknown.join(", ")}`);
+  // A step that ends the flow needs no method: the platform may listen for it (`showStatus`) or not.
+  const methods = indexedFor(game)
+    .table.steps.filter((entry) => entry.answer !== ANSWER_END)
+    .map((entry) => entry.method);
   const record = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (handlers));
   const missing = methods.filter((method) => typeof record[method] !== "function");
   if (missing.length > 0) throw new Error(`${platform} step handlers are missing: ${missing.join(", ")}`);

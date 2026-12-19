@@ -83,7 +83,7 @@ async function bookmarkGame() {
   assert.equal(JSON.stringify(session.state.cells), atStart);
 
   // ── any position, move 0 included, can be pinned; core names the move ──
-  assert.equal((await runMenu("bookmark").done).kind, stepRunner.STEP_DONE);
+  assert.equal((await runMenu("bookmark").done).kind, stepRunner.OUTCOME_DONE);
   assert.equal(status.textContent, fillText(coreText.BOOKMARK_SET_FMT, 0));
   const atBookmark = JSON.stringify(session.state.cells);
   assert.equal(session.legend.rewind, false, "a bookmark at the pointer leaves nothing to rewind to");
@@ -93,7 +93,7 @@ async function bookmarkGame() {
   assert.equal(JSON.stringify(session.state.cells), atBookmark);
 
   // ── a fill and a pencil mark put the bookmark behind the pointer ──
-  assert.equal((await move({ action: "fill", row: 0, col: 2, digit: 4 })).kind, stepRunner.STEP_DONE);
+  assert.equal((await move({ action: "fill", row: 0, col: 2, digit: 4 })).kind, stepRunner.OUTCOME_DONE);
   await move({ action: "toggle_pencil_mode" });
   await move({ action: "fill", row: 0, col: 3, digit: 6 });
   assert.notEqual(session.state.cells[3].marks, 0, "the pinned board draws pencil marks");
@@ -117,7 +117,7 @@ async function bookmarkGame() {
   assert.equal(session.legend.redo, true);
 
   // ── Redo still replays the undone moves one at a time ──
-  assert.equal((await move({ action: "redo" })).kind, stepRunner.STEP_DONE);
+  assert.equal((await move({ action: "redo" })).kind, stepRunner.OUTCOME_DONE);
   assert.equal(session.state.cells[2].value, 4);
   assert.equal(session.state.cells[3].marks, 0, "only the first undone move is back");
   assert.equal(session.legend.redo, true);

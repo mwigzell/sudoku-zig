@@ -194,7 +194,7 @@ for (const [platform, makeSteps] of PLATFORMS) {
   };
   const session = { legend: { new: true }, state: game.getState() };
   const outcome = await stepRunner.runCommand(game, { action: "new", difficulty: "easy" }, makeSteps(game, session, { generatingModal: modal }));
-  assert.equal(outcome.kind, stepRunner.STEP_DONE, `${platform}: New finishes`);
+  assert.equal(outcome.kind, stepRunner.OUTCOME_DONE, `${platform}: New finishes`);
   assert.ok(reported.length > 0, `${platform}: core reported progress`);
   assert.ok(shownRows.length > 0, `${platform}: the dialog showed progress`);
   for (const row of shownRows) assert.ok(reported.includes(row), `${platform}: dialog row "${row}" is text core reported`);

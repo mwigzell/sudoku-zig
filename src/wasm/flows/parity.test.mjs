@@ -127,6 +127,13 @@ const STEP_DESCRIBERS = {
   describeGeneratedReady: (event, step) => Object.assign(event, { enabled: step.enabled }),
   describeShowGame: (event, step) =>
     Object.assign(event, { status: baseNamesIn(step.text) || null, file: baseName(step.file ?? null), loaded: step.loaded ? true : null }),
+  describeResolveDefaultTarget: () => {},
+  describeGenerateGame: (event, step) => Object.assign(event, { difficulty: step.difficulty }),
+  describeForgetLocator: (event, step) => Object.assign(event, { delete: step.delete }),
+  describePersistConfig: () => {},
+  describeCopyPuzzle: () => {},
+  describeShowStatus: (event, step) => Object.assign(event, { text: baseNamesIn(step.text) }),
+  describeDone: () => {},
 };
 
 /**
@@ -154,19 +161,8 @@ function describeStep(game, step) {
     STEP_DESCRIBERS[describerName(entry)](event, step);
     return event;
   }
-  switch (step.step) {
-    case stepRunner.STEP_GENERATE_GAME:
-      event.difficulty = step.difficulty;
-      break;
-    case stepRunner.STEP_FORGET_LOCATOR:
-      event.delete = step.delete;
-      break;
-    case stepRunner.STEP_SHOW_STATUS:
-      event.text = baseNamesIn(step.text);
-      break;
-    default:
-      if (step.ok === false) Object.assign(event, { step: STEP_FLOW_FAILED, error: step.error });
-  }
+  // Not a step: core ended the flow with a failure.
+  if (step.ok === false) Object.assign(event, { step: STEP_FLOW_FAILED, error: step.error });
   return event;
 }
 
@@ -739,13 +735,13 @@ function finalState(run, ui) {
 
 /** The scenario's own expectations, checked as the native run checks them. */
 function checkExpect(expect, events, world, run, final) {
-  const prompts = events.filter((e) => e.step === stepRunner.STEP_PROMPT_MESSAGE);
-  const offers = events.filter((e) => e.step === stepRunner.STEP_GENERATED_READY);
+  const prompts = events.filter((e) => e.step === "prompt_message");
+  const offers = events.filter((e) => e.step === "generated_ready");
   if (expect.questions !== undefined) assert.equal(prompts.filter((p) => p.buttons.length > 1).length + offers.length, expect.questions, "questions asked");
   if (expect.errors !== undefined) assert.equal(prompts.filter((p) => p.buttons.length === 1).length, expect.errors, "errors shown");
   if (expect.written) assert.deepEqual(world.written, expect.written, "files written");
   if (expect.forget !== undefined) {
-    const answers = events.filter((e) => e.step === stepRunner.STEP_FORGET_LOCATOR).map((e) => e.answer?.forgot ?? null);
+    const answers = events.filter((e) => e.step === "forget_locator").map((e) => e.answer?.forgot ?? null);
     assert.deepEqual(answers, [expect.forget], "what the forget answered");
   }
   for (const [key, want] of Object.entries(expect.settings ?? {})) assert.equal(world.settings?.[key], want, `stored ${key}`);

@@ -12,25 +12,9 @@ import * as stepTable from "./step_table.js";
 /** @typedef {import("../types").FlowOutcome} FlowOutcome */
 /** @typedef {import("../types").ExecAction} ExecAction */
 
-export const STEP_RESOLVE_DEFAULT_TARGET = "resolve_default_target";
-export const STEP_PROMPT_MESSAGE = "prompt_message";
-export const STEP_SAVE = "save";
-export const STEP_SAVE_AS = "save_as";
-export const STEP_AUTOSAVE = "autosave";
-export const STEP_EXPORT_PUZZLE = "export_puzzle";
-export const STEP_RECLAIM_FILE = "reclaim_file";
-export const STEP_COPY_PUZZLE = "copy_puzzle";
-export const STEP_PASTE_PUZZLE = "paste_puzzle";
-export const STEP_RESTORE = "restore";
-export const STEP_OPEN = "open";
-export const STEP_IMPORT_PUZZLE = "import_puzzle";
-export const STEP_SHOW_GAME = "show_game";
-export const STEP_GENERATE_GAME = "generate_game";
-export const STEP_GENERATED_READY = "generated_ready";
-export const STEP_FORGET_LOCATOR = "forget_locator";
-export const STEP_PERSIST_CONFIG = "persist_config";
-export const STEP_SHOW_STATUS = "show_status";
-export const STEP_DONE = "done";
+/** The `FlowOutcome.kind` values: a flow ends on the step that ends it (`end` rows of core's table). */
+export const OUTCOME_SHOW_STATUS = "show_status";
+export const OUTCOME_DONE = "done";
 
 export const FLOW_STARTUP = "startup";
 
@@ -139,7 +123,7 @@ function readAnswer(game, result) {
 }
 
 /** The fields a table step can carry for its handler's argument. */
-/** @typedef {{ target?: import("../types").SaveHandle, replace?: boolean, name?: string, path?: string | null }} TableStepFields */
+/** @typedef {{ target?: import("../types").SaveHandle, replace?: boolean, name?: string, path?: string | null, difficulty?: string, delete?: boolean, config?: import("../types").Config, text?: string }} TableStepFields */
 
 /**
  * What each table `arg` hands the handler method, and the name a result falls back to when the
@@ -156,6 +140,10 @@ const TABLE_ARGS = {
   path: (step) => ({ args: [step.path], name: null }),
   optional_path: (step) => ({ args: [step.path ?? null], name: null }),
   none: () => ({ args: [], name: null }),
+  difficulty: (step) => ({ args: [step.difficulty], name: null }),
+  forget: (step) => ({ args: [{ path: step.path, delete: step.delete === true }], name: null }),
+  config: (step) => ({ args: [step.config], name: null }),
+  text: (step) => ({ args: [step.text], name: null }),
 };
 
 /**
@@ -170,6 +158,22 @@ const TABLE_ANSWERS = {
   read: { settled: true, answer: (game, result) => readAnswer(game, result) },
   pressed: { settled: false, answer: (game, result) => game.flowNext({ input: INPUT_PRESSED, index: result }) },
   ack: { settled: false, answer: (game) => game.flowNext({ input: INPUT_ACK }) },
+  default_target: { settled: false, answer: (game, result) => game.flowNext({ input: INPUT_DEFAULT_TARGET, target: result }) },
+  generated: { settled: true, answer: (game, result) => game.flowNext(generatedInput(result)) },
+  // Core owns the outcome: a refusal ends the flow on core's sentence, any other failure is logged.
+  // A handler that answers nothing reads as a failure with no reason (forgotInput tolerates undefined).
+  forgot: { settled: true, answer: (game, result) => game.flowNext(forgotInput(result)) },
+  persisted: { settled: true, answer: (game, result) => game.flowNext(persistedInput(result)) },
+  copied: { settled: true, answer: (game, result) => game.flowNext(outcomeInput(INPUT_COPIED, result)) },
+};
+
+/**
+ * The `arg` and `answer` kinds this runner can carry out, for `register` to check core's table against:
+ * a kind core adds that the page lacks fails the boot with its name, not a flow later.
+ */
+export const VOCABULARY = {
+  args: Object.keys(TABLE_ARGS),
+  answers: [...Object.keys(TABLE_ANSWERS), stepTable.ANSWER_END],
 };
 
 /**
@@ -286,6 +290,21 @@ function failFlow(game, handlers, reason) {
 }
 
 /**
+ * A step that ends the flow: its handler method (if the platform has one) sees what the step carries,
+ * and the outcome names the step.
+ * @param {FlowHandlers} handlers
+ * @param {import("../types").StepTableEntry} entry
+ * @param {FlowStep} step
+ * @returns {FlowOutcome}
+ */
+function endFlow(handlers, entry, step) {
+  const { args } = TABLE_ARGS[entry.arg](/** @type {TableStepFields} */ (/** @type {unknown} */ (step)));
+  const method = /** @type {((...args: unknown[]) => unknown) | undefined} */ (/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (handlers))[entry.method]);
+  method?.apply(handlers, args);
+  return /** @type {FlowOutcome} */ ({ kind: entry.step, ...(entry.arg === "text" ? { text: args[0] } : {}) });
+}
+
+/**
  * @param {GameApi} game
  * @param {FlowStep} first
  * @param {FlowHandlers} handlers
@@ -295,44 +314,12 @@ async function stepThrough(game, first, handlers) {
   let step = first;
   while (true) {
     if ("ok" in step && step.ok === false) return failFlow(game, handlers, step.error ?? NO_REASON);
-    // A step core's table covers is carried out through the table; the switch below handles the rest.
+    // Every step core issues has a row in core's table; one without is core and page out of step.
     const entry = stepTable.entryFor(game, /** @type {string} */ (step.step));
-    if (entry) {
-      step = await answerFromTable(game, handlers, entry, step);
-      continue;
+    if (!entry) {
+      return failFlow(game, handlers, `${UNKNOWN_STEP_PREFIX}${/** @type {{ step: string }} */ (/** @type {unknown} */ (step)).step}`);
     }
-    switch (step.step) {
-      case STEP_RESOLVE_DEFAULT_TARGET:
-        step = game.flowNext({ input: INPUT_DEFAULT_TARGET, target: await handlers.resolveDefaultTarget() });
-        break;
-      case STEP_COPY_PUZZLE:
-        step = game.flowNext(outcomeInput(INPUT_COPIED, await settle(() => handlers.copyPuzzle())));
-        break;
-      case STEP_GENERATE_GAME: {
-        const difficulty = step.difficulty;
-        step = game.flowNext(generatedInput(await settle(() => handlers.generateGame(difficulty))));
-        break;
-      }
-      case STEP_FORGET_LOCATOR: {
-        const forget = { path: step.path, delete: step.delete === true };
-        // Core owns the outcome: a refusal ends the flow on core's sentence, any other failure is logged.
-        // A handler that answers nothing reads as a failure with no reason (forgotInput tolerates undefined).
-        const answer = /** @type {import("../types").PointerWriteResult} */ (await settle(() => handlers.forgetLocator(forget)));
-        step = game.flowNext(forgotInput(answer));
-        break;
-      }
-      case STEP_PERSIST_CONFIG: {
-        const config = step.config;
-        step = game.flowNext(persistedInput(await settle(() => handlers.persistConfig(config))));
-        break;
-      }
-      case STEP_SHOW_STATUS:
-        handlers.showStatus?.(step.text);
-        return { kind: STEP_SHOW_STATUS, text: step.text };
-      case STEP_DONE:
-        return { kind: STEP_DONE };
-      default:
-        return failFlow(game, handlers, `${UNKNOWN_STEP_PREFIX}${/** @type {{ step: string }} */ (/** @type {unknown} */ (step)).step}`);
-    }
+    if (entry.answer === stepTable.ANSWER_END) return endFlow(handlers, entry, step);
+    step = await answerFromTable(game, handlers, entry, step);
   }
 }
