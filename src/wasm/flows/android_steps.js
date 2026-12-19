@@ -87,8 +87,22 @@ export function androidSteps(game, session, bridge, options = {}) {
     if (out?.ok === true && typeof out.base64 === "string") return { ok: true, bytes: base64ToBytes(out.base64) };
     return null;
   };
+  /** @type {import("../types").SaveStore} */
+  const store = {
+    folder: FOLDER.DATA_DIR,
+    // The file the target names, else (autosave only) the default visible file; either may be one this install may not write.
+    fileExists: (kind, write) =>
+      bridge.targetFileExists(write.target) || (kind === "autosave" && bridge.defaultFileExists(write.target.locator)),
+    writeUserFile: async (kind, bytes, write) => {
+      const name = write.target.locator;
+      const base64 = bytesToBase64(bytes);
+      const wrote = kind === "autosave" ? bridge.autosave(base64, name, write.target) : bridge.save(base64, name, write.target);
+      return bridgeWrote(await wrote, name);
+    },
+  };
   const ctx = steps.stepContext(game, session, {
     ...options,
+    store,
     readFile: (kind) => readThroughBridge(() => (kind === "import" ? bridge.importPuzzle() : bridge.open(game.getCurrentTarget()))),
     exportText: exportThroughBridge,
     readCurrent: readCurrentThroughBridge,
@@ -122,25 +136,9 @@ export function androidSteps(game, session, bridge, options = {}) {
   return {
     ...shared,
     /** @param {GameWrite} write */
-    save: (write) => {
-      const name = write.target.locator;
-      if (!write.replace && bridge.targetFileExists(write.target)) return steps.EXISTS;
-      return writeThroughBridge((b64) => bridge.save(b64, name, write.target), name);
-    },
-    /** @param {GameWrite} write */
     saveAs: (write) => {
       const name = write.target.locator;
       return writeThroughBridge((b64) => bridge.saveAs(b64, name, game.getCurrentTarget()), name);
-    },
-    /**
-     * The file the target names, else the default visible file; either may be one this install may not write (`taken`).
-     * @param {GameWrite} write
-     */
-    autosave: (write) => {
-      const name = write.target.locator;
-      const exists = bridge.targetFileExists(write.target) || bridge.defaultFileExists(name);
-      if (!write.replace && exists) return steps.EXISTS;
-      return writeThroughBridge((b64) => bridge.autosave(b64, name, write.target), name);
     },
     reclaimFile: () => {
       const name = game.getCoreText().DEFAULT_SAVE_FILE;

@@ -47,8 +47,18 @@ export function stepContext(game, session, options = {}) {
     readCurrent: options.readCurrent,
     // No browser default: a platform that forgets this hook fails loudly instead of running browser code.
     readFile: options.readFile ?? missingReadFile,
+    store: options.store ?? missingStore,
   };
 }
+
+/** The `store` hook of a platform that supplied none: every use fails loudly. */
+const missingStore = {
+  /** @returns {import("../types").Folder} */
+  get folder() {
+    throw new Error("no store hook for this platform");
+  },
+  fileExists: () => Promise.reject(new Error("no store hook for this platform")),
+};
 
 /** The `readFile` hook of a platform that supplied none. */
 function missingReadFile() {
@@ -113,7 +123,18 @@ export async function writeGame(ctx, writeUserFile, name, { folder }) {
  * @returns {import("../types").SharedHandlers}
  */
 export function sharedSteps(ctx) {
-  const { game, session, win, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, download, exportText, readCurrent, readFile } = ctx;
+  const { game, session, win, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, download, exportText, readCurrent, readFile, store } = ctx;
+  /**
+   * Save and autosave: ask the store whether the file exists, then write through it.
+   * @param {import("../types").SaveKind} kind
+   * @returns {(write: import("../types").GameWrite) => Promise<import("../types").WriteResult>}
+   */
+  const writeHandle = (kind) => async (write) => {
+    if (!write.replace && (await store.fileExists(kind, write))) return EXISTS;
+    const userFile = store.writeUserFile;
+    const writeUserFile = userFile ? (/** @type {Uint8Array} */ bytes) => userFile(kind, bytes, write) : null;
+    return writeGame(ctx, writeUserFile, write.target.locator, { folder: store.folder });
+  };
   return {
     // The default file's name is core's constant, never the current file's name.
     resolveDefaultTarget: () => saveHandle.init(game.getCoreText().DEFAULT_SAVE_FILE, true),
@@ -125,6 +146,8 @@ export function sharedSteps(ctx) {
       return saved.ok ? { ok: true, name: saved.filename } : saved;
     },
     // Open and Import read the player's file once; where the bytes come from is the platform's hook.
+    save: writeHandle("save"),
+    autosave: writeHandle("autosave"),
     open: () => readFile("open"),
     importPuzzle: () => readFile("import"),
     copyPuzzle: () => clipboardMod.startCopyPuzzleOnClick(game, { clipboard, doc }),

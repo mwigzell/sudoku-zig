@@ -23,6 +23,19 @@ const LOG_SCOPE = "file";
 const NO_RECLAIM_REASON = "reclaim_file: browser writes never answer taken";
 
 /**
+ * The browser's save store: the host's current file is the file, so there is no user-file write, and
+ * the check asks the host.
+ * @param {typeof fetch} fetchFn
+ * @returns {import("../types").SaveStore}
+ */
+function browserStore(fetchFn) {
+  return {
+    folder: FOLDER.DEFAULT,
+    fileExists: (_kind, write) => hostApi.hostCurrentFileExists(write.target.locator, fetchFn),
+  };
+}
+
+/**
  * The browser's `readFile` hook: pick a file once; a browser holds no path, so nothing is bound to it.
  * @param {import("../types").StepContext["pick"]} pick
  * @returns {NonNullable<StepsOptions["readFile"]>}
@@ -45,7 +58,8 @@ function readBrowserFile(pick) {
  */
 export function webSteps(game, session, options = {}) {
   const base = steps.stepContext(game, session, options);
-  const ctx = { ...base, readFile: options.readFile ?? readBrowserFile(base.pick) };
+  const store = options.store ?? browserStore(base.fetchFn);
+  const ctx = { ...base, store, readFile: options.readFile ?? readBrowserFile(base.pick) };
   const shared = steps.sharedSteps(ctx);
   /**
    * Save As: write the player's file once. The answer names the file; a browser holds no path, so
@@ -62,22 +76,9 @@ export function webSteps(game, session, options = {}) {
     return { ok: true, name: saved.filename };
   };
 
-  /**
-   * Save and autosave: one write through the host to the handle's file; never a picker.
-   * @param {GameWrite} write
-   * @returns {Promise<WriteResult>}
-   */
-  const writeHandle = async (write) => {
-    const name = write.target.locator;
-    if (!write.replace && (await hostApi.hostCurrentFileExists(name, ctx.fetchFn))) return steps.EXISTS;
-    return steps.writeGame(ctx, null, name, { folder: FOLDER.DEFAULT });
-  };
-
   return {
     ...shared,
-    save: writeHandle,
     saveAs,
-    autosave: writeHandle,
     reclaimFile: () => ({ ok: false, error: NO_RECLAIM_REASON }),
   };
 }

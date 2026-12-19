@@ -71,15 +71,26 @@ export type StepsOptions = {
   download?: (bytes: Uint8Array, filename: string) => unknown;
   pick?: (options?: Parameters<typeof import("./files.js").pickBytes>[1]) => Promise<PickResult>;
   exportText?: typeof import("./files.js").persistPuzzleText;
+  /** Where Save and autosave write; see `SaveStore`. */
+  store?: SaveStore;
   /** Read the player's file once for the Open or Import step; each platform has its own picker. */
   readFile?: (kind: ReadFileKind) => Promise<PickResult>;
   /** Read the file the platform holds as current; null when it has none, so Restore uses the host's copy. */
   readCurrent?: () => Promise<PickResult | null>;
 };
+/** Which write a store sees: a Save or an autosave. */
+export type SaveKind = "save" | "autosave";
+/** Where Save and autosave go on a platform: `fileExists` backs the replace question; `writeUserFile`, when present, writes the player's file before the host copy; `folder` tells the host which folder the file sits in. */
+export type SaveStore = {
+  folder: Folder;
+  fileExists: (kind: SaveKind, write: GameWrite) => boolean | Promise<boolean>;
+  writeUserFile?: (kind: SaveKind, bytes: Uint8Array, write: GameWrite) => Promise<WriteResult>;
+};
 /** Which player's file a `readFile` hook reads: a saved game (Open) or a puzzle text (Import). */
 export type ReadFileKind = "open" | "import";
 /** `StepsOptions` with every hook resolved, as the handlers use it. */
-export type StepContext = Required<Omit<StepsOptions, "generatingModal" | "genWorker" | "readCurrent" | "readFile">> & {
+export type StepContext = Required<Omit<StepsOptions, "generatingModal" | "genWorker" | "readCurrent" | "readFile" | "store">> & {
+  store: SaveStore;
   readFile: NonNullable<StepsOptions["readFile"]>;
   readCurrent?: StepsOptions["readCurrent"];
   game: GameApi;
@@ -284,6 +295,8 @@ export type SharedHandlers = Pick<
   | "pastePuzzle"
   | "open"
   | "importPuzzle"
+  | "save"
+  | "autosave"
   | "restore"
   | "showGame"
   | "generateGame"
