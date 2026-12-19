@@ -23,13 +23,29 @@ const LOG_SCOPE = "file";
 const NO_RECLAIM_REASON = "reclaim_file: browser writes never answer taken";
 
 /**
+ * The browser's `readFile` hook: pick a file once; a browser holds no path, so nothing is bound to it.
+ * @param {import("../types").StepContext["pick"]} pick
+ * @returns {NonNullable<StepsOptions["readFile"]>}
+ */
+function readBrowserFile(pick) {
+  return async (kind) => {
+    if (kind === "import") return pick({ types: files.puzzleTextPickerTypes, accept: files.PUZZLE_TEXT_ACCEPT });
+    const picked = await pick();
+    if (!picked.ok) return picked;
+    clientLog.clientLog(LOG_SCOPE, "info", "saved_game_imported", { name: picked.name ?? null, bytes: picked.bytes.length });
+    return picked;
+  };
+}
+
+/**
  * @param {GameApi} game
  * @param {WebSession} session
  * @param {StepsOptions} [options]
  * @returns {FlowHandlers}
  */
 export function webSteps(game, session, options = {}) {
-  const ctx = steps.stepContext(game, session, options);
+  const base = steps.stepContext(game, session, options);
+  const ctx = { ...base, readFile: options.readFile ?? readBrowserFile(base.pick) };
   const shared = steps.sharedSteps(ctx);
   /**
    * Save As: write the player's file once. The answer names the file; a browser holds no path, so
@@ -63,13 +79,5 @@ export function webSteps(game, session, options = {}) {
     saveAs,
     autosave: writeHandle,
     reclaimFile: () => ({ ok: false, error: NO_RECLAIM_REASON }),
-    /** Open: read the player's file once; a browser holds no path, so nothing is bound to it. */
-    open: async () => {
-      const picked = await ctx.pick();
-      if (!picked.ok) return picked;
-      clientLog.clientLog(LOG_SCOPE, "info", "saved_game_imported", { name: picked.name ?? null, bytes: picked.bytes.length });
-      return picked;
-    },
-    importPuzzle: () => ctx.pick({ types: files.puzzleTextPickerTypes, accept: files.PUZZLE_TEXT_ACCEPT }),
   };
 }

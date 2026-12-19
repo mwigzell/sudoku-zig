@@ -71,11 +71,16 @@ export type StepsOptions = {
   download?: (bytes: Uint8Array, filename: string) => unknown;
   pick?: (options?: Parameters<typeof import("./files.js").pickBytes>[1]) => Promise<PickResult>;
   exportText?: typeof import("./files.js").persistPuzzleText;
+  /** Read the player's file once for the Open or Import step; each platform has its own picker. */
+  readFile?: (kind: ReadFileKind) => Promise<PickResult>;
   /** Read the file the platform holds as current; null when it has none, so Restore uses the host's copy. */
   readCurrent?: () => Promise<PickResult | null>;
 };
+/** Which player's file a `readFile` hook reads: a saved game (Open) or a puzzle text (Import). */
+export type ReadFileKind = "open" | "import";
 /** `StepsOptions` with every hook resolved, as the handlers use it. */
-export type StepContext = Required<Omit<StepsOptions, "generatingModal" | "genWorker" | "readCurrent">> & {
+export type StepContext = Required<Omit<StepsOptions, "generatingModal" | "genWorker" | "readCurrent" | "readFile">> & {
+  readFile: NonNullable<StepsOptions["readFile"]>;
   readCurrent?: StepsOptions["readCurrent"];
   game: GameApi;
   session: WebSession;
@@ -277,6 +282,8 @@ export type SharedHandlers = Pick<
   | "exportPuzzle"
   | "copyPuzzle"
   | "pastePuzzle"
+  | "open"
+  | "importPuzzle"
   | "restore"
   | "showGame"
   | "generateGame"

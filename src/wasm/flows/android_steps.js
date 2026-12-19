@@ -89,6 +89,7 @@ export function androidSteps(game, session, bridge, options = {}) {
   };
   const ctx = steps.stepContext(game, session, {
     ...options,
+    readFile: (kind) => readThroughBridge(() => (kind === "import" ? bridge.importPuzzle() : bridge.open(game.getCurrentTarget()))),
     exportText: exportThroughBridge,
     readCurrent: readCurrentThroughBridge,
   });
@@ -145,7 +146,5 @@ export function androidSteps(game, session, bridge, options = {}) {
       const name = game.getCoreText().DEFAULT_SAVE_FILE;
       return writeThroughBridge((b64) => bridge.reclaimFile(b64), name);
     },
-    open: () => readThroughBridge(() => bridge.open(game.getCurrentTarget())),
-    importPuzzle: () => readThroughBridge(() => bridge.importPuzzle()),
   };
 }

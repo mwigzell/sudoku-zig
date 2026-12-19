@@ -45,7 +45,14 @@ export function stepContext(game, session, options = {}) {
     pick: options.pick ?? ((opts) => files.pickBytes(doc, opts)),
     exportText: options.exportText ?? files.persistPuzzleText,
     readCurrent: options.readCurrent,
+    // No browser default: a platform that forgets this hook fails loudly instead of running browser code.
+    readFile: options.readFile ?? missingReadFile,
   };
+}
+
+/** The `readFile` hook of a platform that supplied none. */
+function missingReadFile() {
+  return Promise.reject(new Error("no readFile hook for this platform"));
 }
 
 /**
@@ -106,7 +113,7 @@ export async function writeGame(ctx, writeUserFile, name, { folder }) {
  * @returns {import("../types").SharedHandlers}
  */
 export function sharedSteps(ctx) {
-  const { game, session, win, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, download, exportText, readCurrent } = ctx;
+  const { game, session, win, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, download, exportText, readCurrent, readFile } = ctx;
   return {
     // The default file's name is core's constant, never the current file's name.
     resolveDefaultTarget: () => saveHandle.init(game.getCoreText().DEFAULT_SAVE_FILE, true),
@@ -117,6 +124,9 @@ export function sharedSteps(ctx) {
       const saved = await exportText(exported.bytes, name, { win, download });
       return saved.ok ? { ok: true, name: saved.filename } : saved;
     },
+    // Open and Import read the player's file once; where the bytes come from is the platform's hook.
+    open: () => readFile("open"),
+    importPuzzle: () => readFile("import"),
     copyPuzzle: () => clipboardMod.startCopyPuzzleOnClick(game, { clipboard, doc }),
     pastePuzzle: async () => {
       const read = await clipboardMod.readClipboardText({ clipboard });
