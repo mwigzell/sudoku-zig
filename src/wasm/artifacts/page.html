@@ -98,9 +98,9 @@
       /* Key rows in the portrait pad (15 keys in 5 columns): the pad's height is this many rows and gaps. */
       --pad-rows-portrait: 3;
       /* The menubar's icon buttons (hamburger, gear): size as a share of the board, within these limits in portrait. */
-      --menu-icon-ratio: 0.055;
-      --menu-icon-min: 1.25rem;
-      --menu-icon-max: 1.75rem;
+      --menu-icon-ratio: 0.065;
+      --menu-icon-min: 1.5rem;
+      --menu-icon-max: 2rem;
       /* The drawn icon's width as a share of the button's font-size: the hamburger takes no more width than its text
          did, so the menu titles still fit beside it at the landscape floor. The height stays 1em, the text's line box. */
       --menu-icon-width: 0.85em;
@@ -273,7 +273,8 @@
       /* Scales with the board, within the menubar height budget (--menu-block). */
       font-size: clamp(var(--menu-icon-min), calc(var(--board-size) * var(--menu-icon-ratio)), var(--menu-icon-max));
       line-height: 1;
-      padding: 0.5rem 0.875rem;
+      /* Less vertical padding than the icon gained: the bar stays --menu-block tall (2rem icon + 2 * 0.375rem). */
+      padding: 0.375rem 0.875rem;
       border: none;
       background: transparent;
       color: var(--status-fg);
@@ -1238,7 +1239,7 @@
         /* Pad key text in landscape: 0.7 of the board's digit size. */
         --pad-font-ratio: 0.056;
         /* The menubar's parts grow with the board here: icons without an upper limit, and the file label. */
-        --menu-icon-ratio: 0.075;
+        --menu-icon-ratio: 0.085;
         --menu-label-ratio: 0.03;
         --pad-min-width: calc(var(--board-size) * var(--pad-width-ratio));
         /* The height, not a width floor, limits the board here. */
@@ -1322,7 +1323,7 @@
       #menu-toggle,
       #settings-gear {
         font-size: max(var(--menu-icon-min), calc(var(--board-size) * var(--menu-icon-ratio)));
-        padding: 0.4em 0.5em;
+        padding: 0.3em 0.5em;
       }
 
       #current-file-desktop {
@@ -1426,7 +1427,7 @@
       </div>
       </div>
       <span id="current-file-desktop" aria-live="polite"></span>
-      <button type="button" id="settings-gear" aria-label="Settings"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.25 3.89L10.54 1.10L13.46 1.10L13.75 3.89L16.50 5.03L18.67 3.26L20.74 5.33L18.97 7.50L20.11 10.25L22.90 10.54L22.90 13.46L20.11 13.75L18.97 16.50L20.74 18.67L18.67 20.74L16.50 18.97L13.75 20.11L13.46 22.90L10.54 22.90L10.25 20.11L7.50 18.97L5.33 20.74L3.26 18.67L5.03 16.50L3.89 13.75L1.10 13.46L1.10 10.54L3.89 10.25L5.03 7.50L3.26 5.33L5.33 3.26L7.50 5.03Z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
+      <button type="button" id="settings-gear" aria-label="Settings"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.53 4.81L9.94 1.40L14.06 1.40L14.47 4.81L16.99 6.26L20.15 4.91L22.21 8.48L19.46 10.55L19.46 13.45L22.21 15.52L20.15 19.09L16.99 17.74L14.47 19.19L14.06 22.60L9.94 22.60L9.53 19.19L7.01 17.74L3.85 19.09L1.79 15.52L4.54 13.45L4.54 10.55L1.79 8.48L3.85 4.91L7.01 6.26Z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
     </nav>
     <div id="game-shell">
       <div id="play-area">
