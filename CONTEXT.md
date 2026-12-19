@@ -174,7 +174,17 @@ _Avoid_: generic steps told apart by a flag; a handler set per flow; bare "step"
 A **Step** qualified when the context could also mean an **Issue step**; prefer the bare word in core documentation and the qualified one in harness documentation.
 
 **Answer**:
-What the platform reports back after a step (`Input`): the result, or a failure with a reason for the log. Writes answer `wrote` (`ok`, `exists`, `cancelled`, `taken`, `failed`); `restore`, `open`, `import_puzzle` and `paste_puzzle` share one `read` answer (bytes and an optional name, `cancelled`, or `failed`). `prompt_message` answers `pressed`, the index of the button. `forget_current_file` answers `forgot`: `forgotten`, or `refused` with the settings refusal core keeps (`settings_unreadable` / `settings_unwritable`), or `failed` with a reason — a store error that is no refusal, or an adapter's own failure. The startup flow logs a `failed` reason once and ends on core's generic failure sentence, because no settings repair is true of it.
+What the platform reports back after a step (`Input`): the result, or a failure with a reason for the log. Each step's answer kind is its `answer` in the **Step table**; a step that ends the flow (`show_status`, `done`) has none. Writes answer `wrote` (`ok`, `exists`, `cancelled`, `taken`, `failed`); `restore`, `open`, `import_puzzle` and `paste_puzzle` share one `read` answer (bytes and an optional name, `cancelled`, or `failed`). `prompt_message` answers `pressed`, the index of the button. `forget_current_file` answers `forgot`: `forgotten`, or `refused` with the settings refusal core keeps (`settings_unreadable` / `settings_unwritable`), or `failed` with a reason — a store error that is no refusal, or an adapter's own failure. The startup flow logs a `failed` reason once and ends on core's generic failure sentence, because no settings repair is true of it.
+
+**Step handler**:
+The interface a platform implements to carry out **Steps**: one method per step, checked at compile time on native and at registration on the page. A visitor over `Step`; the engine that walks the steps names none (`src/core/flow/step_handler.zig`, `docs/step-handler.md`).
+_Avoid_: a handler set per flow; a switch over step names outside the table
+
+**Step table**:
+Core's one list of steps (`METHODS`): per step, the handler method, what it receives (`arg`) and how its result answers core (`answer`). Drives dispatch and the checks, and is served to the page as JSON (`getStepTable`).
+
+**Describer**:
+The second interface over steps, implemented by each parity recorder: one method per step that writes what the step carries into the transcript. Native and web describe independently.
 
 **Adapter**:
 The platform code that carries out steps: native `Storage` and renderer; on web `flows/web_steps.js`, on Android `flows/android_steps.js` over the Java file bridge, both built on `flows/steps.js` and run by `step_runner.js`. It does mechanics only and decides nothing.

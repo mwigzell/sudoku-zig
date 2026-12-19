@@ -1,6 +1,7 @@
 // The step-handler interface: one method per step, checked at compile time for each
 // implementer; `dispatch` turns a step into the call and the call's answer into the `Input`.
 // `METHODS` is the one list: it drives the checks, the dispatch and the table served to the page.
+// Field by field, with the kinds and the recipe for a new step: docs/step-handler.md.
 const std = @import("std");
 const step_mod = @import("step.zig");
 

@@ -1,6 +1,6 @@
 # Flow steps
 
-The operations a core flow asks a platform to do. The rules for steps are ADR-0016 and ADR-0017; the code definition is `Step` in `src/core/flow/step.zig`. The terms **Flow**, **Step** and **Answer** are defined in `CONTEXT.md`. How a command runs through a flow on each front end, with diagrams, is `docs/command-flow.md`.
+The operations a core flow asks a platform to do. The rules for steps are ADR-0016 and ADR-0017; the code definition is `Step` in `src/core/flow/step.zig`. The terms **Flow**, **Step** and **Answer** are defined in `CONTEXT.md`. How a command runs through a flow on each front end, with diagrams, is `docs/command-flow.md`. How a platform carries a step out (the step handler and the step table) is `docs/step-handler.md`.
 
 | Step | The platform… |
 |---|---|
