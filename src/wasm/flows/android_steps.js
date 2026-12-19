@@ -67,7 +67,18 @@ function bridgeWrote(out, name) {
  * @returns {FlowHandlers}
  */
 export function androidSteps(game, session, bridge, options = {}) {
-  const ctx = steps.stepContext(game, session, options);
+  /**
+   * The shared Export's write primitive: the bridge writes the file, not the browser picker.
+   * @param {Uint8Array} bytes
+   * @param {string} name
+   * @returns {ReturnType<typeof import("../files.js").persistPuzzleText>}
+   */
+  const exportThroughBridge = async (bytes, name) => {
+    const wrote = bridgeWrote(await bridge.exportPuzzle(bytesToBase64(bytes), name), name);
+    if (wrote.ok === true) return { ok: true, filename: wrote.name ?? name };
+    return { ok: false, cancelled: wrote.cancelled, error: wrote.error };
+  };
+  const ctx = steps.stepContext(game, session, { ...options, exportText: exportThroughBridge });
   /**
    * Write the saved game through `call` and keep the restore copy.
    * @param {(base64: string) => AndroidBridgeResult | Promise<AndroidBridgeResult>} call
@@ -130,12 +141,6 @@ export function androidSteps(game, session, bridge, options = {}) {
     reclaimFile: () => {
       const name = game.getCoreText().DEFAULT_SAVE_FILE;
       return writeThroughBridge((b64) => bridge.reclaimFile(b64), name);
-    },
-    /** @param {string} name */
-    exportPuzzle: async (name) => {
-      const exported = game.toPuzzle();
-      if (!exported.ok) return exported;
-      return bridgeWrote(await bridge.exportPuzzle(bytesToBase64(exported.bytes), name), name);
     },
     open: () => readThroughBridge(() => bridge.open(game.getCurrentTarget())),
     importPuzzle: () => readThroughBridge(() => bridge.importPuzzle()),
