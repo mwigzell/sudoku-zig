@@ -31,6 +31,7 @@
       --given-fg-lit: #ffffff;
       --player-fg-lit: #c4e4ff;
       --conflict-bg: #3a1f24;
+      --hilight-bg: #3b3820;
       --overlay-bg: rgb(27 32 40);
       --overlay-border: rgb(86 97 113);
       --overlay-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
@@ -160,6 +161,7 @@
       --given-fg-lit: #000000;
       --player-fg-lit: #1a3fa8;
       --conflict-bg: #fef2f2;
+      --hilight-bg: #fdf0b4;
       --overlay-bg: rgb(244 247 252);
       --overlay-border: rgb(141 155 176);
       --overlay-shadow: 0 14px 40px rgba(17, 24, 39, 0.2);
@@ -1087,6 +1089,19 @@
 
     .cell.conflict {
       background: var(--conflict-bg);
+    }
+
+    /* Hilight Digit: a tint under the region shade, selection ring and conflict, and the lit digit levels. */
+    .cell.hilight:not(.conflict) {
+      background: var(--hilight-bg);
+    }
+
+    .cell.hilight.given {
+      color: var(--given-fg-lit);
+    }
+
+    .cell.hilight.player {
+      color: var(--player-fg-lit);
     }
 
     .cell.region:not(.conflict) {

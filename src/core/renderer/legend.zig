@@ -74,6 +74,9 @@ pub const Legend = struct {
             names[count] = command.getName(.rewind);
             count += 1;
         }
+        // Digit is always offered: hilighting a digit works on any board.
+        names[count] = command.getName(.hilight_digit);
+        count += 1;
         if (self.menu) {
             names[count] = command.getName(.menu);
             count += 1;
@@ -127,11 +130,12 @@ test "getNames: main line offers menu not session commands" {
         .new = true,
         .save_as = true,
     }).getNames(&names);
-    try std.testing.expectEqual(@as(usize, 7), count);
+    try std.testing.expectEqual(@as(usize, 8), count);
     try std.testing.expectEqualStrings("Pencil", names[1]);
     try std.testing.expectEqualStrings("Hint", names[3]);
     try std.testing.expectEqualStrings("Bookmark", names[5]);
-    try std.testing.expectEqualStrings("Menu", names[6]);
+    try std.testing.expectEqualStrings("Digit", names[6]);
+    try std.testing.expectEqualStrings("Menu", names[7]);
 }
 
 test "getNames: Bookmark is always offered, Rewind only when it can act" {

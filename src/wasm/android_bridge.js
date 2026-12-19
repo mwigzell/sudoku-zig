@@ -80,6 +80,7 @@
     setSystemBars: (themeName) => native.setSystemBars(String(themeName || "dark")),
     // The one wrapper that passes a boolean: the Java method takes a boolean, not a string.
     setSystemBarsHidden: (hidden) => /** @type {any} */ (bridge).setSystemBarsHidden(hidden === true),
+    hapticLongPress: () => native.hapticLongPress(),
     notifyWebBootReady: () => native.notifyWebBootReady(),
     bootFailedText: () => text(native.bootFailedText()),
   };

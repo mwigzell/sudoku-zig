@@ -16,6 +16,8 @@ export type ExecAction =
   | { action: "hint"; row?: number; col?: number }
   | { action: "select"; row: number; col: number }
   | { action: "deselect" }
+  | { action: "hilight_digit"; row: number; col: number }
+  | { action: "clear_hilight_digit" }
   | { action: "set_config"; field: string; value: boolean | string }
   | { action: "toggle_pencil_mode" }
   | { action: "new"; difficulty?: string }
@@ -174,6 +176,8 @@ export type CellSnapshot = {
   clearable: boolean;
   fillable: boolean;
   marks: number;
+  /** Core's Hilight Digit rule: the cell holds the hilighted digit. */
+  hilight: boolean;
 };
 
 /** The Config as core writes it to `config.json`: one entry per config table row, on/off as a boolean, a choice by name. */
@@ -232,6 +236,8 @@ export type FlowStep =
       config: Config;
       cell?: { row: number; col: number };
       loaded?: true;
+      /** Core's reply to `hilight_digit`: a digit is now hilighted; Android buzzes on it. */
+      hilighted?: true;
     }
   | { step: "generate_game"; difficulty: string }
   | GeneratedReadyStep
@@ -346,6 +352,8 @@ export type AndroidFileBridge = {
   setSystemBars: (themeName: string) => void;
   /** Hide or show the status and navigation bars; the player can still swipe them in briefly. */
   setSystemBarsHidden: (hidden: boolean) => void;
+  /** Buzz the long-press haptic; the page calls it when core's reply says a digit was hilighted. */
+  hapticLongPress: () => void;
   notifyWebBootReady: () => void;
   /** The app's boot failure sentence; the page shows it instead of the browser's. */
   bootFailedText: () => string;

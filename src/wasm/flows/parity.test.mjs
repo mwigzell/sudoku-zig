@@ -675,6 +675,9 @@ async function runStep(run, world, ui, step) {
   // A tap on a cell, a tap on the selected cell, Esc and Edit → Deselect Cell all run `selectCell`.
   if (step.select) return board.selectCell(game, step.select, { boardEl: ui.boardEl, createElement, steps });
   if (step.deselect) return board.selectCell(game, null, { boardEl: ui.boardEl, createElement, steps });
+  // A long press hilights the cell's digit; a tap outside the board clears it (`clearHilight`).
+  if (step.hilight) return board.hilightCell(game, step.hilight, { boardEl: ui.boardEl, createElement, steps });
+  if (step.clear_hilight) return board.clearHilight(game, session, { boardEl: ui.boardEl, createElement, steps });
   // The pad's Pencil button runs `togglePencilMode`.
   if (step.toggle_pencil_mode) return run.marks.togglePencilMode();
   if (step.set_theme) {
@@ -699,6 +702,13 @@ function playKey(run, ui, at, key) {
   return outcome.done;
 }
 
+/** The indices (row * 9 + col) of the cells the page draws hilighted, or null when none. */
+function hilightedCells(state) {
+  const lit = [];
+  state.cells.forEach((c, i) => c.hilight && lit.push(i));
+  return lit.length ? lit : null;
+}
+
 /** The game once the steps are done, in the native transcript's terms. */
 function finalState(run, ui) {
   const { game, session } = run;
@@ -719,6 +729,7 @@ function finalState(run, ui) {
     // The page draws the selection and its region from the session's snapshot.
     selected: session.state.selected,
     region: session.state.region,
+    hilight: hilightedCells(session.state),
     is_pencil: session.state.is_pencil,
     config: {
       difficulty: config.difficulty,
@@ -766,6 +777,8 @@ function checkExpect(expect, events, world, run, final) {
   if (expect.nothing_selected) assert.equal(selected, null, "nothing selected");
   if (expect.is_pencil !== undefined) assert.equal(run.session.state.is_pencil, expect.is_pencil, "pencil mode");
   if (expect.region) assert.deepEqual(run.session.state.region, expect.region, "shaded region");
+  if (expect.hilight) assert.deepEqual(hilightedCells(run.session.state), expect.hilight, "hilighted cells");
+  if (expect.nothing_hilighted) assert.equal(hilightedCells(run.session.state), null, "nothing hilighted");
 }
 
 const isSolved = (state) => state.cells.every((c) => c.value !== 0 && !c.conflict);

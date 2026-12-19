@@ -55,6 +55,10 @@ pub const CommandTag = enum {
     toggle_pencil_mode,
     select,
     deselect,
+    /// Hilight every cell holding the digit at (row, col); a transient view, never saved.
+    hilight_digit,
+    /// Drop the hilight.
+    clear_hilight_digit,
 };
 
 /// Command a player can issue to the game.
@@ -86,6 +90,8 @@ pub const Command = union(CommandTag) {
     toggle_pencil_mode: void,
     select: SelectData,
     deselect: void,
+    hilight_digit: SelectData,
+    clear_hilight_digit: void,
 };
 
 pub const ParseResultTag = enum { valid, error_msg };
@@ -118,6 +124,8 @@ pub const Commands = &[_]CommandTableEntry{
     // Both are always dispatchable; the legend line lists Rewind only when it can act.
     .{ .tag = .bookmark, .name = "Bookmark" },
     .{ .tag = .rewind, .name = "Rewind" },
+    // Typed `digit e5` (or `d e5`); bare `digit` clears the hilight (`clear_hilight_digit`).
+    .{ .tag = .hilight_digit, .name = "Digit" },
 };
 
 /// Session commands reachable from the terminal menu (not main-line legend).
@@ -166,9 +174,9 @@ pub const ExportFileResult = SaveFileResult;
 
 const std = @import("std");
 
-test "CommandTag enum has 25 variants" {
+test "CommandTag enum has 27 variants" {
     const info = @typeInfo(CommandTag).@"enum";
-    try std.testing.expectEqual(@as(usize, 25), info.field_names.len);
+    try std.testing.expectEqual(@as(usize, 27), info.field_names.len);
 }
 
 test "getName returns correct display name for each tag" {
@@ -193,8 +201,8 @@ test "getName returns correct display name for each tag" {
 
 test "comptime invariant: CommandTag covers terminal line plus session and config commands" {
     const enum_field_count = @typeInfo(CommandTag).@"enum".field_names.len;
-    // Commands + SessionCommands + set_config, save_guard, settings, Pencil and select/deselect cover all CommandTag variants.
-    try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len + 6);
+    // Commands + SessionCommands + set_config, save_guard, settings, Pencil, select/deselect and clear_hilight_digit cover all CommandTag variants.
+    try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len + 7);
 }
 
 test "comptime invariant: Bookmark and Rewind are main-line terminal commands" {

@@ -130,7 +130,8 @@ pub fn commandTraits(tag: command.CommandTag) CommandTraits {
         .open, .import, .paste => .{ .triggers_autosave = true, .discards_game = true },
         .new, .quit, .save_guard => .{ .discards_game = true },
         .set_config => .{ .persists_config = true },
-        .menu, .save, .@"export", .copy, .save_as, .settings => .{},
+        // The hilight is view state that is never saved, so it writes nothing.
+        .menu, .save, .@"export", .copy, .save_as, .settings, .hilight_digit, .clear_hilight_digit => .{},
     };
 }
 

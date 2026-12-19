@@ -147,6 +147,8 @@ pub const ShowGame = struct {
     config: config.Config,
     /// The game was replaced (new, open, import, paste): rebind to `file`.
     loaded: bool = false,
+    /// The command hilighted a digit (`Event.ok.hilighted`); Android buzzes on it.
+    hilighted: bool = false,
 };
 
 /// The `show_game` step for the engine's current game under the player's Config.

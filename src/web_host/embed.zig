@@ -22,6 +22,7 @@ pub const js_modules = [_]JsModule{
     .{ .path = "/app_wire.js", .body = @embedFile("../wasm/app_wire.js") },
     .{ .path = "/status_bar.js", .body = @embedFile("../wasm/status_bar.js") },
     .{ .path = "/play_pad.js", .body = @embedFile("../wasm/play_pad.js") },
+    .{ .path = "/long_press.js", .body = @embedFile("../wasm/long_press.js") },
     .{ .path = "/dialogs/prompt_dialog.js", .body = @embedFile("../wasm/dialogs/prompt_dialog.js") },
     .{ .path = "/dialogs/backdrop.js", .body = @embedFile("../wasm/dialogs/backdrop.js") },
     .{ .path = "/client_log.js", .body = @embedFile("../wasm/client_log.js") },

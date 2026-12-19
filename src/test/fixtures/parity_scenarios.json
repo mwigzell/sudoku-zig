@@ -1386,6 +1386,28 @@
       "world": {"settings_fail": true},
       "steps": [{"toggle_region": true}],
       "expect": {"errors": 1}
+    },
+    {
+      "name": "hilight_digit_marks_every_cell_holding_it",
+      "summary": "Hilight Digit on a placed digit marks every cell holding it and selects nothing; an empty cell hilights nothing.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
+        {"hilight": {"row": 0, "col": 0}},
+        {"hilight": {"row": 0, "col": 2}}
+      ],
+      "expect": {"errors": 0, "hilight": [2, 12, 68, 78], "nothing_selected": true}
+    },
+    {
+      "name": "hilight_digit_clears_on_select_and_on_clear",
+      "summary": "Selecting a cell drops the hilight; a hilight with no tap to clear it is dropped by the clear command.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
+        {"hilight": {"row": 0, "col": 2}},
+        {"select": {"row": 4, "col": 4}},
+        {"hilight": {"row": 0, "col": 2}},
+        {"clear_hilight": true}
+      ],
+      "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 4, "col": 4}}
     }
   ]
 }

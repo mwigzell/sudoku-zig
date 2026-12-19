@@ -126,6 +126,12 @@ public final class FileBridgeTest {
     /** The current file's name in `config.json`: the last path segment of its `locator` member. */
     private static final Pattern CURRENT_FILE_NAME = Pattern.compile("\"locator\"\\s*:\\s*\"(?:[^\"]*/)?([^\"/]+)\"");
     /** The host's log line for a write of the current file's pointer. */
+    /** The line `MainActivity` logs at each long-press buzz. */
+    private static final Pattern HAPTIC_LOG = Pattern.compile("haptic feedback: long press");
+    /** Steps of a stationary swipe, 5 ms each: well past the page's 500 ms long-press threshold. */
+    private static final int LONG_PRESS_STEPS = 200;
+    /** Time a buzz that is not coming would take to show in the log. */
+    private static final long HAPTIC_SETTLE_MS = 1_500;
     private static final Pattern CURRENT_FILE_WRITE = Pattern.compile("current-file write: ");
     /** The bridge's log line for a restore that read the current file itself. */
     private static final Pattern RESTORE_FROM_CURRENT_FILE = Pattern.compile("restore read the current file");
@@ -1415,6 +1421,29 @@ public final class FileBridgeTest {
             inked = inkedMarkSlots(cellRect);
         }
         assertEquals("marks drawn in the nine slots of " + cellRect, DIGIT_COUNT, inked);
+    }
+
+    /** A long press that hilights a placed digit buzzes the phone; one on an empty cell does not. */
+    @Test
+    public void aLongPressBuzzesOnlyWhenItHilightsAPlacedDigit() throws IOException {
+        launchApp();
+        startEasyGame();
+        final int[] cell = firstEmptyCellCenter();
+        sh("logcat -c\n");
+        longPress(cell[0], cell[1]);
+        SystemClock.sleep(HAPTIC_SETTLE_MS);
+        assertFalse("an empty cell must not buzz", HAPTIC_LOG.matcher(sh("logcat -d\n")).find());
+        device.click(cell[0], cell[1]);
+        need(By.res("play-pad"), UI_WAIT_MS).findObject(By.text(FILL_DIGIT)).click();
+        sh("logcat -c\n");
+        longPress(cell[0], cell[1]);
+        awaitLog(HAPTIC_LOG);
+    }
+
+    /** Hold a finger on one point past the long-press threshold. */
+    private void longPress(int x, int y) {
+        // A swipe that stays put is a press held for steps * 5 ms.
+        device.swipe(x, y, x, y, LONG_PRESS_STEPS);
     }
 
     /** A boot that refuses its settings says so when it fails, not when the app's readiness poll gives up. */

@@ -178,6 +178,8 @@ export function wireSudokuApp({
       syncPad();
       editMenu?.sync();
     },
+    // Android only: the page asks the host to buzz when core says a digit was hilighted.
+    onHilighted: () => win.AndroidFileBridge?.hapticLongPress(),
   });
   syncPad();
 
@@ -253,7 +255,7 @@ export function wireSudokuApp({
   }
 
   shortcuts.wireShortcuts(root, win.navigator);
-  backdrop.wireBackdrop(root);
+  backdrop.wireBackdrop(root, () => void board.clearHilight(game, session, { boardEl, steps }));
 
   if (win.matchMedia?.("(pointer: fine)")?.matches === true) {
     board.getPlayGrid(boardEl)?.focus();

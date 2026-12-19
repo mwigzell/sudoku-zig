@@ -1,6 +1,7 @@
 // board.js — DOM board shell: render GameSnapshot (with core's selection and region), select input, play loop.
 
 import * as stepRunner from "./flows/step_runner.js";
+import * as longPress from "./long_press.js";
 
 /** @typedef {import("./types").GameApi} GameApi */
 /** @typedef {import("./types").FlowHandlers} FlowHandlers */
@@ -146,6 +147,7 @@ export function cellClasses(row, col, cell) {
   else if (cell.value === 0) classes.push("empty");
   else classes.push("player");
   if (cell.conflict) classes.push("conflict");
+  if (cell.hilight) classes.push("hilight");
   if (col % 3 === 2 && col !== GRID_SIZE - 1) classes.push("box-right");
   if (row % 3 === 2 && row !== GRID_SIZE - 1) classes.push("box-bottom");
   return classes;
@@ -229,6 +231,35 @@ export function moveSelection(row, col, key) {
   }
 }
 
+/**
+ * Is any cell hilighted in core's snapshot?
+ * @param {import("./types").GameState | null | undefined} state
+ */
+export function hasHilight(state) {
+  return state?.cells?.some((cell) => cell.hilight) === true;
+}
+
+/**
+ * Ask core to drop the hilight, only while one shows; the board redraws from core's frame.
+ * @param {GameApi} game
+ * @param {import("./types").WebSession} session
+ * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
+ */
+export function clearHilight(game, session, options) {
+  if (!hasHilight(session.state)) return Promise.resolve();
+  return runBoardCommand(game, { action: "clear_hilight_digit" }, options);
+}
+
+/**
+ * Ask core to hilight the digit at `at`; the board redraws from core's frame.
+ * @param {GameApi} game
+ * @param {{ row: number, col: number }} at
+ * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
+ */
+export function hilightCell(game, at, options) {
+  return runBoardCommand(game, { action: "hilight_digit", row: at.row, col: at.col }, options);
+}
+
 const ARROW_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
 /**
@@ -246,9 +277,9 @@ export function selectCell(game, at, options) {
 /**
  * Tap, tap-again and arrow keys send select and deselect to core; the selection is core's, read from the session.
  * @param {HTMLElement} frameEl
- * @param {{ game: GameApi, session: import("./types").WebSession, steps: FlowHandlers, createElement?: (tag: string) => HTMLElement, onSelect?: () => void }} options
+ * @param {{ game: GameApi, session: import("./types").WebSession, steps: FlowHandlers, createElement?: (tag: string) => HTMLElement, onSelect?: () => void, onHilighted?: () => void }} options
  */
-export function wireSelection(frameEl, { game, session, steps, createElement, onSelect }) {
+export function wireSelection(frameEl, { game, session, steps, createElement, onSelect, onHilighted }) {
   const playEl = resolvePlayGrid(frameEl);
   /** @returns {{ row: number, col: number } | null} */
   const current = () => session.state?.selected ?? null;
@@ -258,8 +289,10 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
   playEl.tabIndex = 0;
 
   /** @param {Event} event */
-  const cellFromEvent = (event) => {
-    const target = /** @type {Element | null} */ (event.target);
+  const cellFromEvent = (event) => cellFromElement(/** @type {Element | null} */ (event.target));
+
+  /** @param {Element | null} target */
+  const cellFromElement = (target) => {
     const el = /** @type {HTMLElement | null | undefined} */ (target?.closest?.("[data-row][data-col]"));
     if (!el || !playEl.contains(el)) return null;
     return { row: Number(el.dataset.row), col: Number(el.dataset.col) };
@@ -279,7 +312,22 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
   playEl.addEventListener("pointerdown", (event) => {
     pointerDownCell = cellFromEvent(event);
   });
+  // A long press asks core to hilight the cell's digit; core's reply says whether one lit, and only then the
+  // platform buzzes. The release that follows the press is not a tap.
+  const press = longPress.wireLongPress(playEl, {
+    cellFromElement,
+    onLongPress: (cell) =>
+      void hilightCell(game, cell, {
+        boardEl: frameEl,
+        createElement,
+        steps,
+        onShown: (step) => {
+          if (step.hilighted) onHilighted?.();
+        },
+      }),
+  });
   playEl.addEventListener("click", (event) => {
+    if (press.consumeFired()) return;
     const cell = cellFromEvent(event);
     if (!cell) return;
     const selected = current();

@@ -31,6 +31,7 @@ const feature_entries = [_]Entry{
     .{ .id = "undo_redo", .title = "Undo and Redo", .body = @embedFile("features/undo_redo.md") },
     .{ .id = "bookmark", .title = "Bookmark and Rewind", .body = @embedFile("features/bookmark.md") },
     .{ .id = "show_region", .title = "Show Region", .body = @embedFile("features/show_region.md") },
+    .{ .id = "hilight_digit", .title = "Hilight Digit", .body = @embedFile("features/hilight_digit.md") },
     .{ .id = "auto_save", .title = "Auto Save", .body = @embedFile("features/auto_save.md") },
 };
 
@@ -95,6 +96,14 @@ test "web Help lists Rules, Features and Game Controls" {
     try std.testing.expectEqualStrings("Rules", found[0].title);
     try std.testing.expectEqualStrings("Features", found[1].title);
     try std.testing.expectEqualStrings("Game Controls", found[2].title);
+}
+
+test "every front end's Features lists Hilight Digit" {
+    inline for (@typeInfo(FrontEnd).@"enum".field_names) |name| {
+        const front_end = @field(FrontEnd, name);
+        const entry = findEntry(front_end, "hilight_digit").?;
+        try std.testing.expectEqualStrings("Hilight Digit", entry.title);
+    }
 }
 
 test "Game Controls is the front end's own text" {

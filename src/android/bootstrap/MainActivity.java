@@ -25,6 +25,7 @@ import android.util.Base64;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -90,6 +91,8 @@ public final class MainActivity extends Activity {
     private static final int CHROME_DARK = Color.parseColor("#16181d");
     private static final int ANDROID_UID_PER_USER_RANGE = 100000;
     /** Shown when the page never came up, so the game could not word it; the reason goes to logcat. */
+    /** Logged at each long-press buzz; `FileBridgeTest` looks for it. */
+    private static final String HAPTIC_LOG_LINE = "haptic feedback: long press";
     private static final String BOOT_FAILED_MSG = "The game could not start. If it keeps failing, update Android System WebView from the Play Store.";
     /** Console prefix for a client-log line the host never got (`client_log.js` `CLIENT_LOG_UNSENT_PREFIX`). */
     private static final String CLIENT_LOG_UNSENT_PREFIX = "client-log unsent";
@@ -967,6 +970,16 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void saveGuardDone() {
             runOnUiThread(() -> MainActivity.this.systemBack());
+        }
+
+        /** Buzz the long-press haptic: the page calls it when core says a digit was hilighted. */
+        @JavascriptInterface
+        public void hapticLongPress() {
+            runOnUiThread(() -> {
+                // The only trace the buzz leaves, so the device test can tell a buzz from none.
+                Log.d(LOG_IDENTITY, HAPTIC_LOG_LINE);
+                webView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            });
         }
 
         /** Hide or show the system bars as the page asks. */

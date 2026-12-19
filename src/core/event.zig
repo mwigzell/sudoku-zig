@@ -67,6 +67,9 @@ pub const Event = union(enum) {
         is_quit: bool,
         /// The board just became solved on this command: the flow shows the You-win dialog.
         just_won: bool = false,
+        /// The command left a digit hilighted (`hilight_digit` on a placed digit); the Android
+        /// shell buzzes on it.
+        hilighted: bool = false,
     },
     error_msg: []const u8,
 };

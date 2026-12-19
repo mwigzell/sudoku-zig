@@ -37,6 +37,7 @@ pub const CLEAR_USAGE_MSG = "Clear needs a cell, for example: clear A1.";
 pub const HINT_USAGE_MSG = "Hint takes at most one cell, for example: hint A1.";
 pub const CELL_FORMAT_MSG = "A cell is a letter from A to I followed by a number from 1 to 9, for example A1.";
 pub const DIGIT_FORMAT_MSG = "The digit must be a number from 1 to 9.";
+pub const DIGIT_USAGE_MSG = "Digit takes at most one cell, for example: digit E5.";
 pub const BOOKMARK_USAGE_MSG = "Bookmark takes no words after it, for example: bookmark.";
 pub const REWIND_USAGE_MSG = "Rewind takes no words after it, for example: rewind.";
 const AMBIGUOUS_FMT = "That could mean {s}. Type more of the command to choose one.";
@@ -91,6 +92,7 @@ fn dispatchToParser(cmd_name: []const u8, it: anytype) ParseCommandResult {
     // Both take no argument; a stray word asks for the bare command rather than rewinding anyway.
     if (std.ascii.eqlIgnoreCase(cmd_name, "bookmark")) return parseNoArgs(it, Command.bookmark, BOOKMARK_USAGE_MSG);
     if (std.ascii.eqlIgnoreCase(cmd_name, "rewind")) return parseNoArgs(it, Command.rewind, REWIND_USAGE_MSG);
+    if (std.ascii.eqlIgnoreCase(cmd_name, "digit")) return parseDigit(it);
     if (std.ascii.eqlIgnoreCase(cmd_name, "menu")) return .{ .valid = Command.menu };
     if (std.ascii.eqlIgnoreCase(cmd_name, "save"))
         return .{ .valid = Command{ .save = SaveData{ .path = null } } };
@@ -206,6 +208,14 @@ fn parseHint(it: anytype) ParseCommandResult {
     return .{ .valid = Command{ .hint = .{ .row = pos.row, .col = pos.col } } };
 }
 
+/// Digit with a cell hilights that cell's digit; bare Digit clears the hilight.
+fn parseDigit(it: anytype) ParseCommandResult {
+    const coord_s = it.next() orelse return .{ .valid = Command.clear_hilight_digit };
+    const pos = parseCoordinate(coord_s) orelse return coordError;
+    if (it.next() != null) return .{ .error_msg = DIGIT_USAGE_MSG };
+    return .{ .valid = Command{ .hilight_digit = .{ .row = pos.row, .col = pos.col } } };
+}
+
 /// Clear requires a chess-style coordinate.
 fn parseClear(cmd_coord_s: []const u8) ParseCommandResult {
     const pos = parseCoordinate(cmd_coord_s) orelse return coordError;
@@ -255,6 +265,17 @@ test "parse fill command A1 7 → .valid with row 0, col 0, digit seven" {
     try std.testing.expectEqual(@as(u4, 0), res.valid.fill.row);
     try std.testing.expectEqual(@as(u4, 0), res.valid.fill.col);
     try std.testing.expectEqual(cell_module.CellValue.seven, res.valid.fill.digit);
+}
+
+test "parse digit E5 and d e5 hilight that cell; bare digit clears; extra words are refused" {
+    const full = parse("digit e5").valid.hilight_digit;
+    try std.testing.expectEqual(@as(u4, 4), full.row);
+    try std.testing.expectEqual(@as(u4, 4), full.col);
+    const short = parse("d e5").valid.hilight_digit;
+    try std.testing.expectEqual(full, short);
+    try std.testing.expectEqual(Command.clear_hilight_digit, parse("digit").valid);
+    try std.testing.expectEqualStrings(DIGIT_USAGE_MSG, parse("digit e5 e6").error_msg);
+    try std.testing.expectEqualStrings(CELL_FORMAT_MSG, parse("digit z9").error_msg);
 }
 
 test "parse clear command C3 → .valid clear at row 2 col 2" {

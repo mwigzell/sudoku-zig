@@ -15,11 +15,16 @@ function modal({ back = true, disabled = false } = {}) {
   return { el, inner, button };
 }
 
-/** A root that keeps the click listener the module wires. */
+/** A root that keeps the click listener the module wires; `outside` counts the outside taps reported. */
 function wire() {
-  const root = { listener: null, addEventListener(type, fn) { if (type === "click") this.listener = fn; } };
-  backdrop.wireBackdrop(asFake(root));
+  const root = { listener: null, outside: 0, addEventListener(type, fn) { if (type === "click") this.listener = fn; } };
+  backdrop.wireBackdrop(asFake(root), () => { root.outside++; });
   return root;
+}
+
+/** A tap target that is not a modal; `inside` names the container it sits in, if any. */
+function tapTarget(inside = null) {
+  return { matches: () => false, closest: (selector) => (selector === inside ? {} : null) };
 }
 
 for (const name of ["Settings", "About", "New-difficulty", "prompt with dismiss", "Help viewer"]) {
@@ -48,4 +53,23 @@ for (const name of ["Settings", "About", "New-difficulty", "prompt with dismiss"
   const m = modal({ disabled: true });
   root.listener({ target: m.el });
   assert.equal(m.button.presses, 0, "Generating with Cancel disabled stays open");
+}
+
+{
+  const root = wire();
+  root.listener({ target: modal().el });
+  assert.equal(root.outside, 1, "a modal backdrop tap is an outside tap too");
+}
+
+{
+  const root = wire();
+  root.listener({ target: tapTarget() });
+  assert.equal(root.outside, 1, "a tap on the page backdrop is an outside tap");
+}
+
+{
+  const root = wire();
+  root.listener({ target: tapTarget('[aria-modal="true"]:not([hidden])') });
+  root.listener({ target: tapTarget("[data-row][data-col]") });
+  assert.equal(root.outside, 0, "a tap inside a dialog box or on a board cell is not an outside tap");
 }

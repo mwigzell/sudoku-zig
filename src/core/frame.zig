@@ -3,6 +3,7 @@
 // Board window, cell coordinates, core's region rule, and the engine and Config the builder reads.
 const std = @import("std");
 const board = @import("board/board.zig");
+const cell_module = @import("board/cell.zig");
 const conflict = @import("board/conflict.zig");
 const event = @import("event.zig");
 const game_engine = @import("engine/game_engine.zig");
@@ -28,6 +29,14 @@ pub const Frame = struct {
     /// The Auto Pencil setting: the marks are the board's candidates, and Pencil only shows and
     /// hides them. Off is the manual game, where the marks are the player's own.
     auto_pencil: bool = false,
+    /// The digit Hilight Digit marks on every cell holding it; null when none is hilighted.
+    hilight_digit: ?cell_module.CellValue = null,
+
+    /// Does (row, col) hold the hilighted digit? An empty cell never does.
+    pub fn isHilighted(self: Frame, row: u4, col: u4) bool {
+        const digit = self.hilight_digit orelse return false;
+        return digit != .zero and self.board.get(row, col) == digit;
+    }
 
     /// Is (row, col) the selected cell?
     pub fn isSelected(self: Frame, row: u4, col: u4) bool {
@@ -79,6 +88,7 @@ pub fn build(engine: *game_engine.GameEngine, cfg: config.Config, status: ?[]con
         .marks_visible = engine.marksVisible(),
         .is_pencil = engine.isPencil(),
         .auto_pencil = cfg.auto_pencil,
+        .hilight_digit = engine.hilighted_digit,
     };
 }
 
@@ -102,6 +112,22 @@ test "the frame shades the selected cell's row, column and box only while Show R
     const off = build(&engine, cfg, null);
     try std.testing.expect(off.isSelected(4, 4));
     try std.testing.expectEqual(@as(?board.CellMask, null), off.region);
+}
+
+test "the frame hilights every cell holding the hilighted digit, and no empty cell" {
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
+    defer engine.deinit();
+    const digit = engine.eventBoard().get(0, 0);
+    _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
+    const frame = build(&engine, config.Config.default(), null);
+    try std.testing.expectEqual(@as(?cell_module.CellValue, digit), frame.hilight_digit);
+    for (0..board.DIMENSION_SIZE) |r| {
+        for (0..board.DIMENSION_SIZE) |c| {
+            const row: u4 = @intCast(r);
+            const col: u4 = @intCast(c);
+            try std.testing.expectEqual(frame.board.get(row, col) == digit, frame.isHilighted(row, col));
+        }
+    }
 }
 
 test "the frame carries the status line, marks_visible and Pencil; nothing selected shades nothing" {

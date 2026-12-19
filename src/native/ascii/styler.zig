@@ -81,12 +81,41 @@ const MARK_OFF = "\x1b[39m";
 pub const REGION_ON = background(GREY_REGION);
 /// Background of the selected cell.
 pub const SELECT_ON = background(GREY_SELECTED);
+/// Background of a cell holding the hilighted digit: an olive tint, unlike the greys of the region.
+pub const HILIGHT_ON = "\x1b[48;5;58m";
+/// Foreground of a hilighted digit: bright yellow, readable on every background.
+const HILIGHT_FG = "\x1b[38;5;227m";
 
 /// Is (row, col) shaded as the selected cell? Only while its region is shown: the terminal
 /// has no deselect, so a selection drawn with Show Region off could never be turned off.
 fn shadesSelected(frame: Frame, row: u4, col: u4) bool {
     return frame.region != null and frame.isSelected(row, col);
 }
+
+/// What shades one cell besides its own value: the selected cell's region, the selection
+/// itself, and Hilight Digit. Core decides each; the styler only colours them.
+const Shading = struct {
+    region: bool,
+    selected: bool,
+    hilight: bool,
+
+    /// The background code: the selection wins over the region, and both over the hilight.
+    fn background(self: Shading) []const u8 {
+        if (self.selected) return SELECT_ON;
+        if (self.region) return REGION_ON;
+        if (self.hilight) return HILIGHT_ON;
+        return "";
+    }
+
+    /// The shading of the cell at (row, col) in `frame`.
+    fn at(frame: Frame, row: u4, col: u4) Shading {
+        return .{
+            .region = frame.inRegion(row, col),
+            .selected = shadesSelected(frame, row, col),
+            .hilight = frame.isHilighted(row, col),
+        };
+    }
+};
 
 // ---------------------------------------------------------------------------
 /// Private helper: build styled string for one cell position
@@ -95,19 +124,18 @@ fn style_cell(
     val: cell.CellValue,
     is_given: bool,
     is_conflict: bool,
-    in_region: bool,
-    is_selected: bool,
+    shading: Shading,
     out: []u8,
 ) usize {
     var offset: usize = 0;
     const use_conflict = is_conflict and val != .zero and !is_given;
     if (!use_conflict) {
-        if (is_selected) {
-            @memcpy(out[offset..][0..SELECT_ON.len], SELECT_ON);
-            offset += SELECT_ON.len;
-        } else if (in_region) {
-            @memcpy(out[offset..][0..REGION_ON.len], REGION_ON);
-            offset += REGION_ON.len;
+        const bg = shading.background();
+        @memcpy(out[offset..][0..bg.len], bg);
+        offset += bg.len;
+        if (shading.hilight) {
+            @memcpy(out[offset..][0..HILIGHT_FG.len], HILIGHT_FG);
+            offset += HILIGHT_FG.len;
         }
     }
 
@@ -185,16 +213,26 @@ fn largeCellText(view: board.Board.BoardView, marks: board.MarkSet, row: u4, col
     return out[0 .. len + 1];
 }
 
+/// Bytes of the longest style prefix: a background, the hilight foreground and dim.
+const STYLE_MAX = SELECT_ON.len + HILIGHT_FG.len + DIM_ON.len;
+/// Bytes of one styled cell on the small board: a style prefix, the digit and the reset.
+const CELL_MAX = STYLE_MAX + 1 + RESET.len;
+
 /// ANSI codes for a whole large cell, in style_cell's order: a conflicting entry is reversed,
-/// otherwise the selection or region shading, with givens dimmed.
-fn largeCellStyle(frame: Frame, row: u4, col: u4) []const u8 {
+/// otherwise the selection, region or hilight shading, a hilighted digit's foreground, and
+/// givens dimmed. The result lives in `out`.
+fn largeCellStyle(frame: Frame, row: u4, col: u4, out: *[STYLE_MAX]u8) []const u8 {
     const view = frame.board;
     const value = view.get(row, col);
     const given = view.isGiven(row, col) and value != .zero;
     if (!given and value != .zero and view.isConflictingRowCol(row, col)) return CONFLICT_ON;
-    if (shadesSelected(frame, row, col)) return if (given) SELECT_ON ++ DIM_ON else SELECT_ON;
-    if (frame.inRegion(row, col)) return if (given) REGION_ON ++ DIM_ON else REGION_ON;
-    return if (given) DIM_ON else "";
+    const shading = Shading.at(frame, row, col);
+    var w: std.Io.Writer = .fixed(out);
+    // The writer's buffer holds the longest prefix, so these writes cannot run out of room.
+    w.writeAll(shading.background()) catch unreachable;
+    if (shading.hilight) w.writeAll(HILIGHT_FG) catch unreachable;
+    if (given) w.writeAll(DIM_ON) catch unreachable;
+    return w.buffered();
 }
 
 /// One text line of board row `row_idx` in the large board; the row number sits on the
@@ -206,7 +244,8 @@ fn largeLine(row_idx: usize, line: usize, frame: Frame, drawn: []const board.Mar
     for (0..board.DIMENSION_SIZE) |c| {
         const col: u4 = @intCast(c);
         var text_buf: [LARGE_CELL_TEXT_MAX]u8 = undefined;
-        const style = if (styled) largeCellStyle(frame, row, col) else "";
+        var style_buf: [STYLE_MAX]u8 = undefined;
+        const style = if (styled) largeCellStyle(frame, row, col, &style_buf) else "";
         try w.writeAll(style);
         try w.writeAll(largeCellText(frame.board, drawn[@as(usize, @intCast(row)) * board.DIMENSION_SIZE + c], row, col, line, styled, &text_buf));
         if (style.len > 0) try w.writeAll(RESET);
@@ -255,27 +294,27 @@ pub const AnsiStyler = struct {
             conflicts[i] = view.isConflictingRowCol(row, @intCast(i));
         }
 
-        var s0: [20]u8 = undefined;
-        var s1: [20]u8 = undefined;
-        var s2: [20]u8 = undefined;
-        var s3: [20]u8 = undefined;
-        var s4: [20]u8 = undefined;
-        var s5: [20]u8 = undefined;
-        var s6: [20]u8 = undefined;
-        var s7: [20]u8 = undefined;
-        var s8: [20]u8 = undefined;
+        var s0: [CELL_MAX]u8 = undefined;
+        var s1: [CELL_MAX]u8 = undefined;
+        var s2: [CELL_MAX]u8 = undefined;
+        var s3: [CELL_MAX]u8 = undefined;
+        var s4: [CELL_MAX]u8 = undefined;
+        var s5: [CELL_MAX]u8 = undefined;
+        var s6: [CELL_MAX]u8 = undefined;
+        var s7: [CELL_MAX]u8 = undefined;
+        var s8: [CELL_MAX]u8 = undefined;
 
         return std.fmt.bufPrint(buf, "{d}│ {s} {s} {s} │ {s} {s} {s} │ {s} {s} {s} │\n", .{
             row_idx + 1,
-            s0[0..style_cell(vals[0], gives[0], conflicts[0], frame.inRegion(row, 0), shadesSelected(frame, row, 0), &s0)],
-            s1[0..style_cell(vals[1], gives[1], conflicts[1], frame.inRegion(row, 1), shadesSelected(frame, row, 1), &s1)],
-            s2[0..style_cell(vals[2], gives[2], conflicts[2], frame.inRegion(row, 2), shadesSelected(frame, row, 2), &s2)],
-            s3[0..style_cell(vals[3], gives[3], conflicts[3], frame.inRegion(row, 3), shadesSelected(frame, row, 3), &s3)],
-            s4[0..style_cell(vals[4], gives[4], conflicts[4], frame.inRegion(row, 4), shadesSelected(frame, row, 4), &s4)],
-            s5[0..style_cell(vals[5], gives[5], conflicts[5], frame.inRegion(row, 5), shadesSelected(frame, row, 5), &s5)],
-            s6[0..style_cell(vals[6], gives[6], conflicts[6], frame.inRegion(row, 6), shadesSelected(frame, row, 6), &s6)],
-            s7[0..style_cell(vals[7], gives[7], conflicts[7], frame.inRegion(row, 7), shadesSelected(frame, row, 7), &s7)],
-            s8[0..style_cell(vals[8], gives[8], conflicts[8], frame.inRegion(row, 8), shadesSelected(frame, row, 8), &s8)],
+            s0[0..style_cell(vals[0], gives[0], conflicts[0], Shading.at(frame, row, 0), &s0)],
+            s1[0..style_cell(vals[1], gives[1], conflicts[1], Shading.at(frame, row, 1), &s1)],
+            s2[0..style_cell(vals[2], gives[2], conflicts[2], Shading.at(frame, row, 2), &s2)],
+            s3[0..style_cell(vals[3], gives[3], conflicts[3], Shading.at(frame, row, 3), &s3)],
+            s4[0..style_cell(vals[4], gives[4], conflicts[4], Shading.at(frame, row, 4), &s4)],
+            s5[0..style_cell(vals[5], gives[5], conflicts[5], Shading.at(frame, row, 5), &s5)],
+            s6[0..style_cell(vals[6], gives[6], conflicts[6], Shading.at(frame, row, 6), &s6)],
+            s7[0..style_cell(vals[7], gives[7], conflicts[7], Shading.at(frame, row, 7), &s7)],
+            s8[0..style_cell(vals[8], gives[8], conflicts[8], Shading.at(frame, row, 8), &s8)],
         });
     }
 
@@ -360,6 +399,53 @@ test "AnsiStyler: with Show Region off nothing is shaded, not even the selected 
     const line = try ansi.formatRow(4, frame, &buf);
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, line, SELECT_ON));
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, line, REGION_ON));
+}
+
+/// A board with a 7 in A1 and C1 and a conflict-free 3 in B1, hilighting 7.
+fn hilightBoard() !board.Board {
+    var b = board.Board.init();
+    try b.setCell(0, 0, .seven);
+    try b.setCell(0, 2, .seven);
+    try b.setCell(0, 1, .three);
+    return b;
+}
+
+test "AnsiStyler: hilighted digits get the hilight background and foreground, other cells none" {
+    var b = try hilightBoard();
+    // Conflict flags are not refreshed, so the sevens draw as plain player digits.
+    const frame = Frame{ .board = b.asView(), .hilight_digit = .seven };
+    var buf: [512]u8 = undefined;
+    var ansi = AnsiStyler{};
+    const line = try ansi.formatRow(0, frame, &buf);
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, line, HILIGHT_ON));
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, line, HILIGHT_FG));
+    const none = try ansi.formatRow(0, .{ .board = b.asView() }, &buf);
+    try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, none, HILIGHT_ON));
+}
+
+test "AnsiStyler: the selection shade covers the hilight tint, the digit keeps its hilight foreground" {
+    var b = try hilightBoard();
+    const frame = Frame{
+        .board = b.asView(),
+        .hilight_digit = .seven,
+        .selected = .{ .row = 0, .col = 0 },
+        .region = conflict.unitsMask(0, 0),
+    };
+    var buf: [512]u8 = undefined;
+    var ansi = AnsiStyler{};
+    const line = try ansi.formatRow(0, frame, &buf);
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, line, SELECT_ON));
+    try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, line, HILIGHT_ON));
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, line, HILIGHT_FG));
+}
+
+test "large board, styled: hilighted cells carry the hilight style" {
+    var b = try hilightBoard();
+    const frame = Frame{ .board = b.asView(), .hilight_digit = .seven };
+    var buf: [1024]u8 = undefined;
+    var ansi = AnsiStyler{};
+    const top = try ansi.formatLargeLine(0, 0, frame, &buf);
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, top, HILIGHT_ON));
 }
 
 test "the region and selected-cell greys are clearly apart, the selected cell lighter" {

@@ -112,6 +112,8 @@ const Step = struct {
     toggle_auto_pencil: ?bool = null,
     select: ?CellAt = null,
     deselect: ?bool = null,
+    hilight: ?CellAt = null,
+    clear_hilight: ?bool = null,
     relaunch: ?bool = null,
     // Steps where the player backs out or the clipboard fails: every arm carries them out.
     open_cancel: ?bool = null,
@@ -151,6 +153,10 @@ const Expect = struct {
     /// The shaded region (cell indices, board order) drawn after the steps; a golden literal so
     /// the scenario pins that Show Region re-shades the right cells, not only that it shades some.
     region: ?[]const usize = null,
+    /// The cells (indices, board order) drawn hilighted after the steps; a golden literal.
+    hilight: ?[]const usize = null,
+    /// Nothing is drawn hilighted after the steps.
+    nothing_hilighted: ?bool = null,
 };
 
 /// An entry that cannot run the scenario yet; the drift check requires the gap and an open issue.
@@ -363,6 +369,8 @@ const Final = struct {
     selected: ?CellAt,
     /// The shaded cells' indices (row * 9 + col) the board was last drawn with.
     region: ?[]const usize,
+    /// The indices of the cells the board was last drawn hilighted; null when none.
+    hilight: ?[]const usize,
     /// The Pencil switch the board was last drawn with.
     is_pencil: bool,
     config: FinalConfig,
@@ -383,6 +391,7 @@ const Recorder = struct {
     last_status: ?[]const u8 = null,
     last_selected: ?CellAt = null,
     last_region: ?[]const usize = null,
+    last_hilight: ?[]const usize = null,
     last_is_pencil: bool = false,
     recording: bool = true,
     /// What the player types when the shell asks for text: null cancels, as a `*_cancel` step does.
@@ -401,7 +410,19 @@ const Recorder = struct {
         self.last_status = if (frame.status) |m| (if (m.len == 0) null else self.text(m) catch return error.System) else null;
         self.last_selected = if (frame.selected) |s| .{ .row = s.row, .col = s.col } else null;
         self.last_region = if (frame.region) |mask| self.regionCells(mask) catch return error.System else null;
+        self.last_hilight = self.hilightCells(frame) catch return error.System;
         self.last_is_pencil = frame.is_pencil;
+    }
+
+    /// The indices of the cells `frame` draws hilighted, in board order; null when none.
+    fn hilightCells(self: *Recorder, frame: facade_mod.Frame) !?[]const usize {
+        var cells: std.ArrayListUnmanaged(usize) = .empty;
+        for (0..board.CELL_COUNT) |i| {
+            const row: u4 = @intCast(i / board.DIMENSION_SIZE);
+            const col: u4 = @intCast(i % board.DIMENSION_SIZE);
+            if (frame.isHilighted(row, col)) try cells.append(self.arena, i);
+        }
+        return if (cells.items.len == 0) null else cells.items;
     }
 
     /// The indices of the cells `mask` shades, in board order.
@@ -615,6 +636,8 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.toggle_pencil_mode != null) return .{ .toggle_pencil_mode = {} };
     if (step.select) |at| return .{ .select = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
     if (step.deselect != null) return .{ .deselect = {} };
+    if (step.hilight) |at| return .{ .hilight_digit = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
+    if (step.clear_hilight != null) return .{ .clear_hilight_digit = {} };
     if (step.open_cancel != null) return .{ .open = .{ .path = null } };
     if (step.import_cancel != null) return .{ .import = .{ .path = null } };
     if (step.save_as_cancel != null) return .{ .save_as = .{ .path = null } };
@@ -697,6 +720,7 @@ fn finalState(arena: std.mem.Allocator, app: *shell.Sudoku, recorder: *Recorder)
         .status = recorder.last_status,
         .selected = recorder.last_selected,
         .region = recorder.last_region,
+        .hilight = recorder.last_hilight,
         .is_pencil = recorder.last_is_pencil,
         .config = .{
             .difficulty = @tagName(cfg.difficulty),
@@ -851,6 +875,8 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
     if (expect.nothing_selected != null) try std.testing.expectEqual(@as(?CellAt, null), recorder.last_selected);
     if (expect.is_pencil) |want| try std.testing.expectEqual(want, recorder.last_is_pencil);
     if (expect.region) |want| try std.testing.expectEqualSlices(usize, want, recorder.last_region orelse return error.RegionNotShaded);
+    if (expect.hilight) |want| try std.testing.expectEqualSlices(usize, want, recorder.last_hilight orelse return error.NothingHilighted);
+    if (expect.nothing_hilighted != null) try std.testing.expectEqual(@as(?[]const usize, null), recorder.last_hilight);
 }
 
 /// Every command reaches core in some scenario, or is named as one no flow runs for.

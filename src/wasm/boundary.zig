@@ -174,6 +174,12 @@ pub fn parseAction(json_text: []const u8) !command.Command {
         return .{ .select = .{ .row = r, .col = c } };
     }
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "deselect")) return .{ .deselect = {} };
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "hilight_digit")) {
+        const r = row orelse return error.MissingField;
+        const c = col orelse return error.MissingField;
+        return .{ .hilight_digit = .{ .row = r, .col = c } };
+    }
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "clear_hilight_digit")) return .{ .clear_hilight_digit = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "undo")) return .{ .undo = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "redo")) return .{ .redo = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "bookmark")) return .{ .bookmark = {} };
@@ -257,7 +263,7 @@ pub fn writeEventJson(out: OutBuffer, ev: event_mod.Event, engine: *game_engine.
         .ok => |data| {
             const frame = frame_mod.build(engine, cfg, data.msg);
             try std.Io.Writer.writeAll(&jw.writer, "{\"ok\":true,\"is_quit\":");
-            try std.Io.Writer.print(&jw.writer, "{any},\"msg\":", .{data.is_quit});
+            try std.Io.Writer.print(&jw.writer, "{any},\"hilighted\":{any},\"msg\":", .{ data.is_quit, data.hilighted });
             if (frame.status) |m| {
                 try writeJsonString(&jw.writer, m);
                 try std.Io.Writer.writeAll(&jw.writer, ",");
@@ -479,6 +485,7 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try std.Io.Writer.writeAll(w, ",\"config\":");
             try config_store.writeConfigJson(w, g.config);
             if (g.loaded) try std.Io.Writer.writeAll(w, ",\"loaded\":true");
+            if (g.hilighted) try std.Io.Writer.writeAll(w, ",\"hilighted\":true");
         },
         .generate_game => |d| {
             try std.Io.Writer.writeAll(w, ",\"difficulty\":");
@@ -954,7 +961,7 @@ test "writeEventJson ok embeds state snapshot" {
     defer engine.deinit();
     _ = engine.exec(.{ .fill = .{ .row = 0, .col = 2, .digit = .seven } });
 
-    var buf: [8192]u8 = undefined;
+    var buf: [16384]u8 = undefined;
     var len: u32 = 0;
     const out: OutBuffer = .{ .buf = &buf, .len = &len };
     const undone = engine.exec(.{ .undo = {} });
@@ -963,6 +970,28 @@ test "writeEventJson ok embeds state snapshot" {
     const json = out.finishJson();
     try std.testing.expect(std.mem.indexOf(u8, json, "\"ok\":true") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"state\"") != null);
+}
+
+test "parseAction hilight_digit carries its cell; clear_hilight_digit has none" {
+    const lit = (try parseAction("{\"action\":\"hilight_digit\",\"row\":2,\"col\":5}")).hilight_digit;
+    try std.testing.expectEqual(@as(u4, 2), lit.row);
+    try std.testing.expectEqual(@as(u4, 5), lit.col);
+    try std.testing.expectError(error.MissingField, parseAction("{\"action\":\"hilight_digit\",\"row\":2}"));
+    try std.testing.expect(try parseAction("{\"action\":\"clear_hilight_digit\"}") == .clear_hilight_digit);
+}
+
+test "writeEventJson says whether the command hilighted a digit" {
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
+    defer engine.deinit();
+    var buf: [16384]u8 = undefined;
+    var len: u32 = 0;
+    const out: OutBuffer = .{ .buf = &buf, .len = &len };
+    const lit = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
+    try writeEventJson(out, lit, &engine, config.Config.default());
+    try std.testing.expect(std.mem.indexOf(u8, out.finishJson(), "\"hilighted\":true") != null);
+    const cleared = engine.exec(.{ .clear_hilight_digit = {} });
+    try writeEventJson(out, cleared, &engine, config.Config.default());
+    try std.testing.expect(std.mem.indexOf(u8, out.finishJson(), "\"hilighted\":false") != null);
 }
 
 test "parseAction set_config carries the field and a bool or a choice name" {
@@ -1160,7 +1189,7 @@ test "writeEventJson ok msg escapes special characters" {
     var engine = try game_engine.GameEngine.init(@import("../core/puzzle_gen/mod.zig").PuzzleGen.default(), @import("../core/config.zig").Config.default());
     defer engine.deinit();
 
-    var buf: [8192]u8 = undefined;
+    var buf: [16384]u8 = undefined;
     var len: u32 = 0;
     const out: OutBuffer = .{ .buf = &buf, .len = &len };
     const ev = event_mod.Event{ .ok = .{
@@ -1340,7 +1369,7 @@ test "flow input parses every step result" {
 }
 
 test "step JSON carries the tag and its payload" {
-    var buf: [8192]u8 = undefined;
+    var buf: [16384]u8 = undefined;
     var len: u32 = 0;
     const out = OutBuffer{ .buf = &buf, .len = &len };
     try writeStepJson(out, .{ .prompt_message = .{ .type = .warning, .title = "T", .text = "Q?", .buttons = &.{ "A", "B", "C" }, .cancel = 0 } });
@@ -1377,6 +1406,9 @@ test "step JSON carries the tag and its payload" {
     shown.show_game.loaded = true;
     try writeStepJson(out, shown);
     try std.testing.expect(std.mem.endsWith(u8, out.finishJson(), ",\"loaded\":true}"));
+    shown.show_game.hilighted = true;
+    try writeStepJson(out, shown);
+    try std.testing.expect(std.mem.endsWith(u8, out.finishJson(), ",\"hilighted\":true}"));
     try writeStepJson(out, .{ .import_puzzle = null });
     try std.testing.expectEqualStrings("{\"step\":\"import_puzzle\",\"path\":null}", out.finishJson());
     try writeStepJson(out, .{ .open = "g.sud" });

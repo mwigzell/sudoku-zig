@@ -18,6 +18,8 @@ pub const CellSnapshot = struct {
     fillable: bool,
     /// Pencil marks: bit `k` set when digit `k + 1` is marked.
     marks: board.MarkSet,
+    /// Core's Hilight Digit rule (`Frame.isHilighted`): the cell holds the hilighted digit.
+    hilight: bool,
 };
 
 /// Serializable display twin of core's `Frame`: every cell of its board, how marks are drawn,
@@ -52,6 +54,7 @@ pub const GameSnapshot = struct {
                     .clearable = clear_command.canClear(view, row, col),
                     .fillable = fill_command.canFill(view, row, col),
                     .marks = drawn[idx],
+                    .hilight = frame.isHilighted(row, col),
                 };
             }
         }
@@ -75,8 +78,8 @@ const JsonSnapshot = struct {
 pub fn writeCellJson(w: *std.Io.Writer, cell: CellSnapshot) !void {
     try std.Io.Writer.print(
         w,
-        "{{\"value\":{d},\"given\":{any},\"conflict\":{any},\"clearable\":{any},\"fillable\":{any},\"marks\":{d}}}",
-        .{ cell.value, cell.given, cell.conflict, cell.clearable, cell.fillable, cell.marks },
+        "{{\"value\":{d},\"given\":{any},\"conflict\":{any},\"clearable\":{any},\"fillable\":{any},\"marks\":{d},\"hilight\":{any}}}",
+        .{ cell.value, cell.given, cell.conflict, cell.clearable, cell.fillable, cell.marks, cell.hilight },
     );
 }
 
@@ -165,6 +168,20 @@ test "GameSnapshot captures value given conflict clearable fillable from the fra
     try std.testing.expectEqual(@as(u8, 0), snap.cells[empty_idx].value);
     try std.testing.expect(!snap.cells[empty_idx].clearable);
     try std.testing.expect(snap.cells[empty_idx].fillable);
+}
+
+test "GameSnapshot flags the cells holding the hilighted digit" {
+    const b = try board.fromPuzzle(puzzle_gen.PuzzleGen.default());
+    const given = b.asView().get(0, 0);
+    const snap = GameSnapshot.fromFrame(.{ .board = b.asView(), .hilight_digit = given });
+    try std.testing.expect(snap.cells[0].hilight);
+    const empty_idx = @as(usize, 0) * board.DIMENSION_SIZE + @as(usize, 5);
+    try std.testing.expect(!snap.cells[empty_idx].hilight);
+    const json = try serializeSnapshot(std.testing.allocator, snap);
+    defer std.testing.allocator.free(json);
+    try std.testing.expect(std.mem.indexOf(u8, json, "\"hilight\":true") != null);
+    const restored = try deserializeSnapshot(std.testing.allocator, json);
+    try std.testing.expect(snap.eql(restored));
 }
 
 test "GameSnapshot JSON round-trip preserves cells, selection and region" {

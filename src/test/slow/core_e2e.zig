@@ -1118,6 +1118,27 @@ test "core_e2e: given_a_move_when_bookmarked_then_bookmark_is_set" {
     try std.testing.expectEqual(@as(?u16, 1), sudoku.engine.state.bookmark);
 }
 
+test "core_e2e: given_a_placed_digit_when_typed_digit_then_it_hilights_until_the_next_command" {
+    const cfg = config.Config.default();
+
+    // fill A3 7 → digit A3 hilights 7 → quit; typing the next command drops it.
+    const responses = [_][]const u8{ "fill A3 7", "digit A3", "quit" };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku.deinit();
+
+    try sudoku.showGame();
+    _ = try sudoku.turn();
+    _ = try sudoku.turn();
+    try std.testing.expect(sudoku.engine.hilighted_digit != null);
+    _ = try sudoku.turn();
+    try std.testing.expect(sudoku.engine.hilighted_digit == null);
+}
+
 test "core_e2e: given_a_bookmark_when_rewound_then_board_returns" {
     const cfg = config.Config.default();
 

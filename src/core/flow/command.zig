@@ -122,6 +122,7 @@ pub const CommandFlow = struct {
         switch (self.phase) {
             .start => {
                 if (input != .start) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
+                self.engine.expireHilight(self.cmd);
                 if (!file_policy.commandTraits(self.cmd).discards_game) return self.gather();
                 return self.startGuard();
             },
@@ -368,7 +369,9 @@ pub const CommandFlow = struct {
                     return step_mod.showGame(self.engine, self.cfg.*, ok.msg, self.session.saveHandle());
                 }
                 self.phase = .showing;
-                return step_mod.showGame(self.engine, self.cfg.*, ok.msg, self.session.saveHandle());
+                var shown = step_mod.showGame(self.engine, self.cfg.*, ok.msg, self.session.saveHandle());
+                shown.show_game.hilighted = ok.hilighted;
+                return shown;
             },
         }
     }
@@ -484,6 +487,40 @@ test "a move shows the board and the edited cell, then autosaves to the default 
     const written = flow.next(default_answer).autosave;
     try testing.expectEqualStrings("sudoku.sud", written.target.locator);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
+}
+
+/// The first cell, in board order, that holds a digit (`placed`) or is empty (not `placed`).
+fn firstCell(engine: *game_engine.GameEngine, placed: bool) command.SelectData {
+    const view = engine.eventBoard();
+    for (0..board.DIMENSION_SIZE) |r| {
+        for (0..board.DIMENSION_SIZE) |c| {
+            const row: u4 = @intCast(r);
+            const col: u4 = @intCast(c);
+            if ((view.get(row, col) != .zero) == placed) return .{ .row = row, .col = col };
+        }
+    }
+    unreachable;
+}
+
+test "a hilight shows the board with the reply flag, writes nothing; on an empty cell the flag is off" {
+    var cfg = config.Config.default();
+    cfg.auto_save = true;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    // The easy puzzle's cells: the first placed one lights, the first empty one does not.
+    const placed = firstCell(&engine, true);
+    const vacant = firstCell(&engine, false);
+    var lit = CommandFlow.init(&engine, &session, &cfg, .{ .hilight_digit = placed });
+    const shown = lit.next(.start).show_game;
+    try testing.expect(shown.hilighted);
+    try testing.expect(shown.frame.isHilighted(placed.row, placed.col));
+    try testing.expect(lit.next(.ack) == .done);
+
+    var empty = CommandFlow.init(&engine, &session, &cfg, .{ .hilight_digit = vacant });
+    const none = empty.next(.start).show_game;
+    try testing.expect(!none.hilighted);
+    try testing.expect(none.frame.hilight_digit == null);
 }
 
 test "a rewind that cannot act changes nothing and does not autosave" {
