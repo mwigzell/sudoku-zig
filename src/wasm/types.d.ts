@@ -167,8 +167,8 @@ export type ConfigRow = { field: string; label: string; choices: ConfigChoice[] 
 export type StepTableEntry = {
   step: string;
   method: keyof FlowHandlers;
-  arg: "game_write" | "file_name" | "none";
-  answer: "wrote";
+  arg: "game_write" | "file_name" | "path" | "optional_path" | "none";
+  answer: "wrote" | "read";
 };
 
 /** Core's step table (`getStepTable`): the steps its handler interface covers. */

@@ -234,6 +234,54 @@ const Answer = struct {
     name: ?[]const u8 = null,
 };
 
+/// The transcript's event, under the name `StepDescriber` declares it by.
+const TranscriptEvent = Event;
+
+/// What the native recorder writes into the transcript for each step in core's interface: the fields the
+/// step carries, in the transcript's terms. A step that carries nothing the transcript compares has an empty method.
+const StepDescriber = struct {
+    recorder: *Recorder,
+
+    pub const Error = std.mem.Allocator.Error;
+    pub const Event = TranscriptEvent;
+
+    /// `save`: the file's base name and whether replacing it was allowed.
+    pub fn describeSave(self: *StepDescriber, event: *TranscriptEvent, write: flow_mod.step.GameWrite) Error!void {
+        event.name = try self.recorder.baseName(write.target.locator);
+        event.replace = write.replace;
+    }
+
+    /// `save_as`: the terminal types Save As's file where a picker suggests one, so only `replace` is compared.
+    pub fn describeSaveAs(_: *StepDescriber, event: *TranscriptEvent, write: flow_mod.step.GameWrite) Error!void {
+        event.replace = write.replace;
+    }
+
+    /// `autosave`: described as `save` is.
+    pub fn describeAutosave(self: *StepDescriber, event: *TranscriptEvent, write: flow_mod.step.GameWrite) Error!void {
+        return self.describeSave(event, write);
+    }
+
+    /// `export_puzzle`: the file's base name.
+    pub fn describeExportPuzzle(self: *StepDescriber, event: *TranscriptEvent, name: []const u8) Error!void {
+        event.name = try self.recorder.baseName(name);
+    }
+
+    /// `reclaim_file`: carries nothing the transcript compares.
+    pub fn describeReclaimFile(_: *StepDescriber, _: *TranscriptEvent) Error!void {}
+
+    /// `restore`: the web host serves the current file at a fixed address, so it compares without its path.
+    pub fn describeRestore(_: *StepDescriber, _: *TranscriptEvent, _: []const u8) Error!void {}
+
+    /// `open`: carries nothing the transcript compares.
+    pub fn describeOpen(_: *StepDescriber, _: *TranscriptEvent, _: ?[]const u8) Error!void {}
+
+    /// `import_puzzle`: carries nothing the transcript compares.
+    pub fn describeImportPuzzle(_: *StepDescriber, _: *TranscriptEvent, _: ?[]const u8) Error!void {}
+
+    /// `paste_puzzle`: carries nothing the transcript compares.
+    pub fn describePastePuzzle(_: *StepDescriber, _: *TranscriptEvent) Error!void {}
+};
+
 const FinalConfig = struct {
     difficulty: []const u8,
     log_level: []const u8,
@@ -377,6 +425,15 @@ const Recorder = struct {
 
     fn describe(self: *Recorder, step: flow_mod.Step, answer: ?flow_mod.Input) !Event {
         var event: Event = .{ .step = @tagName(step) };
+        var describer = StepDescriber{ .recorder = self };
+        const described = try flow_mod.step_handler.describe(StepDescriber, &describer, &event, step);
+        if (!described) try self.describeOther(&event, step);
+        if (answer) |a| event.answer = try self.describeAnswer(a);
+        return event;
+    }
+
+    /// The steps core's interface does not cover yet; the arm for a covered step only keeps the switch exhaustive.
+    fn describeOther(self: *Recorder, event: *Event, step: flow_mod.Step) !void {
         switch (step) {
             .prompt_message => |p| {
                 event.type = @tagName(p.type);
@@ -387,13 +444,8 @@ const Recorder = struct {
                 event.buttons = buttons;
                 event.dismiss = p.dismissAnswer();
             },
-            .save, .autosave => |w| {
-                event.name = try self.baseName(w.target.locator);
-                event.replace = w.replace;
-            },
-            // The terminal types Save As's file; a picker suggests one. Only what was written is compared.
-            .save_as => |w| event.replace = w.replace,
-            .export_puzzle => |name| event.name = try self.baseName(name),
+            .save, .save_as, .autosave, .export_puzzle, .reclaim_file => unreachable,
+            .restore, .open, .import_puzzle, .paste_puzzle => unreachable,
             .show_game => |g| {
                 event.status = if (g.frame.status) |s| (if (s.len == 0) null else try self.text(s)) else null;
                 event.file = if (g.file) |f| try self.baseName(f.locator) else null;
@@ -407,10 +459,8 @@ const Recorder = struct {
             // The web host serves the current file at a fixed address, so restoring and forgetting it compare without its name.
             .forget_locator => |f| event.delete = f.delete,
             .show_status => |s| event.text = try self.text(s),
-            .resolve_default_target, .reclaim_file, .copy_puzzle, .paste_puzzle, .restore, .open, .import_puzzle, .persist_config, .done => {},
+            .resolve_default_target, .copy_puzzle, .persist_config, .done => {},
         }
-        if (answer) |a| event.answer = try self.describeAnswer(a);
-        return event;
     }
 
     /// The answer to a write step: its outcome, and for a success the base name of the file written.

@@ -10,6 +10,7 @@ import * as saveHandle from "../save_handle.js";
 import * as sessionMod from "./session.js";
 import * as startupMod from "./startup.js";
 import * as stepRunnerMod from "./step_runner.js";
+import * as stepTableMod from "./step_table.js";
 import * as webStepsMod from "./web_steps.js";
 import * as boardMod from "../board.js";
 import * as fileMenuMod from "../menus/file_menu.js";
@@ -104,22 +105,53 @@ function compact(value) {
   return value;
 }
 
+/**
+ * What the web recorder writes into the transcript for each step in core's interface: the fields the
+ * step carries, in the transcript's terms. Core's step table names the steps, and `requireDescribers`
+ * fails when one has no method here. A step that carries nothing the transcript compares has an empty method.
+ * @type {Record<string, (event: Record<string, unknown>, step: any) => void>}
+ */
+const STEP_DESCRIBERS = {
+  describeSave: (event, step) => Object.assign(event, { name: baseName(step.target.locator), replace: step.replace }),
+  // The terminal types Save As's file where a picker suggests one, so only `replace` is compared.
+  describeSaveAs: (event, step) => Object.assign(event, { replace: step.replace }),
+  describeAutosave: (event, step) => STEP_DESCRIBERS.describeSave(event, step),
+  describeExportPuzzle: (event, step) => Object.assign(event, { name: baseName(step.name) }),
+  describeReclaimFile: () => {},
+  describeRestore: () => {},
+  describeOpen: () => {},
+  describeImportPuzzle: () => {},
+  describePastePuzzle: () => {},
+};
+
+/**
+ * The describer method for a table entry: "describe" and the handler method's name, capitalised.
+ * @param {import("../types").StepTableEntry} entry
+ */
+function describerName(entry) {
+  return `describe${entry.method[0].toUpperCase()}${entry.method.slice(1)}`;
+}
+
+/** Fails when core's table has a step the recorder has no describer method for. */
+function requireDescribers(game) {
+  const missing = game
+    .getStepTable()
+    .steps.map(describerName)
+    .filter((name) => typeof STEP_DESCRIBERS[name] !== "function");
+  assert.deepEqual(missing, [], `the parity recorder has no describer for: ${missing.join(", ")}`);
+}
+
 /** One step core issued, in the native transcript's terms. */
-function describeStep(step) {
+function describeStep(game, step) {
   const event = { step: step.step };
+  const entry = stepTableMod.entryFor(game, step.step);
+  if (entry) {
+    STEP_DESCRIBERS[describerName(entry)](event, step);
+    return event;
+  }
   switch (step.step) {
     case stepRunner.STEP_PROMPT_MESSAGE:
       Object.assign(event, { type: step.type, title: step.title, text: step.text, buttons: step.buttons, dismiss: step.dismiss });
-      break;
-    case stepRunner.STEP_SAVE:
-    case stepRunner.STEP_AUTOSAVE:
-      Object.assign(event, { name: baseName(step.target.locator), replace: step.replace });
-      break;
-    case stepRunner.STEP_SAVE_AS:
-      event.replace = step.replace;
-      break;
-    case stepRunner.STEP_EXPORT_PUZZLE:
-      event.name = baseName(step.name);
       break;
     case stepRunner.STEP_SHOW_GAME:
       Object.assign(event, { status: baseNamesIn(step.text) || null, file: baseName(step.file ?? null), loaded: step.loaded ? true : null });
@@ -170,9 +202,10 @@ function describeAnswer(input) {
 
 /** Wrap the game's flow calls so every step core issues, and the answer it gets, is recorded. */
 function recordSteps(game) {
+  requireDescribers(game);
   const recorder = { events: [], recording: true };
   const issued = (step) => {
-    if (recorder.recording) recorder.events.push(describeStep(step));
+    if (recorder.recording) recorder.events.push(describeStep(game, step));
     return step;
   };
   const answered = (answer) => {

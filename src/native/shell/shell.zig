@@ -83,76 +83,96 @@ pub const Sudoku = struct {
         return sudoku;
     }
 
-    /// The terminal's handlers for the write steps: the shell's storage and typed-name prompts.
-    const WriteSteps = struct {
+    /// The terminal's handlers for the steps in core's interface: the shell's storage and typed-name prompts.
+    const NativeSteps = struct {
         shell: *Sudoku,
         /// Room for the name a write reports back; owned by `runFlow`.
         scratch: []u8,
+        /// The bytes a `restore` read, until `release`.
+        read_bytes: ?[]u8 = null,
+        /// The file an `open` or `import_puzzle` read, until `release`.
+        opened: ?storage_mod.ReadResult = null,
 
         pub const Error = StepError;
 
         /// `save`: the bound or default file.
-        pub fn save(self: *WriteSteps, write: flow_mod.step.GameWrite) StepError!flow_mod.Wrote {
+        pub fn save(self: *NativeSteps, write: flow_mod.step.GameWrite) StepError!flow_mod.Wrote {
             return self.shell.storage.saveGame(&self.shell.engine, write, self.scratch);
         }
 
         /// `save_as`: the player types the file name, as a picker would choose it.
-        pub fn saveAs(self: *WriteSteps, write: flow_mod.step.GameWrite) StepError!flow_mod.Wrote {
+        pub fn saveAs(self: *NativeSteps, write: flow_mod.step.GameWrite) StepError!flow_mod.Wrote {
             return self.shell.saveAsNamed(write, self.scratch);
         }
 
         /// `autosave`: the bound or default file, never asking.
-        pub fn autosave(self: *WriteSteps, write: flow_mod.step.GameWrite) StepError!flow_mod.Wrote {
+        pub fn autosave(self: *NativeSteps, write: flow_mod.step.GameWrite) StepError!flow_mod.Wrote {
             return self.shell.storage.saveGame(&self.shell.engine, write, self.scratch);
         }
 
         /// `export_puzzle`: the player types the file name; core's suggestion is not used.
-        pub fn exportPuzzle(self: *WriteSteps, _: []const u8) StepError!flow_mod.Wrote {
+        pub fn exportPuzzle(self: *NativeSteps, _: []const u8) StepError!flow_mod.Wrote {
             return self.shell.exportNamed(self.scratch);
         }
 
         /// `reclaim_file`: native writes never answer `taken`, so core never asks; it fails with a reason for the log.
-        pub fn reclaimFile(_: *WriteSteps) StepError!flow_mod.Wrote {
+        pub fn reclaimFile(_: *NativeSteps) StepError!flow_mod.Wrote {
             return .{ .failed = NO_RECLAIM_MSG };
+        }
+
+        /// `restore`: read the path core named; the bytes stay owned until `release`.
+        pub fn restore(self: *NativeSteps, path: []const u8) StepError!flow_mod.step.Read {
+            const read = self.shell.storage.restore(path, self.scratch);
+            if (read == .file) self.read_bytes = @constCast(read.file.bytes);
+            return read;
+        }
+
+        /// `open`: the terminal has no picker, so read the path the command named or the player types.
+        pub fn open(self: *NativeSteps, path: ?[]const u8) StepError!flow_mod.step.Read {
+            const typed = try self.shell.typedPath(path, flow_mod.ask_text.OPEN_PROMPT);
+            const name = typed orelse return .cancelled;
+            return self.shell.storage.open(name, self.scratch, &self.opened);
+        }
+
+        /// `import_puzzle`: read the path the command named or the player types, as `open` does.
+        pub fn importPuzzle(self: *NativeSteps, path: ?[]const u8) StepError!flow_mod.step.Read {
+            const typed = try self.shell.typedPath(path, flow_mod.ask_text.IMPORT_PROMPT);
+            const name = typed orelse return .cancelled;
+            return self.shell.storage.importPuzzle(name, self.scratch, &self.opened);
+        }
+
+        /// `paste_puzzle`: the puzzle Copy stored, or a failure when nothing was copied.
+        pub fn pastePuzzle(self: *NativeSteps) StepError!flow_mod.step.Read {
+            return self.shell.pasteFromSlot();
+        }
+
+        /// Free what the last read step left; core has taken its answer by the time this runs.
+        fn release(self: *NativeSteps) void {
+            const transport = self.shell.storage.transport;
+            if (self.read_bytes) |bytes| transport.free(transport.context, bytes);
+            if (self.opened) |read| {
+                transport.free(transport.context, read.resolved);
+                transport.free(transport.context, read.bytes);
+            }
+            self.read_bytes = null;
+            self.opened = null;
         }
     };
 
     /// Drive `self.flow` to its terminal step, carrying out each step on this platform.
     fn runFlow(self: *@This()) Error!flow_mod.Step {
         var scratch: [flow_mod.file_session.MAX_NAME_LEN]u8 = undefined;
-        var writes = WriteSteps{ .shell = self, .scratch = &scratch };
+        var steps = NativeSteps{ .shell = self, .scratch = &scratch };
         var step = self.flow.next(.start);
         while (true) {
-            var read_bytes: ?[]u8 = null;
-            const transport = self.storage.transport;
-            defer if (read_bytes) |b| transport.free(transport.context, b);
-            var opened: ?storage_mod.ReadResult = null;
-            defer if (opened) |o| {
-                transport.free(transport.context, o.resolved);
-                transport.free(transport.context, o.bytes);
-            };
-            const dispatched = try flow_mod.step_handler.dispatch(WriteSteps, &writes, step);
+            defer steps.release();
+            const dispatched = try flow_mod.step_handler.dispatch(NativeSteps, &steps, step);
             const input: flow_mod.Input = dispatched orelse switch (step) {
                 .resolve_default_target => .{ .default_target = self.storage.resolveDefaultTarget(&scratch) },
                 .prompt_message => |prompt| .{ .pressed = try self.renderer.promptMessage(prompt) },
-                // The write family is answered by `writes` above; the arm only keeps the switch exhaustive.
+                // The steps in core's interface are answered by `steps` above; the arm only keeps the switch exhaustive.
                 .save, .save_as, .autosave, .export_puzzle, .reclaim_file => unreachable,
-                .restore => |path| blk: {
-                    const read = self.storage.restore(path, &scratch);
-                    if (read == .file) read_bytes = @constCast(read.file.bytes);
-                    break :blk .{ .read = read };
-                },
-                .open => |path| blk: {
-                    const typed = try self.typedPath(path, flow_mod.ask_text.OPEN_PROMPT);
-                    const name = typed orelse break :blk .{ .read = .cancelled };
-                    break :blk .{ .read = self.storage.open(name, &scratch, &opened) };
-                },
-                .import_puzzle => |path| blk: {
-                    const typed = try self.typedPath(path, flow_mod.ask_text.IMPORT_PROMPT);
-                    const name = typed orelse break :blk .{ .read = .cancelled };
-                    break :blk .{ .read = self.storage.importPuzzle(name, &scratch, &opened) };
-                },
-                .paste_puzzle => .{ .read = self.pasteFromSlot() },
+                .restore, .open, .import_puzzle, .paste_puzzle => unreachable,
                 .show_game => |game| blk: {
                     try self.showStep(game);
                     break :blk .ack;

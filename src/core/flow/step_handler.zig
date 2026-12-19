@@ -7,6 +7,7 @@ const step_mod = @import("step.zig");
 const Step = step_mod.Step;
 const Input = step_mod.Input;
 const Wrote = step_mod.Wrote;
+const Read = step_mod.Read;
 const GameWrite = step_mod.GameWrite;
 
 /// What a step hands its handler method.
@@ -15,12 +16,16 @@ pub const Arg = enum {
     game_write,
     /// The step's file name.
     file_name,
+    /// The step's path.
+    path,
+    /// The step's path, which may be absent: the player chooses the file.
+    optional_path,
     /// Nothing.
     none,
 };
 
 /// The `Input` a method's result becomes; the name is the `Input` tag the page sends back.
-pub const Answer = enum { wrote };
+pub const Answer = enum { wrote, read };
 
 /// One step in the interface.
 pub const StepMethod = struct {
@@ -41,12 +46,17 @@ pub const METHODS = [_]StepMethod{
     .{ .step = "autosave", .name = "autosave", .arg = .game_write, .answer = .wrote },
     .{ .step = "export_puzzle", .name = "exportPuzzle", .arg = .file_name, .answer = .wrote },
     .{ .step = "reclaim_file", .name = "reclaimFile", .arg = .none, .answer = .wrote },
+    .{ .step = "restore", .name = "restore", .arg = .path, .answer = .read },
+    .{ .step = "open", .name = "open", .arg = .optional_path, .answer = .read },
+    .{ .step = "import_puzzle", .name = "importPuzzle", .arg = .optional_path, .answer = .read },
+    .{ .step = "paste_puzzle", .name = "pastePuzzle", .arg = .none, .answer = .read },
 };
 
 /// What a method returns for `answer`, before `dispatch` wraps it as the `Input`.
 fn AnswerType(comptime answer: Answer) type {
     return switch (answer) {
         .wrote => Wrote,
+        .read => Read,
     };
 }
 
@@ -55,7 +65,8 @@ fn MethodFn(comptime H: type, comptime m: StepMethod) type {
     const Result = H.Error!AnswerType(m.answer);
     return switch (m.arg) {
         .game_write => fn (*H, GameWrite) Result,
-        .file_name => fn (*H, []const u8) Result,
+        .file_name, .path => fn (*H, []const u8) Result,
+        .optional_path => fn (*H, ?[]const u8) Result,
         .none => fn (*H) Result,
     };
 }
@@ -67,14 +78,60 @@ fn MethodFn(comptime H: type, comptime m: StepMethod) type {
 /// `METHODS`, a method of the type `MethodFn` gives, taking `*H` first.
 pub fn requireHandler(comptime H: type) void {
     if (!@hasDecl(H, "Error")) @compileError(@typeName(H) ++ " must declare `pub const Error`");
+    inline for (METHODS) |m| requireMethod(H, m.name, MethodFn(H, m));
+}
+
+/// Fails the build when `T` lacks method `name` or declares it with a type other than `Expected`.
+fn requireMethod(comptime T: type, comptime name: []const u8, comptime Expected: type) void {
+    if (!@hasDecl(T, name)) @compileError(@typeName(T) ++ " is missing step method `" ++ name ++ "`");
+    const Actual = @TypeOf(@field(T, name));
+    if (Actual != Expected) {
+        @compileError(@typeName(T) ++ "." ++ name ++ " must be `" ++ @typeName(Expected) ++ "` but is `" ++ @typeName(Actual) ++ "`");
+    }
+}
+
+/// The describer method for `m`: "describe" and the handler method's name, capitalised (`describeSaveAs`).
+pub fn describeName(comptime m: StepMethod) []const u8 {
+    return "describe" ++ &[_]u8{std.ascii.toUpper(m.name[0])} ++ m.name[1..];
+}
+
+/// The type `D`'s describer method for `m` must have: it fills `event` from the step's argument.
+fn DescribeFn(comptime D: type, comptime m: StepMethod) type {
+    const Result = D.Error!void;
+    return switch (m.arg) {
+        .game_write => fn (*D, *D.Event, GameWrite) Result,
+        .file_name, .path => fn (*D, *D.Event, []const u8) Result,
+        .optional_path => fn (*D, *D.Event, ?[]const u8) Result,
+        .none => fn (*D, *D.Event) Result,
+    };
+}
+
+/// Compile-time check that `D` describes every step in `METHODS`: the second interface, for a recorder
+/// that writes what each step carries into its own `Event` instead of carrying the step out.
+///
+/// `D` declares `pub const Error` and `pub const Event`, and for each entry a method named
+/// `describeName` of the type `DescribeFn` gives, taking `*D` and `*D.Event` first.
+pub fn requireDescriber(comptime D: type) void {
+    if (!@hasDecl(D, "Error")) @compileError(@typeName(D) ++ " must declare `pub const Error`");
+    if (!@hasDecl(D, "Event")) @compileError(@typeName(D) ++ " must declare `pub const Event`");
+    inline for (METHODS) |m| requireMethod(D, describeName(m), DescribeFn(D, m));
+}
+
+/// Describe `step` into `event` through `describer`. Returns false for a step the interface does not
+/// cover yet (the caller's own switch still describes those).
+pub fn describe(comptime D: type, describer: *D, event: *D.Event, step: Step) D.Error!bool {
+    comptime requireDescriber(D);
     inline for (METHODS) |m| {
-        if (!@hasDecl(H, m.name)) @compileError(@typeName(H) ++ " is missing step handler method `" ++ m.name ++ "`");
-        const Expected = MethodFn(H, m);
-        const Actual = @TypeOf(@field(H, m.name));
-        if (Actual != Expected) {
-            @compileError(@typeName(H) ++ "." ++ m.name ++ " must be `" ++ @typeName(Expected) ++ "` but is `" ++ @typeName(Actual) ++ "`");
+        if (std.mem.eql(u8, @tagName(step), m.step)) {
+            const method = @field(D, describeName(m));
+            switch (m.arg) {
+                .none => try method(describer, event),
+                else => try method(describer, event, @field(step, m.step)),
+            }
+            return true;
         }
     }
+    return false;
 }
 
 /// Carry out `step` through `handler` and return the `Input` that answers it. Returns null for a
@@ -86,8 +143,8 @@ pub fn dispatch(comptime H: type, handler: *H, step: Step) H.Error!?Input {
         if (std.mem.eql(u8, @tagName(step), m.step)) {
             const method = @field(H, m.name);
             const answer = switch (m.arg) {
-                .game_write, .file_name => try method(handler, @field(step, m.step)),
                 .none => try method(handler),
+                else => try method(handler, @field(step, m.step)),
             };
             return @unionInit(Input, @tagName(m.answer), answer);
         }
@@ -95,7 +152,7 @@ pub fn dispatch(comptime H: type, handler: *H, step: Step) H.Error!?Input {
     return null;
 }
 
-/// A handler that records which method ran and answers each with a fixed `Wrote`.
+/// A handler that records which method ran and answers each with a fixed result.
 const RecordingHandler = struct {
     pub const Error = error{Never};
     called: []const u8 = "",
@@ -128,6 +185,30 @@ const RecordingHandler = struct {
         return .cancelled;
     }
 
+    /// Records `restore`, answering failed with the path.
+    pub fn restore(self: *RecordingHandler, path: []const u8) Error!Read {
+        self.called = "restore";
+        return .{ .failed = path };
+    }
+
+    /// Records `open`.
+    pub fn open(self: *RecordingHandler, _: ?[]const u8) Error!Read {
+        self.called = "open";
+        return .cancelled;
+    }
+
+    /// Records `importPuzzle`.
+    pub fn importPuzzle(self: *RecordingHandler, _: ?[]const u8) Error!Read {
+        self.called = "importPuzzle";
+        return .cancelled;
+    }
+
+    /// Records `pastePuzzle`.
+    pub fn pastePuzzle(self: *RecordingHandler) Error!Read {
+        self.called = "pastePuzzle";
+        return .cancelled;
+    }
+
     fn note(self: *RecordingHandler, name: []const u8, write: GameWrite) Wrote {
         self.called = name;
         self.written = write;
@@ -135,21 +216,105 @@ const RecordingHandler = struct {
     }
 };
 
-test "dispatch routes each write step to its method and wraps the answer as wrote" {
+test "dispatch routes each step to its method and wraps the answer as its input" {
     var handler = RecordingHandler{};
     const write = GameWrite.named("a.sud", true);
-    const cases = [_]struct { step: Step, method: []const u8 }{
-        .{ .step = .{ .save = write }, .method = "save" },
-        .{ .step = .{ .save_as = write }, .method = "saveAs" },
-        .{ .step = .{ .autosave = write }, .method = "autosave" },
-        .{ .step = .{ .export_puzzle = "p.txt" }, .method = "exportPuzzle" },
-        .{ .step = .reclaim_file, .method = "reclaimFile" },
+    const Case = struct { step: Step, method: []const u8, input: std.meta.Tag(Input) };
+    const cases = [_]Case{
+        .{ .step = .{ .save = write }, .method = "save", .input = .wrote },
+        .{ .step = .{ .save_as = write }, .method = "saveAs", .input = .wrote },
+        .{ .step = .{ .autosave = write }, .method = "autosave", .input = .wrote },
+        .{ .step = .{ .export_puzzle = "p.txt" }, .method = "exportPuzzle", .input = .wrote },
+        .{ .step = .reclaim_file, .method = "reclaimFile", .input = .wrote },
+        .{ .step = .{ .restore = "r.sud" }, .method = "restore", .input = .read },
+        .{ .step = .{ .open = null }, .method = "open", .input = .read },
+        .{ .step = .{ .import_puzzle = "p.txt" }, .method = "importPuzzle", .input = .read },
+        .{ .step = .paste_puzzle, .method = "pastePuzzle", .input = .read },
     };
     for (cases) |case| {
         const input = try dispatch(RecordingHandler, &handler, case.step);
-        try std.testing.expect(input.? == .wrote);
+        try std.testing.expectEqual(case.input, std.meta.activeTag(input.?));
         try std.testing.expectEqualStrings(case.method, handler.called);
     }
+}
+
+/// A describer that records which method ran.
+const RecordingDescriber = struct {
+    pub const Error = error{Never};
+    pub const Event = struct { called: []const u8 = "" };
+
+    /// Records `describeSave`.
+    pub fn describeSave(_: *RecordingDescriber, event: *Event, _: GameWrite) Error!void {
+        event.called = "describeSave";
+    }
+
+    /// Records `describeSaveAs`.
+    pub fn describeSaveAs(_: *RecordingDescriber, event: *Event, _: GameWrite) Error!void {
+        event.called = "describeSaveAs";
+    }
+
+    /// Records `describeAutosave`.
+    pub fn describeAutosave(_: *RecordingDescriber, event: *Event, _: GameWrite) Error!void {
+        event.called = "describeAutosave";
+    }
+
+    /// Records `describeExportPuzzle`.
+    pub fn describeExportPuzzle(_: *RecordingDescriber, event: *Event, _: []const u8) Error!void {
+        event.called = "describeExportPuzzle";
+    }
+
+    /// Records `describeReclaimFile`.
+    pub fn describeReclaimFile(_: *RecordingDescriber, event: *Event) Error!void {
+        event.called = "describeReclaimFile";
+    }
+
+    /// Records `describeRestore`.
+    pub fn describeRestore(_: *RecordingDescriber, event: *Event, _: []const u8) Error!void {
+        event.called = "describeRestore";
+    }
+
+    /// Records `describeOpen`.
+    pub fn describeOpen(_: *RecordingDescriber, event: *Event, _: ?[]const u8) Error!void {
+        event.called = "describeOpen";
+    }
+
+    /// Records `describeImportPuzzle`.
+    pub fn describeImportPuzzle(_: *RecordingDescriber, event: *Event, _: ?[]const u8) Error!void {
+        event.called = "describeImportPuzzle";
+    }
+
+    /// Records `describePastePuzzle`.
+    pub fn describePastePuzzle(_: *RecordingDescriber, event: *Event) Error!void {
+        event.called = "describePastePuzzle";
+    }
+};
+
+test "describe routes each step to its describer method" {
+    var describer = RecordingDescriber{};
+    const write = GameWrite.named("a.sud", true);
+    const cases = [_]struct { step: Step, method: []const u8 }{
+        .{ .step = .{ .save = write }, .method = "describeSave" },
+        .{ .step = .{ .save_as = write }, .method = "describeSaveAs" },
+        .{ .step = .{ .autosave = write }, .method = "describeAutosave" },
+        .{ .step = .{ .export_puzzle = "p.txt" }, .method = "describeExportPuzzle" },
+        .{ .step = .reclaim_file, .method = "describeReclaimFile" },
+        .{ .step = .{ .restore = "r.sud" }, .method = "describeRestore" },
+        .{ .step = .{ .open = null }, .method = "describeOpen" },
+        .{ .step = .{ .import_puzzle = "p.txt" }, .method = "describeImportPuzzle" },
+        .{ .step = .paste_puzzle, .method = "describePastePuzzle" },
+    };
+    for (cases) |case| {
+        var event: RecordingDescriber.Event = .{};
+        try std.testing.expect(try describe(RecordingDescriber, &describer, &event, case.step));
+        try std.testing.expectEqualStrings(case.method, event.called);
+    }
+}
+
+test "describe answers false for a step outside the interface and fills nothing" {
+    var describer = RecordingDescriber{};
+    var event: RecordingDescriber.Event = .{};
+    try std.testing.expect(!try describe(RecordingDescriber, &describer, &event, .done));
+    try std.testing.expectEqualStrings("", event.called);
 }
 
 test "dispatch passes the write to the method unchanged" {

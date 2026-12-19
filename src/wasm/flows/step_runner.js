@@ -45,14 +45,6 @@ const INPUT_COPIED = "copied";
 const INPUT_FORGOT = "forgot";
 const INPUT_ACK = "ack";
 
-/** Reading steps and the handler that carries each out; the path is the one core named, if any. */
-/** @type {Record<string, "restore" | "open" | "importPuzzle" | "pastePuzzle">} */
-const READ_HANDLERS = {
-  [STEP_RESTORE]: "restore",
-  [STEP_OPEN]: "open",
-  [STEP_IMPORT_PUZZLE]: "importPuzzle",
-  [STEP_PASTE_PUZZLE]: "pastePuzzle",
-};
 
 const FLOW_LANE = Symbol("flowLane");
 const UNKNOWN_STEP_PREFIX = "unknown flow step: ";
@@ -147,7 +139,7 @@ function readAnswer(game, result) {
 }
 
 /** The fields a table step can carry for its handler's argument. */
-/** @typedef {{ target?: import("../types").SaveHandle, replace?: boolean, name?: string }} TableStepFields */
+/** @typedef {{ target?: import("../types").SaveHandle, replace?: boolean, name?: string, path?: string | null }} TableStepFields */
 
 /**
  * What each table `arg` hands the handler method, and the name a result falls back to when the
@@ -160,12 +152,19 @@ const TABLE_ARGS = {
     return { args: [write], name: write.target.locator };
   },
   file_name: (step) => ({ args: [step.name], name: step.name ?? null }),
+  path: (step) => ({ args: [step.path], name: null }),
+  optional_path: (step) => ({ args: [step.path ?? null], name: null }),
   none: () => ({ args: [], name: null }),
 };
 
-/** What each table `answer` turns a handler's result into: the wasm input core reads. */
+/**
+ * What each table `answer` does with a handler's result: tell core, and return the step core issues next.
+ * `name` is what a write falls back to when the platform names none.
+ * @type {Record<string, (game: GameApi, result: any, name: string | null) => FlowStep>}
+ */
 const TABLE_ANSWERS = {
-  wrote: wroteInput,
+  wrote: (game, result, name) => game.flowNext(wroteInput(result, name)),
+  read: (game, result) => readAnswer(game, result),
 };
 
 /**
@@ -181,8 +180,7 @@ async function answerFromTable(game, handlers, entry, step) {
   const { args, name } = TABLE_ARGS[entry.arg](/** @type {TableStepFields} */ (/** @type {unknown} */ (step)));
   const method = /** @type {(...args: unknown[]) => unknown} */ (handlers[entry.method]);
   const result = await settle(() => method.apply(handlers, args));
-  const answer = TABLE_ANSWERS[entry.answer](/** @type {import("../types").WriteResult} */ (result), name);
-  return game.flowNext(answer);
+  return TABLE_ANSWERS[entry.answer](game, result, name);
 }
 
 /**
@@ -307,15 +305,6 @@ async function stepThrough(game, first, handlers) {
       case STEP_COPY_PUZZLE:
         step = game.flowNext(outcomeInput(INPUT_COPIED, await settle(() => handlers.copyPuzzle())));
         break;
-      case STEP_RESTORE:
-      case STEP_OPEN:
-      case STEP_IMPORT_PUZZLE:
-      case STEP_PASTE_PUZZLE: {
-        const path = "path" in step ? step.path : null;
-        const handler = READ_HANDLERS[step.step];
-        step = readAnswer(game, await settle(() => handlers[handler](/** @type {string} */ (path))));
-        break;
-      }
       case STEP_SHOW_GAME:
         await handlers.showGame(step);
         step = game.flowNext({ input: INPUT_ACK });

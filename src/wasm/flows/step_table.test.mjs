@@ -1,4 +1,4 @@
-// step_table.test.mjs — core's step table (real wasm) against a platform's handlers, and a step carried out through it.
+// step_table.test.mjs — core's step table (real wasm) against a platform's handlers, and steps carried out through it.
 
 import assert from "node:assert/strict";
 import * as stepRunner from "./step_runner.js";
@@ -11,7 +11,7 @@ function handlersFor(table) {
 }
 
 {
-  // The table lists the write family, each step with the method that carries it out.
+  // The table lists the write and read families, each step with the method that carries it out.
   const game = await loadGame();
   const table = game.getStepTable();
   const methods = table.steps.map((entry) => [entry.step, entry.method]);
@@ -21,9 +21,13 @@ function handlersFor(table) {
     ["autosave", "autosave"],
     ["export_puzzle", "exportPuzzle"],
     ["reclaim_file", "reclaimFile"],
+    ["restore", "restore"],
+    ["open", "open"],
+    ["import_puzzle", "importPuzzle"],
+    ["paste_puzzle", "pastePuzzle"],
   ]);
   assert.equal(stepTable.entryFor(game, "save_as")?.method, "saveAs");
-  assert.equal(stepTable.entryFor(game, "open"), undefined, "a step outside the interface has no entry");
+  assert.equal(stepTable.entryFor(game, "show_game"), undefined, "a step outside the interface has no entry");
 }
 
 {
