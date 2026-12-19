@@ -128,7 +128,8 @@ export async function writeGame(ctx, writeUserFile, name, { folder }) {
  * @returns {import("../types").FlowHandlers}
  */
 export function sharedSteps(ctx) {
-  const { game, session, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, exportText, readCurrent, readFile, store } = ctx;
+  const { game, session, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard } = ctx;
+  const { exportText, readCurrent, readFile, store } = ctx;
   /**
    * Save and autosave: ask the store whether the file exists, then write through it.
    * @param {import("../types").SaveKind} kind
@@ -150,11 +151,11 @@ export function sharedSteps(ctx) {
       const saved = await exportText(exported.bytes, name);
       return saved.ok ? { ok: true, name: saved.filename } : saved;
     },
-    // Open and Import read the player's file once; where the bytes come from is the platform's hook.
     save: writeHandle("save"),
     saveAs: store.saveAs,
     reclaimFile: store.reclaim,
     autosave: writeHandle("autosave"),
+    // Open and Import read the player's file once; where the bytes come from is the platform's hook.
     open: () => readFile("open"),
     importPuzzle: () => readFile("import"),
     copyPuzzle: () => clipboardMod.startCopyPuzzleOnClick(game, { clipboard, doc }),
@@ -180,7 +181,10 @@ export function sharedSteps(ctx) {
       }
       sessionMod.showCurrentFileLabel(step.file);
     },
-    generateGame: (difficulty) => generate.generateWithModal(game, /** @type {import("../types").GeneratingModal} */ (generatingModal), { difficulty, genWorker }),
+    generateGame: (difficulty) => {
+      const modal = /** @type {import("../types").GeneratingModal} */ (generatingModal);
+      return generate.generateWithModal(game, modal, { difficulty, genWorker });
+    },
     // The Generating modal stayed open; core's step says which buttons to light, and the player's press answers
     // core with the answer index core named for that button.
     generatedReady: async (step) => {
