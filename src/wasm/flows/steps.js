@@ -44,6 +44,7 @@ export function stepContext(game, session, options = {}) {
     download: options.download ?? ((bytes, name) => files.downloadBytes(bytes, name, doc)),
     pick: options.pick ?? ((opts) => files.pickBytes(doc, opts)),
     exportText: options.exportText ?? files.persistPuzzleText,
+    readCurrent: options.readCurrent,
   };
 }
 
@@ -105,7 +106,7 @@ export async function writeGame(ctx, writeUserFile, name, { folder }) {
  * @returns {import("../types").SharedHandlers}
  */
 export function sharedSteps(ctx) {
-  const { game, session, win, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, download, exportText } = ctx;
+  const { game, session, win, doc, fetchFn, statusEl, promptDialog, generatingModal, genWorker, clipboard, download, exportText, readCurrent } = ctx;
   return {
     // The default file's name is core's constant, never the current file's name.
     resolveDefaultTarget: () => saveHandle.init(game.getCoreText().DEFAULT_SAVE_FILE, true),
@@ -121,7 +122,8 @@ export function sharedSteps(ctx) {
       const read = await clipboardMod.readClipboardText({ clipboard });
       return read.ok === true ? { ok: true, bytes: new TextEncoder().encode(read.text) } : read;
     },
-    restore: (path) => hostApi.restore(path, fetchFn),
+    // A platform that holds the current file itself (`readCurrent`) is read first; else the host's copy.
+    restore: async (path) => (await readCurrent?.()) ?? hostApi.restore(path, fetchFn),
     showGame: (step) => {
       sessionMod.applySessionOutcomeStatus(session, statusEl, {
         state: step.state,

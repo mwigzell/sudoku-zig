@@ -78,7 +78,20 @@ export function androidSteps(game, session, bridge, options = {}) {
     if (wrote.ok === true) return { ok: true, filename: wrote.name ?? name };
     return { ok: false, cancelled: wrote.cancelled, error: wrote.error };
   };
-  const ctx = steps.stepContext(game, session, { ...options, exportText: exportThroughBridge });
+  /**
+   * The shared Restore's first source: the file the bridge holds as current; null when it has none to read.
+   * @returns {Promise<PickResult | null>}
+   */
+  const readCurrentThroughBridge = async () => {
+    const out = await bridge.readCurrentFile?.(game.getCurrentTarget());
+    if (out?.ok === true && typeof out.base64 === "string") return { ok: true, bytes: base64ToBytes(out.base64) };
+    return null;
+  };
+  const ctx = steps.stepContext(game, session, {
+    ...options,
+    exportText: exportThroughBridge,
+    readCurrent: readCurrentThroughBridge,
+  });
   /**
    * Write the saved game through `call` and keep the restore copy.
    * @param {(base64: string) => AndroidBridgeResult | Promise<AndroidBridgeResult>} call
@@ -107,16 +120,6 @@ export function androidSteps(game, session, bridge, options = {}) {
 
   return {
     ...shared,
-    /**
-     * Restore from the file the bridge holds as current; the host's copy is read only when the bridge has none.
-     * @param {string} path
-     * @returns {Promise<PickResult>}
-     */
-    restore: async (path) => {
-      const out = await bridge.readCurrentFile?.(game.getCurrentTarget());
-      if (out?.ok === true && typeof out.base64 === "string") return { ok: true, bytes: base64ToBytes(out.base64) };
-      return shared.restore(path);
-    },
     /** @param {GameWrite} write */
     save: (write) => {
       const name = write.target.locator;

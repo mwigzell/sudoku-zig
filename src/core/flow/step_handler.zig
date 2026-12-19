@@ -84,7 +84,7 @@ pub const METHODS = [_]StepMethod{
     .{ .step = "save_as", .name = "saveAs", .arg = .game_write, .answer = .wrote },
     .{ .step = "autosave", .name = "autosave", .arg = .game_write, .answer = .wrote },
     .{ .step = "export_puzzle", .name = "exportPuzzle", .arg = .file_name, .answer = .wrote },
-    // Not final: Android-only recovery that leaves core (see #213).
+    // Not final: Android-only recovery that is to leave core.
     .{ .step = "reclaim_file", .name = "reclaimFile", .arg = .none, .answer = .wrote },
     .{ .step = "restore", .name = "restore", .arg = .path, .answer = .read },
     .{ .step = "open", .name = "open", .arg = .optional_path, .answer = .read },

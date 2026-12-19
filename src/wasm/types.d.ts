@@ -71,9 +71,12 @@ export type StepsOptions = {
   download?: (bytes: Uint8Array, filename: string) => unknown;
   pick?: (options?: Parameters<typeof import("./files.js").pickBytes>[1]) => Promise<PickResult>;
   exportText?: typeof import("./files.js").persistPuzzleText;
+  /** Read the file the platform holds as current; null when it has none, so Restore uses the host's copy. */
+  readCurrent?: () => Promise<PickResult | null>;
 };
 /** `StepsOptions` with every hook resolved, as the handlers use it. */
-export type StepContext = Required<Omit<StepsOptions, "generatingModal" | "genWorker">> & {
+export type StepContext = Required<Omit<StepsOptions, "generatingModal" | "genWorker" | "readCurrent">> & {
+  readCurrent?: StepsOptions["readCurrent"];
   game: GameApi;
   session: WebSession;
   generatingModal?: GeneratingModal;
