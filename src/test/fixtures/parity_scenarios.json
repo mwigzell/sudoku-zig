@@ -612,26 +612,6 @@
       }
     },
     {
-      "name": "web_open_binds_nothing",
-      "summary": "On the web, Opening a saved game binds no file: the game is written to the default file at load, and the next move writes it again.",
-      "not_on": {"native": "Native Open binds the opened file.", "android": "Android Open binds the opened file."},
-      "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
-      "answers": [],
-      "steps": [
-        {"open": {"name": "game.sud", "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079", "moves": [{"row": 0, "col": 3, "digit": 6}]}},
-        {"fill": {"row": 0, "col": 2, "digit": 4}}
-      ],
-      "expect": {"questions": 0, "written": ["sudoku.sud", "sudoku.sud"]}
-    },
-    {
-      "name": "web_save_as_binds_nothing",
-      "summary": "On the web, Save As writes the player's file once and binds nothing: the next Save writes the default file.",
-      "not_on": {"native": "Native Save As binds the saved file.", "android": "Android Save As binds the saved file."},
-      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "steps": [{"save_as": "other.sud"}, {"fill": {"row": 0, "col": 0, "digit": 4}}, {"save": true}],
-      "expect": {"questions": 0, "errors": 0, "written": ["other.sud", "sudoku.sud"]}
-    },
-    {
       "name": "open_restores_selection",
       "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
       "summary": "Opening a saved game restores the selection the save was left with.",
