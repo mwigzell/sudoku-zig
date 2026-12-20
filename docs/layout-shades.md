@@ -40,6 +40,7 @@ in `page.html` (a dark and a light set); this table names the variables, not the
 | D | `--status-bg` | |
 | P | `--pad-bg` | |
 | E | `--key-bg` | |
+| E, pressed | `--key-pressed-bg` | `:active` look: `--key-bg` mixed toward `--page-fg` |
 
 ### Lines
 

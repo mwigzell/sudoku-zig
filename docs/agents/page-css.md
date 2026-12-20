@@ -29,6 +29,7 @@ How the layout CSS is built and how to change it safely. Vocabulary (shades A,M,
 - F: `--f-outer-ratio` 0.03 of the board, and `--f-side-ratio`, `--f-h-ratio`, `--f-mid-ratio`, `--f-v-ratio` start from it.
   The landscape px values (`--f-h`, `--f-mid`, `--f-v`) are derived in the landscape block; `boardForWidth()` reads
   the ratios. Table in `docs/layout-shades.md` "F size".
+- Pressed state: `--key-pressed-bg` (`--key-bg` mixed 85/15 toward `--page-fg`; tune the 85) paints `.play-pad-btn:active:not(:disabled)`. Background only: a mode-on key keeps its border and weight. Cells have no pressed look (they are not buttons). Gate: `pressed.test.mjs`.
 - Menu title size: `--menu-title-scale` (set by `title_fit.js`, default 1) multiplies `--pad-font` in `.menu-trigger`.
 
 ## Menubar

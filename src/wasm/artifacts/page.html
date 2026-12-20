@@ -131,6 +131,8 @@
       --menu-bg: var(--page-bg);
       --menubar-rule: var(--status-border);
       --key-bg: var(--cell-bg);
+      /* The pressed look of a pad key (E): its own base mixed toward the foreground. */
+      --key-pressed-bg: color-mix(in srgb, var(--key-bg) 85%, var(--page-fg));
       --key-border: var(--status-border);
       --key-fg: var(--status-fg);
       --pad-outline: #333844;
@@ -558,10 +560,16 @@
       background: var(--key-bg);
       color: var(--key-fg);
       touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
 
     .play-pad-btn:disabled {
       opacity: 0.45;
+    }
+
+    /* Pressed look: background only, so a mode-on key keeps its border and weight. */
+    .play-pad-btn:active:not(:disabled) {
+      background: var(--key-pressed-bg);
     }
 
     .play-pad-btn[aria-pressed="true"] {
@@ -1051,6 +1059,7 @@
       font-weight: 500;
       background: var(--cell-bg);
       color: var(--cell-fg);
+      -webkit-tap-highlight-color: transparent;
       border-right: 1px solid var(--line-cell);
       border-bottom: 1px solid var(--line-cell);
     }
