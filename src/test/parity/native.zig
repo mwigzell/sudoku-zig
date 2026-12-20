@@ -72,9 +72,10 @@ const World = struct {
     /// A settings file that reads and refuses writes: the pointer write fails on the file itself,
     /// the cause a full disk or a folder this user may not write leaves behind.
     settings_unwritable: bool = false,
+    /// `cancelled` or `failed`: what the staged generator answers instead of a puzzle.
+    generate: ?[]const u8 = null,
     // Only web and Android stage these; a scenario using one names native in `not_on`.
     taken: []const []const u8 = &.{},
-    generate: ?[]const u8 = null,
     pick: ?[]const u8 = null,
 };
 
@@ -673,6 +674,28 @@ fn typedName(step: Step) ?[]const u8 {
     return null;
 }
 
+/// The reason a staged failed generation reports; the transcript records only that it failed.
+const STAGED_GENERATION_FAILURE = "parity: the staged generator failed on purpose";
+
+/// A generator that answers what the scenario's world says (`cancelled` or `failed`) instead of a puzzle.
+const StagedGeneration = struct {
+    /// The world's `generate` value; null leaves the shell's own generator.
+    mode: ?[]const u8,
+
+    /// The shell's generator seam for this scenario.
+    fn generator(self: *StagedGeneration) shell.Generator {
+        return .{ .ctx = self, .run = answer };
+    }
+
+    fn answer(ctx: ?*anyopaque, difficulty: puzzle_gen.Difficulty) flow_mod.step.Generated {
+        const self: *StagedGeneration = @ptrCast(@alignCast(ctx.?));
+        const mode = self.mode.?;
+        if (std.mem.eql(u8, mode, "cancelled")) return .cancelled;
+        if (std.mem.eql(u8, mode, "failed")) return .{ .failed = STAGED_GENERATION_FAILURE };
+        return .{ .line = puzzle_gen.PuzzleGen.generate(difficulty) };
+    }
+};
+
 /// What one launch of the shell runs against; a relaunch keeps all of it.
 const Rig = struct {
     io: std.Io,
@@ -680,11 +703,13 @@ const Rig = struct {
     recorder: *Recorder,
     transport: *MemoryTransport,
     out: *std.Io.Writer,
+    staged_generation: *StagedGeneration,
 
     fn launch(self: Rig, cfg: config.Config) !shell.Sudoku {
         const persist = storage.ConfigPersist.init(self.io, self.data_dir);
         var app = try shell.Sudoku.init(cfg, self.recorder.asFacade(), self.transport.asTransport(), self.out, persist);
         app.step_observer = self.recorder.observer();
+        if (self.staged_generation.mode != null) app.generator = self.staged_generation.generator();
         return app;
     }
 
@@ -761,7 +786,15 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
     defer out.deinit();
     if (scenario.world.settings_unwritable) try stageUnwritableSettings(gpa, io, data_dir);
     const settings_dir = if (scenario.world.settings_fail) UNWRITABLE_DATA_DIR else data_dir;
-    const rig = Rig{ .io = io, .data_dir = settings_dir, .recorder = &recorder, .transport = &transport, .out = &out.writer };
+    var staged_generation = StagedGeneration{ .mode = scenario.world.generate };
+    const rig = Rig{
+        .io = io,
+        .data_dir = settings_dir,
+        .recorder = &recorder,
+        .transport = &transport,
+        .out = &out.writer,
+        .staged_generation = &staged_generation,
+    };
 
     for (scenario.files) |file| try putFile(gpa, cfg, &transport, settings_dir, file);
     if (scenario.current_file) |file| try putFile(gpa, cfg, &transport, settings_dir, file);

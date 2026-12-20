@@ -970,7 +970,6 @@
     {
       "name": "startup_generation_failed",
       "summary": "When startup's generation fails, core shows its error and the empty board.",
-      "not_on": {"native": "Terminal generation always produces a puzzle and has no cancel."},
       "config": {"auto_new": true},
       "world": {"generate": "failed"},
       "expect": {"errors": 1}
@@ -1055,7 +1054,6 @@
     {
       "name": "new_cancelled",
       "summary": "Cancelling generation keeps the board as it was.",
-      "not_on": {"native": "Terminal generation always produces a puzzle and has no cancel."},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "world": {"generate": "cancelled"},
       "answers": [false],
@@ -1065,7 +1063,6 @@
     {
       "name": "new_failed",
       "summary": "A failed generation shows core's error and keeps the board.",
-      "not_on": {"native": "Terminal generation always produces a puzzle and has no cancel."},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "world": {"generate": "failed"},
       "steps": [{"new": "easy"}],

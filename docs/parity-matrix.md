@@ -117,7 +117,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `startup_new_onto_a_remembered_file_asks` | With Auto Save on, Auto New without restore onto a file the player named earlier asks once before replacing it, then writes the new game. | native, web, android | — |
 | `startup_new_onto_an_existing_default_file_replaces` | With Auto Save and Always Replace on, a new game at startup replaces the existing default file without asking. | native, web, android | — |
 | `startup_new_onto_an_existing_default_file_declined` | With Auto Save on and Always Replace off, declining the replace of the existing default file leaves it untouched and the new game unbound. | native, web, android | — |
-| `startup_generation_failed` | When startup's generation fails, core shows its error and the empty board. | web, android | native: Terminal generation always produces a puzzle and has no cancel. |
+| `startup_generation_failed` | When startup's generation fails, core shows its error and the empty board. | native, web, android | — |
 | `startup_restore_failed_delete` | A current file that is no saved game: startup shows the empty board, asks, and deletes it on Delete. | native, web, android | — |
 | `startup_restore_failed_delete_settings_refused` | A current file that is no saved game, with a settings folder the store cannot use: Delete is refused before the save is touched, so startup ends on core's sentence. | native, web, android | — |
 | `startup_restore_failed_delete_settings_unwritable` | A current file that is no saved game, with a settings file that reads and refuses writes: Delete is refused before the save is touched, so startup ends on that cause's sentence. | native, web, android | — |
@@ -127,8 +127,8 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `new_generated` | New generates a game at the chosen difficulty and replaces the board. | native, web, android | — |
 | `new_generated_cancel` | New: Cancel on the generated puzzle drops it and keeps the board as it was. | native, web, android | — |
 | `new_puzzle_line` | New with a puzzle line typed on the command loads it without generating. | native | web: Web and Android New always generates; only the terminal can type a puzzle line.; android: Web and Android New always generates; only the terminal can type a puzzle line. |
-| `new_cancelled` | Cancelling generation keeps the board as it was. | web, android | native: Terminal generation always produces a puzzle and has no cancel. |
-| `new_failed` | A failed generation shows core's error and keeps the board. | web, android | native: Terminal generation always produces a puzzle and has no cancel. |
+| `new_cancelled` | Cancelling generation keeps the board as it was. | native, web, android | — |
+| `new_failed` | A failed generation shows core's error and keeps the board. | native, web, android | — |
 | `open_cancelled` | Backing out of Open's picker changes nothing. | native, web, android | — |
 | `open_read_failed` | A saved game that cannot be read shows core's error and keeps the board. | native, web, android | — |
 | `open_bad_content` | A file that is no saved game shows core's error and keeps the board. | native, web, android | — |

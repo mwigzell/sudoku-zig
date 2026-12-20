@@ -35,6 +35,20 @@ const NAME_TOO_LONG_REASON: []const u8 = "save as: the file name is too long";
 const CLIPBOARD_EMPTY_REASON: []const u8 = "paste: nothing was copied";
 const NO_RECLAIM_MSG: []const u8 = "reclaim_file: the terminal has no earlier-install files";
 
+/// Where a `generate_game` step gets its puzzle: production runs the in-process generator, a parity run stages
+/// the cancelled and failed answers the real generator cannot produce.
+pub const Generator = struct {
+    /// Passed back to `run`; the staged generator keeps its scenario here.
+    ctx: ?*anyopaque = null,
+    /// Answer one `generate_game` step for `difficulty`.
+    run: *const fn (ctx: ?*anyopaque, difficulty: puzzle_gen.Difficulty) flow_mod.step.Generated = generateInProcess,
+};
+
+/// The production generator: always a puzzle, since `generateForPlay` retries until it finds one.
+fn generateInProcess(_: ?*anyopaque, difficulty: puzzle_gen.Difficulty) flow_mod.step.Generated {
+    return .{ .line = puzzle_gen.PuzzleGen.generate(difficulty) };
+}
+
 /// One running game: engine, Config and file session side by side, plus the renderer; each entry shows the game, then turns it.
 pub const Sudoku = struct {
     engine: game_engine.GameEngine,
@@ -46,6 +60,8 @@ pub const Sudoku = struct {
     file_session: flow_mod.FileSession = .{},
     /// Copy's slot, read by Paste; a parity run presets it the way web sets its clipboard text.
     clipboard: clipboard_mod.Clipboard = clipboard_mod.Clipboard.init(std.heap.page_allocator),
+    /// Answers `generate_game`; replaced by the parity run.
+    generator: Generator = .{},
     /// The one flow in progress; terminal step text points into it until the next flow starts.
     flow: flow_mod.Flow = undefined,
     /// Sees every step core issues and this shell's answer; the parity tests record transcripts with it.
@@ -170,7 +186,7 @@ pub const Sudoku = struct {
 
         /// `generate_game`: generate in process.
         pub fn generateGame(self: *NativeSteps, difficulty: puzzle_gen.Difficulty) StepError!flow_mod.step.Generated {
-            return .{ .line = self.shell.generate(difficulty) };
+            return self.shell.generate(difficulty);
         }
 
         /// `forget_locator`: clear the stored current file through storage.
@@ -246,10 +262,10 @@ pub const Sudoku = struct {
     }
 
     /// Carry out a `generate_game` step, reporting progress through the renderer.
-    fn generate(self: *@This(), difficulty: puzzle_gen.Difficulty) []const u8 {
+    fn generate(self: *@This(), difficulty: puzzle_gen.Difficulty) flow_mod.step.Generated {
         puzzle_gen.PuzzleGen.setPlayProgress(gen_progress.playProgressToFacade, @ptrCast(&self.renderer));
         defer puzzle_gen.PuzzleGen.setPlayProgress(null, null);
-        return puzzle_gen.PuzzleGen.generate(difficulty);
+        return self.generator.run(self.generator.ctx, difficulty);
     }
 
     /// Carry out a `paste_puzzle` step: the puzzle Copy stored, or a failure when nothing was copied.
