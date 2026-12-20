@@ -728,6 +728,25 @@ test "open of a file the platform keeps off the session names it in the status a
     try testing.expect(session.saveHandle() == null);
 }
 
+test "open carrying a path asks the platform for that file and loads a name-only answer unbound" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    const saved = try engine.toSaveFormat(testing.allocator);
+    defer testing.allocator.free(saved);
+    const incoming = "content://provider/received.sud";
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = incoming } });
+    try testing.expectEqualStrings(incoming, flow.next(.start).open.?);
+    const read: step_mod.Read = .{ .file = .{ .bytes = saved, .name = "received.sud" } };
+    const shown = flow.next(.{ .read = read }).show_game;
+    try testing.expect(shown.loaded);
+    try testing.expect(shown.file == null);
+    try testing.expect(session.saveHandle() == null);
+}
+
 test "open labels the game with the whole locator the platform reported" {
     var cfg = config.Config.default();
     cfg.auto_save = false;

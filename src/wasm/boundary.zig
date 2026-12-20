@@ -107,7 +107,14 @@ const JsonAction = struct {
     /// `set_config`: the Config field's name and its new value (a bool, or a choice's name).
     field: ?[]const u8 = null,
     value: ?std.json.Value = null,
+    /// `open`: the file the host already holds (a file another app handed over); absent when core asks the player.
+    path: ?[]const u8 = null,
 };
+
+/// Longest file reference an `open` action may carry (a content URI).
+const OPEN_PATH_CAP = 1024;
+// An `open` path is read by the command flow after `parseAction` frees its JSON, so its text is kept here.
+var open_path_buf: [OPEN_PATH_CAP]u8 = undefined;
 
 /// Longest field or choice name a `set_config` action may carry.
 const CHANGE_TEXT_CAP = 64;
@@ -135,7 +142,8 @@ fn parseDifficulty(name: []const u8) !config.Difficulty {
     return config_table.parseChoice(config.Difficulty, "difficulty", name) catch error.InvalidDifficulty;
 }
 
-/// Load actions carry no path or line: core asks the page for the file or clipboard text.
+/// Load actions carry no line: core asks the page for the clipboard text. `open` carries a path only when the
+/// host already holds the file; otherwise core asks the page for the file.
 pub fn parseAction(json_text: []const u8) !command.Command {
     const parsed = try std.json.parseFromSlice(JsonAction, std.heap.page_allocator, json_text, .{});
     defer parsed.deinit();
@@ -192,7 +200,10 @@ pub fn parseAction(json_text: []const u8) !command.Command {
         const difficulty = if (parsed.value.difficulty) |name| try parseDifficulty(name) else null;
         return .{ .new = .{ .difficulty = difficulty } };
     }
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "open")) return .{ .open = .{ .path = null } };
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "open")) {
+        const path = if (parsed.value.path) |text| try keepText(&open_path_buf, text) else null;
+        return .{ .open = .{ .path = path } };
+    }
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "import")) return .{ .import = .{ .path = null } };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "paste")) return .{ .paste = .{ .line = null } };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "save")) return .{ .save = .{ .path = null } };
@@ -913,8 +924,16 @@ test "parseAction writes carry no path; core chooses the name" {
     try std.testing.expect((try parseAction("{\"action\":\"copy\"}")) == .copy);
 }
 
-test "parseAction loads carry no path or line; new takes an optional difficulty" {
+test "parseAction open carries the path the host holds, else none; import has no path" {
     try std.testing.expect((try parseAction("{\"action\":\"open\"}")).open.path == null);
+    const received = (try parseAction("{\"action\":\"open\",\"path\":\"content://p/a.sud\"}")).open.path.?;
+    try std.testing.expectEqualStrings("content://p/a.sud", received);
+    const overlong: [OPEN_PATH_CAP + 1]u8 = @splat('x');
+    const too_long = "{\"action\":\"open\",\"path\":\"" ++ overlong ++ "\"}";
+    try std.testing.expectError(error.TextTooLong, parseAction(too_long));
+}
+
+test "parseAction loads carry no line; new takes an optional difficulty" {
     try std.testing.expect((try parseAction("{\"action\":\"import\"}")).import.path == null);
     try std.testing.expect((try parseAction("{\"action\":\"paste\"}")).paste.line == null);
     try std.testing.expect((try parseAction("{\"action\":\"new\"}")).new.difficulty == null);

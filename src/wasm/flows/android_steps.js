@@ -130,6 +130,16 @@ export function androidSteps(game, session, bridge, options = {}) {
       if (!closed) return out;
     }
   };
+  /**
+   * The bridge call that reads the player's file: the file another app handed over when core names it,
+   * else the picker for Import or Open.
+   * @param {import("../types").ReadFileKind} kind
+   * @param {string | null | undefined} path
+   */
+  const pickOrReadIncoming = (kind, path) => {
+    if (kind === "import") return bridge.importPuzzle();
+    return path ? bridge.openIncoming(path) : bridge.open(game.getCurrentTarget());
+  };
   /** @type {import("../types").SaveStore} */
   const store = {
     folder: FOLDER.DATA_DIR,
@@ -151,7 +161,13 @@ export function androidSteps(game, session, bridge, options = {}) {
   const ctx = steps.stepContext(game, session, {
     ...options,
     store,
-    readFile: (kind) => readThroughBridge(() => (kind === "import" ? bridge.importPuzzle() : bridge.open(game.getCurrentTarget()))),
+    readFile: async (kind, path) => {
+      const read = await readThroughBridge(() => pickOrReadIncoming(kind, path));
+      // A file another app handed over has no file this install may write; it takes the file's name, and the
+      // first change writes a file of that name beside the app's own.
+      const received = path && read.ok === true && read.target === undefined && read.name;
+      return received ? { ...read, target: saveHandle.init(received, false) } : read;
+    },
     exportText: exportThroughBridge,
     readCurrent: readCurrentThroughBridge,
   });

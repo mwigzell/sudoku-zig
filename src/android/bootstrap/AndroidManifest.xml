@@ -22,10 +22,36 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- A game file another app hands over. Matched on the .sud path; the type is any, since senders label
+                 the file application/octet-stream and an intent with a type needs a filter that names one.
+                 pathPattern's `.*` does not span dots reliably, so a name with dots needs one pattern per count. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.sud" />
+                <data android:pathPattern=".*\\..*\\.sud" />
+                <data android:pathPattern=".*\\..*\\..*\\.sud" />
+            </intent-filter>
+            <!-- WhatsApp and similar apps hand over an opaque provider URI (content://.../item/<id>) with no file
+                 name in it, typed application/octet-stream, so only the type can match. Core refuses a file
+                 that is not a saved game. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
     </application>

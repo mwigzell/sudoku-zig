@@ -284,3 +284,22 @@ console.log("android_steps.test.mjs OK");
   await steps.showGame({ ...shown, loaded: true });
   assert.deepEqual(posts, [["./current-file", "bridge.sud", "data_dir"]], "a loaded game's file is remembered");
 }
+
+{
+  // Core names the file another app handed over: it is read by its Uri, no picker opens, and the answer
+  // names the file by its name alone (no Uri), so nothing is bound to the sender's file and the first
+  // change writes a file of that name.
+  const calls = [];
+  const bridge = {
+    open: () => calls.push("picker"),
+    openIncoming: (uri) => {
+      calls.push(uri);
+      return { ok: true, name: "received.sud", base64: Buffer.from([7]).toString("base64") };
+    },
+  };
+  const steps = androidSteps.androidSteps({ getCurrentTarget: () => null }, {}, bridge);
+  const read = await steps.open("content://provider/received.sud");
+  assert.deepEqual(calls, ["content://provider/received.sud"]);
+  assert.equal(read.name, "received.sud");
+  assert.deepEqual(read.target, { locator: "received.sud", is_default: false, scheme: "path" });
+}

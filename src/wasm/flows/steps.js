@@ -154,7 +154,7 @@ export function sharedSteps(ctx) {
     saveAs: store.saveAs,
     autosave: writeHandle("autosave"),
     // Open and Import read the player's file once; where the bytes come from is the platform's hook.
-    open: () => readFile("open"),
+    open: (path) => readFile("open", path),
     importPuzzle: () => readFile("import"),
     copyPuzzle: () => clipboardMod.startCopyPuzzleOnClick(game, { clipboard, doc }),
     pastePuzzle: async () => {

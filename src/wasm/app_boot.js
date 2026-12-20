@@ -90,6 +90,9 @@ export async function bootSudokuWebApp(root = document) {
     // Boot phase 6: core startup flow decides restore / new / idle; its dialogs need the splash gone.
     const outcome = await startupMod.runStartupFlow(loaded, boot, app.steps, app.showGame);
     clientLog.clientLog("startup", "info", "startup_flow_complete", { kind: outcome.kind });
+    // Android: a file another app handed over before the page booted opens now; absent elsewhere.
+    app.startupFinished();
+    void globalThis.__sudokuIncoming?.();
   } catch (err) {
     const thrown = /** @type {import("./types").ErrorLike} */ (err);
     const errorText = thrown && thrown.message ? thrown.message : String(err);

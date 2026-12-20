@@ -65,6 +65,9 @@ public final class FileBridgeTest {
     private static final String SAVE_RELATIVE_PATH = "Download/Sudoku/";
     private static final String DEFAULT_NAME = "sudoku.sud";
     private static final String DEFAULT_PATH = SAVE_DIR + "/" + DEFAULT_NAME;
+    /** A game file kept in the app's own files, offered the way another app offers one. */
+    private static final String RECEIVED_NAME = "received.sud";
+    private static final String RECEIVED_URI = "file:///data/user/0/" + APP + "/files/" + RECEIVED_NAME;
     private static final Pattern DEFAULT_OR_RENAMED = Pattern.compile("sudoku( \\(\\d+\\))?\\.sud");
     /** Name typed into the create picker; the picker may add " (1)" if its folder already has one. */
     private static final String CHOSEN_NAME = "bridge-test.sud";
@@ -1113,6 +1116,81 @@ public final class FileBridgeTest {
         SystemClock.sleep(NO_WRITE_WAIT_MS);
         assertEquals("Open wrote nothing to the opened file", defaultModified, modifiedSeconds(DEFAULT_PATH));
         awaitStoredIsDefault(true);
+    }
+
+    @Test
+    public void aSudFileAnotherAppSendsOpensWhenTheAppIsNotRunning() throws IOException {
+        saveReceivedGameInAppFiles();
+        viewReceivedFile();
+        awaitReceivedGameOnBoard();
+        assertEquals("the game is named for the received file", RECEIVED_NAME, awaitFileLabel(RECEIVED_NAME));
+    }
+
+    @Test
+    public void theFirstChangeAfterAReceivedFileWritesAFileOfItsNameAndTheLoadWritesNothing() throws IOException {
+        saveReceivedGameInAppFiles();
+        viewReceivedFile();
+        awaitReceivedGameOnBoard();
+        awaitFileLabel(RECEIVED_NAME);
+        SystemClock.sleep(NO_WRITE_WAIT_MS);
+        assertFalse("the load wrote no file", sh("ls " + SAVE_DIR + "\n").contains(RECEIVED_NAME));
+        fillAnEmptyCell();
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        while (!sh("ls " + SAVE_DIR + "\n").contains(RECEIVED_NAME)) {
+            if (SystemClock.uptimeMillis() > deadline) fail("the first change wrote no " + RECEIVED_NAME);
+            SystemClock.sleep(POLL_MS);
+        }
+    }
+
+    @Test
+    public void aSudFileAnotherAppSendsOpensInTheRunningAppAndShowsNoSecondInstance() throws IOException {
+        saveReceivedGameInAppFiles();
+        launchApp();
+        assertEquals("nothing is on the board before the file arrives", 0, filledCellCount());
+        device.pressHome();
+        viewReceivedFile();
+        awaitReceivedGameOnBoard();
+        device.pressBack();
+        assertTrue("one instance: Back leaves the app", device.wait(Until.gone(By.pkg(APP)), UI_WAIT_MS));
+    }
+
+    @Test
+    public void aSudFileAnotherAppSendsAsksFirstWhenTheRunningAppHoldsUnsavedPlay() throws IOException {
+        saveReceivedGameInAppFiles();
+        writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
+        launchApp();
+        startEasyGame();
+        fillAnEmptyCell();
+        device.pressHome();
+        viewReceivedFile();
+        need(By.text("Your game is not saved."), UI_WAIT_MS);
+    }
+
+    /** The board starts empty in these scenarios, so a filled cell is the received game showing. */
+    private void awaitReceivedGameOnBoard() throws IOException {
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        while (filledCellCount() == 0) {
+            if (SystemClock.uptimeMillis() > deadline) fail("the received game did not reach the board");
+            SystemClock.sleep(POLL_MS);
+        }
+    }
+
+    /** Play a game, copy its saved file into the app's own files as the file another app would send, stop the app. */
+    private void saveReceivedGameInAppFiles() throws IOException {
+        sh("rm -f " + SAVE_DIR + "/" + RECEIVED_NAME + "\n");
+        launchApp();
+        startEasyGame();
+        fillAnEmptyCell();
+        awaitDefaultEntry();
+        sh("cat " + DEFAULT_PATH + " | run-as " + APP + " sh -c 'cat > files/" + RECEIVED_NAME + "'\n"
+            + "am force-stop " + APP + "\n");
+    }
+
+    /** Fire the intent a file manager fires, without naming the activity so the manifest's filter must match. */
+    private void viewReceivedFile() throws IOException {
+        final String started = sh("am start -W -a android.intent.action.VIEW -d " + RECEIVED_URI
+            + " -t application/octet-stream -p " + APP + "\n");
+        assertFalse("the manifest offers the app for a .sud: " + started, started.contains("Error"));
     }
 
     @Test

@@ -58,6 +58,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 public final class MainActivity extends Activity {
@@ -81,6 +82,8 @@ public final class MainActivity extends Activity {
     private static final String OPENED_FALLBACK_NAME = "opened.sud";
     /** The page's Back: true when it pressed an open dialog's dismiss button or closed the open menu. */
     private static final String PAGE_BACK_JS = "window.__sudokuBack ? window.__sudokuBack() : false";
+    /** Tells the page a file another app handed over is waiting; the page then takes it from the bridge. */
+    private static final String PAGE_INCOMING_JS = "window.__sudokuIncoming && window.__sudokuIncoming()";
     private static final String DEFAULT_VISIBLE_SAVE_DIR = Environment.DIRECTORY_DOWNLOADS + "/" + JniHost.defaultFolderName();
     private static final String CLIENT_LOG_SCRIPT = "/client_log.js";
     private static final String EXTERNAL_STORAGE_DOCUMENTS_AUTHORITY = "com.android.externalstorage.documents";
@@ -114,6 +117,8 @@ public final class MainActivity extends Activity {
     private boolean webBootReady;
     /** This instance only stood in for the running game and finished at once; it owns nothing to tear down. */
     private boolean duplicateLaunch;
+    /** The file another app handed over (a `VIEW` intent), until the page takes it; the adapter only holds it. */
+    private final AtomicReference<Uri> incomingFile = new AtomicReference<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -127,6 +132,7 @@ public final class MainActivity extends Activity {
             return;
         }
         logStartupIdentity();
+        noteIncomingFile(getIntent());
 
         webView = new WebView(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -218,6 +224,25 @@ public final class MainActivity extends Activity {
             Log.w(LOG_IDENTITY, "Boot-ready signal not received before timeout; dismissing splash");
             showBootError("Timed out waiting for web boot-ready signal");
         }, SPLASH_BOOT_TIMEOUT_MS);
+    }
+
+    /** A file arriving while the app runs or sits in the background: hold it, and tell the page if it has booted. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (!noteIncomingFile(intent)) return;
+        // Before boot the page finds the file itself when it wires up; there is nothing to call yet.
+        if (webBootReady) webView.evaluateJavascript(PAGE_INCOMING_JS, null);
+    }
+
+    /** Hold the file a `VIEW` intent names, logging it; false when the intent carries none. */
+    private boolean noteIncomingFile(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null) return false;
+        final Uri uri = intent.getData();
+        Log.i(LOG_IDENTITY, "incoming file offered: " + uri + " (type " + intent.getType() + ")");
+        incomingFile.set(uri);
+        return true;
     }
 
     private static boolean isLauncherIntent(Intent intent) {
@@ -680,6 +705,21 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** The saved game at `uri` another app handed over: its name and bytes; no file of ours is bound to the sender's Uri. */
+    private BridgeResult readIncomingFile(Uri uri) {
+        try {
+            final byte[] bytes = readAllBytes(uri);
+            if (bytes == null) return BridgeResult.failed(BridgeFailure.OPEN);
+            final String lastSegment = uri.getLastPathSegment();
+            final String name = displayNameOf(uri, lastSegment != null ? lastSegment : OPENED_FALLBACK_NAME);
+            Log.i(LOG_IDENTITY, "read the incoming file " + uri + ": " + bytes.length + " bytes");
+            return BridgeResult.opened(name, Base64.encodeToString(bytes, Base64.NO_WRAP), null);
+        } catch (IOException | SecurityException err) {
+            Log.w(LOG_IDENTITY, "could not read the incoming file " + uri + ": " + err);
+            return BridgeResult.failed(BridgeFailure.OPEN, err);
+        }
+    }
+
     /** Read the current file for restore; a failure says why, and the page then restores from the host's copy. */
     private BridgeResult readCurrentFile(SaveHandle target) {
         final Uri uri = target.existingUri(getContentResolver());
@@ -907,6 +947,20 @@ public final class MainActivity extends Activity {
         public String open(String targetJson) {
             final Uri start = existingFileOf(targetJson);
             return readViaPicker(OPEN_MIME_TYPES, true, OPENED_FALLBACK_NAME, start).toJson();
+        }
+
+        /** The file another app handed over, once: its Uri as text, or "" when none is waiting. */
+        @JavascriptInterface
+        public String takeIncomingFile() {
+            final Uri uri = incomingFile.getAndSet(null);
+            if (uri != null) Log.i(LOG_IDENTITY, "page took the incoming file " + uri);
+            return uri == null ? "" : uri.toString();
+        }
+
+        /** Read the file `uriText` names, reporting its name and bytes and binding nothing. */
+        @JavascriptInterface
+        public String openIncoming(String uriText) {
+            return readIncomingFile(Uri.parse(uriText)).toJson();
         }
 
         @JavascriptInterface

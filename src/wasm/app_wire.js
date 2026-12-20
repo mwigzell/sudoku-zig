@@ -24,6 +24,8 @@ import * as stepTable from "./flows/step_table.js";
 
 /** The meta command Android's Back sends; core asks to save when the game is unsaved. */
 const SAVE_GUARD_COMMAND = "save_guard";
+/** The command a file another app handed over runs, with the file's Uri as its path. */
+const OPEN_COMMAND = "open";
 
 /**
  * @typedef {import("./types").GameApi} GameApi
@@ -108,6 +110,7 @@ function difficultyDialogFromDom(root, table) {
  * @typedef {Object} WiredSudokuApp
  * @property {(step: { text: string | null, file: string | null }) => void} showGame Redraw board, menus, status and file label from the session.
  * @property {FlowHandlers} steps The platform's step handlers every flow runs with.
+ * @property {() => void} startupFinished Boot calls it when the startup flow has ended; a file another app handed over opens only after.
  */
 
 /**
@@ -249,9 +252,34 @@ export function wireSudokuApp({
 
   settings.wireSettingsGear(root.querySelector("#settings-gear"), menuControls.settings);
 
+  /** Redraw board, menus, status and file label after a flow shows the game. */
+  const showGame = (/** @type {{ text: string | null, file: string | null }} */ step) => {
+    board.renderBoard(boardEl, session.state);
+    syncControls();
+    editMenu.sync();
+    themeMenu.sync();
+    regionMenu.sync();
+    marksMenu.sync();
+    statusBarMod.showStatusText(statusBar, step.text);
+    sessionMod.showCurrentFileLabel(step.file, game.getCoreText().UNSAVED_FILE_LABEL, root);
+  };
+
+  /** Settles when boot's startup flow has ended: a restore or a new game must not land over an incoming file. */
+  let startupFinished = () => {};
+  const startupDone = new Promise((resolve) => {
+    startupFinished = () => resolve(undefined);
+  });
+
   // Android's Back at the main screen runs core's save_guard through the same step handlers as any command.
   if (win.AndroidFileBridge) {
     win.__sudokuSaveGuard = () => stepRunner.runCommand(game, { action: SAVE_GUARD_COMMAND }, steps);
+    // A file another app handed over opens through the same `open` command as File → Open; the bridge holds
+    // it from a launch that came before this page booted, and the activity calls the hook when one arrives later.
+    win.__sudokuIncoming = async () => {
+      await startupDone;
+      const incoming = win.AndroidFileBridge?.takeIncomingFile();
+      if (incoming) await stepRunner.runCommand(game, { action: OPEN_COMMAND, path: incoming }, steps, showGame);
+    };
   }
 
   shortcuts.wireShortcuts(root, win.navigator);
@@ -261,19 +289,7 @@ export function wireSudokuApp({
     board.getPlayGrid(boardEl)?.focus();
   }
 
-  return {
-    steps,
-    showGame: (step) => {
-      board.renderBoard(boardEl, session.state);
-      syncControls();
-      editMenu.sync();
-      themeMenu.sync();
-      regionMenu.sync();
-      marksMenu.sync();
-      statusBarMod.showStatusText(statusBar, step.text);
-      sessionMod.showCurrentFileLabel(step.file, game.getCoreText().UNSAVED_FILE_LABEL, root);
-    },
-  };
+  return { steps, startupFinished, showGame };
 }
 
 /**

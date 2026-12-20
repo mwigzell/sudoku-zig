@@ -21,7 +21,8 @@ export type ExecAction =
   | { action: "set_config"; field: string; value: boolean | string }
   | { action: "toggle_pencil_mode" }
   | { action: "new"; difficulty?: string }
-  | { action: "open" | "import" | "paste" }
+  | { action: "open"; path?: string }
+  | { action: "import" | "paste" }
   | { action: "save" | "save_as" | "export" | "copy" };
 
 /** A keyboard shortcut: the key, its modifiers, and the control it presses. */
@@ -76,7 +77,7 @@ export type StepsOptions = {
   /** Where Save and autosave write; see `SaveStore`. */
   store?: SaveStore;
   /** Read the player's file once for the Open or Import step; each platform has its own picker. */
-  readFile?: (kind: ReadFileKind) => Promise<PickResult>;
+  readFile?: (kind: ReadFileKind, path?: string | null) => Promise<PickResult>;
   /** Read the file the platform holds as current; null when it has none, so Restore uses the host's copy. */
   readCurrent?: () => Promise<PickResult | null>;
 };
@@ -339,6 +340,10 @@ export type AndroidFileBridge = {
   reclaimFile: (base64: string) => AndroidBridgeResult;
   /** Pick a saved game and read it; the picker starts beside `target`'s file. */
   open: (target: SaveHandle | null) => AndroidBridgeResult;
+  /** The file another app handed over, once: its Uri as text, or "" when none is waiting. */
+  takeIncomingFile: () => string;
+  /** Read the file `uri` names, reporting its name and bytes and binding nothing. */
+  openIncoming: (uri: string) => AndroidBridgeResult;
   /** Pick a puzzle text file and read it; the bound file is unchanged. */
   importPuzzle: () => AndroidBridgeResult;
   /** Write the puzzle to a new text file the player names; the bound file is unchanged. */
@@ -373,6 +378,8 @@ declare global {
   var __sudokuBack: (() => boolean) | undefined;
   /** Runs core's `save_guard` flow; resolves when it ends. Set by the app on Android once it holds the game. */
   var __sudokuSaveGuard: (() => Promise<unknown>) | undefined;
+  /** Android's: open the file another app handed over, if one is waiting. */
+  var __sudokuIncoming: (() => Promise<unknown>) | undefined;
   /** Extra Help rows the platform lists before the shell builds its menu; absent on web. */
   var platformMenuRows: PlatformMenuRow[] | undefined;
 }
