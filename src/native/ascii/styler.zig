@@ -412,22 +412,24 @@ fn hilightBoard() !board.Board {
 
 test "AnsiStyler: hilighted digits get the hilight background and foreground, other cells none" {
     var b = try hilightBoard();
+    _ = b.hilightDigit(.seven);
     // Conflict flags are not refreshed, so the sevens draw as plain player digits.
-    const frame = Frame{ .board = b.asView(), .hilight_digit = .seven };
+    const frame = Frame{ .board = b.asView() };
     var buf: [512]u8 = undefined;
     var ansi = AnsiStyler{};
     const line = try ansi.formatRow(0, frame, &buf);
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, line, HILIGHT_ON));
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, line, HILIGHT_FG));
+    b.clearHilight();
     const none = try ansi.formatRow(0, .{ .board = b.asView() }, &buf);
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, none, HILIGHT_ON));
 }
 
 test "AnsiStyler: the selection shade covers the hilight tint, the digit keeps its hilight foreground" {
     var b = try hilightBoard();
+    _ = b.hilightDigit(.seven);
     const frame = Frame{
         .board = b.asView(),
-        .hilight_digit = .seven,
         .selected = .{ .row = 0, .col = 0 },
         .region = conflict.unitsMask(0, 0),
     };
@@ -441,7 +443,8 @@ test "AnsiStyler: the selection shade covers the hilight tint, the digit keeps i
 
 test "large board, styled: hilighted cells carry the hilight style" {
     var b = try hilightBoard();
-    const frame = Frame{ .board = b.asView(), .hilight_digit = .seven };
+    _ = b.hilightDigit(.seven);
+    const frame = Frame{ .board = b.asView() };
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
     const top = try ansi.formatLargeLine(0, 0, frame, &buf);

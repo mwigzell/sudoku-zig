@@ -210,7 +210,7 @@ fn parseHint(it: anytype) ParseCommandResult {
 
 /// Digit with a cell hilights that cell's digit; bare Digit clears the hilight.
 fn parseDigit(it: anytype) ParseCommandResult {
-    const coord_s = it.next() orelse return .{ .valid = Command.clear_hilight_digit };
+    const coord_s = it.next() orelse return .{ .valid = Command{ .press = .{} } };
     const pos = parseCoordinate(coord_s) orelse return coordError;
     if (it.next() != null) return .{ .error_msg = DIGIT_USAGE_MSG };
     return .{ .valid = Command{ .hilight_digit = .{ .row = pos.row, .col = pos.col } } };
@@ -273,7 +273,7 @@ test "parse digit E5 and d e5 hilight that cell; bare digit clears; extra words 
     try std.testing.expectEqual(@as(u4, 4), full.col);
     const short = parse("d e5").valid.hilight_digit;
     try std.testing.expectEqual(full, short);
-    try std.testing.expectEqual(Command.clear_hilight_digit, parse("digit").valid);
+    try std.testing.expectEqual(Command{ .press = .{} }, parse("digit").valid);
     try std.testing.expectEqualStrings(DIGIT_USAGE_MSG, parse("digit e5 e6").error_msg);
     try std.testing.expectEqualStrings(CELL_FORMAT_MSG, parse("digit z9").error_msg);
 }

@@ -179,7 +179,10 @@ pub fn parseAction(json_text: []const u8) !command.Command {
         const c = col orelse return error.MissingField;
         return .{ .hilight_digit = .{ .row = r, .col = c } };
     }
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "clear_hilight_digit")) return .{ .clear_hilight_digit = {} };
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "press")) {
+        if ((row == null) != (col == null)) return error.MissingField;
+        return .{ .press = .{ .row = row, .col = col } };
+    }
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "undo")) return .{ .undo = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "redo")) return .{ .redo = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "bookmark")) return .{ .bookmark = {} };
@@ -972,12 +975,16 @@ test "writeEventJson ok embeds state snapshot" {
     try std.testing.expect(std.mem.indexOf(u8, json, "\"state\"") != null);
 }
 
-test "parseAction hilight_digit carries its cell; clear_hilight_digit has none" {
+test "parseAction hilight_digit carries its cell; press carries one or none" {
     const lit = (try parseAction("{\"action\":\"hilight_digit\",\"row\":2,\"col\":5}")).hilight_digit;
     try std.testing.expectEqual(@as(u4, 2), lit.row);
     try std.testing.expectEqual(@as(u4, 5), lit.col);
     try std.testing.expectError(error.MissingField, parseAction("{\"action\":\"hilight_digit\",\"row\":2}"));
-    try std.testing.expect(try parseAction("{\"action\":\"clear_hilight_digit\"}") == .clear_hilight_digit);
+    const away = (try parseAction("{\"action\":\"press\"}")).press;
+    try std.testing.expectEqual(@as(?u4, null), away.row);
+    const on = (try parseAction("{\"action\":\"press\",\"row\":1,\"col\":7}")).press;
+    try std.testing.expectEqual(@as(?u4, 7), on.col);
+    try std.testing.expectError(error.MissingField, parseAction("{\"action\":\"press\",\"row\":1}"));
 }
 
 test "writeEventJson says whether the command hilighted a digit" {
@@ -989,7 +996,7 @@ test "writeEventJson says whether the command hilighted a digit" {
     const lit = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
     try writeEventJson(out, lit, &engine, config.Config.default());
     try std.testing.expect(std.mem.indexOf(u8, out.finishJson(), "\"hilighted\":true") != null);
-    const cleared = engine.exec(.{ .clear_hilight_digit = {} });
+    const cleared = engine.exec(.{ .press = .{} });
     try writeEventJson(out, cleared, &engine, config.Config.default());
     try std.testing.expect(std.mem.indexOf(u8, out.finishJson(), "\"hilighted\":false") != null);
 }

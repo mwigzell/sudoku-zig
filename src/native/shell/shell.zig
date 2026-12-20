@@ -80,8 +80,6 @@ pub const Sudoku = struct {
         const current = sudoku.storage.loadSaveHandle(std.heap.page_allocator);
         defer if (current) |t| t.deinit(std.heap.page_allocator);
         sudoku.file_session.setSaveHandle(current);
-        // The terminal has no tap to clear a hilight, so it lasts one command (core's one-shot mode).
-        sudoku.engine.hilight_one_shot = true;
         return sudoku;
     }
 

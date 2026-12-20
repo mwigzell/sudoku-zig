@@ -113,7 +113,8 @@ const Step = struct {
     select: ?CellAt = null,
     deselect: ?bool = null,
     hilight: ?CellAt = null,
-    clear_hilight: ?bool = null,
+    press: ?CellAt = null,
+    press_away: ?bool = null,
     relaunch: ?bool = null,
     // Steps where the player backs out or the clipboard fails: every arm carries them out.
     open_cancel: ?bool = null,
@@ -637,7 +638,8 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.select) |at| return .{ .select = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
     if (step.deselect != null) return .{ .deselect = {} };
     if (step.hilight) |at| return .{ .hilight_digit = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
-    if (step.clear_hilight != null) return .{ .clear_hilight_digit = {} };
+    if (step.press) |at| return .{ .press = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
+    if (step.press_away != null) return .{ .press = .{} };
     if (step.open_cancel != null) return .{ .open = .{ .path = null } };
     if (step.import_cancel != null) return .{ .import = .{ .path = null } };
     if (step.save_as_cancel != null) return .{ .save_as = .{ .path = null } };

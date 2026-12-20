@@ -72,6 +72,7 @@ pub const Board = struct {
     conflict_bits: CellMask, // cells that repeat a digit in their row, column or box
     digit_bits: [BoxCellCount]u32, // bitmask per box; bit k=0..8 -> digit D(k)=1..9
     mark_bits: [DIMENSION_SIZE]CellMask, // plane markPlane(d): the cells marked with digit d
+    hilight_bits: CellMask, // the cells Hilight Digit marks; transient, never saved
 
     /// Read-only borrowed lens over Board flat storage.
     pub const BoardView = struct {
@@ -85,6 +86,11 @@ pub const Board = struct {
         /// Is this cell a puzzle clue (immutable)?
         pub fn isGiven(self: BoardView, row: u4, col: u4) bool {
             return self._board.isGiven(row, col);
+        }
+
+        /// Is this cell marked by Hilight Digit?
+        pub fn isHilighted(self: BoardView, row: u4, col: u4) bool {
+            return self._board.isHilighted(row, col);
         }
 
         /// Is this cell flagged in conflict?
@@ -154,6 +160,7 @@ pub const Board = struct {
         b.conflict_bits = 0;
         @memset(&b.digit_bits, 0);
         @memset(&b.mark_bits, 0);
+        b.hilight_bits = 0;
         return b;
     }
 
@@ -193,6 +200,27 @@ pub const Board = struct {
     /// Is this cell a puzzle clue (immutable)?
     pub fn isGiven(self: Board, row: u4, col: u4) bool {
         return (self.given_bits & cellBit(row, col)) != 0;
+    }
+
+    /// Is this cell marked by Hilight Digit?
+    pub fn isHilighted(self: Board, row: u4, col: u4) bool {
+        return (self.hilight_bits & cellBit(row, col)) != 0;
+    }
+
+    /// Mark every cell holding `digit` and drop any earlier hilight. `.zero` marks nothing.
+    /// Returns whether any cell is now marked.
+    pub fn hilightDigit(self: *Board, digit: CellValue) bool {
+        self.hilight_bits = 0;
+        if (digit == .zero) return false;
+        for (self.cells, 0..) |c, idx| {
+            if (c.value == digit) self.hilight_bits |= indexBit(idx);
+        }
+        return self.hilight_bits != 0;
+    }
+
+    /// Drop the hilight.
+    pub fn clearHilight(self: *Board) void {
+        self.hilight_bits = 0;
     }
 
     /// Is this cell flagged in conflict with another cell?
@@ -765,4 +793,19 @@ test "candidates drop a digit placed in the row, the column and the box" {
     const expected = ALL_DIGITS & ~(digit(.one) | digit(.two) | digit(.three));
     try std.testing.expectEqual(expected, b.candidates(4, 4));
     try std.testing.expect(b.candidates(4, 4) & digit(.four) != 0);
+}
+
+test "hilightDigit marks every cell holding the digit, and nothing for an empty target" {
+    var b = Board.init();
+    try b.setCell(0, 0, .seven);
+    try b.setCell(4, 4, .seven);
+    try b.setCell(8, 8, .three);
+    try std.testing.expect(b.hilightDigit(.seven));
+    try std.testing.expect(b.isHilighted(0, 0) and b.isHilighted(4, 4));
+    try std.testing.expect(!b.isHilighted(8, 8) and !b.isHilighted(0, 1));
+    try std.testing.expect(!b.hilightDigit(.zero));
+    try std.testing.expect(!b.isHilighted(0, 0));
+    _ = b.hilightDigit(.three);
+    b.clearHilight();
+    try std.testing.expect(!b.isHilighted(8, 8));
 }

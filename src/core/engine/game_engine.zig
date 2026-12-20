@@ -97,12 +97,6 @@ pub const GameEngine = struct {
     /// board's candidates and Pencil only shows them, so a digit always fills; off, the manual game
     /// where Pencil makes a digit toggle the player's own mark.
     auto_pencil: bool = false,
-    /// The digit Hilight Digit marks on every cell holding it; null when none. Transient view
-    /// state: never saved, cleared by select, deselect, New and every load.
-    hilighted_digit: ?cell.CellValue = null,
-    /// The hilight lasts one command only (the terminal has no tap to clear it): any command but
-    /// `hilight_digit` clears it first. Set once by the host; off, the hilight is sticky.
-    hilight_one_shot: bool = false,
     /// The last command set or removed a mark (a mark, or its Undo or Redo).
     marks_changed: bool = false,
     /// Whether the command just run changed the game. `unchanged()` is the only ok result that
@@ -226,7 +220,6 @@ pub const GameEngine = struct {
         self.state.status = loaded.status;
         self.setSelected(loaded.selected);
         self.setPencil(loaded.is_pencil);
-        self.hilighted_digit = null;
         // A bookmark from the file replaces the live one; one that lands past the loaded
         // history cannot be rewound to, so it is dropped rather than refusing the game.
         self.state.bookmark = loaded.bookmark;
@@ -265,7 +258,6 @@ pub const GameEngine = struct {
         self.state.board = imported;
         self.setSelected(null);
         self.setPencil(false);
-        self.hilighted_digit = null;
     }
 
     /// The game as a puzzle: the board's cell values as 81 characters, `0` for an empty cell.
@@ -393,10 +385,18 @@ pub const GameEngine = struct {
         return self.finishOkEvent(self.state.board.asView(), false, null);
     }
 
-    /// One-shot hilight (the terminal): any command but `hilight_digit` drops it. The command
-    /// flow calls this too, so a command that never reaches `exec` (settings) also clears it.
+    /// Make `coord` the selected cell (null: none) and show the game as it now is.
+    pub fn selectionEvent(self: *@This(), coord: ?event.CellCoord) Event {
+        self.setSelected(coord);
+        return self.finishOkEvent(self.state.board.asView(), false, null);
+    }
+
+    /// A hilight lasts until the next command: any command but `hilight_digit` and `press` drops
+    /// it, on every front end; a press ends it itself, so it can tell whether it consumed it.
+    /// The command flow calls this too, so a command that never reaches `exec` (settings) also
+    /// clears it.
     pub fn expireHilight(self: *@This(), cmd: command.Command) void {
-        if (self.hilight_one_shot and cmd != .hilight_digit) self.hilighted_digit = null;
+        if (cmd != .hilight_digit and cmd != .press) self.state.board.clearHilight();
     }
 
     /// Whether the command just run changed the game; false after an `unchanged()` result.
@@ -471,17 +471,9 @@ pub const GameEngine = struct {
             .pencil => |p| pencil_command.execute(self, p),
             .toggle_pencil_mode => pencil_command.toggleMode(self),
             .hilight_digit => |h| hilight_command.execute(self, h),
-            .clear_hilight_digit => hilight_command.clear(self),
-            .select => |s| blk: {
-                self.hilighted_digit = null;
-                self.setSelected(.{ .row = s.row, .col = s.col });
-                break :blk self.finishOkEvent(self.state.board.asView(), false, null);
-            },
-            .deselect => blk: {
-                self.hilighted_digit = null;
-                self.setSelected(null);
-                break :blk self.finishOkEvent(self.state.board.asView(), false, null);
-            },
+            .press => |p| hilight_command.press(self, p),
+            .select => |s| self.selectionEvent(.{ .row = s.row, .col = s.col }),
+            .deselect => self.selectionEvent(null),
             .clear => |c| clear_command.execute(self, c),
             .quit => quit_command.execute(self),
             .undo => undo_command.execute(self),

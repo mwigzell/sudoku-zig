@@ -1134,9 +1134,9 @@ test "core_e2e: given_a_placed_digit_when_typed_digit_then_it_hilights_until_the
     try sudoku.showGame();
     _ = try sudoku.turn();
     _ = try sudoku.turn();
-    try std.testing.expect(sudoku.engine.hilighted_digit != null);
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
     _ = try sudoku.turn();
-    try std.testing.expect(sudoku.engine.hilighted_digit == null);
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
 }
 
 test "core_e2e: given_a_bookmark_when_rewound_then_board_returns" {

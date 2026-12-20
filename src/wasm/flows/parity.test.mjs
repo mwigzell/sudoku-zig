@@ -675,9 +675,10 @@ async function runStep(run, world, ui, step) {
   // A tap on a cell, a tap on the selected cell, Esc and Edit → Deselect Cell all run `selectCell`.
   if (step.select) return board.selectCell(game, step.select, { boardEl: ui.boardEl, createElement, steps });
   if (step.deselect) return board.selectCell(game, null, { boardEl: ui.boardEl, createElement, steps });
-  // A long press hilights the cell's digit; a tap outside the board clears it (`clearHilight`).
+  // A long press hilights the cell's digit; a press on a cell or on nothing is `pressCell`.
   if (step.hilight) return board.hilightCell(game, step.hilight, { boardEl: ui.boardEl, createElement, steps });
-  if (step.clear_hilight) return board.clearHilight(game, session, { boardEl: ui.boardEl, createElement, steps });
+  if (step.press) return board.pressCell(game, step.press, { boardEl: ui.boardEl, createElement, steps });
+  if (step.press_away) return board.pressCell(game, null, { boardEl: ui.boardEl, createElement, steps });
   // The pad's Pencil button runs `togglePencilMode`.
   if (step.toggle_pencil_mode) return run.marks.togglePencilMode();
   if (step.set_theme) {

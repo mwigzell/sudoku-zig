@@ -232,22 +232,16 @@ export function moveSelection(row, col, key) {
 }
 
 /**
- * Is any cell hilighted in core's snapshot?
- * @param {import("./types").GameState | null | undefined} state
- */
-export function hasHilight(state) {
-  return state?.cells?.some((cell) => cell.hilight) === true;
-}
-
-/**
- * Ask core to drop the hilight, only while one shows; the board redraws from core's frame.
+ * Deliver a press to core: on the cell `at`, or on nothing when `at` is null. Core decides what it
+ * means (ending a hilight, else select or deselect); the board redraws from core's frame.
  * @param {GameApi} game
- * @param {import("./types").WebSession} session
+ * @param {{ row: number, col: number } | null} at
  * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
  */
-export function clearHilight(game, session, options) {
-  if (!hasHilight(session.state)) return Promise.resolve();
-  return runBoardCommand(game, { action: "clear_hilight_digit" }, options);
+export function pressCell(game, at, options) {
+  /** @type {import("./types").ExecAction} */
+  const action = at ? { action: "press", row: at.row, col: at.col } : { action: "press" };
+  return runBoardCommand(game, action, options);
 }
 
 /**
@@ -330,10 +324,13 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
     if (press.consumeFired()) return;
     const cell = cellFromEvent(event);
     if (!cell) return;
-    const selected = current();
-    const sameAsSelected = selected?.row === cell.row && selected?.col === cell.col;
     const sameAsPress = pointerDownCell?.row === cell.row && pointerDownCell?.col === cell.col;
-    void send(sameAsSelected && sameAsPress ? null : cell);
+    // A press that began on another cell is not a press on this one: it selects, as it always did.
+    if (!sameAsPress) {
+      void send(cell);
+      return;
+    }
+    void pressCell(game, cell, { boardEl: frameEl, createElement, steps, onShown: () => onSelect?.() });
   });
 
   /** @param {KeyboardEvent} event */

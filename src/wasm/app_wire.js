@@ -255,7 +255,7 @@ export function wireSudokuApp({
   }
 
   shortcuts.wireShortcuts(root, win.navigator);
-  backdrop.wireBackdrop(root, () => void board.clearHilight(game, session, { boardEl, steps }));
+  backdrop.wireBackdrop(root, () => void board.pressCell(game, null, { boardEl, steps }));
 
   if (win.matchMedia?.("(pointer: fine)")?.matches === true) {
     board.getPlayGrid(boardEl)?.focus();

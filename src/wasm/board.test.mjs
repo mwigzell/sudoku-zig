@@ -374,9 +374,6 @@ function cellsWith(board, name) {
   assert.deepEqual(cellsWith(board, "hilight"), ["0,4", "4,4"], "the hilight is the cells core flags");
   boardMod.renderBoard(board, { cells: cells.map((c) => ({ ...c, hilight: false })), selected: null, region: null }, makeRenderElement());
   assert.deepEqual(cellsWith(board, "hilight"), []);
-  assert.equal(boardMod.hasHilight({ cells }), true);
-  assert.equal(boardMod.hasHilight({ cells: cells.map((c) => ({ ...c, hilight: false })) }), false);
-  assert.equal(boardMod.hasHilight(null), false);
 }
 
 {

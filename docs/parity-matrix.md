@@ -84,7 +84,8 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `select_deselect_writes_the_game` | Selecting and deselecting a cell runs through core and writes the game file each time, with Auto Save on, because the saved game holds the selection. | native, web, android | — |
 | `fill_selects_cell_and_shades_region` | A fill selects its cell; with Show Region on, its row, column and box are shaded. | native, web, android | — |
 | `hilight_digit_marks_every_cell_holding_it` | Hilight Digit on a placed digit marks every cell holding it and selects nothing; an empty cell hilights nothing. | native, web, android | — |
-| `hilight_digit_clears_on_select_and_on_clear` | Selecting a cell drops the hilight; the clear command drops one a tap would clear. | native, web, android | — |
+| `hilight_digit_clears_on_select_and_on_clear` | Selecting a cell drops the hilight; a press on nothing drops one too. | native, web, android | — |
+| `press_ends_hilight_before_it_selects` | With a hilight on, a press on a cell only ends the hilight and selects nothing; the next press on that cell selects it, and a press on the selected cell deselects it. | native, web, android | — |
 | `mark_selects_cell` | In Pencil mode a digit selects the cell it marks. | native, web, android | — |
 | `undo_redo_select_cell_they_change` | Undo and Redo of a move select the cell they change, wherever the selection was. | native, web, android | — |
 | `hint_leaves_selection` | A board-wide hint leaves the selected cell selected. | native, web, android | — |

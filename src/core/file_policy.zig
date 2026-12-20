@@ -125,13 +125,13 @@ pub fn commandTraits(tag: command.CommandTag) CommandTraits {
         .bookmark, .rewind => .{ .triggers_autosave = true },
         // The saved game holds the selected cell and the pencil flag, so changing them is written
         // at once: nothing is left for a closing app to flush.
-        .select, .deselect, .toggle_pencil_mode => .{ .triggers_autosave = true },
+        .select, .deselect, .press, .toggle_pencil_mode => .{ .triggers_autosave = true },
         // A load replaces the game, then autosave writes what was loaded.
         .open, .import, .paste => .{ .triggers_autosave = true, .discards_game = true },
         .new, .quit, .save_guard => .{ .discards_game = true },
         .set_config => .{ .persists_config = true },
         // The hilight is view state that is never saved, so it writes nothing.
-        .menu, .save, .@"export", .copy, .save_as, .settings, .hilight_digit, .clear_hilight_digit => .{},
+        .menu, .save, .@"export", .copy, .save_as, .settings, .hilight_digit => .{},
     };
 }
 
@@ -220,7 +220,7 @@ test "game-changing commands trigger autosave; saves and settings do not" {
 }
 
 test "selecting a cell and the pencil flag trigger autosave: the saved game holds both" {
-    for ([_]command.CommandTag{ .select, .deselect, .toggle_pencil_mode }) |tag| {
+    for ([_]command.CommandTag{ .select, .deselect, .press, .toggle_pencil_mode }) |tag| {
         try std.testing.expect(commandTraits(tag).triggers_autosave);
     }
 }

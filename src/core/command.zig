@@ -17,6 +17,12 @@ pub const HintData = struct {
     row: ?u4 = null,
     col: ?u4 = null,
 };
+/// A press on the board: the cell it landed on, or no cell when it landed anywhere else.
+/// Core decides what it means: it ends a hilight, else it selects or deselects the cell.
+pub const PressData = struct {
+    row: ?u4 = null,
+    col: ?u4 = null,
+};
 pub const SaveData = struct { path: ?[]const u8 };
 
 pub const OpenData = struct { path: ?[]const u8 };
@@ -57,8 +63,8 @@ pub const CommandTag = enum {
     deselect,
     /// Hilight every cell holding the digit at (row, col); a transient view, never saved.
     hilight_digit,
-    /// Drop the hilight.
-    clear_hilight_digit,
+    /// A press on a cell or on nothing: it ends a hilight, else selects or deselects the cell.
+    press,
 };
 
 /// Command a player can issue to the game.
@@ -91,7 +97,7 @@ pub const Command = union(CommandTag) {
     select: SelectData,
     deselect: void,
     hilight_digit: SelectData,
-    clear_hilight_digit: void,
+    press: PressData,
 };
 
 pub const ParseResultTag = enum { valid, error_msg };
@@ -124,7 +130,7 @@ pub const Commands = &[_]CommandTableEntry{
     // Both are always dispatchable; the legend line lists Rewind only when it can act.
     .{ .tag = .bookmark, .name = "Bookmark" },
     .{ .tag = .rewind, .name = "Rewind" },
-    // Typed `digit e5` (or `d e5`); bare `digit` clears the hilight (`clear_hilight_digit`).
+    // Typed `digit e5` (or `d e5`); bare `digit` is a `press` on no cell, which clears a hilight.
     .{ .tag = .hilight_digit, .name = "Digit" },
 };
 
@@ -201,7 +207,7 @@ test "getName returns correct display name for each tag" {
 
 test "comptime invariant: CommandTag covers terminal line plus session and config commands" {
     const enum_field_count = @typeInfo(CommandTag).@"enum".field_names.len;
-    // Commands + SessionCommands + set_config, save_guard, settings, Pencil, select/deselect and clear_hilight_digit cover all CommandTag variants.
+    // Commands + SessionCommands + set_config, save_guard, settings, Pencil, select/deselect and press cover all CommandTag variants.
     try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len + 7);
 }
 

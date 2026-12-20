@@ -1399,15 +1399,27 @@
     },
     {
       "name": "hilight_digit_clears_on_select_and_on_clear",
-      "summary": "Selecting a cell drops the hilight; a hilight with no tap to clear it is dropped by the clear command.",
+      "summary": "Selecting a cell drops the hilight; a press on nothing drops one too.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"hilight": {"row": 0, "col": 2}},
         {"select": {"row": 4, "col": 4}},
         {"hilight": {"row": 0, "col": 2}},
-        {"clear_hilight": true}
+        {"press_away": true}
       ],
       "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 4, "col": 4}}
+    },
+    {
+      "name": "press_ends_hilight_before_it_selects",
+      "summary": "With a hilight on, a press on a cell only ends the hilight and selects nothing; the next press on that cell selects it, and a press on the selected cell deselects it.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
+        {"hilight": {"row": 0, "col": 2}},
+        {"press": {"row": 4, "col": 4}},
+        {"press": {"row": 4, "col": 4}},
+        {"press": {"row": 4, "col": 4}}
+      ],
+      "expect": {"errors": 0, "nothing_hilighted": true, "nothing_selected": true}
     }
   ]
 }

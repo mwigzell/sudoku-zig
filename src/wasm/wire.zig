@@ -171,9 +171,9 @@ test "GameSnapshot captures value given conflict clearable fillable from the fra
 }
 
 test "GameSnapshot flags the cells holding the hilighted digit" {
-    const b = try board.fromPuzzle(puzzle_gen.PuzzleGen.default());
-    const given = b.asView().get(0, 0);
-    const snap = GameSnapshot.fromFrame(.{ .board = b.asView(), .hilight_digit = given });
+    var b = try board.fromPuzzle(puzzle_gen.PuzzleGen.default());
+    _ = b.hilightDigit(b.asView().get(0, 0));
+    const snap = GameSnapshot.fromFrame(.{ .board = b.asView() });
     try std.testing.expect(snap.cells[0].hilight);
     const empty_idx = @as(usize, 0) * board.DIMENSION_SIZE + @as(usize, 5);
     try std.testing.expect(!snap.cells[empty_idx].hilight);

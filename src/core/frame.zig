@@ -29,13 +29,10 @@ pub const Frame = struct {
     /// The Auto Pencil setting: the marks are the board's candidates, and Pencil only shows and
     /// hides them. Off is the manual game, where the marks are the player's own.
     auto_pencil: bool = false,
-    /// The digit Hilight Digit marks on every cell holding it; null when none is hilighted.
-    hilight_digit: ?cell_module.CellValue = null,
 
-    /// Does (row, col) hold the hilighted digit? An empty cell never does.
+    /// Does Hilight Digit mark (row, col)? The board holds the bit.
     pub fn isHilighted(self: Frame, row: u4, col: u4) bool {
-        const digit = self.hilight_digit orelse return false;
-        return digit != .zero and self.board.get(row, col) == digit;
+        return self.board.isHilighted(row, col);
     }
 
     /// Is (row, col) the selected cell?
@@ -88,7 +85,6 @@ pub fn build(engine: *game_engine.GameEngine, cfg: config.Config, status: ?[]con
         .marks_visible = engine.marksVisible(),
         .is_pencil = engine.isPencil(),
         .auto_pencil = cfg.auto_pencil,
-        .hilight_digit = engine.hilighted_digit,
     };
 }
 
@@ -120,7 +116,6 @@ test "the frame hilights every cell holding the hilighted digit, and no empty ce
     const digit = engine.eventBoard().get(0, 0);
     _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
     const frame = build(&engine, config.Config.default(), null);
-    try std.testing.expectEqual(@as(?cell_module.CellValue, digit), frame.hilight_digit);
     for (0..board.DIMENSION_SIZE) |r| {
         for (0..board.DIMENSION_SIZE) |c| {
             const row: u4 = @intCast(r);

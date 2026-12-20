@@ -520,7 +520,7 @@ test "a hilight shows the board with the reply flag, writes nothing; on an empty
     var empty = CommandFlow.init(&engine, &session, &cfg, .{ .hilight_digit = vacant });
     const none = empty.next(.start).show_game;
     try testing.expect(!none.hilighted);
-    try testing.expect(none.frame.hilight_digit == null);
+    try testing.expect(!none.frame.isHilighted(vacant.row, vacant.col));
 }
 
 test "a rewind that cannot act changes nothing and does not autosave" {
