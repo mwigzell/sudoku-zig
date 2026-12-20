@@ -83,14 +83,14 @@ test "writeContents numbers entries across sections and shows section headings" 
     try writeContents(&aw.writer, catalog.sections(.ascii));
     const text = aw.written();
     try std.testing.expect(std.mem.indexOf(u8, text, " Rules\n  1) The Rules\n") != null);
-    try std.testing.expect(std.mem.indexOf(u8, text, " Features\n  2) Pencil marks\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, text, " Menu\n  2) File\n") != null);
     try std.testing.expect(std.mem.indexOf(u8, text, ") Game Controls\n") != null);
 }
 
 test "entryAt finds an entry by its contents number and rejects other text" {
     const sections = catalog.sections(.ascii);
     try std.testing.expectEqualStrings("rules", entryAt(sections, "1").?.id);
-    try std.testing.expectEqualStrings("pencil", entryAt(sections, "2").?.id);
+    try std.testing.expectEqualStrings("menu_file", entryAt(sections, "2").?.id);
     for ([_][]const u8{ "", "0", "x", "99", "-1" }) |bad| {
         try std.testing.expect(entryAt(sections, bad) == null);
     }

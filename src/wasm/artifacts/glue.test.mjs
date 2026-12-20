@@ -409,7 +409,11 @@ console.log("glue.test.mjs OK");
 {
   const help = await glue.loadArtifact(wasmBytes);
   const titles = () => help.getHelpContents().sections.map((section) => section.title);
-  assert.deepEqual(titles(), ["Rules", "Features", "Game Controls"], "web Help lists three sections");
+  assert.deepEqual(
+    titles(),
+    ["Rules", "Menu", "Settings", "Play controls", "Game Generator", "Game Controls"],
+    "web Help lists six sections",
+  );
   const entry = help.getHelpEntry("pencil");
   assert.equal(entry.ok, true);
   assert.match(entry.html ?? "", /^<p>/, "the entry body is core-rendered HTML");

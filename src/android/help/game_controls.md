@@ -3,11 +3,11 @@ You play by touch.
 ## Touch
 
 - Tap a cell to select it.
-- Tap a digit on the play pad to fill the selected cell. In Pencil mode it toggles a pencil mark instead.
+- Tap a digit on the play pad to fill the selected cell. What Pencil changes is described under Play controls.
 - Tap **Clear** to empty the selected cell.
 - Press and hold a cell to hilight its digit; the phone buzzes. Tap anywhere outside a dialog, or on a cell, or make a move, to clear the hilight.
 - **Undo**, **Redo**, **Pencil**, **Hint** and **Region** are buttons on the pad.
-- The menu holds New, Open, Save, Settings and Help.
+- The menu has four groups. **File:** New, Open, Import, Export, Save, Save As, Auto Save and Settings. **Edit:** Undo, Redo, Set Bookmark, Rewind to Bookmark, Copy, Paste, Solve, Hint and Deselect Cell. **View:** System, Light and Dark themes, Show Region and Pencil Marks. **Help:** About and the Help sections.
 
 ## Back
 

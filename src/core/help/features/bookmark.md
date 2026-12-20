@@ -1,1 +1,0 @@
-Some puzzles can't be finished without a guess. Bookmark pins the current move, like a save point before a decision: try a digit, and if it leads nowhere, Rewind undoes back to the bookmark in one step. A new bookmark replaces the earlier one. Redo then replays the moves one at a time.

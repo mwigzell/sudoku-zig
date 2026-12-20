@@ -100,7 +100,7 @@ export async function measureOverlays(cdp, url, viewport) {
       wrapper.hidden = true;
     }
     // The Help viewer opens through its menu row; the contents and the longest entry are each measured.
-    document.getElementById("help-section-features").click();
+    document.getElementById("help-section-menu").click();
     await settle();
     const viewer = document.getElementById("help-viewer");
     await record("help viewer", viewer);

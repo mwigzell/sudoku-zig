@@ -1,0 +1,1 @@
+Selecting a cell makes it the target of the digits, Clear, Hint and Show Region. A digit fills the cell, or toggles a pencil mark in it when Pencil is on and Auto Pencil is off. Tap or click a cell to select it, and the selected cell again to deselect it. Edit → Deselect Cell does the same.

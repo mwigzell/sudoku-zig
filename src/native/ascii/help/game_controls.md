@@ -4,10 +4,10 @@ You play by typing commands at the prompt. The legend under the board lists the 
 
 - **Fill** puts a digit in the selected cell.
 - **Clear** empties the selected cell.
-- **Pencil** switches between writing digits and writing pencil marks.
+- **Pencil** switches Pencil on and off; see Play controls.
 - **Digit** with a cell, such as "digit e5" or "d e5", hilights that cell's digit. The next command clears it, and so does Digit alone.
-- **Hint**, **Undo** and **Redo** work as in the Features section.
-- **Menu** opens the menu: New, Open, Save, Settings and Help.
+- **Hint**, **Undo**, **Redo**, **Bookmark** and **Rewind** are typed commands; see the Edit entry of the Menu section.
+- **Menu** opens a numbered list; type a number to choose. File commands: New, Open, Save, Save As, Import, Export and Settings. Edit commands: Solve, Hint, Copy puzzle and Paste puzzle. View: Show Region and Pencil Marks. Also About, Help and Quit.
 - **Quit** leaves the game.
 
 ## Tips

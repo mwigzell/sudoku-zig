@@ -1517,7 +1517,7 @@ test "writeHelpEntryJson carries the entry's rendered HTML" {
     const parsed = try std.json.parseFromSlice(HelpEntryWire, std.testing.allocator, out.finishJson(), .{});
     defer parsed.deinit();
     try std.testing.expect(parsed.value.ok);
-    try std.testing.expectEqualStrings("Pencil marks", parsed.value.title);
+    try std.testing.expectEqualStrings("Pencil", parsed.value.title);
     try std.testing.expect(std.mem.startsWith(u8, parsed.value.html, "<p>"));
 }
 
@@ -1540,7 +1540,7 @@ test "writeHelpQueryJson answers contents and entry queries and rejects others" 
     try writeHelpQueryJson(out, .web, "{\"query\":\"contents\"}");
     try std.testing.expect(std.mem.startsWith(u8, out.finishJson(), "{\"sections\":"));
 
-    try writeHelpQueryJson(out, .web, "{\"query\":\"entry\",\"id\":\"hint\"}");
+    try writeHelpQueryJson(out, .web, "{\"query\":\"entry\",\"id\":\"menu_edit\"}");
     try std.testing.expect(std.mem.indexOf(u8, out.finishJson(), "\"ok\":true") != null);
 
     try writeHelpQueryJson(out, .web, "{\"query\":\"nope\"}");
