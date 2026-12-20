@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import * as sessionModule from "./session.js";
+import { coreText } from "../test_support.mjs";
 
 // Fake sessions and roots carry only the slice each function reads, so the module is loosened here.
 const sessionMod = /** @type {any} */ (sessionModule);
@@ -49,10 +50,10 @@ const sessionMod = /** @type {any} */ (sessionModule);
   };
   const nextState = { cells: [{ value: 7, given: false, conflict: false }] };
   sessionMod.applySessionOutcomeStatus(session, status, { state: nextState, msg: "updated" });
-  sessionMod.showCurrentFileLabel(null, root);
+  sessionMod.showCurrentFileLabel(null, coreText.UNSAVED_FILE_LABEL, root);
   assert.equal(session.state, nextState);
   assert.equal(status.textContent, "updated");
-  assert.equal(labels[sessionMod.CURRENT_FILE_DESKTOP_ID].textContent, sessionMod.CURRENT_FILE_UNSAVED_LABEL);
+  assert.equal(labels[sessionMod.CURRENT_FILE_DESKTOP_ID].textContent, coreText.UNSAVED_FILE_LABEL);
 }
 
 {
@@ -64,6 +65,6 @@ const sessionMod = /** @type {any} */ (sessionModule);
       return nodes[id] ?? null;
     },
   };
-  sessionMod.showCurrentFileLabel("alpha.sud", root);
+  sessionMod.showCurrentFileLabel("alpha.sud", coreText.UNSAVED_FILE_LABEL, root);
   assert.equal(nodes[sessionMod.CURRENT_FILE_DESKTOP_ID].textContent, "alpha.sud");
 }

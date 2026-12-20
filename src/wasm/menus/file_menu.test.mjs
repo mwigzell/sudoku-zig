@@ -199,7 +199,25 @@ function easyDialog() {
   wireFile({ new: makeBtn() }, game, session, { difficultyDialog });
   await difficultyDialog.buttons[2].el.click();
   globalThis.document = prevDocument;
-  assert.equal(label.textContent, sessionMod.CURRENT_FILE_UNSAVED_LABEL, "a new game has no file");
+  assert.equal(label.textContent, coreText.UNSAVED_FILE_LABEL, "a new game has no file");
+}
+
+// After an Import the label follows core: unsaved with Auto Save off, the default file once Auto Save writes the game.
+for (const autoSave of [false, true]) {
+  const game = await loadGame({ auto_save: autoSave });
+  const session = { legend: { import: true }, state: { cells: [] }, config: { auto_save: autoSave } };
+  const label = { textContent: "mark.sud" };
+  const importBtn = makeBtn();
+  const prevDocument = globalThis.document;
+  globalThis.document = asFake({ getElementById: (id) => (id === sessionMod.CURRENT_FILE_DESKTOP_ID ? label : null) });
+  wireFile({ import: importBtn }, game, session, {
+    fetchFn: hostFetch().fetchFn,
+    pick: async () => ({ ok: true, name: "puzzle.txt", bytes: new TextEncoder().encode(PUZZLE_LINE) }),
+  });
+  await importBtn.click();
+  globalThis.document = prevDocument;
+  const expected = autoSave ? coreText.DEFAULT_SAVE_FILE : coreText.UNSAVED_FILE_LABEL;
+  assert.equal(label.textContent, expected, `label after an import with Auto Save ${autoSave ? "on" : "off"}`);
 }
 
 {

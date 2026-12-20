@@ -271,7 +271,7 @@ export function wireSudokuApp({
       regionMenu.sync();
       marksMenu.sync();
       statusBarMod.showStatusText(statusBar, step.text);
-      sessionMod.showCurrentFileLabel(step.file, root);
+      sessionMod.showCurrentFileLabel(step.file, game.getCoreText().UNSAVED_FILE_LABEL, root);
     },
   };
 }

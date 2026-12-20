@@ -55,3 +55,24 @@ The shared operation honors this contract:
 ## Implementation Tracking
 
 - Open issue: [#161](https://github.com/mwigzell/sudoku-zig/issues/161)
+
+## Amendment: every command that puts a game on the board
+
+The seam is not only for New. A game that no file holds yet must be written when it
+exists, or Auto Restore would not find it. This holds for every command that puts a game
+on the board:
+
+- **New, Import and Paste** put a game on the board that no file holds. With Auto Save on
+  each writes it through this seam when its board is acknowledged, and reports where it
+  landed. Import and Paste first unbind the old current file: the game belongs to none,
+  so it goes to the platform's default target, and the replace question follows the
+  policy above. They never write through the old binding.
+- **Open that reports its file** (native, Android) binds that file. Its bytes already are
+  the game, so nothing is written.
+- **Open that reports only a name** (web) holds no file, so the old current file is
+  unbound and the game is written like a new game.
+- With Auto Save off nothing is written by any of these.
+
+`open`, `import` and `paste` are not autosave commands (`commandTraits`): autosave follows
+the player's own changes, and a load writes through this seam instead of through the old
+binding.

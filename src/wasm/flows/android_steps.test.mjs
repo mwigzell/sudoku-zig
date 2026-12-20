@@ -261,3 +261,22 @@ console.log("android_steps.test.mjs OK");
   const picked = await steps.open(null);
   assert.deepEqual(picked.target, target);
 }
+
+{
+  // An Open writes nothing, so a loaded game's file is remembered for the next launch when the game is shown;
+  // a game shown without a load remembers nothing.
+  const target = { locator: "bridge.sud", is_default: false, scheme: "media_store", uri: "content://media/external/file/9" };
+  const game = { getCurrentTarget: () => target, getCoreText: () => coreText };
+  const session = { legend: {}, state: { cells: [] }, config: {} };
+  const posts = [];
+  const fetchFn = async (url, init) => {
+    posts.push([url, init.headers["X-Sudoku-Filename"], init.headers["X-Sudoku-Folder"]]);
+    return { ok: true, status: 204 };
+  };
+  const steps = androidSteps.androidSteps(game, session, {}, { fetchFn, statusEl: { textContent: "" } });
+  const shown = { step: "show_game", text: null, file: "bridge.sud", state: { cells: [] }, legend: {}, config: {} };
+  await steps.showGame(shown);
+  assert.deepEqual(posts, [], "a game shown without a load remembers nothing");
+  await steps.showGame({ ...shown, loaded: true });
+  assert.deepEqual(posts, [["./current-file", "bridge.sud", "data_dir"]], "a loaded game's file is remembered");
+}

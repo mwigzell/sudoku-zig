@@ -56,13 +56,10 @@ pub const AutosaveFlow = struct {
     }
 
     /// A command on the autosave list that changed the game leaves it dirty until a write covers it,
-    /// whether or not autosave is on. A load replaced the game with what was just read, so it stays clean.
+    /// whether or not autosave is on.
     fn markDirtyIfChanged(self: *AutosaveFlow) void {
         if (!self.changed or !file_policy.commandTraits(self.tag).triggers_autosave) return;
-        switch (self.tag) {
-            .open, .import, .paste => {},
-            else => self.session.markDirty(),
-        }
+        self.session.markDirty();
     }
 
     fn startAfterCommand(self: *AutosaveFlow, tag: command.CommandTag) Step {
@@ -128,7 +125,7 @@ test "autosave onto an existing file after New asks first and keeps it when decl
     var session = FileSession{};
     session.setSaveHandle(SaveHandle.other("game.sud"));
     session.apply(.new_game_success);
-    var flow = AutosaveFlow.afterCommand(&session, AUTO_ON, .paste, true);
+    var flow = AutosaveFlow.afterCommand(&session, AUTO_ON, .fill, true);
     _ = flow.next(.start);
     try testing.expectEqualStrings(std.fmt.comptimePrint(file_policy.REPLACE_CONFIRM_FMT, .{"game.sud"}), flow.next(.{ .wrote = .exists }).prompt_message.text);
     try testing.expect(flow.next(.{ .pressed = step_mod.QUESTION_CANCEL }) == .done);

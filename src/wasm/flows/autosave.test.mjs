@@ -167,7 +167,7 @@ function refusingHost(reason, body) {
 
 {
   // The write answers one SaveHandle: the name written and whether the host says it is the default file.
-  const game = { toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }) };
+  const game = { toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }), getCoreText: () => coreText };
   const answer = { ok: true, status: 200, json: async () => ({ ok: true, is_default: true }) };
   const fetchFn = async () => answer;
   const session = { config: { auto_save: true } };

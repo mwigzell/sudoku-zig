@@ -1091,6 +1091,30 @@ public final class FileBridgeTest {
     }
 
     @Test
+    public void openingAFileBindsItAndWritesNothingAtLoad() throws IOException {
+        writeAutoSaveConfig(true);
+        launchApp();
+        startEasyGame();
+        fillAnEmptyCell();
+        awaitDefaultEntry();
+        openMenu("File");
+        need(By.res("file-save-as"), UI_WAIT_MS).click();
+        saveInCreatePicker(CHOSEN_NAME);
+        awaitChosenNamePath();
+        // The same bytes written again hash alike, so a write at load shows only in the modified time.
+        final long defaultModified = modifiedSeconds(DEFAULT_PATH);
+        SystemClock.sleep(NO_WRITE_WAIT_MS);
+
+        openMenu("File");
+        need(By.res("file-open"), UI_WAIT_MS).click();
+        needPickerItem(DEFAULT_NAME).click();
+        awaitFileLabel(DEFAULT_NAME);
+        SystemClock.sleep(NO_WRITE_WAIT_MS);
+        assertEquals("Open wrote nothing to the opened file", defaultModified, modifiedSeconds(DEFAULT_PATH));
+        awaitStoredIsDefault(true);
+    }
+
+    @Test
     public void aPickerResultForADestroyedPageLeavesNoEmptyFileAndTheAppKeepsWorking() throws IOException {
         try {
             launchApp();
@@ -1775,6 +1799,13 @@ public final class FileBridgeTest {
         final String out = sh("md5sum '" + path + "'\n").trim();
         assertTrue("cannot read " + path + ": " + out, out.matches("[0-9a-f]{32} .*"));
         return out.substring(0, 32);
+    }
+
+    /** When the file at `path` was last written, in whole seconds. */
+    private long modifiedSeconds(String path) throws IOException {
+        final String out = sh("stat -c %Y '" + path + "'\n").trim();
+        assertTrue("cannot stat " + path + ": " + out, out.matches("[0-9]+"));
+        return Long.parseLong(out);
     }
 
     /** Wait until the file at `path` changes from `previous`; returns the new hash. */

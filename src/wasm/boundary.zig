@@ -674,6 +674,7 @@ pub fn writeGenTextJson(out: OutBuffer) !void {
 pub fn writeCoreTextJson(out: OutBuffer) !void {
     try writeTextTableJson(out, &.{
         .{ .key = "DEFAULT_SAVE_FILE", .text = save_defaults.DEFAULT_SAVE_FILE },
+        .{ .key = "UNSAVED_FILE_LABEL", .text = save_defaults.UNSAVED_FILE_LABEL },
         .{ .key = "ERROR_TITLE", .text = flow.step.ERROR_TITLE },
         .{ .key = "OK_LABEL", .text = flow.step.OK_LABEL },
         .{ .key = "SAVED_TO_FMT", .text = file_policy.SAVED_TO_FMT },
@@ -1459,6 +1460,7 @@ test "the core text table carries the unsaved-game question and its labels" {
         .{ .key = "NOT_SAVED_TEXT", .text = flow_discard.NOT_SAVED_TEXT },
         .{ .key = "NOT_SAVED_DONT_SAVE_LABEL", .text = flow_discard.DONT_SAVE_LABEL },
         .{ .key = "NOT_SAVED_SAVE_LABEL", .text = flow_discard.SAVE_LABEL },
+        .{ .key = "UNSAVED_FILE_LABEL", .text = save_defaults.UNSAVED_FILE_LABEL },
     };
     for (expected) |entry| {
         const pair = try std.fmt.allocPrint(std.testing.allocator, "\"{s}\":\"{s}\"", .{ entry.key, entry.text });

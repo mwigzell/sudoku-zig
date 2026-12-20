@@ -3,7 +3,6 @@
 import * as statusBar from "../status_bar.js";
 
 export const CURRENT_FILE_DESKTOP_ID = "current-file-desktop";
-export const CURRENT_FILE_UNSAVED_LABEL = "unsaved";
 
 /** The web session before startup has shown a game: the engine's idle board, its Config and core's config table.
  * @param {{ state: import("../types").GameState, legend: Record<string, boolean>, config: import("../types").Config, config_table: import("../types").ConfigTable }} boot
@@ -21,11 +20,12 @@ export function createWebSessionFromStartup(boot) {
  * Shows the file the displayed game belongs to in the menu-bar filename slot. The name comes from
  * core's `show_game.file` or from the target a write reports; the page keeps no copy of it.
  * @param {string | null} name null for a game with no file
+ * @param {string} unsavedLabel core's label for a game with no file (`getCoreText().UNSAVED_FILE_LABEL`)
  * @param {Document} [root]
  */
-export function showCurrentFileLabel(name, root = globalThis.document) {
+export function showCurrentFileLabel(name, unsavedLabel, root = globalThis.document) {
   if (!root || typeof root.getElementById !== "function") return;
-  const label = typeof name === "string" && name.length > 0 ? name : CURRENT_FILE_UNSAVED_LABEL;
+  const label = typeof name === "string" && name.length > 0 ? name : unsavedLabel;
   const desktop = root.getElementById(CURRENT_FILE_DESKTOP_ID);
   if (desktop) desktop.textContent = label;
 }

@@ -613,7 +613,7 @@
     },
     {
       "name": "web_open_binds_nothing",
-      "summary": "On the web, Opening a saved game binds no file: the load and the next move both write the default file.",
+      "summary": "On the web, Opening a saved game binds no file: the game is written to the default file at load, and the next move writes it again.",
       "not_on": {"native": "Native Open binds the opened file.", "android": "Android Open binds the opened file."},
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
       "answers": [],
@@ -749,7 +749,7 @@
     {
       "name": "open_then_move_continues_file",
       "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
-      "summary": "Opening a saved game with Auto Save on continues that file: the load and the next move both write it without asking.",
+      "summary": "Opening a saved game with Auto Save on writes nothing at load; the next move continues that file without asking.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
       "answers": [],
       "steps": [
@@ -764,7 +764,7 @@
       ],
       "expect": {
         "questions": 0,
-        "written": ["game.sud", "game.sud"],
+        "written": ["game.sud"],
         "probes": [
           {"row": 0, "col": 0, "value": 5, "given": true},
           {"row": 0, "col": 3, "value": 6, "given": false},
@@ -774,7 +774,7 @@
     },
     {
       "name": "import_starts_unsaved_game",
-      "summary": "Importing a puzzle file with Auto Save on makes its line the givens and autosaves to the default file.",
+      "summary": "Importing a puzzle file with Auto Save on makes its line the givens and writes the game to the default file.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
       "answers": [],
       "steps": [{"import": "003020600900305001001806400008102900700000008006708200002609500800203009005010300"}],
@@ -782,6 +782,38 @@
         "questions": 0,
         "written": ["sudoku.sud"],
         "legend": {"undo": false},
+        "probes": [{"row": 0, "col": 2, "value": 3, "given": true}]
+      }
+    },
+    {
+      "name": "import_over_restored_file_unbinds_it",
+      "summary": "With Auto Save on, importing a puzzle over a restored game leaves that file alone and writes the imported game to the default file.",
+      "config": {"auto_restore": true, "auto_new": false, "auto_save": true},
+      "current_file": {
+        "name": "mark.sud",
+        "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
+      },
+      "answers": [],
+      "steps": [{"import": "003020600900305001001806400008102900700000008006708200002609500800203009005010300"}],
+      "expect": {
+        "questions": 0,
+        "written": ["sudoku.sud"],
+        "probes": [{"row": 0, "col": 2, "value": 3, "given": true}]
+      }
+    },
+    {
+      "name": "paste_over_restored_file_unbinds_it",
+      "summary": "With Auto Save on, pasting a puzzle over a restored game leaves that file alone and writes the pasted game to the default file.",
+      "config": {"auto_restore": true, "auto_new": false, "auto_save": true},
+      "current_file": {
+        "name": "mark.sud",
+        "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
+      },
+      "answers": [],
+      "steps": [{"paste": "003020600900305001001806400008102900700000008006708200002609500800203009005010300"}],
+      "expect": {
+        "questions": 0,
+        "written": ["sudoku.sud"],
         "probes": [{"row": 0, "col": 2, "value": 3, "given": true}]
       }
     },
@@ -846,7 +878,7 @@
       ],
       "expect": {
         "questions": 2,
-        "written": ["game.sud", "game.sud", "game.sud"],
+        "written": ["game.sud", "game.sud"],
         "legend": {"undo": true},
         "probes": [
           {"row": 0, "col": 2, "value": 3, "given": true},

@@ -106,6 +106,8 @@ pub const CommandFlow = struct {
     won_msg: ?[]const u8 = null,
     /// The win dialog's New game was chosen: the next game writes like a New command, not a move autosave.
     after_win_new: bool = false,
+    /// An Open whose file the session does not hold (web): the loaded game is in no file, so it is written like a new game.
+    opened_unfiled: bool = false,
     /// The generated puzzle on offer in the Generating dialog.
     offer: step_mod.GeneratedOffer = .{},
 
@@ -131,9 +133,9 @@ pub const CommandFlow = struct {
             .writing => return self.continueWrite(input),
             .showing => {
                 if (input != .ack) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
-                // A generated game is written when it exists, not when the player first moves;
+                // A game that is in no file yet is written when it exists, not when the player first moves;
                 // with Auto Save off the app writes nothing and the load stays detached.
-                if ((self.cmd == .new or self.after_win_new) and SavePolicy.fromConfig(self.cfg).auto_save) {
+                if (self.startsUnfiledGame() and SavePolicy.fromConfig(self.cfg).auto_save) {
                     self.phase = .resolving_new;
                     return self.startNewGameWrite();
                 }
@@ -189,6 +191,15 @@ pub const CommandFlow = struct {
             .clearing => return self.finish(.{ .show_status = LOAD_ENDED_STATUS }),
             .finished => return .done,
         }
+    }
+
+    /// True when the command put a game on the board that no file holds: New, Import, Paste, or an Open that
+    /// reported no file. An Open that reported its file already is the game, so it writes nothing.
+    fn startsUnfiledGame(self: *const CommandFlow) bool {
+        return switch (self.cmd) {
+            .new, .import, .paste => true,
+            else => self.after_win_new or self.opened_unfiled,
+        };
     }
 
     /// Offer the generated puzzle in the Generating dialog: Retry or Continue.
@@ -345,6 +356,7 @@ pub const CommandFlow = struct {
         }
         if (ev == .ok) {
             self.session.noteLoad(loaded);
+            self.opened_unfiled = loaded == .open_unbound;
             if (self.cmd == .new) {
                 if (self.cmd.new.difficulty) |d| self.cfg.difficulty = d;
             }
@@ -696,7 +708,7 @@ test "open asks for a game file, loads the pick and makes it the current file" {
     try testing.expect(flow.next(.ack) == .done);
 }
 
-test "open of a file the platform keeps off the session names it in the status and leaves the current file" {
+test "open of a file the platform keeps off the session names it in the status and unbinds the current file" {
     var cfg = config.Config.default();
     cfg.auto_save = false;
     var engine = try testEngine(cfg);
@@ -712,8 +724,8 @@ test "open of a file the platform keeps off the session names it in the status a
     const shown = flow.next(.{ .read = picked }).show_game;
     const opened = std.fmt.comptimePrint(game_engine.OPENED_FMT, .{"puzzle1.sud"});
     try testing.expect(std.mem.indexOf(u8, shown.frame.status.?, opened) != null);
-    try testing.expectEqualStrings("sudoku.sud", shown.file.?.locator);
-    try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
+    try testing.expect(shown.file == null);
+    try testing.expect(session.saveHandle() == null);
 }
 
 test "open labels the game with the whole locator the platform reported" {
@@ -1042,43 +1054,95 @@ test "a load that cannot be remembered says the game is loaded and names its rep
     try testing.expectEqualStrings(LOADED_SETTINGS_WRITE_FAILED_MSG, loadedNotRememberedMsg(.settings_unwritable));
 }
 
-/// A session whose current file is the app's own default file, detached as after a load.
-fn detachedOnDefaultFile() FileSession {
+/// Run `flow` (a load) to the board, answering its read with `input` when it has one, and return the
+/// step after the board is acknowledged: what core does next with the loaded game.
+fn loadThenAck(flow: *CommandFlow, input: ?step_mod.Input) !Step {
+    var step = flow.next(.start);
+    if (input) |answer| step = flow.next(answer);
+    try testing.expect(step == .show_game);
+    return flow.next(.ack);
+}
+
+/// A session bound to `mark.sud`, as after an Open that reported it.
+fn boundToMark() FileSession {
     var session = FileSession{};
-    const name = @import("../save_defaults.zig").DEFAULT_SAVE_FILE;
-    session.setSaveHandle(SaveHandle.defaultFile(name));
+    session.setSaveHandle(SaveHandle.other("mark.sud"));
+    session.apply(.open_success);
     return session;
 }
 
-/// Run `cmd` over the default file with autosave on until the first write, then answer that the
-/// file exists; returns the step core takes next.
-fn autosaveOverExistingDefault(cmd: command.Command, input: ?step_mod.Input) !Step {
+/// The loaded game is in no file: the session is unbound and core writes it to the default file,
+/// replacing without asking (the default Config's `always_replace`), as a new game is written.
+fn expectWrittenToDefault(flow: *CommandFlow, session: *const FileSession, after_ack: Step) !void {
+    try testing.expect(after_ack == .resolve_default_target);
+    try testing.expect(session.saveHandle() == null);
+    const name = @import("../save_defaults.zig").DEFAULT_SAVE_FILE;
+    const first = flow.next(.{ .default_target = SaveHandle.defaultFile(name) }).autosave;
+    try testing.expectEqualStrings(name, first.target.locator);
+    try testing.expect(flow.next(.{ .wrote = .exists }).autosave.replace);
+}
+
+test "a paste over a bound file unbinds it and writes the game to the default file" {
     var cfg = config.Config.default();
     cfg.auto_save = true;
     var engine = try testEngine(cfg);
     defer engine.deinit();
-    var session = detachedOnDefaultFile();
-    var flow = CommandFlow.init(&engine, &session, &cfg, cmd);
-    var step = flow.next(.start);
-    if (input) |answer| step = flow.next(answer);
-    step = flow.next(.ack);
-    try testing.expect(!step.autosave.replace);
-    return flow.next(.{ .wrote = .exists });
-}
-
-test "a paste over an existing default file replaces it without asking" {
+    var session = boundToMark();
     const line = puzzle_gen.PuzzleGen.medium();
-    const step = try autosaveOverExistingDefault(.{ .paste = .{ .line = line } }, null);
-    try testing.expect(step.autosave.replace);
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .paste = .{ .line = line } });
+    try expectWrittenToDefault(&flow, &session, try loadThenAck(&flow, null));
 }
 
-test "an import over an existing default file replaces it without asking" {
+test "an import over a bound file unbinds it and writes the game to the default file" {
+    var cfg = config.Config.default();
+    cfg.auto_save = true;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = boundToMark();
     const picked: step_mod.Read = .{ .file = .{
         .bytes = puzzle_gen.PuzzleGen.medium(),
         .target = SaveHandle.other("puzzle.txt"),
     } };
-    const step = try autosaveOverExistingDefault(.{ .import = .{ .path = null } }, .{ .read = picked });
-    try testing.expect(step.autosave.replace);
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .import = .{ .path = null } });
+    try expectWrittenToDefault(&flow, &session, try loadThenAck(&flow, .{ .read = picked }));
+}
+
+test "a name-only open unbinds the old file and writes the game to the default file" {
+    var cfg = config.Config.default();
+    cfg.auto_save = true;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = boundToMark();
+    const saved = try engine.toSaveFormat(testing.allocator);
+    defer testing.allocator.free(saved);
+    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .name = "sudoku5.sud" } };
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
+    try expectWrittenToDefault(&flow, &session, try loadThenAck(&flow, .{ .read = picked }));
+}
+
+test "an open that reports its file binds it and writes nothing" {
+    var cfg = config.Config.default();
+    cfg.auto_save = true;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = boundToMark();
+    const saved = try engine.toSaveFormat(testing.allocator);
+    defer testing.allocator.free(saved);
+    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .target = SaveHandle.other("sudoku5.sud") } };
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
+    try testing.expect(try loadThenAck(&flow, .{ .read = picked }) == .done);
+    try testing.expectEqualStrings("sudoku5.sud", session.saveHandle().?.locator);
+}
+
+test "with Auto Save off a load writes nothing" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = boundToMark();
+    const line = puzzle_gen.PuzzleGen.medium();
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .paste = .{ .line = line } });
+    try testing.expect(try loadThenAck(&flow, null) == .done);
 }
 
 // --- guard tests ---

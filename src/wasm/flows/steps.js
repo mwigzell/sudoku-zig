@@ -117,7 +117,7 @@ export async function writeGame(ctx, writeUserFile, name, { folder }) {
     showRefusal(ctx, hosted);
     return { ok: false, error: hosted.error };
   }
-  sessionMod.showCurrentFileLabel(written);
+  sessionMod.showCurrentFileLabel(written, ctx.game.getCoreText().UNSAVED_FILE_LABEL);
   const target = bridgeTarget ?? saveHandle.init(written, hosted.is_default === true);
   return { ok: true, name: written, target };
 }
@@ -179,7 +179,7 @@ export function sharedSteps(ctx) {
         handednessMod.applyHandednessFromConfig(step.config, doc);
         themeMod.applyThemeFromConfig(step.config, doc);
       }
-      sessionMod.showCurrentFileLabel(step.file);
+      sessionMod.showCurrentFileLabel(step.file, game.getCoreText().UNSAVED_FILE_LABEL);
     },
     generateGame: (difficulty) => {
       const modal = /** @type {import("../types").GeneratingModal} */ (generatingModal);

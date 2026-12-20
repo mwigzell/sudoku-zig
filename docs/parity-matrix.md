@@ -98,10 +98,12 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `clear_removes_marks` | Clear on an empty cell with marks removes them all and autosaves. | native, web, android | — |
 | `hint_reports_and_autosaves` | A hint shows its text in the status line, leaves the hinted cell empty, and autosaves like any other command. | native, web, android | — |
 | `solve_then_rejected_fill` | Solve fills the board, reports the win and autosaves; a move on a given cell is then rejected with an error and changes and writes nothing. | native, web, android | — |
-| `open_then_move_continues_file` | Opening a saved game with Auto Save on continues that file: the load and the next move both write it without asking. | native, android | web: The browser holds no path, so Open and Save As bind nothing on the web. |
-| `web_open_binds_nothing` | On the web, Opening a saved game binds no file: the load and the next move both write the default file. | web | native: Native Open binds the opened file.; android: Android Open binds the opened file. |
+| `open_then_move_continues_file` | Opening a saved game with Auto Save on writes nothing at load; the next move continues that file without asking. | native, android | web: The browser holds no path, so Open and Save As bind nothing on the web. |
+| `web_open_binds_nothing` | On the web, Opening a saved game binds no file: the game is written to the default file at load, and the next move writes it again. | web | native: Native Open binds the opened file.; android: Android Open binds the opened file. |
 | `web_save_as_binds_nothing` | On the web, Save As writes the player's file once and binds nothing: the next Save writes the default file. | web | native: Native Save As binds the saved file.; android: Android Save As binds the saved file. |
-| `import_starts_unsaved_game` | Importing a puzzle file with Auto Save on makes its line the givens and autosaves to the default file. | native, web, android | — |
+| `import_starts_unsaved_game` | Importing a puzzle file with Auto Save on makes its line the givens and writes the game to the default file. | native, web, android | — |
+| `import_over_restored_file_unbinds_it` | With Auto Save on, importing a puzzle over a restored game leaves that file alone and writes the imported game to the default file. | native, web, android | — |
+| `paste_over_restored_file_unbinds_it` | With Auto Save on, pasting a puzzle over a restored game leaves that file alone and writes the pasted game to the default file. | native, web, android | — |
 | `import_invalid_keeps_board` | Importing a file that is not a puzzle shows one error and leaves the board and its history alone. | native, web, android | — |
 | `save_names_default_then_continues` | With Auto Save off, the first Save names the default file and writes it without asking; the next Save continues that file. | native, web, android | — |
 | `copy_reports_and_writes_nothing` | Copy hands the puzzle over, reports it, and writes no file even with Auto Save on. | native, web, android | — |

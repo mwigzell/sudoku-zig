@@ -100,7 +100,8 @@ pub const FileSession = struct {
     }
 
     /// Record a load that replaced the game: an opened file becomes the current file and later
-    /// writes continue it; anything else detaches, so the next write onto an existing file asks first.
+    /// writes continue it; a new game keeps the current file but detaches from it. A name-only open, an import
+    /// and a paste unbind the old file, so the game is unsaved until a write binds one.
     pub fn noteLoad(self: *FileSession, load: Load) void {
         switch (load) {
             .new_game => self.apply(.new_game_success),
@@ -108,10 +109,16 @@ pub const FileSession = struct {
                 if (target) |t| self.setSaveHandle(t);
                 self.apply(.open_success);
             },
-            .open_unbound => self.markClean(),
-            .import => self.apply(.import_success),
-            .paste => self.apply(.paste_success),
+            .open_unbound => self.unbind(.open_unbound_success),
+            .import => self.unbind(.import_success),
+            .paste => self.unbind(.paste_success),
         }
+    }
+
+    /// Drop the current file, then apply the load's event: the game belongs to no file.
+    fn unbind(self: *FileSession, event: file_policy.WriteContextEvent) void {
+        self.setSaveHandle(null);
+        self.apply(event);
     }
 };
 
@@ -119,7 +126,7 @@ pub const FileSession = struct {
 pub const Load = union(enum) {
     new_game,
     open: ?SaveHandle,
-    /// A file the platform keeps off the session: its name labels the game, the current file stays.
+    /// A file the platform keeps off the session: its name labels the game, and the old current file is dropped.
     open_unbound: []const u8,
     import,
     paste,
@@ -165,12 +172,20 @@ test "an unnamed open keeps the current file and still continues it" {
     try std.testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
 }
 
-test "new, import and paste keep the current file but detach from it" {
-    for ([_]Load{ .new_game, .import, .paste }) |load| {
+test "a new game keeps the current file but detaches from it" {
+    var session = FileSession{};
+    session.noteLoad(.{ .open = SaveHandle.other("game.sud") });
+    session.noteLoad(.new_game);
+    try std.testing.expectEqualStrings("game.sud", session.saveHandle().?.locator);
+    try std.testing.expectEqual(file_policy.WriteContext.detached, session.write_context);
+}
+
+test "a name-only open, import and paste unbind the current file and detach" {
+    for ([_]Load{ .{ .open_unbound = "a.sud" }, .import, .paste }) |load| {
         var session = FileSession{};
         session.noteLoad(.{ .open = SaveHandle.other("game.sud") });
         session.noteLoad(load);
-        try std.testing.expectEqualStrings("game.sud", session.saveHandle().?.locator);
+        try std.testing.expect(session.saveHandle() == null);
         try std.testing.expectEqual(file_policy.WriteContext.detached, session.write_context);
     }
 }

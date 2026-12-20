@@ -29,6 +29,7 @@ pub const WriteContextEvent = enum {
     startup_new,
     startup_idle,
     open_success,
+    open_unbound_success,
     save_success,
     save_as_success,
     auto_save_success,
@@ -101,7 +102,7 @@ pub fn nextWriteContext(current: WriteContext, event: WriteContextEvent) WriteCo
     _ = current;
     return switch (event) {
         .startup_restore, .open_success, .save_success, .save_as_success, .auto_save_success => .continuation,
-        .startup_new, .startup_idle, .new_game_success, .import_success, .paste_success => .detached,
+        .startup_new, .startup_idle, .new_game_success, .open_unbound_success, .import_success, .paste_success => .detached,
     };
 }
 
@@ -126,8 +127,8 @@ pub fn commandTraits(tag: command.CommandTag) CommandTraits {
         // The saved game holds the selected cell and the pencil flag, so changing them is written
         // at once: nothing is left for a closing app to flush.
         .select, .deselect, .press, .toggle_pencil_mode => .{ .triggers_autosave = true },
-        // A load replaces the game, then autosave writes what was loaded.
-        .open, .import, .paste => .{ .triggers_autosave = true, .discards_game = true },
+        // A load writes nothing: the loaded bytes are the game; autosave runs after the player's next change.
+        .open, .import, .paste => .{ .discards_game = true },
         .new, .quit, .save_guard => .{ .discards_game = true },
         .set_config => .{ .persists_config = true },
         // The hilight is view state that is never saved, so it writes nothing.
@@ -202,6 +203,7 @@ test "nextWriteContext maps new/import/paste/idle events to detached" {
         .startup_new,
         .startup_idle,
         .new_game_success,
+        .open_unbound_success,
         .import_success,
         .paste_success,
     };
@@ -211,10 +213,10 @@ test "nextWriteContext maps new/import/paste/idle events to detached" {
 }
 
 test "game-changing commands trigger autosave; saves and settings do not" {
-    for ([_]command.CommandTag{ .fill, .undo, .hint, .solve_for_me, .open, .paste }) |tag| {
+    for ([_]command.CommandTag{ .fill, .undo, .hint, .solve_for_me }) |tag| {
         try std.testing.expect(commandTraits(tag).triggers_autosave);
     }
-    for ([_]command.CommandTag{ .save, .save_as, .@"export", .set_config }) |tag| {
+    for ([_]command.CommandTag{ .open, .import, .paste, .save, .save_as, .@"export", .set_config }) |tag| {
         try std.testing.expect(!commandTraits(tag).triggers_autosave);
     }
 }

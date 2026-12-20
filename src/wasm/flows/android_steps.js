@@ -1,6 +1,8 @@
 // android_steps.js — the Android WebView's handler for every core step: saved games and puzzle files
 // go through the Java file bridge, which holds the bound file; the host keeps the restore copy.
 
+import * as clientLog from "../client_log.js";
+import * as hostApi from "../host_api.js";
 import * as saveHandle from "../save_handle.js";
 import * as steps from "./steps.js";
 
@@ -139,5 +141,27 @@ export function androidSteps(game, session, bridge, options = {}) {
     return { ok: true, bytes: base64ToBytes(out.base64), name: out.name, target: out.target };
   };
 
-  return steps.sharedSteps(ctx);
+  /**
+   * Remember the loaded game's file for the next launch, as the terminal does on a loaded `show_game`: an Open
+   * writes nothing, so no write has recorded the bound file in the host's settings.
+   * @param {import("../types").FlowStep} step
+   */
+  const rememberLoadedFile = async (step) => {
+    if (step.step !== "show_game" || step.loaded !== true) return;
+    const target = game.getCurrentTarget();
+    if (!target) return;
+    const hosted = await hostApi.persistCurrentFilePointer(ctx.fetchFn, target, FOLDER.DATA_DIR);
+    if (hosted.ok === false) {
+      clientLog.clientLog("file", "warn", "loaded_file_not_remembered", { name: target.locator, error: hosted.error });
+    }
+  };
+
+  const shared = steps.sharedSteps(ctx);
+  return {
+    ...shared,
+    showGame: async (step) => {
+      await shared.showGame(step);
+      await rememberLoadedFile(step);
+    },
+  };
 }
