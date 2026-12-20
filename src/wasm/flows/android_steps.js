@@ -21,6 +21,23 @@ const { FOLDER } = saveHandle;
 const BRIDGE_CANCELLED = "cancelled";
 /** Bridge reason: this install may not write the file. */
 const BRIDGE_TAKEN = "taken";
+/** The alert's "Choose file" button; "New name" is the one before it. */
+const TAKEN_CHOOSE_FILE = 1;
+/** The alert's title, for a file this install may not write (an earlier install made it, or its permission is gone). */
+export const TAKEN_TITLE = "Can't save";
+/** The alert's button that picks the refused file again. */
+export const TAKEN_PICK_LABEL = "Choose file";
+/** The alert's button that saves under a new name. */
+export const TAKEN_NEW_NAME_LABEL = "New name";
+
+/**
+ * The alert's sentence. Only Android has a file another install owns, so Android words it, not core.
+ * @param {string} name the file this install may not write
+ */
+export function takenText(name) {
+  return `Can't save: Sudoku no longer has permission to save to ${name}. Choose the file again to keep saving there, or save it under a new name.`;
+}
+
 const INVALID_PAYLOAD_REASON = "invalid Android file payload";
 
 /**
@@ -47,16 +64,14 @@ function base64ToBytes(base64) {
 /**
  * A bridge save result as a write result.
  * @param {AndroidBridgeResult} out
- * @param {string} name the name asked for, reported for a taken file the bridge names none for
  * @returns {WriteResult}
  */
-function bridgeWrote(out, name) {
+function bridgeWrote(out) {
   if (out?.ok === true) {
     const named = typeof out.name === "string" && out.name.length > 0 ? { name: out.name } : {};
     const bound = out.target ? { target: out.target } : {};
     return { ok: true, ...named, ...bound };
   }
-  if (out?.reason === BRIDGE_TAKEN) return { ok: false, taken: { name: out.name ?? name } };
   if (out?.cancelled === true || out?.reason === BRIDGE_CANCELLED) return { ok: false, cancelled: true };
   return { ok: false, error: out?.error };
 }
@@ -76,7 +91,7 @@ export function androidSteps(game, session, bridge, options = {}) {
    * @returns {ReturnType<typeof import("../files.js").persistPuzzleText>}
    */
   const exportThroughBridge = async (bytes, name) => {
-    const wrote = bridgeWrote(await bridge.exportPuzzle(bytesToBase64(bytes), name), name);
+    const wrote = bridgeWrote(await bridge.exportPuzzle(bytesToBase64(bytes), name));
     if (wrote.ok === true) return { ok: true, filename: wrote.name ?? name };
     return { ok: false, cancelled: wrote.cancelled, error: wrote.error };
   };
@@ -89,6 +104,32 @@ export function androidSteps(game, session, bridge, options = {}) {
     if (out?.ok === true && typeof out.base64 === "string") return { ok: true, bytes: base64ToBytes(out.base64) };
     return null;
   };
+  /**
+   * This install may not write the file: ask whether to choose it again or give a new name,
+   * and ask again each time a picker closes, since until a file is written there is nowhere to save.
+   * @param {string} base64 the saved game
+   * @param {string} takenName the file the bridge refused, suggested again as the new name
+   * @returns {Promise<AndroidBridgeResult>} the write a picker made, or the failure core reports
+   */
+  const chooseWritableFile = async (base64, takenName) => {
+    /** @type {import("../types").PromptStep} */
+    const ask = {
+      step: "prompt_message",
+      type: "error",
+      title: TAKEN_TITLE,
+      text: takenText(takenName),
+      buttons: [TAKEN_NEW_NAME_LABEL, TAKEN_PICK_LABEL],
+      default: TAKEN_CHOOSE_FILE,
+      dismiss: null,
+    };
+    for (;;) {
+      clientLog.clientLog("file", "warn", "write_taken", { name: takenName });
+      const pressed = await (ctx.promptDialog ? ctx.promptDialog.show(ask) : ask.default);
+      const out = pressed === TAKEN_CHOOSE_FILE ? await bridge.reclaimFile(base64) : await bridge.saveAs(base64, takenName, game.getCurrentTarget());
+      const closed = out?.ok === false && (out.cancelled === true || out.reason === BRIDGE_CANCELLED);
+      if (!closed) return out;
+    }
+  };
   /** @type {import("../types").SaveStore} */
   const store = {
     folder: FOLDER.DATA_DIR,
@@ -98,16 +139,13 @@ export function androidSteps(game, session, bridge, options = {}) {
     writeUserFile: async (kind, bytes, write) => {
       const name = write.target.locator;
       const base64 = bytesToBase64(bytes);
-      const wrote = kind === "autosave" ? bridge.autosave(base64, name, write.target) : bridge.save(base64, name, write.target);
-      return bridgeWrote(await wrote, name);
+      const wrote = await (kind === "autosave" ? bridge.autosave(base64, name, write.target) : bridge.save(base64, name, write.target));
+      if (wrote?.ok !== false || wrote.reason !== BRIDGE_TAKEN) return bridgeWrote(wrote);
+      return bridgeWrote(await chooseWritableFile(base64, wrote.name ?? name));
     },
     saveAs: (write) => {
       const name = write.target.locator;
       return writeThroughBridge((b64) => bridge.saveAs(b64, name, game.getCurrentTarget()), name);
-    },
-    reclaim: () => {
-      const name = game.getCoreText().DEFAULT_SAVE_FILE;
-      return writeThroughBridge((b64) => bridge.reclaimFile(b64), name);
     },
   };
   const ctx = steps.stepContext(game, session, {
@@ -123,7 +161,7 @@ export function androidSteps(game, session, bridge, options = {}) {
    * @param {string} name
    */
   const writeThroughBridge = (call, name) => {
-    const writeUserFile = async (/** @type {Uint8Array} */ bytes) => bridgeWrote(await call(bytesToBase64(bytes)), name);
+    const writeUserFile = async (/** @type {Uint8Array} */ bytes) => bridgeWrote(await call(bytesToBase64(bytes)));
     return steps.writeGame(ctx, writeUserFile, name, { folder: FOLDER.DATA_DIR });
   };
   /**

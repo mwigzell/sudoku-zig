@@ -8,9 +8,11 @@ import * as support from "../test_support.mjs";
 
 // The helpers take real game and session types; these fakes carry only the slice the flow reads.
 const androidSteps = /** @type {any} */ (androidStepsMod);
-const { coreText, noPromptDialog, promptDialogStub, fillText, moveWithAutosave, settleFlow, withCoreFlow } = /** @type {any} */ (support);
+const { coreText, noPromptDialog, promptDialogStub, moveWithAutosave, settleFlow, withCoreFlow } = /** @type {any} */ (support);
 
 const okFetch = async () => ({ ok: true, status: 204 });
+/** The alert's left button. */
+const NEW_NAME_BUTTON = 0;
 
 /**
  * Autosave session with nothing written yet, over a fake game whose saved bytes are [4, 2].
@@ -112,8 +114,9 @@ async function autosaveGame(file = {}) {
 }
 
 for (const bound of ["", "sudoku.sud"]) {
-  // A file this install may not write, whether the default file or the bound one: core asks choose-or-rename;
-  // New name is save_as, Choose file is reclaim_file.
+  // A file this install may not write, whether the default file or the bound one: the adapter asks choose-or-rename
+  // with no way to dismiss; New name goes to the bridge's saveAs, Choose file to reclaimFile, and a
+  // closed picker asks again. Core hears only the write that finally worked.
   const file = bound ? { opened: bound, openedUri: "content://media/external/file/7", newGame: true } : {};
   const { game, session } = await autosaveGame(file);
   const calls = [];
@@ -121,7 +124,8 @@ for (const bound of ["", "sudoku.sud"]) {
   const prompts = promptDialogStub((step) => {
     if (step.title === coreText.REPLACE_CONFIRM_TITLE) return step.default;
     calls.push(["ask", step.type, step.title, step.text, step.buttons]);
-    return answers.shift() ? step.default : step.dismiss;
+    assert.equal(step.dismiss, null, "the alert has no cancel");
+    return answers.shift() ? step.default : NEW_NAME_BUTTON;
   });
   const bridge = {
     autosave: () => {
@@ -140,7 +144,7 @@ for (const bound of ["", "sudoku.sud"]) {
     defaultFileExists: () => false,
   };
   await moveWithAutosave(game, session, { steps: androidSteps.androidSteps(game, session, bridge, { fetchFn: okFetch, promptDialog: prompts }) });
-  const ask = ["ask", "error", coreText.TAKEN_TITLE, fillText(coreText.TAKEN_FMT, "sudoku.sud"), [coreText.TAKEN_NEW_NAME_LABEL, coreText.TAKEN_PICK_LABEL]];
+  const ask = ["ask", "error", androidSteps.TAKEN_TITLE, androidSteps.takenText("sudoku.sud"), [androidSteps.TAKEN_NEW_NAME_LABEL, androidSteps.TAKEN_PICK_LABEL]];
   assert.deepEqual(calls, [["autosave"], ask, ["save_as", "sudoku.sud"], ask, ["reclaim_file"]], `bound: "${bound}"`);
   assert.ok(prompts.shown.every((step) => step.buttons.length > 1), "no error shown");
   assert.equal(game.getCurrentTarget()?.locator, "sudoku.sud");

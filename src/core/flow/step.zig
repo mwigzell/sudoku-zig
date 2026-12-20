@@ -84,8 +84,6 @@ pub const Step = union(enum) {
     autosave: GameWrite,
     /// Write the puzzle to this file; the current file is unchanged; answered with `wrote`.
     export_puzzle: []const u8,
-    /// Let the player pick the file this install may not write, so it may write it again, and write the saved game there; answered with `wrote`.
-    reclaim_file,
     /// Copy the puzzle to the clipboard (native: print it); answered with `copied`.
     copy_puzzle,
     /// Read the puzzle from the clipboard; answered with `read`.
@@ -328,7 +326,7 @@ pub const Outcome = union(enum) {
     failed: []const u8,
 };
 
-/// Outcome of a write step (`save`, `save_as`, `autosave`, `export_puzzle`, `reclaim_file`).
+/// Outcome of a write step (`save`, `save_as`, `autosave`, `export_puzzle`).
 pub const Wrote = union(enum) {
     /// The target actually written (the platform may rename it).
     ok: SaveHandle,
@@ -342,14 +340,7 @@ pub const Wrote = union(enum) {
     exists,
     /// The user backed out of a platform picker.
     cancelled,
-    /// The target exists but this install may not write it (an earlier install created it, or its permission is gone).
-    taken: Taken,
     failed: []const u8,
-};
-
-/// The file a write could not use.
-pub const Taken = struct {
-    name: []const u8,
 };
 
 /// Adapter report for the step it just carried out.

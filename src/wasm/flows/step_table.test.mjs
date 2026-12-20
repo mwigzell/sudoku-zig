@@ -44,9 +44,9 @@ function handlersFor(table) {
   const game = await loadGame();
   const handlers = handlersFor(game.getStepTable());
   delete handlers.saveAs;
-  delete handlers.reclaimFile;
+  delete handlers.exportPuzzle;
   assert.throws(() => stepTable.register(game, /** @type {any} */ (handlers), "test", stepRunner.VOCABULARY), {
-    message: "test step handlers are missing: saveAs, reclaimFile",
+    message: "test step handlers are missing: saveAs, exportPuzzle",
   });
 }
 

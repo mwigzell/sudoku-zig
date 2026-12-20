@@ -19,8 +19,6 @@ const LOG_SCOPE = "file";
 /** @typedef {import("../types").GameWrite} GameWrite */
 /** @typedef {import("../types").WriteResult} WriteResult */
 
-/** Logged if core asks the browser to reclaim a file: only Android's autosave answers `taken`. */
-const NO_RECLAIM_REASON = "reclaim_file: browser writes never answer taken";
 
 /**
  * The browser's save store: the host's current file is the file, so there is no user-file write, and
@@ -47,7 +45,6 @@ function browserStore(ctx, download) {
     folder: FOLDER.DEFAULT,
     fileExists: (_kind, write) => hostApi.hostCurrentFileExists(write.target.locator, ctx.fetchFn),
     saveAs,
-    reclaim: () => ({ ok: false, error: NO_RECLAIM_REASON }),
   };
 }
 

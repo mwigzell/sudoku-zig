@@ -33,7 +33,6 @@ const StepError = Error;
 
 const NAME_TOO_LONG_REASON: []const u8 = "save as: the file name is too long";
 const CLIPBOARD_EMPTY_REASON: []const u8 = "paste: nothing was copied";
-const NO_RECLAIM_MSG: []const u8 = "reclaim_file: the terminal has no earlier-install files";
 
 /// Where a `generate_game` step gets its puzzle: production runs the in-process generator, a parity run stages
 /// the cancelled and failed answers the real generator cannot produce.
@@ -129,11 +128,6 @@ pub const Sudoku = struct {
         /// `export_puzzle`: the player types the file name; core's suggestion is not used.
         pub fn exportPuzzle(self: *NativeSteps, _: []const u8) StepError!flow_mod.Wrote {
             return self.shell.exportNamed(self.scratch);
-        }
-
-        /// `reclaim_file`: native writes never answer `taken`, so core never asks; it fails with a reason for the log.
-        pub fn reclaimFile(_: *NativeSteps) StepError!flow_mod.Wrote {
-            return .{ .failed = NO_RECLAIM_MSG };
         }
 
         /// `restore`: read the path core named; the bytes stay owned until `release`.

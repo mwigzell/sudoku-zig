@@ -18,7 +18,7 @@ Each event is one step core issued, with the fields that matter for it, and the 
 | Step | Recorded |
 |---|---|
 | `prompt_message` | `type`, `title`, `text`, `buttons`, `dismiss`; the button `pressed` |
-| `save`, `autosave` | `name`, `replace`; `wrote` (`ok` with the file's name, `exists`, `cancelled`, `taken`, `failed`) |
+| `save`, `autosave` | `name`, `replace`; `wrote` (`ok` with the file's name, `exists`, `cancelled`, `failed`) |
 | `save_as` | `replace`; the answer (the picked name differs by platform until it is written) |
 | `export_puzzle` | `name`; the answer |
 | `show_game` | status text, the file core names, `loaded` |
@@ -148,10 +148,6 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `autosave_default_exists_asks` | With Always Replace off, turning Auto Save on for a new game whose default file is already there: the next move asks before replacing it. | native, web, android | — |
 | `autosave_default_exists_cancel` | With Always Replace off, declining to replace the existing default file: the move stays and nothing is written. | native, web, android | — |
 | `autosave_failed` | An autosave whose write fails shows core's error; the move stays. | native, web, android | — |
-| `save_taken_reclaim` | Android: the restored game's file belongs to an earlier install; Save asks, and choosing the file lets this install write it again. | android | native: Only Android's file bridge reports a file this install may not write (taken).; web: Only Android's file bridge reports a file this install may not write (taken). |
-| `save_taken_save_as` | Android: the restored game's file belongs to an earlier install; choosing a new name saves the game there. | android | native: Only Android's file bridge reports a file this install may not write (taken).; web: Only Android's file bridge reports a file this install may not write (taken). |
-| `autosave_taken_reclaim` | Android: the default file belongs to an earlier install; core asks, and picking it lets this install write it again. | android | native: Only Android's file bridge reports a file this install may not write (taken).; web: Only Android's file bridge reports a file this install may not write (taken). |
-| `autosave_taken_save_as` | Android: the default file belongs to an earlier install; choosing a new name saves the game there. | android | native: Only Android's file bridge reports a file this install may not write (taken).; web: Only Android's file bridge reports a file this install may not write (taken). |
 | `export_cancelled` | Backing out of Export's picker writes nothing. | native, web, android | — |
 | `export_failed` | An Export whose write fails shows core's error. | native, web, android | — |
 | `copy_failed` | A clipboard that cannot be written shows core's error. | native, web, android | — |

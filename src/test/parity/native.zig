@@ -74,9 +74,6 @@ const World = struct {
     settings_unwritable: bool = false,
     /// `cancelled` or `failed`: what the staged generator answers instead of a puzzle.
     generate: ?[]const u8 = null,
-    // Only web and Android stage these; a scenario using one names native in `not_on`.
-    taken: []const []const u8 = &.{},
-    pick: ?[]const u8 = null,
 };
 
 const Step = struct {
@@ -273,9 +270,6 @@ const StepDescriber = struct {
     pub fn describeExportPuzzle(self: *StepDescriber, event: *TranscriptEvent, name: []const u8) Error!void {
         event.name = try self.recorder.baseName(name);
     }
-
-    /// `reclaim_file`: carries nothing the transcript compares.
-    pub fn describeReclaimFile(_: *StepDescriber, _: *TranscriptEvent) Error!void {}
 
     /// `restore`: the web host serves the current file at a fixed address, so it compares without its path.
     pub fn describeRestore(_: *StepDescriber, _: *TranscriptEvent, _: []const u8) Error!void {}

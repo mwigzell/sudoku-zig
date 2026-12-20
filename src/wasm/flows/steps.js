@@ -57,7 +57,6 @@ const missingStore = {
   },
   fileExists: () => Promise.reject(new Error("no store hook for this platform")),
   saveAs: () => Promise.reject(new Error("no store hook for this platform")),
-  reclaim: () => Promise.reject(new Error("no store hook for this platform")),
 };
 
 /** The `exportText` hook of a platform that supplied none. */
@@ -153,7 +152,6 @@ export function sharedSteps(ctx) {
     },
     save: writeHandle("save"),
     saveAs: store.saveAs,
-    reclaimFile: store.reclaim,
     autosave: writeHandle("autosave"),
     // Open and Import read the player's file once; where the bytes come from is the platform's hook.
     open: () => readFile("open"),

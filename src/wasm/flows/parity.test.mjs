@@ -117,7 +117,6 @@ const STEP_DESCRIBERS = {
   describeSaveAs: (event, step) => Object.assign(event, { replace: step.replace }),
   describeAutosave: (event, step) => STEP_DESCRIBERS.describeSave(event, step),
   describeExportPuzzle: (event, step) => Object.assign(event, { name: baseName(step.name) }),
-  describeReclaimFile: () => {},
   describeRestore: () => {},
   describeOpen: () => {},
   describeImportPuzzle: () => {},
@@ -175,7 +174,7 @@ function describeAnswer(input) {
       return { pressed: input.index };
     case "wrote":
       if (input.ok) return { wrote: "ok", name: baseName(input.name) };
-      return { wrote: input.exists ? "exists" : input.cancelled ? "cancelled" : input.taken ? "taken" : "failed" };
+      return { wrote: input.exists ? "exists" : input.cancelled ? "cancelled" : "failed" };
     case "read":
       return { read: input.ok ? "file" : input.cancelled ? "cancelled" : "failed" };
     case "generated":
@@ -261,7 +260,6 @@ async function makeWorld(scenario) {
     written: [],
     failWrites: new Set(w.fail_writes ?? []),
     failReads: new Set(w.fail_reads ?? []),
-    taken: new Set(w.taken ?? []),
     generate: w.generate ?? null,
     settingsFail: w.settings_fail === true,
     /** Which settings cause this host refuses a pointer write for: a folder it cannot use, or a file it cannot write. */
@@ -269,9 +267,8 @@ async function makeWorld(scenario) {
     settings: null,
     /** The host's current file, restored at startup. */
     current: null,
-    /** What the next picker returns: a name, `CANCEL`, or null for the scenario's pick, else the name it suggests. */
+    /** What the next picker returns: a name, `CANCEL`, or null for the name it suggests. */
     nextPick: null,
-    pick: w.pick ?? null,
     clipboardText: "",
     pasteFails: false,
     copyFails: false,
@@ -287,7 +284,7 @@ async function makeWorld(scenario) {
     world.current = scenario.current_file.name;
   }
   world.takePick = (suggested) => {
-    const pick = world.nextPick ?? world.pick ?? suggested;
+    const pick = world.nextPick ?? suggested;
     world.nextPick = null;
     return pick;
   };
@@ -394,7 +391,6 @@ function boundTarget(name) {
 function androidBridge(world) {
   const base64 = (b64) => Uint8Array.from(Buffer.from(b64, "base64"));
   const write = (name, b64, { bind }) => {
-    if (world.taken.has(name)) return { ok: false, reason: "taken", name };
     const out = world.writeFile(name, base64(b64));
     if (out.ok && bind) world.bound = name;
     return out.ok && bind ? { ...out, target: boundTarget(name) } : out;
@@ -423,7 +419,6 @@ function androidBridge(world) {
     autosave: (b64, name, target) => {
       const bound = targetFile(target);
       if (bound) return write(bound, b64, { bind: true });
-      if (world.taken.has(name)) return { ok: false, reason: "taken", name };
       return write(name, b64, { bind: true });
     },
     readCurrentFile: (target) => {
@@ -435,13 +430,7 @@ function androidBridge(world) {
       const file = targetFile(target);
       return file !== null && world.files.has(file);
     },
-    defaultFileExists: (name) => world.files.has(name) && !world.taken.has(name),
-    reclaimFile: (b64) => {
-      const pick = world.takePick([...world.taken][0]);
-      if (pick === CANCEL) return { ok: false, cancelled: true };
-      world.taken.delete(pick);
-      return write(pick, b64, { bind: true });
-    },
+    defaultFileExists: (name) => world.files.has(name),
     exportPuzzle: (b64, name) => createPicked(b64, name, { bind: false }),
     open: () => readPicked({ bind: true }),
     importPuzzle: () => readPicked({ bind: false }),

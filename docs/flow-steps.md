@@ -10,7 +10,6 @@ The operations a core flow asks a platform to do. The rules for steps are ADR-00
 | `save_as` | writes the saved game to a file the player picks, suggesting the given name (native: the typed path) |
 | `autosave` | writes the saved game to the bound or default file, never through a picker |
 | `export_puzzle` | writes the puzzle to a file; the current file is unchanged |
-| `reclaim_file` | Android: lets the player pick a file this install may not write (an earlier install wrote it, or its permission is gone), and writes the saved game there |
 | `copy_puzzle` | copies the puzzle to the clipboard (native: prints it) |
 | `paste_puzzle` | reads the puzzle from the clipboard |
 | `restore` | startup: reads the saved game to restore |

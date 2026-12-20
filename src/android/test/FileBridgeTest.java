@@ -135,7 +135,8 @@ public final class FileBridgeTest {
     private static final Pattern CURRENT_FILE_WRITE = Pattern.compile("current-file write: ");
     /** The bridge's log line for a restore that read the current file itself. */
     private static final Pattern RESTORE_FROM_CURRENT_FILE = Pattern.compile("restore read the current file");
-    private static final Pattern CORE_FLOW_LOG = Pattern.compile("client-log \\[flow\\] write of \\S+: this install may not write it");
+    /** A line core's generator writes: core's own log lines reach logcat through the client log. */
+    private static final Pattern CORE_GENERATION_LOG = Pattern.compile("client-log \\[puzzle_gen\\] generation started");
     private static final Pattern JS_READY_LOG = Pattern.compile("client-log \\[startup\\] ready");
     private static final Pattern CONSOLE_COPY_LOG = Pattern.compile("JS console: .*client_log\\.js");
     private static final Pattern BOUNDS = Pattern.compile("\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]");
@@ -1219,8 +1220,9 @@ public final class FileBridgeTest {
     @Test
     public void coreAndJsLogLinesReachLogcat() throws IOException {
         sh("logcat -c\n");
-        reachTakenAskAfterReinstall();
-        awaitLog(CORE_FLOW_LOG);
+        launchApp();
+        startEasyGame();
+        awaitLog(CORE_GENERATION_LOG);
         awaitLog(JS_READY_LOG);
         assertFalse("the WebView does not copy the client log's lines too", CONSOLE_COPY_LOG.matcher(sh("logcat -d\n")).find());
     }

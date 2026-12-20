@@ -40,7 +40,7 @@ Example: `{ .step = "save_as", .name = "saveAs", .arg = .game_write, .answer = .
 | `forget` | the file to forget and whether to delete it | `forget_locator` |
 | `config` | the Config | `persist_config` |
 | `text` | the status sentence | `show_status` |
-| `none` | nothing | `reclaim_file`, `paste_puzzle`, `resolve_default_target`, `copy_puzzle`, `done` |
+| `none` | nothing | `paste_puzzle`, `resolve_default_target`, `copy_puzzle`, `done` |
 
 In Zig every kind except `game_write`, `file_name`, `path`, `optional_path` and `none` passes the step's own payload type; the kind names how the page unpacks it from the step object.
 
@@ -48,7 +48,7 @@ In Zig every kind except `game_write`, `file_name`, `path`, `optional_path` and 
 
 | `answer` | Result type | Becomes | Steps |
 |---|---|---|---|
-| `wrote` | `Wrote` | `Input.wrote` | `save`, `save_as`, `autosave`, `export_puzzle`, `reclaim_file` |
+| `wrote` | `Wrote` | `Input.wrote` | `save`, `save_as`, `autosave`, `export_puzzle` |
 | `read` | `Read` | `Input.read` | `restore`, `open`, `import_puzzle`, `paste_puzzle` |
 | `pressed` | `usize`, the button index | `Input.pressed` | `prompt_message`, `generated_ready` |
 | `ack` | nothing | `Input.ack` | `show_game` |
@@ -73,7 +73,7 @@ A step with answer `end` has no handler method that must exist. `dispatch` answe
 
 `TABLE_ARGS` and `TABLE_ANSWERS` are the page's side of `Arg` and `Answer`: their keys are the vocabulary. The kind names are strings in the JSON, so the check is at boot, not at compile time.
 
-Web and Android share one handler set, `sharedSteps(ctx)`, which returns every `FlowHandlers` method. A platform supplies only I/O hooks on the context: `store` (Save, autosave, Save As, reclaim), `readFile` (Open, Import), `readCurrent` (Restore's first source, optional) and `exportText` (Export). The context has no browser default for these, so a platform that omits one fails on first use. A step a platform never receives answers failed with a reason for the log.
+Web and Android share one handler set, `sharedSteps(ctx)`, which returns every `FlowHandlers` method. A platform supplies only I/O hooks on the context: `store` (Save, autosave, Save As), `readFile` (Open, Import), `readCurrent` (Restore's first source, optional) and `exportText` (Export). The context has no browser default for these, so a platform that omits one fails on first use. A step a platform never receives answers failed with a reason for the log.
 
 ## Describers
 

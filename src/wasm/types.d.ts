@@ -89,8 +89,6 @@ export type SaveStore = {
   writeUserFile?: (kind: SaveKind, bytes: Uint8Array, write: GameWrite) => Promise<WriteResult>;
   /** The Save As step: where the player's chosen file is written. */
   saveAs: FlowHandlers["saveAs"];
-  /** The reclaim step: win back a file this install may not write. */
-  reclaim: FlowHandlers["reclaimFile"];
 };
 /** Which player's file a `readFile` hook reads: a saved game (Open) or a puzzle text (Import). */
 export type ReadFileKind = "open" | "import";
@@ -221,7 +219,7 @@ export type GameWrite = { target: SaveHandle; replace: boolean };
 
 /** One core step (wasm `flowStart` / `flowNext` result). */
 export type FlowStep =
-  | { step: "resolve_default_target" | "reclaim_file" | "copy_puzzle" | "paste_puzzle" }
+  | { step: "resolve_default_target" | "copy_puzzle" | "paste_puzzle" }
   | ({ step: "save" | "save_as" | "autosave" } & GameWrite)
   | { step: "export_puzzle"; name: string }
   | PromptStep
@@ -260,7 +258,7 @@ export type SaveHandle =
   | { locator: string; is_default: boolean; scheme: "media_store"; uri: string };
 
 /** Platform result of a write step; `exists` means a fixed file is there and was left alone,
- * `taken` that this install may not write the file, `writtenNotCurrent` that the bytes landed but
+ * `writtenNotCurrent` that the bytes landed but
  * the settings store refused to name them the current file (core words that outcome). */
 export type WriteResult =
   | { ok: true; name?: string; target?: SaveHandle }
@@ -268,7 +266,6 @@ export type WriteResult =
       ok: false;
       exists?: boolean;
       cancelled?: boolean;
-      taken?: { name: string };
       writtenNotCurrent?: RefusalKind;
       error?: string;
     };
@@ -304,7 +301,6 @@ export type FlowHandlers = {
   saveAs: (target: GameWrite) => WriteResult | Promise<WriteResult>;
   autosave: (target: GameWrite) => WriteResult | Promise<WriteResult>;
   exportPuzzle: (name: string) => WriteResult | Promise<WriteResult>;
-  reclaimFile: () => WriteResult | Promise<WriteResult>;
   copyPuzzle: () => PersistResult | Promise<PersistResult>;
   pastePuzzle: () => PickResult | Promise<PickResult>;
   restore: (path: string) => PickResult | Promise<PickResult>;

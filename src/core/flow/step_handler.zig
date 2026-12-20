@@ -84,8 +84,6 @@ pub const METHODS = [_]StepMethod{
     .{ .step = "save_as", .name = "saveAs", .arg = .game_write, .answer = .wrote },
     .{ .step = "autosave", .name = "autosave", .arg = .game_write, .answer = .wrote },
     .{ .step = "export_puzzle", .name = "exportPuzzle", .arg = .file_name, .answer = .wrote },
-    // Only a platform whose write answers `taken` (Android) is ever sent this step.
-    .{ .step = "reclaim_file", .name = "reclaimFile", .arg = .none, .answer = .wrote },
     .{ .step = "restore", .name = "restore", .arg = .path, .answer = .read },
     .{ .step = "open", .name = "open", .arg = .optional_path, .answer = .read },
     .{ .step = "import_puzzle", .name = "importPuzzle", .arg = .optional_path, .answer = .read },
@@ -260,12 +258,6 @@ const RecordingHandler = struct {
         return .{ .failed = path };
     }
 
-    /// Records `reclaimFile`.
-    pub fn reclaimFile(self: *RecordingHandler) Error!Wrote {
-        self.called = "reclaimFile";
-        return .cancelled;
-    }
-
     /// Records `restore`, answering failed with the path.
     pub fn restore(self: *RecordingHandler, path: []const u8) Error!Read {
         self.called = "restore";
@@ -353,7 +345,6 @@ test "dispatch routes each step to its method and wraps the answer as its input"
         .{ .step = .{ .save_as = write }, .method = "saveAs", .input = .wrote },
         .{ .step = .{ .autosave = write }, .method = "autosave", .input = .wrote },
         .{ .step = .{ .export_puzzle = "p.txt" }, .method = "exportPuzzle", .input = .wrote },
-        .{ .step = .reclaim_file, .method = "reclaimFile", .input = .wrote },
         .{ .step = .{ .restore = "r.sud" }, .method = "restore", .input = .read },
         .{ .step = .{ .open = null }, .method = "open", .input = .read },
         .{ .step = .{ .import_puzzle = "p.txt" }, .method = "importPuzzle", .input = .read },
@@ -398,11 +389,6 @@ const RecordingDescriber = struct {
     /// Records `describeExportPuzzle`.
     pub fn describeExportPuzzle(_: *RecordingDescriber, event: *Event, _: []const u8) Error!void {
         event.called = "describeExportPuzzle";
-    }
-
-    /// Records `describeReclaimFile`.
-    pub fn describeReclaimFile(_: *RecordingDescriber, event: *Event) Error!void {
-        event.called = "describeReclaimFile";
     }
 
     /// Records `describeRestore`.
@@ -484,7 +470,6 @@ test "describe routes each step to its describer method" {
         .{ .step = .{ .save_as = write }, .method = "describeSaveAs" },
         .{ .step = .{ .autosave = write }, .method = "describeAutosave" },
         .{ .step = .{ .export_puzzle = "p.txt" }, .method = "describeExportPuzzle" },
-        .{ .step = .reclaim_file, .method = "describeReclaimFile" },
         .{ .step = .{ .restore = "r.sud" }, .method = "describeRestore" },
         .{ .step = .{ .open = null }, .method = "describeOpen" },
         .{ .step = .{ .import_puzzle = "p.txt" }, .method = "describeImportPuzzle" },

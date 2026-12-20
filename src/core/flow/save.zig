@@ -50,7 +50,7 @@ pub fn writtenNotCurrentMsg(reason: forget_mod.Refusal) []const u8 {
 pub const SaveFlow = struct {
     session: *FileSession,
     intent: file_policy.WriteIntent,
-    /// The write step this flow issues; after a `taken` answer, New name switches it to `save_as`.
+    /// The write step this flow issues.
     write_step: WriteStep,
     text_buf: [MAX_NAME_LEN + 128]u8 = undefined,
     phase: Phase = .start,
@@ -59,11 +59,10 @@ pub const SaveFlow = struct {
     policy: SavePolicy = SavePolicy.off,
     /// Report the outcome in core's words: a new game's write does, a move's autosave does not.
     report: bool = false,
-    taken_text_len: usize = 0,
     /// Core's sentence when the bytes landed but could not be made the current file; null otherwise.
     warning: ?[]const u8 = null,
 
-    const Phase = enum { start, naming, writing, asking, asking_taken, picking, finished };
+    const Phase = enum { start, naming, writing, asking, finished };
     const WriteStep = enum { save, save_as, autosave };
 
     /// A flow writing `target`; the first `next(.start)` writes without replacing.
@@ -152,7 +151,6 @@ pub const SaveFlow = struct {
                     .written_not_current => |reason| self.writtenNotCurrent(reason),
                     .exists => self.replaceOrAsk(),
                     .cancelled => self.finish(.done),
-                    .taken => |taken| self.askTaken(taken),
                     .failed => |reason| self.writeFailed(reason),
                 };
             },
@@ -163,31 +161,6 @@ pub const SaveFlow = struct {
                 };
                 if (yes) return self.write(true);
                 return self.finish(self.declinedStep());
-            },
-            .asking_taken => {
-                const reclaim = switch (input) {
-                    .pressed => |i| i == step_mod.QUESTION_OK,
-                    else => return self.fail(step_mod.UNEXPECTED_INPUT_MSG),
-                };
-                self.phase = .picking;
-                if (reclaim) return .reclaim_file;
-                self.write_step = .save_as;
-                const pending = self.session.pendingFile() orelse return self.fail(NAME_TOO_LONG_MSG);
-                return .{ .save_as = GameWrite.init(pending, false) };
-            },
-            .picking => {
-                const wrote = switch (input) {
-                    .wrote => |w| w,
-                    else => return self.fail(step_mod.UNEXPECTED_INPUT_MSG),
-                };
-                return switch (wrote) {
-                    .ok => |written| self.succeeded(written),
-                    .unbound => |name| self.storedElsewhere(name),
-                    .written_not_current => |reason| self.writtenNotCurrent(reason),
-                    .exists => self.replaceOrAsk(),
-                    .cancelled, .taken => self.repeatTakenAsk(),
-                    .failed => |reason| self.writeFailed(reason),
-                };
             },
             .finished => return .done,
         }
@@ -226,23 +199,6 @@ pub const SaveFlow = struct {
             .write => self.write(true),
             .require_replace_confirm => self.askReplace(),
         };
-    }
-
-    /// This install may not write the platform's file: ask whether to choose it again or save under a new name.
-    fn askTaken(self: *SaveFlow, taken: step_mod.Taken) Step {
-        // A refused write reports only a name, so the kinds are unknown here; the retry's `wrote ok` carries the real target.
-        if (taken.name.len > 0) self.setTarget(SaveHandle.other(taken.name));
-        log.warn("write of {s}: this install may not write it; asking the player to choose it again", .{self.targetName()});
-        const text = std.fmt.bufPrint(&self.text_buf, file_policy.TAKEN_FMT, .{self.targetName()}) catch
-            return self.fail(NAME_TOO_LONG_MSG);
-        self.taken_text_len = text.len;
-        return self.repeatTakenAsk();
-    }
-
-    /// Until a picker writes a file there is nowhere to autosave, so a closed picker asks again.
-    fn repeatTakenAsk(self: *SaveFlow) Step {
-        self.phase = .asking_taken;
-        return step_mod.makeQuestion(.@"error", file_policy.TAKEN_TITLE, self.text_buf[0..self.taken_text_len], file_policy.TAKEN_PICK_LABEL, file_policy.TAKEN_NEW_NAME_LABEL);
     }
 
     fn askReplace(self: *SaveFlow) Step {
@@ -399,62 +355,6 @@ test "a refused save does not ask for a target" {
     var session = FileSession{};
     var flow = SaveFlow.forCommand(&session, .save, null, AUTO_ON);
     try testing.expectEqualStrings(file_policy.SAVE_WHILE_AUTO_SAVE_MSG, flow.next(.start).show_status);
-}
-
-const taken_ask_text = "Can't save: Sudoku no longer has permission to save to sudoku.sud. Choose the file again to keep saving there, or save it under a new name.";
-
-fn takenAsk(flow: *SaveFlow) !void {
-    _ = flow.next(.start);
-    const ask = flow.next(.{ .wrote = .{ .taken = .{ .name = "sudoku.sud" } } }).prompt_message;
-    try testing.expectEqual(step_mod.MessageType.@"error", ask.type);
-    try testing.expectEqualStrings(file_policy.TAKEN_TITLE, ask.title);
-    try testing.expectEqualStrings(taken_ask_text, ask.text);
-    try testing.expectEqualStrings(file_policy.TAKEN_PICK_LABEL, ask.buttons[step_mod.QUESTION_OK]);
-    try testing.expectEqualStrings(file_policy.TAKEN_NEW_NAME_LABEL, ask.buttons[step_mod.QUESTION_CANCEL]);
-}
-
-test "a file this install may not write asks, and Choose file reclaims the file" {
-    var session = FileSession{};
-    var flow = SaveFlow.init(&session, .auto_save, SaveHandle.other("sudoku.sud"), SavePolicy.off);
-    try takenAsk(&flow);
-    try testing.expect(flow.next(.{ .pressed = step_mod.QUESTION_OK }) == .reclaim_file);
-    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
-    try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
-    try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
-}
-
-test "a Save to a file this install may not write asks the same, and Choose file saves there" {
-    var session = FileSession{ .write_context = .continuation };
-    session.setSaveHandle(SaveHandle.other("sudoku.sud"));
-    var flow = SaveFlow.forCommand(&session, .save, null, SavePolicy.off);
-    try takenAsk(&flow);
-    try testing.expect(flow.next(.{ .pressed = step_mod.QUESTION_OK }) == .reclaim_file);
-    const end = flow.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } });
-    try testing.expectEqualStrings(std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{"sudoku.sud"}), end.show_status);
-    try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
-}
-
-test "New name saves as the taken file's name, and the new file becomes the current file" {
-    var session = FileSession{};
-    var flow = SaveFlow.init(&session, .auto_save, SaveHandle.other("sudoku.sud"), SavePolicy.off);
-    try takenAsk(&flow);
-    const save_as = flow.next(.{ .pressed = step_mod.QUESTION_CANCEL }).save_as;
-    try testing.expectEqualStrings("sudoku.sud", save_as.target.locator);
-    try testing.expect(!save_as.replace);
-    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveHandle.other("mine.sud") } }) == .done);
-    try testing.expectEqualStrings("mine.sud", session.saveHandle().?.locator);
-}
-
-test "closing the picker asks again, since there is nowhere else to autosave" {
-    var session = FileSession{};
-    var flow = SaveFlow.init(&session, .auto_save, SaveHandle.other("sudoku.sud"), SavePolicy.off);
-    try takenAsk(&flow);
-    _ = flow.next(.{ .pressed = step_mod.QUESTION_OK });
-    try testing.expectEqualStrings(taken_ask_text, flow.next(.{ .wrote = .cancelled }).prompt_message.text);
-    const cancelled = flow.next(.{ .pressed = step_mod.QUESTION_CANCEL }).save_as;
-    try testing.expectEqualStrings("sudoku.sud", cancelled.target.locator);
-    try testing.expectEqualStrings(SAVE_FAILED_MSG, flow.next(.{ .wrote = .{ .failed = "disk full" } }).prompt_message.text);
-    try testing.expect(session.saveHandle() == null);
 }
 
 test "save onto an existing file while detached asks, then replaces it" {

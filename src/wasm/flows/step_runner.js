@@ -56,7 +56,6 @@ function wroteInput(result, name) {
   if (result?.writtenNotCurrent) return { input: INPUT_WROTE, ok: false, written_not_current: true, reason: result.writtenNotCurrent };
   if (result?.exists === true) return { input: INPUT_WROTE, ok: false, exists: true };
   if (result?.cancelled === true) return { input: INPUT_WROTE, ok: false, cancelled: true };
-  if (result?.taken) return { input: INPUT_WROTE, ok: false, taken: true, name: result.taken.name };
   return failedInput(INPUT_WROTE, result);
 }
 

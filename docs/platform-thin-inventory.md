@@ -13,7 +13,7 @@ What each front end (web JS, Android WebView + bridge, native terminal) still do
 | Open | Decode, board swap, status text, `noteLoad(.open)` (current file), then the autosave flow | File picker or Android open bridge; binding the picked handle so later writes reach it | `CORE` |
 | Import / Paste | `fromPuzzle` / `pasteFromLine` codec and status text, `noteLoad(.import / .paste)`, then the autosave flow | Text file picker; clipboard read (or native `paste` line input) | `CORE` |
 | Save / Save As | `SaveFlow`: target choice, overwrite question, refusing Save while Auto Save is on, status text, current file | Picker, Android bridge or download | `CORE` |
-| Autosave | `AutosaveFlow` after every command; Android "Can't save" question (`taken`) and retry (`Wrote.taken` → `reclaim_file` / `save_as`) | Writing the handle's file; the two Android pickers | `CORE` |
+| Autosave | `AutosaveFlow` after every command | Writing the handle's file; the two Android pickers, and the Android "Can't save" alert and retry (`taken`) | `CORE` (the `taken` alert is the Android adapter, ADR-0028) |
 | Export | `ExportFlow` (`write` step, "exported to:" status, errors) | Text picker or download; native writes through the file transport | `CORE` |
 | Copy | `ExportFlow.toClipboard` (`copy_puzzle` step, status, errors) | Clipboard write (web) or printing the line (native: no clipboard) | `CORE` |
 | Undo / Redo / Hint / Solve / fill | Engine command, status text, win detection ("You win!"), then the autosave flow | Key and menu wiring, render | `CORE` |
