@@ -12,7 +12,7 @@ const ABORT_ERROR = "AbortError";
 /** @type {PickerType[]} */
 export const sudFilePickerTypes = [
   {
-    description: "Sudoku puzzle",
+    description: "Sudoku Zig game",
     accept: { "application/octet-stream": [".sud"] },
   },
 ];
