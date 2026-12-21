@@ -3,7 +3,7 @@ const std = @import("std");
 /// App version — the product itself, distinct from SaveFileVersion
 /// (engine/save_format.zig) which versions the save-file wire format.
 pub const major: u16 = 0;
-pub const minor: u16 = 3;
+pub const minor: u16 = 4;
 pub const patch: u16 = 0;
 
 pub const string: []const u8 = std.fmt.comptimePrint(
@@ -12,7 +12,7 @@ pub const string: []const u8 = std.fmt.comptimePrint(
 );
 
 test "string matches component parts" {
-    try std.testing.expectEqualStrings("0.3.0", string);
+    try std.testing.expectEqualStrings("0.4.0", string);
     const expected = std.fmt.comptimePrint("{d}.{d}.{d}", .{ major, minor, patch });
     try std.testing.expectEqualStrings(expected, string);
 }
