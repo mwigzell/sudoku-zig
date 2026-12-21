@@ -1082,6 +1082,9 @@ public final class FileBridgeTest {
         need(By.res("file-open"), UI_WAIT_MS).click();
         needPickerItem(DEFAULT_NAME).click();
         awaitFileLabel(DEFAULT_NAME);
+        // The fixed digit may conflict with a given, and Solve is off while the board has a conflict: undo it.
+        openMenu("Edit");
+        need(By.res("edit-undo"), UI_WAIT_MS).click();
         // Solve fills the board with correct digits and autosaves it: a real move, not a guessed digit.
         openMenu("Edit");
         need(By.res("edit-solve"), UI_WAIT_MS).click();
