@@ -539,7 +539,7 @@ public final class FileBridgeTest {
         need(By.textContains("You play by touch"), UI_WAIT_MS);
 
         device.pressBack();
-        need(By.clazz("android.widget.Button").text("Pencil marks"), UI_WAIT_MS);
+        need(By.clazz("android.widget.Button").text("The Rules"), UI_WAIT_MS);
         assertTrue("the viewer is still open", device.hasObject(By.res("help-viewer-close")));
 
         device.pressBack();
