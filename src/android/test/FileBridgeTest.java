@@ -144,7 +144,25 @@ public final class FileBridgeTest {
     private static final Pattern CONSOLE_COPY_LOG = Pattern.compile("JS console: .*client_log\\.js");
     private static final Pattern BOUNDS = Pattern.compile("\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]");
     private static final String COLUMN_LABELS = "ABCDEFGHI";
-    private static final String FILL_DIGIT = "5";
+    /** The digit a move on a generated board enters; any digit will do, the board's solution is unknown. */
+    private static final String ANY_DIGIT = "1";
+    /** Where `firstEmptyCellCenter` puts the cell's row and column, after {x, y, pitch}. */
+    private static final int CELL_ROW = 3;
+    private static final int CELL_COL = 4;
+    /**
+     * The one puzzle every test plays from (core's `easy_str`), loaded by Import: a test that is not about New or
+     * generation never plays a generated game, so its start, its empty cells and its fills are the same on every run.
+     */
+    private static final String KNOWN_PUZZLE =
+        "003020600900305001001806400008102900700000008006708200002609500800203009005010300";
+    /** Its solution (core's `base_solution`): a fill that is the solution digit never conflicts, so Solve stays on offer. */
+    private static final String KNOWN_SOLUTION =
+        "483921657967345821251876493548132976729564138136798245372689514814253769695417382";
+    /** How many cells the known puzzle gives; a loaded board shows exactly this many digits. */
+    private static final int KNOWN_GIVENS = 32;
+    private static final String KNOWN_PUZZLE_NAME = "known-puzzle.txt";
+    /** In the default folder, where both pickers open, so the test finds it without navigating. */
+    private static final String KNOWN_PUZZLE_PATH = SAVE_DIR + "/" + KNOWN_PUZZLE_NAME;
     /** The marks' CSS floor (8px, which is 8dp in a WebView): the smallest a mark may be drawn. */
     private static final int MARK_FLOOR_DP = 8;
     private static final int DIGIT_COUNT = 9;
@@ -200,6 +218,8 @@ public final class FileBridgeTest {
     private UiDevice device;
     /** Cells this test filled; a clashing digit is not reported in the accessibility text, so track them here. */
     private final Set<String> tappedCells = new HashSet<>();
+    /** Whether the board is the known puzzle (or a game saved from it); a game from New is random and has no known solution. */
+    private boolean knownGame;
 
     @Rule
     public final TestWatcher keepFailureScreen = new TestWatcher() {
@@ -287,12 +307,16 @@ public final class FileBridgeTest {
             + "pm clear " + APP + "\n"
             + "rm -f " + DEFAULT_PATH + " " + SAVE_DIR + "/sudoku\\ \\(*\\).sud\n");
         deleteChosenNameFiles();
+        // The fixed prelude every test starts from: a clean app, Auto New off, and the known puzzle waiting to be imported.
+        sh("mkdir -p " + SAVE_DIR + "\n" + "printf '%s' '" + KNOWN_PUZZLE + "' > " + KNOWN_PUZZLE_PATH + "\n");
         writeAutoSaveConfig(false);
+        knownGame = false;
     }
 
     @After
     public void removeChosenNameFiles() throws IOException {
         deleteChosenNameFiles();
+        sh("rm -f " + KNOWN_PUZZLE_PATH + "\n");
     }
 
     /** The page's background as drawn now: a pixel in the WebView's bottom-left corner, clear of the board and pad. */
@@ -452,7 +476,7 @@ public final class FileBridgeTest {
     public void backOnAnUnsavedGameAsksAndDontSaveLeavesTheAppWritingNothing() throws IOException {
         writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
 
         device.pressBack();
@@ -467,7 +491,7 @@ public final class FileBridgeTest {
     public void backOnAnUnsavedGameAsksAgainAfterACancelledSaveThenSaveLeavesTheApp() throws IOException {
         writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
 
         device.pressBack();
@@ -508,13 +532,13 @@ public final class FileBridgeTest {
         // Always Replace off, so the replace question this test presses Back on is still asked.
         writeConfig(ALWAYS_REPLACE_OFF_CONFIG);
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
         awaitDefaultEntry();
         awaitBoundName();
         final String firstGameHash = fileHash(DEFAULT_PATH);
 
-        startEasyGame();
+        newEasyGame();
         need(By.res(ASK_TEXT), UI_WAIT_MS);
         device.pressBack();
         assertTrue("Back closed the prompt", device.wait(Until.gone(By.res(ASK_TEXT)), UI_WAIT_MS));
@@ -580,7 +604,7 @@ public final class FileBridgeTest {
     @Test
     public void firstAutosaveCreatesAndBindsTheDefaultFileThenRewritesTheSameEntry() throws IOException {
         launchApp();
-        startEasyGame();
+        startKnownGame();
 
         fillAnEmptyCell();
         final MediaEntry created = awaitDefaultEntry();
@@ -600,7 +624,7 @@ public final class FileBridgeTest {
     @Test
     public void theDefaultEntryIsStoredAsTheDefaultFile() throws IOException {
         launchApp();
-        startEasyGame();
+        startKnownGame();
 
         fillAnEmptyCell();
         awaitDefaultEntry();
@@ -610,7 +634,7 @@ public final class FileBridgeTest {
     @Test
     public void theBoundFilesUriIsStoredInConfigJsonAsAMediaStoreTarget() throws IOException {
         launchApp();
-        startEasyGame();
+        startKnownGame();
 
         fillAnEmptyCell();
         awaitDefaultEntry();
@@ -630,7 +654,7 @@ public final class FileBridgeTest {
     public void anOlderAppsBindingPrefsAreIgnoredAndTheGameStillSavesToTheDefaultFile() throws IOException {
         writeOldBindingPrefs();
         launchApp();
-        startEasyGame();
+        startKnownGame();
 
         fillAnEmptyCell();
         awaitDefaultEntry();
@@ -650,7 +674,7 @@ public final class FileBridgeTest {
         need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
         assertTrue("Keep leaves the older game file", savedGamesInAppFiles().contains("old.sud"));
 
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
         awaitDefaultEntry();
     }
@@ -668,13 +692,13 @@ public final class FileBridgeTest {
     @Test
     public void autosaveAfterAnotherNewGameRewritesTheBoundFile() throws IOException {
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
         final MediaEntry created = awaitDefaultEntry();
         awaitBoundName();
         final String firstGameHash = fileHash(DEFAULT_PATH);
 
-        startEasyGame();
+        newEasyGame();
         // Always Replace is on by default: the new game rewrites the default entry with no question.
         awaitFileHashOtherThan(DEFAULT_PATH, firstGameHash);
         final List<MediaEntry> after = defaultOrRenamedEntries();
@@ -704,7 +728,7 @@ public final class FileBridgeTest {
         // Always Replace off, so the question this test proves is still asked for the default file.
         writeConfig(ALWAYS_REPLACE_OFF_CONFIG);
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
         awaitDefaultEntry();
         awaitBoundName();
@@ -715,7 +739,7 @@ public final class FileBridgeTest {
         writeConfig(ALWAYS_REPLACE_OFF_CONFIG);
         tappedCells.clear();
         launchApp();
-        startEasyGame();
+        newEasyGame();
 
         final String question = need(By.res(ASK_TEXT), UI_WAIT_MS).getText();
         assertTrue("the question names the file: " + question, question.contains(DEFAULT_NAME));
@@ -731,7 +755,7 @@ public final class FileBridgeTest {
         // Always Replace off, so a file that is there is asked about; this test proves a gone one is not.
         writeConfig(ALWAYS_REPLACE_OFF_CONFIG);
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
         final MediaEntry deleted = awaitDefaultEntry();
         awaitBoundName();
@@ -743,7 +767,7 @@ public final class FileBridgeTest {
             SystemClock.sleep(POLL_MS);
         }
         // A new game is a detached write: core asks before replacing a file that is there, not one that is gone.
-        startEasyGame();
+        newEasyGame();
 
         final MediaEntry created = awaitDefaultEntry();
         assertNotEquals("a new entry replaces the deleted one", deleted.id, created.id);
@@ -754,7 +778,7 @@ public final class FileBridgeTest {
     @Test
     public void aBoundFileDeletedOutsideTheAppIsUnboundAndTheNextMoveWritesANewDefaultFile() throws IOException {
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
         final MediaEntry deleted = awaitDefaultEntry();
         awaitBoundName();
@@ -831,7 +855,7 @@ public final class FileBridgeTest {
     @Test
     public void anIdleStartupForgetsTheBoundFileSoNewWritesTheDefault() throws IOException {
         launchApp();
-        startEasyGame();
+        startKnownGame();
         openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
@@ -839,14 +863,11 @@ public final class FileBridgeTest {
         final String chosenName = chosenPath.substring(chosenPath.lastIndexOf('/') + 1);
         assertEquals(chosenName, awaitBoundName());
         final String savedHash = fileHash(chosenPath);
-        // New wrote the default file before save-as re-bound; drop it so the assertion below
-        // still means "the restart + New wrote the default file".
-        sh("rm -f " + DEFAULT_PATH + "\n");
 
         // Auto Restore is off, so the idle startup forgets the bound file: New writes the default.
         sh("am force-stop " + APP + "\n");
         launchApp();
-        startEasyGame();
+        newEasyGame();
         assertEquals(DEFAULT_NAME, awaitFileLabel(DEFAULT_NAME));
         awaitStoredIsDefault(true);
         assertEquals("the chosen file is untouched", savedHash, fileHash(chosenPath));
@@ -856,7 +877,7 @@ public final class FileBridgeTest {
     public void autoRestoreReopensTheBoundFileAndTheNextMoveWritesIt() throws IOException {
         writeAutoSaveConfig(true);
         launchApp();
-        startEasyGame();
+        startKnownGame();
         openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
@@ -864,7 +885,7 @@ public final class FileBridgeTest {
         final String chosenName = chosenPath.substring(chosenPath.lastIndexOf('/') + 1);
         assertEquals(chosenName, awaitBoundName());
         final String savedHash = fileHash(chosenPath);
-        // New wrote the default file before save-as re-bound; drop it so the assertion below
+        // Auto Save wrote the default file before Save As re-bound; drop it so the assertion below
         // still means "the restore + move wrote the chosen file, not a fresh default".
         sh("rm -f " + DEFAULT_PATH + "\n");
 
@@ -886,7 +907,7 @@ public final class FileBridgeTest {
     public void restoreReadsTheBoundFileAndTheAppKeepsNoCopyOfTheGame() throws IOException {
         writeAutoSaveConfig(true);
         launchApp();
-        startEasyGame();
+        startKnownGame();
         openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
@@ -919,7 +940,7 @@ public final class FileBridgeTest {
     @Test
     public void withNoBoundFileSaveAsStartsInTheDefaultFolderNotWhereThePickerWasLast() throws IOException {
         launchApp();
-        startEasyGame();
+        startKnownGame();
         // The app writes its default file: that is what puts an entry in the default folder for the picker to show.
         fillAnEmptyCell();
         awaitDefaultEntry();
@@ -936,7 +957,7 @@ public final class FileBridgeTest {
         sh("am force-stop " + APP + "\n");
         writeAutoSaveConfig(false);
         launchApp();
-        startEasyGame();
+        startKnownGame();
         openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         needPickerItem(DEFAULT_NAME);
@@ -948,7 +969,7 @@ public final class FileBridgeTest {
     @Test
     public void picksThatTakeOverAMinuteSaveAndOpenThePickedFile() throws IOException {
         launchApp();
-        startEasyGame();
+        startKnownGame();
         // The app writes its own default file first: that is what creates its folder, so both files this test
         // picks between are the app's own and nothing here writes to the device's storage by hand.
         fillAnEmptyCell();
@@ -982,7 +1003,7 @@ public final class FileBridgeTest {
     public void newOnAnUnsavedGameAsksFirstAndDontSaveWritesNothingWhileSaveWritesTheFile() throws IOException {
         writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
 
         chooseNewEasy();
@@ -993,7 +1014,7 @@ public final class FileBridgeTest {
         assertEquals("Don't save wrote nothing", 0, defaultOrRenamedEntries().size());
 
         tappedCells.clear();
-        fillAnEmptyCell();
+        moveOnGeneratedGame();
         chooseNewEasy();
         need(By.res(ASK_TEXT), UI_WAIT_MS);
         need(By.res(ASK_OK), UI_WAIT_MS).click();
@@ -1017,7 +1038,7 @@ public final class FileBridgeTest {
     @Test
     public void saveIsUnavailableWhileAutoSaveIsOn() throws IOException {
         launchApp();
-        startEasyGame();
+        startKnownGame();
         openMenu("File");
         assertFalse("Save is disabled while Auto Save is on", need(By.res("file-save"), UI_WAIT_MS).isEnabled());
     }
@@ -1026,7 +1047,7 @@ public final class FileBridgeTest {
     public void saveWritesTheHandlesFileWhileAutoSaveIsOff() throws IOException {
         writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
         launchApp();
-        startEasyGame();
+        startKnownGame();
         openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         saveInCreatePicker(CHOSEN_NAME);
@@ -1049,7 +1070,9 @@ public final class FileBridgeTest {
     public void exportingAPuzzleLeavesTheBoundFileAlone() throws IOException {
         writeAutoSaveConfig(true);
         launchApp();
-        startEasyGame();
+        startKnownGame();
+        // An import writes nothing: the first move is what creates and binds the default file.
+        fillAnEmptyCell();
         awaitStoredIsDefault(true);
         final String boundBefore = awaitBoundName();
 
@@ -1067,7 +1090,7 @@ public final class FileBridgeTest {
     public void openingTheDefaultFileStoresItAsTheDefaultFileInPlaceOfThePickedFile() throws IOException {
         writeAutoSaveConfig(true);
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
         awaitDefaultEntry();
         openMenu("File");
@@ -1082,9 +1105,6 @@ public final class FileBridgeTest {
         need(By.res("file-open"), UI_WAIT_MS).click();
         needPickerItem(DEFAULT_NAME).click();
         awaitFileLabel(DEFAULT_NAME);
-        // The fixed digit may conflict with a given, and Solve is off while the board has a conflict: undo it.
-        openMenu("Edit");
-        need(By.res("edit-undo"), UI_WAIT_MS).click();
         // Solve fills the board with correct digits and autosaves it: a real move, not a guessed digit.
         openMenu("Edit");
         need(By.res("edit-solve"), UI_WAIT_MS).click();
@@ -1101,7 +1121,7 @@ public final class FileBridgeTest {
     public void openingAFileBindsItAndWritesNothingAtLoad() throws IOException {
         writeAutoSaveConfig(true);
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
         awaitDefaultEntry();
         openMenu("File");
@@ -1162,7 +1182,7 @@ public final class FileBridgeTest {
         saveReceivedGameInAppFiles();
         writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
         device.pressHome();
         viewReceivedFile();
@@ -1182,7 +1202,7 @@ public final class FileBridgeTest {
     private void saveReceivedGameInAppFiles() throws IOException {
         sh("rm -f " + SAVE_DIR + "/" + RECEIVED_NAME + "\n");
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
         awaitDefaultEntry();
         sh("cat " + DEFAULT_PATH + " | run-as " + APP + " sh -c 'cat > files/" + RECEIVED_NAME + "'\n"
@@ -1200,7 +1220,7 @@ public final class FileBridgeTest {
     public void aPickerResultForADestroyedPageLeavesNoEmptyFileAndTheAppKeepsWorking() throws IOException {
         try {
             launchApp();
-            startEasyGame();
+            startKnownGame();
             openMenu("File");
             need(By.res("file-save-as"), UI_WAIT_MS).click();
             need(By.res(PICKER_SAVE), UI_WAIT_MS);
@@ -1240,7 +1260,7 @@ public final class FileBridgeTest {
     @Test
     public void rotatingWithADialogOpenKeepsTheGameAndTheLayoutFits() throws IOException, RemoteException {
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
         // Opening and closing a dialog alone changes what the board shows, so the baseline is taken after one round.
         openAbout();
@@ -1302,7 +1322,7 @@ public final class FileBridgeTest {
     public void coreAndJsLogLinesReachLogcat() throws IOException {
         sh("logcat -c\n");
         launchApp();
-        startEasyGame();
+        newEasyGame();
         awaitLog(CORE_GENERATION_LOG);
         awaitLog(JS_READY_LOG);
         assertFalse("the WebView does not copy the client log's lines too", CONSOLE_COPY_LOG.matcher(sh("logcat -d\n")).find());
@@ -1312,7 +1332,7 @@ public final class FileBridgeTest {
     @Test
     public void aSameNamedFileInAnotherFolderIsStoredAsNotTheDefaultFile() throws IOException {
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
         awaitDefaultEntry();
         final String sameNamePath = OTHER_FOLDER + "/" + DEFAULT_NAME;
@@ -1408,7 +1428,7 @@ public final class FileBridgeTest {
      */
     private String reachTakenAskAfterReinstall() throws IOException {
         launchApp();
-        startEasyGame();
+        startKnownGame();
         fillAnEmptyCell();
         awaitDefaultEntry();
         final String earlierHash = fileHash(DEFAULT_PATH);
@@ -1418,7 +1438,8 @@ public final class FileBridgeTest {
         tappedCells.clear();
 
         launchApp();
-        startEasyGame();
+        // The import itself meets the earlier install's file and asks.
+        importKnownPuzzle();
         need(By.res(ASK_OK), UI_WAIT_MS);
         return earlierHash;
     }
@@ -1461,12 +1482,37 @@ public final class FileBridgeTest {
         need(By.text(title), UI_WAIT_MS).click();
     }
 
-    private void startEasyGame() {
+    /**
+     * Start the game every test plays from: Import the known puzzle and wait until its givens are on the board.
+     * Core writes nothing for an import, so the default file appears only after the test's first move.
+     */
+    private void startKnownGame() throws IOException {
+        importKnownPuzzle();
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        while (filledCellCount() != KNOWN_GIVENS && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(POLL_MS);
+        assertEquals("the known puzzle's givens are on the board", KNOWN_GIVENS, filledCellCount());
+    }
+
+    /** File → Import of the known puzzle, without waiting for the board: for a test where a question opens over it. */
+    private void importKnownPuzzle() {
+        openMenu("File");
+        need(By.res("file-import"), UI_WAIT_MS).click();
+        needPickerItem(KNOWN_PUZZLE_NAME).click();
+        tappedCells.clear();
+        knownGame = true;
+    }
+
+    /**
+     * Start a game with File → New → Easy. The puzzle is generated at random, so only a test of New or of generation
+     * uses this, and it never fills a digit afterwards: nothing is known about the board.
+     */
+    private void newEasyGame() {
         openMenu("File");
         need(By.res("file-new"), UI_WAIT_MS).click();
         need(By.text("Easy").clickable(true), UI_WAIT_MS).click();
         continueGeneration();
         tappedCells.clear();
+        knownGame = false;
     }
 
     /** Wait for the generation modal's Continue and tap it until it closes. */
@@ -1479,6 +1525,8 @@ public final class FileBridgeTest {
             assertTrue("generating modal did not close within " + GENERATE_WAIT_MS + " ms", SystemClock.uptimeMillis() < deadline);
             cont.click();
         }
+        // A generated game has replaced the board: its digits are random, so the known solution no longer applies.
+        knownGame = false;
     }
 
     /**
@@ -1508,7 +1556,7 @@ public final class FileBridgeTest {
     public void pencilModeMarksACellWithAllNineMarksInsideItAtLeastTheFloorSize() throws IOException {
         writeConfig(AUTO_PENCIL_OFF_CONFIG);
         launchApp();
-        startEasyGame();
+        startKnownGame();
         final int[] cell = firstEmptyCellCenter();
         device.click(cell[0], cell[1]);
         final UiObject2 pad = need(By.res("play-pad"), UI_WAIT_MS);
@@ -1534,14 +1582,14 @@ public final class FileBridgeTest {
     @Test
     public void aLongPressBuzzesOnlyWhenItHilightsAPlacedDigit() throws IOException {
         launchApp();
-        startEasyGame();
+        startKnownGame();
         final int[] cell = firstEmptyCellCenter();
         sh("logcat -c\n");
         longPress(cell[0], cell[1]);
         SystemClock.sleep(HAPTIC_SETTLE_MS);
         assertFalse("an empty cell must not buzz", HAPTIC_LOG.matcher(sh("logcat -d\n")).find());
         device.click(cell[0], cell[1]);
-        need(By.res("play-pad"), UI_WAIT_MS).findObject(By.text(FILL_DIGIT)).click();
+        need(By.res("play-pad"), UI_WAIT_MS).findObject(By.text(solutionDigit(cell))).click();
         sh("logcat -c\n");
         longPress(cell[0], cell[1]);
         awaitLog(HAPTIC_LOG);
@@ -1610,14 +1658,35 @@ public final class FileBridgeTest {
         device.click(cell[0], cell[1]);
     }
 
-    /** Tap the first empty cell not yet tapped and enter a digit on the play pad. */
+    /** Tap the first empty cell not yet tapped and enter its solution digit on the play pad: a correct fill, never a conflict. */
     private void fillAnEmptyCell() throws IOException {
-        tapAnEmptyCell();
-        need(By.res("play-pad"), UI_WAIT_MS).findObject(By.text(FILL_DIGIT)).click();
+        assertTrue("fills need the known puzzle: a game from New has no known solution", knownGame);
+        final int[] cell = firstEmptyCellCenter();
+        tappedCells.add(cell[0] + "," + cell[1]);
+        device.click(cell[0], cell[1]);
+        need(By.res("play-pad"), UI_WAIT_MS).findObject(By.text(solutionDigit(cell))).click();
     }
 
     /**
-     * The first empty cell not yet tapped, as {centre x, centre y, cell pitch}. Reads one hierarchy snapshot (live WebView
+     * A move on a board from New, whose digits are random: enter a digit in the first empty cell. It may clash with a
+     * given, which turns Solve off, so a test that makes this move never uses Solve afterwards.
+     */
+    private void moveOnGeneratedGame() throws IOException {
+        assertFalse("a known game takes fillAnEmptyCell", knownGame);
+        final int[] cell = firstEmptyCellCenter();
+        tappedCells.add(cell[0] + "," + cell[1]);
+        device.click(cell[0], cell[1]);
+        need(By.res("play-pad"), UI_WAIT_MS).findObject(By.text(ANY_DIGIT)).click();
+    }
+
+    /** The solution digit of the cell `firstEmptyCellCenter` found, as the pad's button text. */
+    private static String solutionDigit(int[] cell) {
+        final int index = cell[CELL_ROW] * COLUMN_LABELS.length() + cell[CELL_COL];
+        return KNOWN_SOLUTION.substring(index, index + 1);
+    }
+
+    /**
+     * The first empty cell not yet tapped, as {centre x, centre y, cell pitch, row, column}. Reads one hierarchy snapshot (live WebView
      * nodes are replaced while the board redraws); a snapshot taken mid-rebuild may lack the board, so take another.
      */
     private int[] firstEmptyCellCenter() throws IOException {
@@ -1646,10 +1715,13 @@ public final class FileBridgeTest {
                 filled.add(n.bounds);
             }
         }
-        for (int y : rowY) {
-            for (int x : columnX) {
+        for (int row = 0; row < rowY.length; row++) {
+            for (int col = 0; col < columnX.length; col++) {
+                final int x = columnX[col];
+                final int y = rowY[row];
                 if (x == 0 || y == 0) fail("board labels are not all shown");
-                if (!containsPoint(filled, x, y) && !tappedCells.contains(x + "," + y)) return new int[] { x, y, columnX[1] - columnX[0] };
+                if (containsPoint(filled, x, y) || tappedCells.contains(x + "," + y)) continue;
+                return new int[] { x, y, columnX[1] - columnX[0], row, col };
             }
         }
         fail("the board has no empty cell");
