@@ -259,10 +259,7 @@ pub const CommandFlow = struct {
     /// Ask the platform for what a load needs, unless the command already carries it.
     fn gather(self: *CommandFlow) Step {
         const step: Step = switch (self.cmd) {
-            .new => |data| if (data.puzzle) |line|
-                return self.load(.new_game, line)
-            else
-                self.generateStep(),
+            .new => self.generateStep(),
             .open => |data| .{ .open = data.path },
             .import => |data| .{ .import_puzzle = data.path },
             .paste => |data| if (data.line) |line| return self.load(.paste, line) else .paste_puzzle,

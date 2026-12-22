@@ -5,10 +5,30 @@ const mem = std.mem;
 const command = @import("../../core/command.zig");
 const disambiguate = @import("disambiguate.zig");
 
+/// Wraps one command's entry in a styler's escape pair, so a toggle that is on reads as lit.
+pub const Shade = struct {
+    /// The command whose entry is wrapped; null wraps none.
+    command: ?[]const u8 = null,
+    /// Written before that entry.
+    open: []const u8 = "",
+    /// Written after that entry.
+    close: []const u8 = "",
+};
+
 /// Format a list of disambiguation entries into a single-line legend string.
 /// Each entry becomes "(PREFIX)rest_of_name" joined by spaces.
 /// Caller must free the returned string.
 pub fn formatLegend(allocator: mem.Allocator, entries: []const disambiguate.DisambigEntry) mem.Allocator.Error![]u8 {
+    return formatLegendShading(allocator, entries, .{});
+}
+
+/// `formatLegend` with the entry named by `shade` wrapped in its escape pair.
+/// Caller must free the returned string.
+pub fn formatLegendShading(
+    allocator: mem.Allocator,
+    entries: []const disambiguate.DisambigEntry,
+    shade: Shade,
+) mem.Allocator.Error![]u8 {
     if (entries.len == 0) return allocator.dupe(u8, "");
 
     var list: std.ArrayList(u8) = .empty;
@@ -18,13 +38,16 @@ pub fn formatLegend(allocator: mem.Allocator, entries: []const disambiguate.Disa
         const entry = entries[i];
         const cmd = entry.command;
         const plen = @min(entry.prefix_len, cmd.len);
+        const shaded = if (shade.command) |name| mem.eql(u8, name, cmd) else false;
 
+        if (shaded) try list.appendSlice(allocator, shade.open);
         try list.append(allocator, '(');
         try list.appendSlice(allocator, cmd[0..plen]);
         try list.append(allocator, ')');
         if (plen < cmd.len) {
             try list.appendSlice(allocator, cmd[plen..]);
         }
+        if (shaded) try list.appendSlice(allocator, shade.close);
 
         if (i + 1 < entries.len) {
             try list.append(allocator, ' ');
@@ -32,6 +55,21 @@ pub fn formatLegend(allocator: mem.Allocator, entries: []const disambiguate.Disa
     }
 
     return list.toOwnedSlice(allocator);
+}
+
+test "formatLegendShading: only the named toggle is wrapped in the shade" {
+    const allocator = std.testing.allocator;
+    const entries: []const disambiguate.DisambigEntry = &[_]disambiguate.DisambigEntry{
+        .{ .command = command.getName(.fill), .prefix_len = 1 },
+        .{ .command = command.getName(.toggle_pencil_mode), .prefix_len = 1 },
+        .{ .command = command.getName(.clear), .prefix_len = 1 },
+    };
+    const shade = Shade{ .command = command.getName(.toggle_pencil_mode), .open = "<", .close = ">" };
+
+    const result = try formatLegendShading(allocator, entries, shade);
+    defer allocator.free(result);
+
+    try std.testing.expectEqualStrings("(F)ill <(P)encil> (C)lear", result);
 }
 
 test "formatLegend: five non-colliding commands → each prefix is 1 char" {

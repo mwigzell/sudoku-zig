@@ -216,14 +216,13 @@ Caveat: a new source file with tests is only visible if it is **imported by some
 - **E2E:** `src/test/slow/core_e2e.zig` types terminal input (button numbers, menu picks), so a changed prompt breaks it silently under `verify`. Run `zig build verify-slow`. Add an e2e case for the change, or **say in the final report that none was added and why**.
 - **Report line:** the final message names both: `Parity: <scenario added/adjusted, or why none>. E2E: <case added, or why none>. verify-slow: <result>.`
 
-### Parity exemptions need the owner's approval
+### No parity exemptions at all
 
-Adding a `not_on` entry, a runner step only some front ends carry out, a transcript filter or a `World` knob only some arms stage **hides a gap from parity**. Never add one on your own.
+A runner step only some front ends carry out, a transcript filter or a `World` knob only some arms stage **hides a gap from parity**. Never add one, with or without approval.
 
-- Stop and ask the owner first, naming the scenario, the front end and the reason.
-- The reason is checked against the code by a probe in the same turn, not written from memory or from an existing fixture's text. A reason that says "the platform cannot" must point to the code that shows it.
-- Prefer making the front end answer the same step (an injected seam the runner can stage) over exempting it.
-- The commit that adds the exemption quotes the owner's approval.
+- A divergence is a bug in the code: fix the code so every front end behaves the same with respect to core.
+- Make the front end answer the same step (an injected seam the runner can stage) rather than exempting it.
+- A scenario only one front end can reach is not parity: delete it once the code is aligned and it is vacuous.
 
 ### Tests use the text's constant, not a copy
 

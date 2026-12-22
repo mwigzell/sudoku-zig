@@ -139,7 +139,7 @@ test "every config field has a Settings help line" {
 }
 
 /// The words Menu or Play controls must contain for `tag`; null when the command is not a table entry
-/// or belongs to a front end's own Game Controls (`menu` and `quit` are native-only). The switch has
+/// or belongs to a front end's own Game Controls (`quit` is native-only). The switch has
 /// no `else`, so a new `CommandTag` fails to compile until it is classified here.
 fn helpTerm(tag: command.CommandTag) ?[]const u8 {
     return switch (tag) {
@@ -148,7 +148,7 @@ fn helpTerm(tag: command.CommandTag) ?[]const u8 {
         .hint => "Hint",
         .undo => "Undo",
         .redo => "Redo",
-        .pencil => "Pencil",
+        .toggle_pencil_mode => "Pencil",
         .bookmark => "Set Bookmark",
         .rewind => "Rewind to Bookmark",
         .hilight_digit => "Hilight Digit",
@@ -161,8 +161,8 @@ fn helpTerm(tag: command.CommandTag) ?[]const u8 {
         .new => "**New**",
         .save_as => "**Save As**",
         .solve_for_me => "**Solve**",
-        .menu, .quit => null,
-        .set_config, .save_guard, .settings, .toggle_pencil_mode, .select, .deselect, .press => null,
+        .quit => null,
+        .set_config, .save_guard, .select, .deselect, .press => null,
     };
 }
 
@@ -178,7 +178,8 @@ test "every Commands and SessionCommands entry has a help line in Menu or Play c
     const menu = found[1];
     const play = found[3];
     for (command.Commands ++ command.SessionCommands) |entry| {
-        const term = helpTerm(entry.tag) orelse continue;
+        const tag = entry.tag orelse continue;
+        const term = helpTerm(tag) orelse continue;
         try std.testing.expect(sectionHasText(menu, term) or sectionHasText(play, term));
     }
 }

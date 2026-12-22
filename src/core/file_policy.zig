@@ -49,9 +49,6 @@ pub const WRITE_CANCELLED_MSG: []const u8 = "The game was not saved.";
 /// Status after a successful Save / Save As; `{s}` is the written target.
 pub const SAVED_TO_FMT = "The game was saved to {s}.";
 
-/// Status when the player asks to Save while autosave is on.
-pub const SAVE_WHILE_AUTO_SAVE_MSG: []const u8 = "Auto Save is on, so your game is already saved.";
-
 /// Shared overwrite-policy inputs:
 pub const OverwriteInput = struct {
     intent: WriteIntent,
@@ -116,7 +113,7 @@ pub const CommandTraits = struct {
 /// The traits of `tag`: the one table that classifies every command.
 pub fn commandTraits(tag: command.CommandTag) CommandTraits {
     return switch (tag) {
-        .fill, .clear, .undo, .redo, .hint, .solve_for_me, .pencil => .{ .triggers_autosave = true },
+        .fill, .clear, .undo, .redo, .hint, .solve_for_me => .{ .triggers_autosave = true },
         // A bookmark is saved data too, so pinning or rewinding writes what the game now holds.
         .bookmark, .rewind => .{ .triggers_autosave = true },
         // The saved game holds the selected cell and the pencil flag, so changing them is written
@@ -127,7 +124,7 @@ pub fn commandTraits(tag: command.CommandTag) CommandTraits {
         .new, .quit, .save_guard => .{ .discards_game = true },
         .set_config => .{ .persists_config = true },
         // The hilight is view state that is never saved, so it writes nothing.
-        .menu, .save, .@"export", .copy, .save_as, .settings, .hilight_digit => .{},
+        .save, .@"export", .copy, .save_as, .hilight_digit => .{},
     };
 }
 
@@ -226,7 +223,6 @@ test "file prompts read as sentences that start with words, not the file name" {
     const sentence = @import("../test/sentence.zig");
     var buf: [256]u8 = undefined;
     try sentence.expectSentence(try std.fmt.bufPrint(&buf, REPLACE_CONFIRM_FMT, .{"game.sud"}));
-    try sentence.expectSentence(SAVE_WHILE_AUTO_SAVE_MSG);
 }
 
 test "overwrite policy follows the always-replace table" {

@@ -38,7 +38,7 @@ Renderer smoke tests are **not** use cases and stay in the fast `verify` cycle (
 | --- | --- |
 | `deterministic major path: save_as then open restores saved snapshot` | `given_a_save_when_reopened_then_snapshot_restores` |
 | `deterministic major path: import then export round-trips through command loop` | `given_import_when_exported_then_round_trip_matches` |
-| `deterministic major path: explicit new puzzle replaces board and clears history` | `given_a_game_when_new_with_puzzle_then_board_replaced_history_cleared` |
+| `deterministic major path: new from the menu replaces board and clears history` | `given_a_game_when_new_with_puzzle_then_board_replaced_history_cleared` |
 | `deterministic major path: new without a puzzle generates one at the chosen difficulty` | `given_a_game_when_new_without_puzzle_then_generates_at_difficulty` |
 
 ## Step 3 — new e2e tests for commands with no coverage (6)
@@ -50,4 +50,4 @@ Renderer smoke tests are **not** use cases and stay in the fast `verify` cycle (
 | *(none — `solve_for_me` has no e2e)* | `given_a_game_when_solved_then_board_is_complete` |
 | *(none — `bookmark` has no e2e)* | `given_a_move_when_bookmarked_then_bookmark_is_set` |
 | *(none — `rewind` has no e2e)* | `given_a_bookmark_when_rewound_then_board_returns` |
-| *(none — `pencil A1 5` mark-toggle has no e2e)* | `given_a_cell_with_auto_pencil_off_when_pencil_mark_toggled_then_mark_flips` |
+| *(none — Pencil then `fill` mark-toggle has no e2e)* | `given_a_cell_with_auto_pencil_off_when_pencil_mark_toggled_then_mark_flips` |

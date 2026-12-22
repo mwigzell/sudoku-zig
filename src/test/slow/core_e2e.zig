@@ -1169,10 +1169,11 @@ test "core_e2e: given_a_cell_with_auto_pencil_off_when_pencil_mark_toggled_then_
     var cfg = config.Config.default();
     cfg.auto_pencil = false;
 
-    // pencil A1 5 → pencil A1 5 → quit; the mark toggles on then off in the empty cell.
+    // pencil → fill A1 5 → fill A1 5 → quit; the mark toggles on then off in the empty cell.
     const responses = [_][]const u8{
-        "pencil A1 5",
-        "pencil A1 5",
+        "pencil",
+        "fill A1 5",
+        "fill A1 5",
         "quit",
     };
     var host = Host.createForTest(cfg, &responses);
@@ -1183,10 +1184,17 @@ test "core_e2e: given_a_cell_with_auto_pencil_off_when_pencil_mark_toggled_then_
     var sudoku = try Sudoku.init(cfg, facade, transport, host.writer(), null);
     defer sudoku.deinit();
 
-    try sudoku.showGame();
-    while (true) if (try sudoku.turn()) break;
+    const five: board.MarkSet = @as(board.MarkSet, 1) << @intCast(board.markPlane(.five));
 
+    try sudoku.showGame();
+    try std.testing.expect(!try sudoku.turn()); // pencil
+    try std.testing.expect(sudoku.engine.isPencil());
+    try std.testing.expect(!try sudoku.turn()); // first fill: the mark comes on, no digit is placed
+    try std.testing.expectEqual(five, sudoku.engine.state.board.marksAt(0, 0));
+    try std.testing.expectEqual(cell.CellValue.zero, sudoku.engine.state.board.getCellValue(0, 0));
+    try std.testing.expect(!try sudoku.turn()); // second fill: the mark goes off
     try std.testing.expectEqual(@as(board.MarkSet, 0), sudoku.engine.state.board.marksAt(0, 0));
+    try std.testing.expect(try sudoku.turn()); // quit
 }
 
 const discard_guard = @import("../../core/flow/discard_guard.zig");

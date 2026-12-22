@@ -1,11 +1,8 @@
 {
   "flowless_commands": {
-    "menu": "The terminal renderer opens its menu itself; the command never reaches core.",
-    "settings": "The terminal renderer opens its Settings screen itself; the command never reaches core.",
     "quit": "Quit ends the terminal loop before any flow runs.",
     "save_guard": "Android-only: sent when Back is pressed at the main screen; no other front end has Back."
   },
-  "steps_not_received": {},
   "scenarios": [
     {
       "name": "restore_solved_keep",
@@ -312,27 +309,6 @@
       }
     },
     {
-      "name": "pencil_command_toggles_mark",
-      "summary": "The pencil command toggles one mark on and off in an empty cell; each toggle autosaves.",
-      "not_on": {
-        "web": "The page marks a cell through Pencil mode and a digit; it sends no pencil command.",
-        "android": "The page marks a cell through Pencil mode and a digit; it sends no pencil command."
-      },
-      "config": {"auto_restore": false, "auto_new": false, "auto_save": true, "auto_pencil": false},
-      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "answers": [],
-      "steps": [
-        {"pencil": {"row": 0, "col": 0, "digit": 2}},
-        {"pencil": {"row": 0, "col": 0, "digit": 9}},
-        {"pencil": {"row": 0, "col": 0, "digit": 2}}
-      ],
-      "expect": {
-        "questions": 0,
-        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud"],
-        "probes": [{"row": 0, "col": 0, "value": 0, "given": false, "marks": 256}]
-      }
-    },
-    {
       "name": "pencil_mode_digit_marks_cell",
       "summary": "In Pencil mode a digit toggles that mark instead of filling the cell; each mark autosaves, the mode toggle does not.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true, "auto_pencil": false},
@@ -606,7 +582,6 @@
     },
     {
       "name": "open_restores_selection",
-      "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
       "summary": "Opening a saved game restores the selection the save was left with.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [false],
@@ -720,10 +695,9 @@
       }
     },
     {
-      "name": "open_then_move_continues_file",
-      "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
-      "summary": "Opening a saved game with Auto Save on writes nothing at load; the next move continues that file without asking.",
-      "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
+      "name": "open_loads_saved_game",
+      "summary": "Opening a saved game loads its board and its moves.",
+      "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "answers": [],
       "steps": [
         {
@@ -732,16 +706,13 @@
             "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079",
             "moves": [{"row": 0, "col": 3, "digit": 6}]
           }
-        },
-        {"fill": {"row": 0, "col": 2, "digit": 4}}
+        }
       ],
       "expect": {
         "questions": 0,
-        "written": ["game.sud"],
         "probes": [
           {"row": 0, "col": 0, "value": 5, "given": true},
-          {"row": 0, "col": 3, "value": 6, "given": false},
-          {"row": 0, "col": 2, "value": 4, "given": false}
+          {"row": 0, "col": 3, "value": 6, "given": false}
         ]
       }
     },
@@ -831,34 +802,6 @@
       "answers": [],
       "steps": [{"copy": true}],
       "expect": {"questions": 0, "written": [], "probes": []}
-    },
-    {
-      "name": "new_after_open_asks_before_replacing",
-      "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
-      "summary": "New after Open writes the new game immediately, asking once before replacing the opened file; the next move autosaves without asking.",
-      "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
-      "answers": [true],
-      "steps": [
-        {
-          "open": {
-            "name": "game.sud",
-            "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079",
-            "moves": [{"row": 0, "col": 3, "digit": 6}]
-          }
-        },
-        {"new": "easy"},
-        {"fill": {"row": 0, "col": 0, "digit": 4}}
-      ],
-      "expect": {
-        "questions": 2,
-        "written": ["game.sud", "game.sud"],
-        "legend": {"undo": true},
-        "probes": [
-          {"row": 0, "col": 2, "value": 3, "given": true},
-          {"row": 0, "col": 3, "value": 0, "given": false},
-          {"row": 0, "col": 0, "value": 4, "given": false}
-        ]
-      }
     },
     {
       "name": "export_names_default_and_reports",
@@ -1015,16 +958,6 @@
       "expect": {"questions": 2, "errors": 0, "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]}
     },
     {
-      "name": "new_puzzle_line",
-      "summary": "New with a puzzle line typed on the command loads it without generating.",
-      "not_on": {
-        "web": "Web and Android New always generates; only the terminal can type a puzzle line.",
-        "android": "Web and Android New always generates; only the terminal can type a puzzle line."
-      },
-      "steps": [{"new_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"}],
-      "expect": {"errors": 0}
-    },
-    {
       "name": "new_cancelled",
       "summary": "Cancelling generation keeps the board as it was.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
@@ -1095,6 +1028,23 @@
       }
     },
     {
+      "name": "open_unsaved_asks_first",
+      "summary": "With Auto Save off and unsaved changes, Open first asks that the game is not saved; Don't save writes nothing, then the opened game replaces the board.",
+      "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": [false],
+      "steps": [
+        {"fill": {"row": 0, "col": 0, "digit": 4}},
+        {"open": {"name": "game.sud", "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079", "moves": [{"row": 0, "col": 3, "digit": 6}]}}
+      ],
+      "expect": {
+        "questions": 1,
+        "errors": 0,
+        "written": [],
+        "probes": [{"row": 0, "col": 0, "value": 5, "given": true}, {"row": 0, "col": 3, "value": 6, "given": false}]
+      }
+    },
+    {
       "name": "new_unsaved_save_writes_first",
       "summary": "With Auto Save off and unsaved changes, New first asks that the game is not saved; Save writes the default file, then New generates a game.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
@@ -1119,88 +1069,6 @@
       "expect": {"errors": 1}
     },
     {
-      "name": "save_bound_file_continues",
-      "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
-      "summary": "Save after Open writes the opened file without asking.",
-      "steps": [
-        {
-          "open": {
-            "name": "game.sud",
-            "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
-          }
-        },
-        {"fill": {"row": 0, "col": 2, "digit": 1}},
-        {"save": true}
-      ],
-      "expect": {"questions": 0, "errors": 0, "written": ["game.sud"]}
-    },
-    {
-      "name": "save_after_new_on_opened_file_asks",
-      "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
-      "summary": "After Open then New, Save names the opened file but asks before replacing it; Cancel writes nothing.",
-      "steps": [
-        {
-          "open": {
-            "name": "game.sud",
-            "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
-          }
-        },
-        {"new": "easy"},
-        {"save": true}
-      ],
-      "answers": [false],
-      "expect": {"questions": 2, "written": []}
-    },
-    {
-      "name": "save_default_exists_asks",
-      "summary": "With Always Replace off, an unbound Save names the default file; when it is already there core asks first, and OK replaces it.",
-      "config": {"always_replace": false},
-      "not_on": {
-        "web": "An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's.",
-        "android": "An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's."
-      },
-      "files": [
-        {
-          "name": "sudoku.sud",
-          "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
-        }
-      ],
-      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "steps": [{"save": true}],
-      "answers": [true],
-      "expect": {"questions": 1, "written": ["sudoku.sud"]}
-    },
-    {
-      "name": "save_default_exists_cancel",
-      "summary": "With Always Replace off, an unbound Save onto an existing default file: Cancel writes nothing.",
-      "config": {"always_replace": false},
-      "not_on": {
-        "web": "An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's.",
-        "android": "An unbound Save or a Save As opens a picker, which asks its own replace question; core's question is the terminal's."
-      },
-      "files": [
-        {
-          "name": "sudoku.sud",
-          "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
-        }
-      ],
-      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "steps": [{"save": true}],
-      "answers": [false],
-      "expect": {"questions": 1, "written": []}
-    },
-    {
-      "name": "save_refused_while_auto_save",
-      "summary": "With Auto Save on, Save is refused with core's message and writes nothing.",
-      "not_on": {
-        "web": "The File menu greys Save out while Auto Save is on; only the terminal can type it.",
-        "android": "The File menu greys Save out while Auto Save is on; only the terminal can type it."
-      },
-      "config": {"auto_save": true},
-      "steps": [{"save": true}],
-      "expect": {"written": []}
-    },
-    {
       "name": "save_write_failed",
       "summary": "A Save whose write fails shows core's error.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
@@ -1210,11 +1078,10 @@
     },
     {
       "name": "save_as_picked",
-      "not_on": {"web": "The browser holds no path, so Open and Save As bind nothing on the web."},
-      "summary": "Save As writes the file the player names and makes it the current file.",
+      "summary": "Save As writes the file the player names.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "steps": [{"save_as": "other.sud"}, {"fill": {"row": 0, "col": 0, "digit": 4}}, {"save": true}],
-      "expect": {"questions": 0, "errors": 0, "written": ["other.sud", "other.sud"]}
+      "steps": [{"save_as": "other.sud"}],
+      "expect": {"questions": 0, "errors": 0, "written": ["other.sud"]}
     },
     {
       "name": "save_as_cancelled",

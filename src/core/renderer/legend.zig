@@ -32,7 +32,7 @@ pub const Legend = struct {
     paste: bool = false,
     /// Menu Solve. Off when the board is full or has any conflict.
     solve: bool = false,
-    /// Terminal line: toggle a pencil mark (web and Android toggle marks with Pencil).
+    /// Terminal line: the Pencil switch (web and Android show it as the Pencil button).
     pencil: bool = false,
 
     /// Fill `names` with main-line terminal commands (play loop + menu entry).
@@ -43,7 +43,7 @@ pub const Legend = struct {
             count += 1;
         }
         if (self.pencil) {
-            names[count] = command.getName(.pencil);
+            names[count] = command.getName(.toggle_pencil_mode);
             count += 1;
         }
         if (self.clear) {
@@ -78,7 +78,7 @@ pub const Legend = struct {
         names[count] = command.getName(.hilight_digit);
         count += 1;
         if (self.menu) {
-            names[count] = command.getName(.menu);
+            names[count] = command.MENU_NAME;
             count += 1;
         }
         return count;

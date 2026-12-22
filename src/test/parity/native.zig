@@ -28,7 +28,6 @@ const storage = @import("../../native/shell/storage.zig");
 const SCENARIOS_PATH = "src/test/fixtures/parity_scenarios.json";
 const TRANSCRIPTS_DIR = ".zig-cache/parity";
 const TRANSCRIPTS_FILE = "native.json";
-const NATIVE = "native";
 /// The variable a parity window sets to its issue number; the build sets it only for a window it accepted.
 const PARITY_OFF_ENV = "SUDOKU_PARITY_OFF";
 const FOLDER_PREFIX = MemoryTransport.DIR ++ "/";
@@ -94,7 +93,6 @@ const Step = struct {
     save_as: ?[]const u8 = null,
     copy: ?bool = null,
     new: ?[]const u8 = null,
-    new_line: ?[]const u8 = null,
     @"export": ?bool = null,
     toggle_auto_save: ?bool = null,
     toggle_region: ?bool = null,
@@ -104,7 +102,6 @@ const Step = struct {
     set_log_level: ?[]const u8 = null,
     toggle_auto_restore: ?bool = null,
     toggle_auto_new: ?bool = null,
-    pencil: ?Move = null,
     toggle_pencil_mode: ?bool = null,
     toggle_show_marks: ?bool = null,
     toggle_auto_pencil: ?bool = null,
@@ -158,9 +155,6 @@ const Expect = struct {
     nothing_hilighted: ?bool = null,
 };
 
-/// An entry that cannot run the scenario yet; the drift check requires the gap and an open issue.
-const Skip = struct { entry: []const u8, gap: []const u8, issue: u32 };
-
 /// What a scenario presses on the generated-puzzle offer; the offer's buttons are not a yes/no question.
 const OfferAnswer = enum {
     cancel,
@@ -180,8 +174,6 @@ const OfferAnswer = enum {
 const Scenario = struct {
     name: []const u8,
     summary: []const u8,
-    not_on: ?std.json.ArrayHashMap([]const u8) = null,
-    skip: ?Skip = null,
     config: ?ScenarioConfig = null,
     current_file: ?SavedFile = null,
     files: []const SavedFile = &.{},
@@ -192,18 +184,10 @@ const Scenario = struct {
     offer_answers: []const OfferAnswer = &.{},
     steps: []const Step = &.{},
     expect: Expect = .{},
-
-    fn runsOnNative(self: Scenario) bool {
-        if (self.not_on) |not_on| if (not_on.map.contains(NATIVE)) return false;
-        if (self.skip) |skip| if (std.mem.eql(u8, skip.entry, NATIVE)) return false;
-        return true;
-    }
 };
 
 const Scenarios = struct {
     flowless_commands: std.json.ArrayHashMap([]const u8),
-    /// Step kinds a front end never receives, with the reason; the JS runner checks them for every front end.
-    steps_not_received: std.json.ArrayHashMap(std.json.ArrayHashMap([]const u8)),
     scenarios: []const Scenario,
 };
 
@@ -222,7 +206,6 @@ const Event = struct {
     replace: ?bool = null,
     delete: ?bool = null,
     status: ?[]const u8 = null,
-    file: ?[]const u8 = null,
     loaded: ?bool = null,
     difficulty: ?[]const u8 = null,
     answer: ?Answer = null,
@@ -301,11 +284,10 @@ const StepDescriber = struct {
         event.enabled = try self.recorder.arena.dupe([]const u8, ready.dialog.enabledLabels(&labels));
     }
 
-    /// `show_game`: the status line, the file the game is labelled with, and whether the game was replaced.
+    /// `show_game`: the status line and whether the game was replaced. The file it is bound to is a platform's.
     pub fn describeShowGame(self: *StepDescriber, event: *TranscriptEvent, game: flow_mod.step.ShowGame) Error!void {
         const recorder = self.recorder;
         event.status = if (game.frame.status) |s| (if (s.len == 0) null else try recorder.text(s)) else null;
-        event.file = if (game.file) |f| try recorder.baseName(f.locator) else null;
         event.loaded = if (game.loaded) true else null;
     }
 
@@ -359,7 +341,6 @@ const Final = struct {
     redo: bool,
     /// Rewind to Bookmark: offered only while a bookmark sits behind the current move.
     rewind: bool,
-    file: ?[]const u8,
     status: ?[]const u8,
     /// The selected cell the board was last drawn with.
     selected: ?CellAt,
@@ -626,9 +607,7 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.save_as != null) return .{ .save_as = .{ .path = null } };
     if (step.copy != null) return .{ .copy = {} };
     if (step.new) |name| return .{ .new = .{ .difficulty = std.meta.stringToEnum(config.Difficulty, name) orelse return error.UnknownDifficulty } };
-    if (step.new_line) |line| return .{ .new = .{ .puzzle = line } };
     if (step.@"export" != null) return .{ .@"export" = .{ .path = null } };
-    if (step.pencil) |m| return .{ .pencil = .{ .row = @intCast(m.row), .col = @intCast(m.col), .digit = cell.rawToCellValue(m.digit) } };
     if (step.toggle_pencil_mode != null) return .{ .toggle_pencil_mode = {} };
     if (step.select) |at| return .{ .select = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
     if (step.deselect != null) return .{ .deselect = {} };
@@ -713,6 +692,44 @@ const Rig = struct {
     }
 };
 
+/// A generator that hands back one fixed puzzle line, for the setup New that loads a scenario's puzzle.
+const FixedGeneration = struct {
+    line: []const u8,
+
+    fn generator(self: *FixedGeneration) shell.Generator {
+        return .{ .ctx = self, .run = answer };
+    }
+
+    fn answer(ctx: ?*anyopaque, _: puzzle_gen.Difficulty) flow_mod.step.Generated {
+        const self: *FixedGeneration = @ptrCast(@alignCast(ctx.?));
+        return .{ .line = self.line };
+    }
+};
+
+/// Loads a scenario's puzzle the way the web run does: a New whose generator returns `line`. The setup
+/// is not part of the scenario, so it records nothing and consumes none of the scenario's answers.
+fn loadSetupPuzzle(app: *shell.Sudoku, recorder: *Recorder, line: []const u8) !void {
+    const scenario_answers = recorder.answers;
+    const scenario_answered = recorder.answered;
+    const scenario_offers = recorder.offer_answers;
+    const scenario_offers_answered = recorder.offers_answered;
+    recorder.answers = &.{};
+    recorder.answered = 0;
+    recorder.offer_answers = &.{};
+    recorder.offers_answered = 0;
+    recorder.recording = false;
+    var fixed = FixedGeneration{ .line = line };
+    const previous = app.generator;
+    app.generator = fixed.generator();
+    try Rig.run(app, recorder, .{ .new = .{ .difficulty = .easy } });
+    app.generator = previous;
+    recorder.recording = true;
+    recorder.answers = scenario_answers;
+    recorder.answered = scenario_answered;
+    recorder.offer_answers = scenario_offers;
+    recorder.offers_answered = scenario_offers_answered;
+}
+
 fn finalState(arena: std.mem.Allocator, app: *shell.Sudoku, recorder: *Recorder) !Final {
     const view = app.engine.eventBoard();
     const cells = try arena.alloc(u8, board.CELL_COUNT);
@@ -737,7 +754,6 @@ fn finalState(arena: std.mem.Allocator, app: *shell.Sudoku, recorder: *Recorder)
         .undo = legend.undo,
         .redo = legend.redo,
         .rewind = legend.rewind,
-        .file = if (app.file_session.saveHandle()) |f| try arena.dupe(u8, f.displayName()) else null,
         .status = recorder.last_status,
         .selected = recorder.last_selected,
         .region = recorder.last_region,
@@ -801,9 +817,7 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
         try std.testing.expectEqual(solved, app.engine.state.board.isSolved());
     }
     if (scenario.puzzle_line) |line| {
-        recorder.recording = false;
-        try Rig.run(&app, &recorder, .{ .new = .{ .puzzle = line } });
-        recorder.recording = true;
+        try loadSetupPuzzle(&app, &recorder, line);
         transport.clearWritten();
     }
 
@@ -966,7 +980,6 @@ test "parity scenarios: native shell meets every shared scenario and writes its 
 
     var transcripts: std.ArrayListUnmanaged(Transcript) = .empty;
     for (parsed.value.scenarios) |scenario| {
-        if (!scenario.runsOnNative()) continue;
         var tmp = std.testing.tmpDir(.{});
         defer tmp.cleanup();
         const rel = try std.fmt.allocPrint(gpa, ".zig-cache/tmp/{s}", .{tmp.sub_path});

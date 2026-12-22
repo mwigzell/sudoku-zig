@@ -335,6 +335,11 @@ pub const Sudoku = struct {
                 _ = try self.handleEvent(game_engine.Event{ .error_msg = msg });
                 return false;
             },
+            // Back from the Menu: draw the game as it is, keeping the status line.
+            .menu => {
+                try self.showGameWithStatus(self.engine.durableStatus());
+                return false;
+            },
             .valid => |cmd| {
                 try self.runCommandFlow(cmd);
                 // Quit's flow ends only once core's guard let it go: saved, or Don't save.
@@ -483,9 +488,33 @@ const DeterministicFacade = struct {
 
 const MemoryTransport = @import("../../test/support/memory_transport.zig").MemoryTransport;
 
-test "with Show Pencil Marks off, a pencil command draws the board with marks and the next other command without" {
+test "backing out of the Menu draws the game again and changes nothing" {
     const steps = [_]command.ParseCommandResult{
-        .{ .valid = .{ .pencil = .{ .row = 2, .col = 0, .digit = .five } } },
+        .{ .valid = .{ .fill = .{ .row = 2, .col = 0, .digit = .seven } } },
+        .menu,
+    };
+    var facade_impl = DeterministicFacade{ .steps = &steps };
+    var transport_impl = MemoryTransport.init(std.testing.allocator);
+    defer transport_impl.deinit();
+    var out = std.Io.Writer.Allocating.init(std.testing.allocator);
+    defer out.deinit();
+    var app = try Sudoku.init(config.Config.default(), facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, null);
+    defer app.deinit();
+
+    _ = try app.turn();
+    const renders_before = facade_impl.render_calls;
+    const history_before = app.engine.state.history.count();
+    _ = try app.turn();
+    try std.testing.expectEqual(renders_before + 1, facade_impl.render_calls);
+    try std.testing.expectEqual(history_before, app.engine.state.history.count());
+}
+
+test "with Show Pencil Marks off, Undo of a mark draws the board with marks and the next other command without" {
+    const steps = [_]command.ParseCommandResult{
+        .{ .valid = .toggle_pencil_mode },
+        .{ .valid = .{ .fill = .{ .row = 2, .col = 0, .digit = .five } } },
+        .{ .valid = .toggle_pencil_mode },
+        .{ .valid = .undo },
         .{ .valid = .{ .fill = .{ .row = 2, .col = 0, .digit = .seven } } },
     };
     var facade_impl = DeterministicFacade{ .steps = &steps };
@@ -496,13 +525,15 @@ test "with Show Pencil Marks off, a pencil command draws the board with marks an
 
     var cfg = config.Config.default();
     cfg.show_marks = false;
+    cfg.auto_pencil = false;
     var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, null);
     defer app.deinit();
 
-    _ = try app.turn();
-    try std.testing.expect(facade_impl.last_marks_visible);
-    _ = try app.turn();
-    try std.testing.expect(!facade_impl.last_marks_visible);
+    // Pencil on, the mark, Pencil off, Undo of the mark, then a fill.
+    for ([_]bool{ true, true, false, true, false }) |marks_visible| {
+        _ = try app.turn();
+        try std.testing.expectEqual(marks_visible, facade_impl.last_marks_visible);
+    }
 }
 
 /// Runs `cmd` with no path through a scripted shell whose player answers nothing at the text question;
@@ -748,10 +779,10 @@ test "save as to a typed path shows its saved-to status after the later flows ru
     try std.testing.expect(std.mem.indexOf(u8, output, std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{tmp_path})) != null);
 }
 
-test "menu save while autosave is on writes nothing and says why" {
+test "menu save while autosave is on is greyed, writes nothing and offers the Menu again" {
     var cfg = config.Config.default();
     cfg.auto_save = true;
-    const responses = [_][]const u8{ "m", menuPick(.save, ""), "quit" };
+    const responses = [_][]const u8{ "m", menuPick(.save, ""), "", "quit" };
     var host = host_mod.Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -764,7 +795,7 @@ test "menu save while autosave is on writes nothing and says why" {
     while (true) if (try app.turn()) break;
 
     const output = std.Io.Writer.buffered(&host.session.writer.mock.writer);
-    try std.testing.expect(std.mem.indexOf(u8, output, file_policy.SAVE_WHILE_AUTO_SAVE_MSG) != null);
+    try std.testing.expect(std.mem.indexOf(u8, output, "Save (unavailable)") != null);
     try std.testing.expect(std.mem.indexOf(u8, output, "saved to:") == null);
 }
 

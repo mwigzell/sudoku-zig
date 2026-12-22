@@ -76,8 +76,9 @@ test "Clear on an empty cell with marks removes them all as one Undo step" {
 
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), @import("../config.zig").Config.default());
     defer engine.deinit();
-    _ = engine.exec(.{ .pencil = .{ .row = 0, .col = 2, .digit = .one } });
-    _ = engine.exec(.{ .pencil = .{ .row = 0, .col = 2, .digit = .six } });
+    const mark_helper = @import("../../test/support/marks.zig");
+    _ = mark_helper.toggleMark(&engine, 0, 2, .one);
+    _ = mark_helper.toggleMark(&engine, 0, 2, .six);
     const marked = engine.state.board.marksAt(0, 2);
     try std.testing.expect(canClear(engine.eventBoard(), 0, 2));
 

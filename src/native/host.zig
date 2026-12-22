@@ -158,7 +158,7 @@ test "host: createForTest .ascii preference yields a working facade" {
     // (names = the set of commands offered to the parser; a lone "Fill" is unambiguous).
     const parsed = try f.getCommandInput(&.{"Fill"}, config.Config.default());
     switch (parsed) {
-        .error_msg => return error.ExpectedValidParse,
+        .error_msg, .menu => return error.ExpectedValidParse,
         .valid => |c| {
             try std.testing.expectEqual(
                 command.Command{ .fill = command.FillData{ .row = 2, .col = 0, .digit = cell.CellValue.four } },

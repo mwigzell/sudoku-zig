@@ -695,7 +695,6 @@ pub fn writeCoreTextJson(out: OutBuffer) !void {
         .{ .key = "REPLACE_CONFIRM_FMT", .text = file_policy.REPLACE_CONFIRM_FMT },
         .{ .key = "REPLACE_CONFIRM_OK_LABEL", .text = file_policy.REPLACE_CONFIRM_OK_LABEL },
         .{ .key = "REPLACE_CONFIRM_CANCEL_LABEL", .text = file_policy.REPLACE_CONFIRM_CANCEL_LABEL },
-        .{ .key = "SAVE_WHILE_AUTO_SAVE_MSG", .text = file_policy.SAVE_WHILE_AUTO_SAVE_MSG },
         .{ .key = "SAVE_FAILED_MSG", .text = flow.save.SAVE_FAILED_MSG },
         .{ .key = "RESTORE_FAILED_FMT", .text = flow.startup.RESTORE_FAILED_FMT },
         .{ .key = "SETTINGS_REFUSED_MSG", .text = flow_forget.Refusal.settings_unreadable.sentence() },

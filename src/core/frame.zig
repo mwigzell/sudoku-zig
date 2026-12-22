@@ -89,6 +89,7 @@ pub fn build(engine: *game_engine.GameEngine, cfg: config.Config, status: ?[]con
 }
 
 const puzzle_gen = @import("puzzle_gen/mod.zig");
+const mark_helper = @import("../test/support/marks.zig");
 
 test "the frame shades the selected cell's row, column and box only while Show Region is on" {
     var cfg = config.Config.default();
@@ -156,7 +157,7 @@ fn drawnAt(frame: Frame, row: u4, col: u4) board.MarkSet {
 fn playedEngine(cfg: config.Config) !game_engine.GameEngine {
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), cfg);
     _ = engine.exec(.{ .fill = .{ .row = EMPTY.row, .col = EMPTY.col, .digit = .five } });
-    _ = engine.exec(.{ .pencil = .{ .row = 1, .col = 1, .digit = .seven } });
+    _ = mark_helper.toggleMark(&engine, 1, 1, .seven);
     // The mark command selects B2; a later command leaves the selection where it is.
     _ = engine.exec(.{ .select = .{ .row = 8, .col = 8 } });
     return engine;

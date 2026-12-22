@@ -137,6 +137,10 @@ pub fn AsciiRenderer(StylerType: type) type {
         ask_line: ?[]u8 = null,
         legend_line_width: usize = 0,
         can_solve: bool = false,
+        /// Whether the legend offers Save: off while Auto Save is on, as on the other front ends.
+        can_save: bool = false,
+        /// The Pencil switch as of the last frame; the legend lights its entry while on.
+        pencil_on: bool = false,
         /// Which front end this renderer is; selects its Help content. The factory sets it.
         front_end: FrontEnd = .ascii,
 
@@ -155,6 +159,7 @@ pub fn AsciiRenderer(StylerType: type) type {
         /// box below the grid — non-blocking, no input read. With marks_visible the
         /// board is the large one, holding each cell's marks.
         pub fn render(self: *@This(), frame: facade.Frame) anyerror!void {
+            self.pencil_on = frame.is_pencil;
             if (frame.marks_visible) try self.drawLargeBoard(frame) else try self.drawBoard(frame);
             if (frame.status) |msg| try self.drawBox(msg);
         }
@@ -227,10 +232,24 @@ pub fn AsciiRenderer(StylerType: type) type {
             defer arena.deinit();
 
             const entries = try disambiguate.getMinimumPrefixes(arena.allocator(), names[0..count]);
-            const str = try legend_line.formatLegend(arena.allocator(), entries);
+            const plain_str = try legend_line.formatLegend(arena.allocator(), entries);
+            const shade = self.toggleShade();
+            const str = try legend_line.formatLegendShading(arena.allocator(), entries, shade);
             _ = try self.writer.print("  Command: {s}\n", .{str});
-            self.legend_line_width = 11 + str.len;
+            // Width counts the visible text; the shade's escapes take no columns.
+            self.legend_line_width = 11 + plain_str.len;
             self.can_solve = commands.solve;
+            self.can_save = commands.save;
+        }
+
+        /// The legend shade for the toggles that are on; none while Pencil is off.
+        fn toggleShade(self: *@This()) legend_line.Shade {
+            if (!self.pencil_on) return .{};
+            return .{
+                .command = _command.getName(.toggle_pencil_mode),
+                .open = StylerType.TOGGLE_ON,
+                .close = StylerType.TOGGLE_OFF,
+            };
         }
 
         /// Read one line from the injected input source, trimmed (commands, answers, paths).
@@ -376,11 +395,7 @@ pub fn AsciiRenderer(StylerType: type) type {
         /// Writes what follows an entry's label when its row depends on state; most rows have none.
         fn writeMenuDetail(self: *@This(), entry: MenuEntry, cfg: config.Config) Io.Writer.Error!void {
             switch (entry) {
-                .save => if (cfg.auto_save) {
-                    const auto_save = comptime config_table.row("auto_save");
-                    const state = auto_save.valueLabel(config_table.get(cfg, auto_save));
-                    try self.writer.print(" (auto: {s})", .{state});
-                },
+                .save => if (!self.can_save) try self.writer.writeAll(MENU_UNAVAILABLE),
                 .show_region => {
                     const region = comptime config_table.row("show_region");
                     try self.writer.print(" ({s})", .{region.valueLabel(config_table.get(cfg, region))});
@@ -402,11 +417,14 @@ pub fn AsciiRenderer(StylerType: type) type {
             const region = comptime config_table.row("show_region");
             const marks = comptime config_table.row("show_marks");
             switch (entry) {
-                .save => return .{ .valid = _command.Command{ .save = .{ .path = null } } },
+                .save => {
+                    if (!self.can_save) return try self.showMenu(cfg);
+                    return .{ .valid = _command.Command{ .save = .{ .path = null } } };
+                },
                 .open => return .{ .valid = _command.Command{ .open = .{ .path = null } } },
                 .import => return .{ .valid = _command.Command{ .import = .{ .path = null } } },
                 .@"export" => return .{ .valid = _command.Command{ .@"export" = .{ .path = null } } },
-                .new => return .{ .valid = _command.Command{ .new = .{ .puzzle = null } } },
+                .new => return .{ .valid = _command.Command{ .new = .{} } },
                 .save_as => return .{ .valid = _command.Command{ .save_as = .{ .path = null } } },
                 .show_region => return .{ .valid = .{ .set_config = config_table.toggle(cfg, region) } },
                 .hint => return .{ .valid = .{ .hint = .{} } },
@@ -516,9 +534,9 @@ pub fn AsciiRenderer(StylerType: type) type {
                 if (names.len == 0) return .{ .error_msg = NO_COMMANDS_MSG };
 
                 var rsl = parser.parseWithCommands(raw, names);
-                if (std.meta.activeTag(rsl) == .valid and std.meta.activeTag(rsl.valid) == .menu) {
-                    // Back from the Menu hands core the bare Menu command, which shows the game again.
-                    rsl = try self.showMenu(cfg) orelse return rsl;
+                if (rsl == .menu) {
+                    // Back from the Menu returns `.menu`, which has the shell show the game again.
+                    rsl = try self.showMenu(cfg) orelse return .menu;
                 }
                 // A cancelled dialog goes back to the command prompt quietly.
                 if (self.completeFromDialog(&rsl)) return rsl;
@@ -585,6 +603,40 @@ test "showLegend: writes Command: with Fill Clear Quit" {
     try std.testing.expect(std.mem.indexOf(u8, contents, "(Q)uit") != null);
     try std.testing.expect(std.mem.indexOf(u8, contents, "(M)enu") != null);
     try std.testing.expect(std.mem.indexOf(u8, contents, "(S)ave") == null);
+}
+
+test "showLegend: Pencil is shaded while the last frame had Pencil on, and only then" {
+    const io = std.testing.io;
+    var aw = Io.Writer.Allocating.init(std.testing.allocator);
+    defer aw.deinit();
+
+    var s = styler.AnsiStyler{};
+    var renderer = AsciiRenderer(styler.AnsiStyler).init(std.testing.allocator, &aw.writer, &s, .{ .stdin = input_source.StdinSource.initStdin(std.testing.allocator, io) });
+    const lit = styler.AnsiStyler.TOGGLE_ON ++ "(P)encil" ++ styler.AnsiStyler.TOGGLE_OFF;
+    const cmds = legend.Legend{
+        .fill = true,
+        .pencil = true,
+        .clear = true,
+        .quit = true,
+        .undo = false,
+        .redo = false,
+        .menu = true,
+        .save = false,
+        .open = false,
+        .new = false,
+        .save_as = false,
+    };
+    const b = board.Board.init();
+
+    try renderer.render(.{ .board = b.asView(), .is_pencil = true });
+    try renderer.showLegend(cmds);
+    try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), lit) != null);
+
+    aw.writer.end = 0;
+    try renderer.render(.{ .board = b.asView(), .is_pencil = false });
+    try renderer.showLegend(cmds);
+    try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), "(P)encil") != null);
+    try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), styler.AnsiStyler.TOGGLE_ON) == null);
 }
 
 test "reportGenProgress: writes formatted line to session writer" {
@@ -795,13 +847,12 @@ test "getCommandInput: New opens the difficulty dialog; the pick rides the comma
         .valid => |cmd| {
             switch (cmd) {
                 .new => |data| {
-                    try std.testing.expect(data.puzzle == null);
                     try std.testing.expectEqual(Difficulty.easy, data.difficulty.?);
                 },
                 else => return error.TestFailed,
             }
         },
-        .error_msg => return error.TestFailed,
+        .error_msg, .menu => return error.TestFailed,
     }
     const contents = aw.writer.buffered();
     try std.testing.expect(std.mem.indexOf(u8, contents, "1) Easy") != null);
@@ -887,6 +938,7 @@ test "getCommandInput: fill A1 5 returns valid Fill" {
             try std.testing.expectEqual(@as(u4, 0), cmd.fill.col);
             try std.testing.expectEqual(cell.CellValue.five, cmd.fill.digit);
         },
+        .menu => return error.TestFailed,
         .error_msg => |msg| {
             try std.testing.expect(std.ascii.eqlIgnoreCase(msg, "")); // should not be an error
         },
@@ -930,6 +982,7 @@ test "getCommandInput: EOF returns Quit" {
         .valid => |cmd| {
             try std.testing.expectEqualStrings(@tagName(cmd), "quit");
         },
+        .menu => return error.TestFailed,
         .error_msg => {
             try std.testing.expect(false); // should map to quit, not an error
         },
@@ -948,12 +1001,25 @@ const save_legend = legend.Legend{
     .save_as = true,
 };
 
+test "showMenu: Save is not offered while the legend greys it; the pick redraws the Menu" {
+    var aw = Io.Writer.Allocating.init(std.testing.allocator);
+    defer aw.deinit();
+    var s = styler.PlainStyler{};
+    var renderer = scriptedRenderer(&aw, &s, &.{ menuPick(.save, "\n"), "\n" });
+    defer renderer.deinit();
+    renderer.can_save = false;
+
+    try std.testing.expect((try renderer.showMenu(test_cfg)) == null);
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, aw.writer.buffered(), "Menu:\n"));
+}
+
 test "getCommandInput: save never prompts; core names the target" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
     var s = styler.PlainStyler{};
     var renderer = scriptedRenderer(&aw, &s, &.{ "m\n", menuPick(.save, "\n"), "m\n", menuPick(.save, "\n") });
     defer renderer.deinit();
+    renderer.can_save = true;
     var names: [_command.Commands.len][]const u8 = undefined;
     const count = save_legend.getNames(&names);
     for (0..2) |_| {
@@ -963,7 +1029,7 @@ test "getCommandInput: save never prompts; core names the target" {
     try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), ask_text.SAVE_AS_PROMPT) == null);
 }
 
-test "getCommandInput: a bare Enter in the Menu goes back quietly, handing core the bare Menu" {
+test "getCommandInput: a bare Enter in the Menu goes back quietly, with the shell to show the game again" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
     var s = styler.PlainStyler{};
@@ -972,7 +1038,7 @@ test "getCommandInput: a bare Enter in the Menu goes back quietly, handing core 
     var names: [_command.Commands.len][]const u8 = undefined;
     const count = save_legend.getNames(&names);
     const result = try renderer.getCommandInput(names[0..count], test_cfg);
-    try std.testing.expect(result.valid == .menu);
+    try std.testing.expect(result == .menu);
     const written = aw.writer.buffered();
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, written, "Menu:\n"));
     try std.testing.expect(std.mem.indexOf(u8, written, "invalid menu choice") == null);
@@ -1068,7 +1134,7 @@ test "showMenu: quit pick returns quit command" {
     const result = (try renderer.showMenu(test_cfg)).?;
     switch (result) {
         .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "quit"),
-        .error_msg => try std.testing.expect(false),
+        .error_msg, .menu => try std.testing.expect(false),
     }
 }
 
@@ -1094,7 +1160,7 @@ test "showMenu: paste pick returns paste command with null line" {
             try std.testing.expectEqualStrings(@tagName(cmd), "paste");
             try std.testing.expect(cmd.paste.line == null);
         },
-        .error_msg => try std.testing.expect(false),
+        .error_msg, .menu => try std.testing.expect(false),
     }
 }
 
@@ -1117,7 +1183,7 @@ test "showMenu: copy pick returns copy command" {
     const result = (try renderer.showMenu(test_cfg)).?;
     switch (result) {
         .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "copy"),
-        .error_msg => try std.testing.expect(false),
+        .error_msg, .menu => try std.testing.expect(false),
     }
 }
 
@@ -1143,7 +1209,7 @@ test "showMenu: import pick returns import command with null path" {
             try std.testing.expectEqualStrings(@tagName(cmd), "import");
             try std.testing.expect(cmd.import.path == null);
         },
-        .error_msg => try std.testing.expect(false),
+        .error_msg, .menu => try std.testing.expect(false),
     }
 }
 test "showMenu: solve pick is ignored when unavailable" {
@@ -1165,7 +1231,7 @@ test "showMenu: solve pick is ignored when unavailable" {
     const result = (try renderer.showMenu(test_cfg)).?;
     switch (result) {
         .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "quit"),
-        .error_msg => try std.testing.expect(false),
+        .error_msg, .menu => try std.testing.expect(false),
     }
     const written = aw.writer.buffered();
     try std.testing.expect(std.mem.indexOf(u8, written, menuRow(.solve, "Solve (unavailable)")) != null);
@@ -1192,7 +1258,7 @@ test "showMenu: solve pick returns solve when available" {
     const result = (try renderer.showMenu(test_cfg)).?;
     switch (result) {
         .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "solve_for_me"),
-        .error_msg => try std.testing.expect(false),
+        .error_msg, .menu => try std.testing.expect(false),
     }
 }
 
@@ -1215,7 +1281,7 @@ test "showMenu: q pick returns quit command" {
     const result = (try renderer.showMenu(test_cfg)).?;
     switch (result) {
         .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "quit"),
-        .error_msg => try std.testing.expect(false),
+        .error_msg, .menu => try std.testing.expect(false),
     }
 }
 
@@ -1238,7 +1304,7 @@ test "showMenu: invalid pick re-shows menu until valid choice" {
     const result = (try renderer.showMenu(test_cfg)).?;
     switch (result) {
         .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "quit"),
-        .error_msg => try std.testing.expect(false),
+        .error_msg, .menu => try std.testing.expect(false),
     }
 
     const contents = aw.writer.buffered();
@@ -1269,7 +1335,7 @@ test "showMenu: hint pick is board-wide (core picks the cell)" {
             try std.testing.expectEqualStrings(@tagName(cmd), "hint");
             try std.testing.expect(cmd.hint.row == null and cmd.hint.col == null);
         },
-        .error_msg => try std.testing.expect(false),
+        .error_msg, .menu => try std.testing.expect(false),
     }
     const written = aw.writer.buffered();
     try std.testing.expect(std.mem.indexOf(u8, written, "Hint (not yet)") == null);
@@ -1297,7 +1363,7 @@ test "showMenu: Show Region flips the field with set_config" {
             try std.testing.expectEqualStrings("show_region", cmd.set_config.field);
             try std.testing.expect(cmd.set_config.value.on);
         },
-        .error_msg => try std.testing.expect(false),
+        .error_msg, .menu => try std.testing.expect(false),
     }
 }
 
@@ -1323,7 +1389,7 @@ test "showMenu: Settings lists every config table row; an on/off row flips its f
             try std.testing.expectEqualStrings("warn_solvability", cmd.set_config.field);
             try std.testing.expect(cmd.set_config.value.on);
         },
-        .error_msg => try std.testing.expect(false),
+        .error_msg, .menu => try std.testing.expect(false),
     }
     const written = aw.writer.buffered();
     for (config_table.rows) |r| try std.testing.expect(std.mem.indexOf(u8, written, r.label) != null);
@@ -1371,7 +1437,7 @@ test "getCommandInput: a bare Enter in Settings leaves the menu quietly" {
     const count = save_legend.getNames(&names);
 
     const result = try renderer.getCommandInput(names[0..count], test_cfg);
-    try std.testing.expect(result.valid == .menu);
+    try std.testing.expect(result == .menu);
 
     const written = aw.writer.buffered();
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, written, "Settings:\n"));
@@ -1393,7 +1459,7 @@ test "getCommandInput: a bare Enter in a choice list leaves the menu and sends n
     const count = save_legend.getNames(&names);
 
     const result = try renderer.getCommandInput(names[0..count], test_cfg);
-    try std.testing.expect(result.valid == .menu);
+    try std.testing.expect(result == .menu);
 
     const written = aw.writer.buffered();
     // The Menu, the Settings sheet and the choice list each end with the Back row.
@@ -1476,7 +1542,7 @@ test "showMenu: Show Pencil Marks reads unavailable and its pick is ignored whil
     const result = (try renderer.showMenu(cfg)).?;
     switch (result) {
         .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "quit"),
-        .error_msg => try std.testing.expect(false),
+        .error_msg, .menu => try std.testing.expect(false),
     }
     var buf: [64]u8 = undefined;
     const marks_row = try std.fmt.bufPrint(&buf, "{d}) {s} (unavailable)", .{ MenuEntry.pencil_marks.number(), config_table.row("show_marks").label });
@@ -1567,13 +1633,15 @@ test "showMenu: every row reads as pinned in every state" {
         var s = styler.PlainStyler{};
         var renderer = scriptedRenderer(&aw, &s, &.{"\n"});
         renderer.can_solve = solve;
+        // The legend greys Save while Auto Save is on; the Menu follows it.
+        renderer.can_save = !auto_save;
         var cfg = test_cfg;
         cfg.auto_save = auto_save;
         cfg.auto_pencil = auto_pencil;
 
         try std.testing.expect((try renderer.showMenu(cfg)) == null);
 
-        const save_text = if (auto_save) "Save (auto: On)" else "Save";
+        const save_text = if (auto_save) "Save (unavailable)" else "Save";
         const solve_text = if (solve) "Solve" else "Solve (unavailable)";
         const marks_text = if (auto_pencil) "Pencil Marks (unavailable)" else "Pencil Marks (On)";
         const expected_rows = [_][]const u8{

@@ -90,7 +90,7 @@ test "a fill replaces the cell's marks and clears its digit's marks from row, co
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
     defer engine.deinit();
     // Default puzzle: C1 (0,2) is empty, with empty peers D1 (row), C5 (column) and B2 (box); E5 is not a peer.
-    const marks = [_]command.PencilData{
+    const marks = [_]command.FillData{
         .{ .row = 0, .col = 2, .digit = .three },
         .{ .row = 0, .col = 2, .digit = .eight },
         .{ .row = 0, .col = 3, .digit = .eight },
@@ -99,7 +99,8 @@ test "a fill replaces the cell's marks and clears its digit's marks from row, co
         .{ .row = 1, .col = 1, .digit = .eight },
         .{ .row = 4, .col = 4, .digit = .eight },
     };
-    for (marks) |m| _ = engine.exec(.{ .pencil = m });
+    const mark_helper = @import("../../test/support/marks.zig");
+    for (marks) |m| _ = mark_helper.toggleMark(&engine, m.row, m.col, m.digit);
     const before = engine.state.board.mark_bits;
     const eight = board.markPlane(.eight);
 

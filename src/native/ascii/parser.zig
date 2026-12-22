@@ -32,7 +32,6 @@ pub const getName = cm.getName;
 pub const EMPTY_INPUT_MSG = "Type a command, then press Enter.";
 pub const UNKNOWN_COMMAND_MSG = "That command is not available right now.";
 pub const FILL_USAGE_MSG = "Fill needs a cell and a digit, for example: fill A1 5.";
-pub const PENCIL_USAGE_MSG = "Pencil needs a cell and a digit, for example: pencil A1 5.";
 pub const CLEAR_USAGE_MSG = "Clear needs a cell, for example: clear A1.";
 pub const HINT_USAGE_MSG = "Hint takes at most one cell, for example: hint A1.";
 pub const CELL_FORMAT_MSG = "A cell is a letter from A to I followed by a number from 1 to 9, for example A1.";
@@ -76,12 +75,8 @@ fn dispatchToParser(cmd_name: []const u8, it: anytype) ParseCommandResult {
         const digit_s = it.next() orelse return .{ .error_msg = FILL_USAGE_MSG };
         return parseFill(coord_str, digit_s);
     }
-    if (std.ascii.eqlIgnoreCase(cmd_name, "pencil")) {
-        // Bare pencil (the Pencil button) toggles the switch; pencil A1 5 toggles one mark.
-        const coord_str = it.next() orelse return .{ .valid = Command.toggle_pencil_mode };
-        const digit_s = it.next() orelse return .{ .error_msg = PENCIL_USAGE_MSG };
-        return parsePencil(coord_str, digit_s);
-    }
+    // The Pencil switch; a mark is made with Pencil on, then fill.
+    if (std.ascii.eqlIgnoreCase(cmd_name, "pencil")) return .{ .valid = Command.toggle_pencil_mode };
     if (std.ascii.eqlIgnoreCase(cmd_name, "clear")) {
         const coord_s = it.next() orelse return .{ .error_msg = CLEAR_USAGE_MSG };
         return parseClear(coord_s);
@@ -93,14 +88,14 @@ fn dispatchToParser(cmd_name: []const u8, it: anytype) ParseCommandResult {
     if (std.ascii.eqlIgnoreCase(cmd_name, "bookmark")) return parseNoArgs(it, Command.bookmark, BOOKMARK_USAGE_MSG);
     if (std.ascii.eqlIgnoreCase(cmd_name, "rewind")) return parseNoArgs(it, Command.rewind, REWIND_USAGE_MSG);
     if (std.ascii.eqlIgnoreCase(cmd_name, "digit")) return parseDigit(it);
-    if (std.ascii.eqlIgnoreCase(cmd_name, "menu")) return .{ .valid = Command.menu };
+    if (std.ascii.eqlIgnoreCase(cmd_name, "menu")) return .menu;
     if (std.ascii.eqlIgnoreCase(cmd_name, "save"))
         return .{ .valid = Command{ .save = SaveData{ .path = null } } };
     if (std.ascii.eqlIgnoreCase(cmd_name, "open")) return .{ .valid = Command{ .open = OpenData{ .path = null } } };
     if (std.ascii.eqlIgnoreCase(cmd_name, "import")) return .{ .valid = Command{ .import = ImportData{ .path = null } } };
 
     if (std.ascii.eqlIgnoreCase(cmd_name, "SaveAs")) return .{ .valid = Command{ .save_as = SaveData{ .path = null } } };
-    if (std.ascii.eqlIgnoreCase(cmd_name, "new")) return .{ .valid = Command{ .new = NewData{ .puzzle = null } } };
+    if (std.ascii.eqlIgnoreCase(cmd_name, "new")) return .{ .valid = Command{ .new = NewData{} } };
     if (std.ascii.eqlIgnoreCase(cmd_name, "Hint")) return parseHint(it);
     if (std.ascii.eqlIgnoreCase(cmd_name, "Solve")) return .{ .valid = Command.solve_for_me };
 
@@ -188,15 +183,6 @@ fn parseFill(coord_str: []const u8, digit_s: []const u8) ParseCommandResult {
             .digit = cell_module.rawToCellValue(dch - '0'),
         },
     } };
-}
-
-/// Pencil takes the same cell and digit as Fill; it toggles that mark instead.
-fn parsePencil(coord_str: []const u8, digit_s: []const u8) ParseCommandResult {
-    const fill = switch (parseFill(coord_str, digit_s)) {
-        .valid => |c| c.fill,
-        .error_msg => |msg| return .{ .error_msg = msg },
-    };
-    return .{ .valid = Command{ .pencil = .{ .row = fill.row, .col = fill.col, .digit = fill.digit } } };
 }
 
 /// Hint with optional coordinate — omit args for engine-pick.
@@ -486,10 +472,8 @@ test "parseWithCommands: FI B2 5 resolves to Fill (all caps prefix)" {
     try std.testing.expectEqual(cell_module.CellValue.five, res.valid.fill.digit);
 }
 
-test "parse menu → .valid menu" {
-    const res = parse("menu");
-    try std.testing.expect(res == .valid);
-    try std.testing.expectEqualStrings(@tagName(res.valid), "menu");
+test "parse menu → .menu" {
+    try std.testing.expect(parse("menu") == .menu);
 }
 
 test "parse save is not on main-line Commands" {
@@ -536,22 +520,14 @@ test "Commands table: tag-name mapping" {
     try std.testing.expectEqualStrings("Redo", entries[5].name);
     try std.testing.expect(entries[5].tag == .redo);
     try std.testing.expectEqualStrings("Menu", entries[6].name);
-    try std.testing.expect(entries[6].tag == .menu);
+    try std.testing.expect(entries[6].tag == null);
     try std.testing.expectEqualStrings("Pencil", entries[7].name);
-    try std.testing.expect(entries[7].tag == .pencil);
+    try std.testing.expect(entries[7].tag == .toggle_pencil_mode);
 }
 
-test "pencil: p A1 5 toggles mark 5 in A1; a missing digit asks for one" {
-    const res = parse("p A1 5");
-    try std.testing.expectEqual(Command{ .pencil = .{ .row = 0, .col = 0, .digit = .five } }, res.valid);
-    try std.testing.expectEqualStrings(PENCIL_USAGE_MSG, parse("pencil A1").error_msg);
-    try std.testing.expectEqualStrings(DIGIT_FORMAT_MSG, parse("pencil A1 0").error_msg);
-}
-
-test "pencil: bare p toggles the Pencil switch; p A1 5 toggles one mark" {
+test "pencil: bare p toggles the Pencil switch" {
     try std.testing.expectEqual(Command.toggle_pencil_mode, parse("p").valid);
     try std.testing.expectEqual(Command.toggle_pencil_mode, parse("Pencil").valid);
-    try std.testing.expectEqual(Command{ .pencil = .{ .row = 0, .col = 0, .digit = .five } }, parse("pencil A1 5").valid);
 }
 
 test "getName returns correct display name for each tag" {
@@ -560,7 +536,6 @@ test "getName returns correct display name for each tag" {
     try std.testing.expectEqualStrings("Quit", getName(.quit));
     try std.testing.expectEqualStrings("Undo", getName(.undo));
     try std.testing.expectEqualStrings("Redo", getName(.redo));
-    try std.testing.expectEqualStrings("Menu", getName(.menu));
     try std.testing.expectEqualStrings("Save", getName(.save));
     try std.testing.expectEqualStrings("Open", getName(.open));
     try std.testing.expectEqualStrings("Import", getName(.import));

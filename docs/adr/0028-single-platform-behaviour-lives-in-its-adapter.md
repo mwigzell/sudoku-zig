@@ -12,8 +12,8 @@ any behaviour: would native, web and Android all do it? If not, it is not core's
   write is "it worked or it failed"; it does not host a dialog, a retry loop or wording for
   something one arm alone can produce.
 - **Parity covers what every arm does.** A scenario asserts a contract all arms share. A
-  difference between platforms is not a parity contract, and covering it with a `not_on` entry
-  only hides it. The aim is that `not_on` becomes obsolete. Only the owner adds or removes an entry.
+  difference between platforms is not a parity contract, and an exemption only hides it. The
+  fixture has no exemption field of any kind; fix the code instead.
 - **A difference an arm cannot stage is not an exemption.** If native can answer a step
   (`.failed`, `.cancelled`) the runner injects it, as with the generator seam, instead of
   exempting native.
@@ -42,8 +42,9 @@ adapters; this one keeps single-arm behaviour out of core.
 
 ## Consequences
 
-- A new platform-only behaviour starts in the adapter. It moves to core only when a second arm
-  gains it.
+- A behaviour only some platforms have stays in their adapters. New core behaviour is for every
+  front end; it lands inside a declared parity window (ADR-0022 §3) and joins parity when the
+  window closes.
 - Adapter-owned text is compared in tests against the adapter's own constants.
 - Known adapter-side policy to review under this rule: Android's pointer persistence after Open
   (`rememberLoadedFile`, `android_steps.js`).

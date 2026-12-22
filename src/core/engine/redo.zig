@@ -5,6 +5,7 @@ const board = @import("../board/board.zig");
 const solver = @import("../solver.zig");
 const pencil_command = @import("pencil.zig");
 const fill_command = @import("fill.zig");
+const mark_helper = @import("../../test/support/marks.zig");
 
 /// Execute a redo command on the game engine.
 pub fn execute(engine: *game_engine.GameEngine) game_engine.Event {
@@ -69,7 +70,7 @@ test "a redo of a mark names only the redo, not what the mark did" {
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer engine.deinit();
     // B1 is empty in the easy puzzle; mark it, undo the mark, then redo it.
-    _ = engine.exec(.{ .pencil = .{ .row = 0, .col = 1, .digit = .eight } });
+    _ = mark_helper.toggleMark(&engine, 0, 1, .eight);
     _ = engine.exec(.{ .undo = {} });
     const redone = engine.exec(.{ .redo = {} });
     var label_buf: [2]u8 = undefined;
@@ -87,7 +88,7 @@ test "a redo after an undo starts its own line instead of appending to it" {
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer engine.deinit();
     // The undo leaves its sentence on the line; the redo is a separate command and must not join it.
-    _ = engine.exec(.{ .pencil = .{ .row = 0, .col = 1, .digit = .eight } });
+    _ = mark_helper.toggleMark(&engine, 0, 1, .eight);
     const undone = engine.exec(.{ .undo = {} });
     try std.testing.expect(std.mem.indexOf(u8, undone.ok.msg.?, game_engine.UNDID_MARK_FMT[0..7]) != null);
     const redone = engine.exec(.{ .redo = {} });
@@ -184,7 +185,7 @@ test "Solve clears every mark as player fills would; Undo restores them and Redo
         const row: u4 = @intCast(i / board.DIMENSION_SIZE);
         const col: u4 = @intCast(i % board.DIMENSION_SIZE);
         if (engine.state.board.getCellValue(row, col) != .zero) continue;
-        _ = engine.exec(.{ .pencil = .{ .row = row, .col = col, .digit = .four } });
+        _ = mark_helper.toggleMark(&engine, row, col, .four);
         marked += 1;
         if (marked == 3) break;
     }

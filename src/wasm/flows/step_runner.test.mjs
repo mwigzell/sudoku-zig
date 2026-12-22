@@ -175,14 +175,10 @@ const REPLACE_ASK = ["ask", coreText.REPLACE_CONFIRM_TITLE, fillText(coreText.RE
   assert.deepEqual(writes(save), ["save"]);
 }
 
-// A manual Save while Auto Save is on writes nothing and says why; the legend offers no Save.
+// While Auto Save is on the legend offers no Save, so no front end sends one.
 {
   const core = await loadCoreFlow({ autoSave: true });
   assert.equal(core.getLegend().save, false);
-  const handlers = saveHandlers();
-  const outcome = await stepRunner.runCommand(core, SAVE, handlers);
-  assert.deepEqual(handlers.log, [["status", coreText.SAVE_WHILE_AUTO_SAVE_MSG]]);
-  assert.equal(outcome.kind, "show_status");
 }
 
 // A picker the user closed ends quietly; a failed write shows core's sentence and only logs the thrown message.

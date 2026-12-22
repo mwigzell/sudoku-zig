@@ -9,6 +9,10 @@ const Frame = frame_mod.Frame;
 // ---------------------------------------------------------------------------
 /// Plain styler — produces unadorned layout identical to original cellRow output.
 pub const PlainStyler = struct {
+    /// No escapes: the plain styler shows no shade.
+    pub const TOGGLE_ON = "";
+    pub const TOGGLE_OFF = "";
+
     /// Fill the passed buffer with a formatted row string for `row_idx`.
     pub fn formatRow(self: *PlainStyler, row_idx: usize, frame: Frame, buf: []u8) ![]u8 {
         _ = self;
@@ -60,6 +64,8 @@ test "PlainStyler formats empty board row 0 identically to cellRow" {
 const DIM_ON = "\x1b[2m";
 const CONFLICT_ON = "\x1b[7m";
 const RESET = "\x1b[0m";
+/// Back to the default background, keeping the foreground.
+const BACKGROUND_OFF = "\x1b[49m";
 
 // Background greys on the 256-colour ramp (232 darkest … 255 lightest).
 /// The selected cell's row, column and box.
@@ -279,6 +285,11 @@ test "large board: a marked empty cell shows its marks in place, a filled cell o
 // ---------------------------------------------------------------------------
 /// AnsiStyler — fills buffer with formatted row string for `row_idx`.
 pub const AnsiStyler = struct {
+    /// Written before a legend entry whose toggle is on: the selected cell's grey.
+    pub const TOGGLE_ON = SELECT_ON;
+    /// Back to the default background after that entry.
+    pub const TOGGLE_OFF = BACKGROUND_OFF;
+
     /// Fill the passed buffer with a formatted row string for `row_idx`.
     pub fn formatRow(self: *AnsiStyler, row_idx: usize, frame: Frame, buf: []u8) ![]u8 {
         _ = self;

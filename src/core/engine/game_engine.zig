@@ -464,11 +464,10 @@ pub const GameEngine = struct {
             .fill => |f| blk: {
                 // Pencil toggles a mark in the manual game only; Auto Pencil keeps a digit a fill.
                 if (self.isPencil() and !self.auto_pencil and f.digit != .zero) {
-                    break :blk pencil_command.execute(self, .{ .row = f.row, .col = f.col, .digit = f.digit });
+                    break :blk pencil_command.execute(self, f);
                 }
                 break :blk fill_command.execute(self, f);
             },
-            .pencil => |p| pencil_command.execute(self, p),
             .toggle_pencil_mode => pencil_command.toggleMode(self),
             .hilight_digit => |h| hilight_command.execute(self, h),
             .press => |p| hilight_command.press(self, p),
@@ -482,10 +481,6 @@ pub const GameEngine = struct {
             .rewind => bookmark_command.rewind(self),
             .solve_for_me => self.solveForMe(),
             .hint => |h| hint_command.execute(self, h),
-            .settings => @panic("settings routed in Sudoku"),
-            // The renderer opens the Menu; it reaches core only when the player picked nothing,
-            // and then the game is shown again as it is.
-            .menu => self.unchanged(),
             .set_config => @panic("config commands run in the core command flow"),
             .save_guard => @panic("save_guard runs in the core command flow"),
             .save, .open, .import, .@"export", .copy, .paste, .new, .save_as => @panic("load and write commands run in the core command flow"),
@@ -579,6 +574,7 @@ pub const GameEngine = struct {
 
 // ────────────────────── co-located tests ──────────────────────
 const puzzle_gen = @import("../puzzle_gen/mod.zig");
+const marks = @import("../../test/support/marks.zig");
 
 fn expectOk(e: Event) !board.Board.BoardView {
     return switch (e) {
@@ -948,7 +944,7 @@ test "a fill, clear or mark selects its cell; Undo and Redo select the cell they
 
     _ = try expectOk(execTest(&engine, .{ .fill = .{ .row = 0, .col = 0, .digit = .four } }));
     try expectSelected(&engine, 0, 0);
-    _ = try expectOk(execTest(&engine, .{ .pencil = .{ .row = 0, .col = 1, .digit = .eight } }));
+    _ = try expectOk(marks.toggleMark(&engine, 0, 1, .eight));
     try expectSelected(&engine, 0, 1);
     _ = try expectOk(execTest(&engine, .{ .undo = {} }));
     try expectSelected(&engine, 0, 1);
@@ -1622,22 +1618,6 @@ test "exec win is re-announced when a solved board is edited again" {
     try std.testing.expect(std.mem.indexOf(u8, again.ok.msg.?, "You win!") != null);
 }
 
-test "Menu with nothing picked shows the game again, its status kept and nothing changed" {
-    const full = "483921657967345821251876493548132976729564138136798245372689514814253769695417382";
-    var line: [81]u8 = undefined;
-    @memcpy(&line, full);
-    line[40] = '0';
-    var engine = try GameEngine.init(&line, config.Config.default());
-    defer engine.deinit();
-    const win = execTest(&engine, command.Command{ .fill = .{ .row = 4, .col = 4, .digit = cell.rawToCellValue(full[40] - '0') } });
-    const history_before = engine.state.history.count();
-
-    const shown = execTest(&engine, command.Command.menu);
-    try std.testing.expect(shown == .ok and !shown.ok.is_quit);
-    try std.testing.expectEqualStrings(win.ok.msg.?, shown.ok.msg.?);
-    try std.testing.expectEqual(history_before, engine.state.history.count());
-}
-
 test "durable status drops the win text on a solved-to-unsolved cell edit and re-announces on re-solve" {
     const full = "483921657967345821251876493548132976729564138136798245372689514814253769695417382";
     var line: [81]u8 = undefined;
@@ -1820,7 +1800,7 @@ test "a manual mark survives Auto Pencil on and off, pruned and restored by fill
 
     // Manual game: Pencil on, mark B2 (1,1) with 8. C1 (0,2) is a box peer.
     _ = engine.exec(.{ .toggle_pencil_mode = {} });
-    _ = engine.exec(.{ .pencil = .{ .row = 1, .col = 1, .digit = .eight } });
+    _ = engine.exec(.{ .fill = .{ .row = 1, .col = 1, .digit = .eight } });
     _ = engine.exec(.{ .toggle_pencil_mode = {} });
     const eight: board.MarkSet = @as(board.MarkSet, 1) << @intCast(board.markPlane(.eight));
     try std.testing.expectEqual(eight, engine.state.board.marksAt(1, 1));
@@ -1866,8 +1846,8 @@ test "every status message reads as a sentence, including formatted ones" {
         NEW_GAME_STARTED_MSG,               WIN_STATUS_MSG,                   IMPORTED_MSG,
         PASTED_MSG,                         CONFLICT_MSG,                     hint_command.no_solution_msg,
         hint_command.load_no_solution_msg,  hint_command.puzzle_complete_msg, export_flow.COPIED_MSG,
-        startup_policy.IDLE_STARTUP_STATUS, file_policy.WRITE_CANCELLED_MSG,  file_policy.SAVE_WHILE_AUTO_SAVE_MSG,
-        UNDID_SOLVE_MSG,                    REDID_SOLVE_MSG,
+        startup_policy.IDLE_STARTUP_STATUS, file_policy.WRITE_CANCELLED_MSG,  UNDID_SOLVE_MSG,
+        REDID_SOLVE_MSG,
     }) |msg| try sentence.expectSentence(msg);
     var buf: [128]u8 = undefined;
     try sentence.expectSentence(try std.fmt.bufPrint(&buf, OPENED_FMT, .{"game.sud"}));
@@ -2004,12 +1984,12 @@ test "each board-changing command says what it did, and a new game speaks too" {
     var text_buf: [128]u8 = undefined;
 
     // A mark on, then off: the toggle says which way it went.
-    const marked = execTest(&engine, .{ .pencil = .{ .row = 0, .col = 1, .digit = .eight } });
+    const marked = marks.toggleMark(&engine, 0, 1, .eight);
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&text_buf, MARKED_FMT, .{ 8, labelOf(&label_buf, 0, 1) }),
         marked.ok.msg.?,
     );
-    const unmarked = execTest(&engine, .{ .pencil = .{ .row = 0, .col = 1, .digit = .eight } });
+    const unmarked = marks.toggleMark(&engine, 0, 1, .eight);
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&text_buf, MARK_REMOVED_FMT, .{ 8, labelOf(&label_buf, 0, 1) }),
         unmarked.ok.msg.?,

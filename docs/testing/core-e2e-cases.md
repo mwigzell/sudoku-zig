@@ -256,13 +256,13 @@ line.
 
 ```
 fill A3 7
-new <puzzle>
+m → New → Medium → Continue → Replace
 quit
 ```
 
-`fill` makes a move so there is history to clear; `new` with an explicit puzzle replaces the board.
-The story is the explicit puzzle becomes the board and history is emptied. The assertion is the
-board equals the given puzzle and history is empty.
+`fill` makes a move so there is history to clear; New from the menu replaces the board.
+The story is the generated puzzle becomes the board and history is emptied. The assertion is the
+board equals the medium fixture and history is empty.
 
 ### `given_a_game_when_new_without_puzzle_then_generates_at_difficulty`
 

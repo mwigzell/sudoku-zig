@@ -125,7 +125,7 @@ const STEP_DESCRIBERS = {
     Object.assign(event, { type: step.type, title: step.title, text: step.text, buttons: step.buttons, dismiss: step.dismiss }),
   describeGeneratedReady: (event, step) => Object.assign(event, { enabled: step.enabled }),
   describeShowGame: (event, step) =>
-    Object.assign(event, { status: baseNamesIn(step.text) || null, file: baseName(step.file ?? null), loaded: step.loaded ? true : null }),
+    Object.assign(event, { status: baseNamesIn(step.text) || null, loaded: step.loaded ? true : null }),
   describeResolveDefaultTarget: () => {},
   describeGenerateGame: (event, step) => Object.assign(event, { difficulty: step.difficulty }),
   describeForgetLocator: (event, step) => Object.assign(event, { delete: step.delete }),
@@ -714,7 +714,6 @@ function finalState(run, ui) {
     undo: legend.undo,
     redo: legend.redo,
     rewind: legend.rewind,
-    file: baseName(game.getCurrentTarget()?.locator ?? null),
     status: baseNamesIn(ui.statusEl.textContent) || null,
     // The page draws the selection and its region from the session's snapshot.
     selected: session.state.selected,
@@ -833,8 +832,6 @@ async function runScenario(scenario, platform) {
   }
 }
 
-const runsOn = (scenario, entry) => !scenario.not_on?.[entry] && scenario.skip?.entry !== entry;
-
 /** Step kinds each front end received, and the prompt types any of them showed. */
 const kindsSeen = { [NATIVE_ENTRY]: new Set(), [WEB]: new Set(), [ANDROID]: new Set() };
 const promptTypesSeen = new Set();
@@ -899,15 +896,10 @@ async function checkParity() {
 
   assert.ok(SCENARIOS.scenarios.length > 0);
   for (const scenario of SCENARIOS.scenarios) {
-    for (const [entry, reason] of Object.entries(scenario.not_on ?? {})) {
-      assert.ok([NATIVE_ENTRY, WEB, ANDROID].includes(entry), `${scenario.name}: not_on names unknown front end ${entry}`);
-      assert.ok(typeof reason === "string" && reason.length > 0, `${scenario.name}: not_on ${entry} gives no reason`);
-    }
-    const native = runsOn(scenario, NATIVE_ENTRY) ? nativeByName.get(scenario.name) : null;
-    if (runsOn(scenario, NATIVE_ENTRY)) assert.ok(native, `${scenario.name}: no native transcript; rerun the native tests`);
+    const native = nativeByName.get(scenario.name);
+    assert.ok(native, `${scenario.name}: no native transcript; rerun the native tests`);
     const ran = {};
     for (const platform of PLATFORMS) {
-      if (!runsOn(scenario, platform)) continue;
       try {
         ran[platform] = await runScenario(scenario, platform);
         noteKinds(platform, ran[platform]);
@@ -926,14 +918,8 @@ async function checkParity() {
   assert.deepEqual(failures, [], `parity: ${failures.length} front-end differences:\n${failures.join("\n")}`);
 
   for (const entry of [NATIVE_ENTRY, ...PLATFORMS]) {
-    const notReceived = SCENARIOS.steps_not_received?.[entry] ?? {};
     for (const kind of nativeRun().step_kinds) {
-      const reason = notReceived[kind];
-      if (reason === undefined) assert.ok(kindsSeen[entry].has(kind), `parity: no scenario issues the ${kind} step on ${entry}`);
-      else {
-        assert.ok(typeof reason === "string" && reason.length > 0, `parity: steps_not_received ${entry}.${kind} gives no reason`);
-        assert.ok(!kindsSeen[entry].has(kind), `parity: ${entry} receives ${kind}, which steps_not_received says it never does`);
-      }
+      assert.ok(kindsSeen[entry].has(kind), `parity: no scenario issues the ${kind} step on ${entry}`);
     }
   }
   for (const type of PROMPT_TYPES) assert.ok(promptTypesSeen.has(type), `parity: no scenario shows a ${type} prompt`);

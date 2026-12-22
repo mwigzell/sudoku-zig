@@ -14,7 +14,7 @@ pub const REPLACED_BY_MARK_FMT = "The {d} in {s} was replaced by a pencil mark."
 
 /// Toggle one mark. A given is refused; a player's digit in the cell is replaced by the mark.
 /// The toggle is one history step.
-pub fn execute(engine: *game_engine.GameEngine, data: command.PencilData) game_engine.Event {
+pub fn execute(engine: *game_engine.GameEngine, data: command.FillData) game_engine.Event {
     if (engine.state.board.isGiven(data.row, data.col)) return engine.errorEvent(game_engine.PUZZLE_CELL_MSG);
     const toggle: mutation_history.MarkToggle = .{
         .row = data.row,
@@ -106,6 +106,7 @@ fn appendMarkMsg(engine: *game_engine.GameEngine, comptime fmt: []const u8, args
 
 const config = @import("../config.zig");
 const puzzle_gen = @import("../puzzle_gen/mod.zig");
+const marks = @import("../../test/support/marks.zig");
 
 /// Default puzzle: A1 (0,0) is a given and C1 (0,2) is empty.
 const GIVEN_ROW: u4 = 0;
@@ -124,13 +125,13 @@ test "a mark toggles on and off in an empty cell, one history step each" {
     var engine = try testEngine();
     defer engine.deinit();
 
-    const on = engine.exec(.{ .pencil = .{ .row = EMPTY_ROW, .col = EMPTY_COL, .digit = .five } });
+    const on = marks.toggleMark(&engine, EMPTY_ROW, EMPTY_COL, .five);
     try std.testing.expect(on == .ok);
     try std.testing.expectEqual(markBit(.five), on.ok.board_view.marks(EMPTY_ROW, EMPTY_COL));
     try std.testing.expectEqual(cell.CellValue.zero, on.ok.board_view.get(EMPTY_ROW, EMPTY_COL));
     try std.testing.expectEqual(@as(usize, 1), engine.state.history.count());
 
-    const off = engine.exec(.{ .pencil = .{ .row = EMPTY_ROW, .col = EMPTY_COL, .digit = .five } });
+    const off = marks.toggleMark(&engine, EMPTY_ROW, EMPTY_COL, .five);
     try std.testing.expect(off == .ok);
     try std.testing.expectEqual(@as(board.MarkSet, 0), off.ok.board_view.marks(EMPTY_ROW, EMPTY_COL));
     try std.testing.expectEqual(@as(usize, 2), engine.state.history.count());
@@ -139,10 +140,10 @@ test "a mark toggles on and off in an empty cell, one history step each" {
 test "a mark that contradicts its row is allowed and flags no conflict" {
     var engine = try testEngine();
     defer engine.deinit();
-    const first = engine.exec(.{ .pencil = .{ .row = EMPTY_ROW, .col = EMPTY_COL, .digit = .five } });
+    const first = marks.toggleMark(&engine, EMPTY_ROW, EMPTY_COL, .five);
     const row_given = first.ok.board_view.get(GIVEN_ROW, GIVEN_COL);
 
-    const ev = engine.exec(.{ .pencil = .{ .row = EMPTY_ROW, .col = EMPTY_COL, .digit = row_given } });
+    const ev = marks.toggleMark(&engine, EMPTY_ROW, EMPTY_COL, row_given);
     try std.testing.expect(ev == .ok);
     try std.testing.expectEqual(markBit(.five) | markBit(row_given), ev.ok.board_view.marks(EMPTY_ROW, EMPTY_COL));
     try std.testing.expect(!ev.ok.board_view.isConflictingRowCol(EMPTY_ROW, EMPTY_COL));
@@ -153,7 +154,7 @@ test "a mark on a given is refused and records nothing" {
     var engine = try testEngine();
     defer engine.deinit();
 
-    const ev = engine.exec(.{ .pencil = .{ .row = GIVEN_ROW, .col = GIVEN_COL, .digit = .five } });
+    const ev = marks.toggleMark(&engine, GIVEN_ROW, GIVEN_COL, .five);
     try std.testing.expectEqualStrings(game_engine.PUZZLE_CELL_MSG, ev.error_msg);
     try std.testing.expectEqual(@as(board.MarkSet, 0), engine.state.board.marksAt(GIVEN_ROW, GIVEN_COL));
     try std.testing.expectEqual(@as(usize, 0), engine.state.history.count());
@@ -164,7 +165,7 @@ test "a mark on a player's digit replaces it, says so, and Undo puts the digit b
     defer engine.deinit();
     _ = engine.exec(.{ .fill = .{ .row = EMPTY_ROW, .col = EMPTY_COL, .digit = .seven } });
 
-    const ev = engine.exec(.{ .pencil = .{ .row = EMPTY_ROW, .col = EMPTY_COL, .digit = .five } });
+    const ev = marks.toggleMark(&engine, EMPTY_ROW, EMPTY_COL, .five);
     try std.testing.expect(ev == .ok);
     try std.testing.expectEqual(cell.CellValue.zero, ev.ok.board_view.get(EMPTY_ROW, EMPTY_COL));
     try std.testing.expectEqual(markBit(.five), ev.ok.board_view.marks(EMPTY_ROW, EMPTY_COL));
@@ -193,7 +194,7 @@ test "a mark on a player's digit replaces it, says so, and Undo puts the digit b
 test "Undo and Redo of a mark on an empty cell remove and restore it" {
     var engine = try testEngine();
     defer engine.deinit();
-    _ = engine.exec(.{ .pencil = .{ .row = EMPTY_ROW, .col = EMPTY_COL, .digit = .three } });
+    _ = marks.toggleMark(&engine, EMPTY_ROW, EMPTY_COL, .three);
 
     _ = engine.exec(.{ .undo = {} });
     try std.testing.expectEqual(@as(board.MarkSet, 0), engine.state.board.marksAt(EMPTY_ROW, EMPTY_COL));
@@ -227,7 +228,7 @@ test "marks are visible with the setting on, in Pencil, or right after a mark, i
     defer engine.deinit();
     try std.testing.expect(!engine.marksVisible());
 
-    _ = engine.exec(.{ .pencil = .{ .row = EMPTY_ROW, .col = EMPTY_COL, .digit = .two } });
+    _ = marks.toggleMark(&engine, EMPTY_ROW, EMPTY_COL, .two);
     try std.testing.expect(engine.marksVisible());
     _ = engine.exec(.{ .fill = .{ .row = 1, .col = 1, .digit = .two } });
     try std.testing.expect(!engine.marksVisible());
@@ -269,13 +270,13 @@ test "a mark, its undo and its redo each say what they did" {
     var want_buf: [64]u8 = undefined;
     const label = board.formatCellLabel(&label_buf, EMPTY_ROW, EMPTY_COL);
 
-    const on = engine.exec(.{ .pencil = .{ .row = EMPTY_ROW, .col = EMPTY_COL, .digit = .three } });
+    const on = marks.toggleMark(&engine, EMPTY_ROW, EMPTY_COL, .three);
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&want_buf, game_engine.MARKED_FMT, .{ 3, label }),
         on.ok.msg.?,
     );
 
-    const off = engine.exec(.{ .pencil = .{ .row = EMPTY_ROW, .col = EMPTY_COL, .digit = .three } });
+    const off = marks.toggleMark(&engine, EMPTY_ROW, EMPTY_COL, .three);
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&want_buf, game_engine.MARK_REMOVED_FMT, .{ 3, label }),
         off.ok.msg.?,

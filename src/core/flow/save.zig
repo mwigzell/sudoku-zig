@@ -54,7 +54,6 @@ pub const SaveFlow = struct {
     write_step: WriteStep,
     text_buf: [MAX_NAME_LEN + 128]u8 = undefined,
     phase: Phase = .start,
-    refused: bool = false,
     /// The save settings this write obeys.
     policy: SavePolicy = SavePolicy.off,
     /// Report the outcome in core's words: a new game's write does, a move's autosave does not.
@@ -81,14 +80,12 @@ pub const SaveFlow = struct {
     }
 
     /// The Save or Save As the player asked for, to `path`, else the current file, else the
-    /// platform's default target. A manual Save while autosave is on is refused, since every
-    /// change is already written.
+    /// platform's default target.
     pub fn forCommand(session: *FileSession, intent: file_policy.WriteIntent, path: ?[]const u8, policy: SavePolicy) SaveFlow {
         var flow = SaveFlow{
             .session = session,
             .intent = intent,
             .write_step = writeStepFor(intent),
-            .refused = intent == .save and policy.auto_save,
             .policy = policy,
         };
         if (path) |typed| {
@@ -125,12 +122,10 @@ pub const SaveFlow = struct {
         switch (self.phase) {
             .start => {
                 if (input != .start) return self.fail(step_mod.UNEXPECTED_INPUT_MSG);
-                if (self.refused) return self.finish(.{ .show_status = file_policy.SAVE_WHILE_AUTO_SAVE_MSG });
                 return self.write(false);
             },
             .naming => {
                 if (input == .start) {
-                    if (self.refused) return self.finish(.{ .show_status = file_policy.SAVE_WHILE_AUTO_SAVE_MSG });
                     return .resolve_default_target;
                 }
                 const resolved = switch (input) {
@@ -312,13 +307,6 @@ test "each intent issues its own write step" {
     try testing.expectEqualStrings("b.sud", autosave.next(.start).autosave.target.locator);
 }
 
-test "a manual save while autosave is on writes nothing and says why" {
-    var session = FileSession{};
-    var flow = SaveFlow.forCommand(&session, .save, "game.sud", AUTO_ON);
-    try testing.expectEqualStrings(file_policy.SAVE_WHILE_AUTO_SAVE_MSG, flow.next(.start).show_status);
-    try testing.expect(session.saveHandle() == null);
-}
-
 test "save as while autosave is on still writes" {
     var session = FileSession{};
     var flow = SaveFlow.forCommand(&session, .save_as, "game.sud", AUTO_ON);
@@ -349,12 +337,6 @@ test "a write the platform keeps off the session names the file in the status an
     try testing.expectEqualStrings(expected, end.show_status);
     try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
     try testing.expectEqual(file_policy.WriteContext.continuation, session.write_context);
-}
-
-test "a refused save does not ask for a target" {
-    var session = FileSession{};
-    var flow = SaveFlow.forCommand(&session, .save, null, AUTO_ON);
-    try testing.expectEqualStrings(file_policy.SAVE_WHILE_AUTO_SAVE_MSG, flow.next(.start).show_status);
 }
 
 test "save onto an existing file while detached asks, then replaces it" {

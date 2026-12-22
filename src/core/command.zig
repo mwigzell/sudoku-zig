@@ -9,8 +9,6 @@ const config_table = @import("config_table.zig");
 
 pub const FillData = struct { row: u4, col: u4, digit: cell_module.CellValue };
 pub const ClearData = struct { row: u4, col: u4 };
-/// Toggle the pencil mark for `digit` (1..9) in (row, col).
-pub const PencilData = struct { row: u4, col: u4, digit: cell_module.CellValue };
 /// Select the cell at (row, col).
 pub const SelectData = struct { row: u4, col: u4 };
 pub const HintData = struct {
@@ -26,8 +24,8 @@ pub const PressData = struct {
 pub const SaveData = struct { path: ?[]const u8 };
 
 pub const OpenData = struct { path: ?[]const u8 };
-/// New game: `puzzle` skips generation; `difficulty` (default: the configured one) becomes the game's difficulty.
-pub const NewData = struct { puzzle: ?[]const u8 = null, difficulty: ?config.Difficulty = null };
+/// New game: `difficulty` (default: the configured one) becomes the game's difficulty.
+pub const NewData = struct { difficulty: ?config.Difficulty = null };
 pub const ImportData = struct { path: ?[]const u8 };
 pub const ExportData = struct { path: ?[]const u8 };
 pub const PasteData = struct { line: ?[]const u8 };
@@ -42,7 +40,6 @@ pub const CommandTag = enum {
     bookmark,
     /// Undo back to the bookmark in one step.
     rewind,
-    menu,
     save,
     open,
     import,
@@ -56,8 +53,6 @@ pub const CommandTag = enum {
     set_config,
     /// Android Back at the main screen: asks to save when the game is unsaved, then ends.
     save_guard,
-    settings,
-    pencil,
     toggle_pencil_mode,
     select,
     deselect,
@@ -76,7 +71,6 @@ pub const Command = union(CommandTag) {
     redo: void,
     bookmark: void,
     rewind: void,
-    menu: void,
     save: SaveData,
     open: OpenData,
     import: ImportData,
@@ -91,8 +85,6 @@ pub const Command = union(CommandTag) {
     set_config: config_table.Change,
     /// Android Back at the main screen; a meta command with no name, key or typed form.
     save_guard: void,
-    settings: void,
-    pencil: PencilData,
     toggle_pencil_mode: void,
     select: SelectData,
     deselect: void,
@@ -100,22 +92,29 @@ pub const Command = union(CommandTag) {
     press: PressData,
 };
 
-pub const ParseResultTag = enum { valid, error_msg };
+pub const ParseResultTag = enum { valid, error_msg, menu };
 
-/// Result of parsing one line.
+/// Result of reading one terminal line.
 pub const ParseCommandResult = union(ParseResultTag) {
     valid: Command,
     error_msg: []const u8,
+    /// The player opened the Menu and backed out without a pick: the shell shows the game again.
+    /// Terminal-only; it never becomes a core command.
+    menu: void,
 };
 
 // ---------------------------------------------------------------------------
 // Comptime command registration table
 // ---------------------------------------------------------------------------
 
+/// One typed word. `tag` is null for a word that never becomes a core command (the terminal's Menu).
 pub const CommandTableEntry = struct {
-    tag: CommandTag,
+    tag: ?CommandTag,
     name: []const u8,
 };
+
+/// The typed word that opens the terminal Menu.
+pub const MENU_NAME = "Menu";
 
 /// Main-line terminal legend and prefix dispatch.
 pub const Commands = &[_]CommandTableEntry{
@@ -125,8 +124,8 @@ pub const Commands = &[_]CommandTableEntry{
     .{ .tag = .quit, .name = "Quit" },
     .{ .tag = .undo, .name = "Undo" },
     .{ .tag = .redo, .name = "Redo" },
-    .{ .tag = .menu, .name = "Menu" },
-    .{ .tag = .pencil, .name = "Pencil" },
+    .{ .tag = null, .name = MENU_NAME },
+    .{ .tag = .toggle_pencil_mode, .name = "Pencil" },
     // Both are always dispatchable; the legend line lists Rewind only when it can act.
     .{ .tag = .bookmark, .name = "Bookmark" },
     .{ .tag = .rewind, .name = "Rewind" },
@@ -180,9 +179,9 @@ pub const ExportFileResult = SaveFileResult;
 
 const std = @import("std");
 
-test "CommandTag enum has 27 variants" {
+test "CommandTag enum has 24 variants" {
     const info = @typeInfo(CommandTag).@"enum";
-    try std.testing.expectEqual(@as(usize, 27), info.field_names.len);
+    try std.testing.expectEqual(@as(usize, 24), info.field_names.len);
 }
 
 test "getName returns correct display name for each tag" {
@@ -193,7 +192,6 @@ test "getName returns correct display name for each tag" {
     try std.testing.expectEqualStrings("Redo", getName(.redo));
     try std.testing.expectEqualStrings("Bookmark", getName(.bookmark));
     try std.testing.expectEqualStrings("Rewind", getName(.rewind));
-    try std.testing.expectEqualStrings("Menu", getName(.menu));
     try std.testing.expectEqualStrings("Save", getName(.save));
     try std.testing.expectEqualStrings("Open", getName(.open));
     try std.testing.expectEqualStrings("Import", getName(.import));
@@ -207,18 +205,17 @@ test "getName returns correct display name for each tag" {
 
 test "comptime invariant: CommandTag covers terminal line plus session and config commands" {
     const enum_field_count = @typeInfo(CommandTag).@"enum".field_names.len;
-    // Commands + SessionCommands + set_config, save_guard, settings, Pencil, select/deselect and press cover all CommandTag variants.
-    try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len + 7);
+    // Commands (less the tagless Menu word) + SessionCommands + set_config, save_guard, select/deselect and press cover all CommandTag variants.
+    try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len + 4);
 }
 
 test "comptime invariant: Bookmark and Rewind are main-line terminal commands" {
     var has_bookmark = false;
     var has_rewind = false;
-    for (Commands) |entry| switch (entry.tag) {
-        .bookmark => has_bookmark = true,
-        .rewind => has_rewind = true,
-        else => {},
-    };
+    for (Commands) |entry| {
+        if (entry.tag == .bookmark) has_bookmark = true;
+        if (entry.tag == .rewind) has_rewind = true;
+    }
     try std.testing.expect(has_bookmark);
     try std.testing.expect(has_rewind);
 }

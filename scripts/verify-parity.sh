@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Cross-entry parity drift check: every scenario in the shared file runs on native, web and Android
-# unless `not_on` gives the reason a front end cannot reach it, is listed in the parity matrix, and any
-# front end it skips names the gap and an open issue. Also every core step kind has a step-runner case.
+# Cross-entry parity drift check: every scenario in the shared file runs on every front end's runner,
+# is listed in the parity matrix, and carries no exemption. Runners are discovered (any source file that
+# loads the fixture), not named. Also every core step kind has a step-runner case.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 SCENARIOS="src/test/fixtures/parity_scenarios.json"
-NATIVE_RUNNER="src/test/parity/native.zig"
-WEB_RUNNER="src/wasm/flows/parity.test.mjs"
+FIXTURE_REF="test/fixtures/parity_scenarios.json"
 WASM_SUITES="src/wasm"
 MATRIX="docs/parity-matrix.md"
 
@@ -24,21 +23,31 @@ violation() {
   FAIL=1
 }
 
-for f in "$SCENARIOS" "$NATIVE_RUNNER" "$WEB_RUNNER" "$MATRIX"; do
+for f in "$SCENARIOS" "$MATRIX"; do
   [[ -f "$f" ]] || violation "missing $f"
 done
 [[ $FAIL -eq 0 ]] || { echo "✗ parity drift check failed" >&2; exit 1; }
 
-grep -q "test/fixtures/parity_scenarios.json" "$NATIVE_RUNNER" || violation "$NATIVE_RUNNER does not load $SCENARIOS"
-grep -q "test/fixtures/parity_scenarios.json" "$WEB_RUNNER" || violation "$WEB_RUNNER does not load $SCENARIOS"
-grep -q '^test "parity scenarios: ' "$NATIVE_RUNNER" || violation "$NATIVE_RUNNER has no parity scenarios test"
-# The glue step discovers every suite under WASM_SUITES, so the runner is named only by that folder.
-[[ "$WEB_RUNNER" == "$WASM_SUITES/"* ]] || violation "$WEB_RUNNER is outside the discovered suites"
-grep -q "\"--test\", \"$WASM_SUITES/\"" build.zig || violation "$WEB_RUNNER is not run by the glue discovery step"
+# A runner is any source file under src/ that loads the fixture; none is named here.
+mapfile -t RUNNERS < <(grep -rl --include='*.zig' --include='*.mjs' --include='*.js' --include='*.java' "$FIXTURE_REF" src | sort)
+[[ ${#RUNNERS[@]} -gt 0 ]] || violation "no parity runner loads $SCENARIOS"
 
-# Inside a declared window both runners stop before comparing arms, and they say why: a runner that
-# ignored the window would fail on the arm still to migrate, and one that stopped silently hides it.
-for runner in "$NATIVE_RUNNER" "$WEB_RUNNER"; do
+for runner in "${RUNNERS[@]}"; do
+  case "$runner" in
+    *.zig)
+      grep -q '^test "parity scenarios: ' "$runner" || violation "$runner has no parity scenarios test"
+      ;;
+    *.test.mjs)
+      # The glue step discovers every suite under WASM_SUITES, so the runner is named only by that folder.
+      [[ "$runner" == "$WASM_SUITES/"* ]] || violation "$runner is outside the discovered suites"
+      grep -q "\"--test\", \"$WASM_SUITES/\"" build.zig || violation "$runner is not run by the glue discovery step"
+      ;;
+    *)
+      violation "$runner loads $SCENARIOS but this check does not know how that kind of runner is run"
+      ;;
+  esac
+  # Inside a declared window every runner stops before comparing arms, and says why: a runner that
+  # ignored the window would fail on the arm still to migrate, and one that stopped silently hides it.
   grep -q "SUDOKU_PARITY_OFF" "$runner" || violation "$runner ignores SUDOKU_PARITY_OFF, so a declared window cannot skip it"
   grep -q "expected: parity off" "$runner" || violation "$runner skips without logging 'expected: parity off (#N)'"
 done
@@ -52,24 +61,10 @@ dupes="$(jq -r '.scenarios[].name' "$SCENARIOS" | sort | uniq -d)"
 while IFS= read -r name; do
   grep -q "\`$name\`" "$MATRIX" || violation "scenario $name is not listed in $MATRIX"
 done < <(jq -r '.scenarios[].name' "$SCENARIOS")
-
-while IFS=$'\t' read -r name entry gap issue; do
-  [[ -z "$name" ]] && continue
-  [[ "$entry" =~ ^(native|web|android)$ ]] || violation "scenario $name skips unknown front end '$entry'"
-  [[ -n "$gap" && "$gap" != "null" ]] || violation "scenario $name skips $entry without naming the gap"
-  if [[ ! "$issue" =~ ^[0-9]+$ ]]; then
-    violation "scenario $name skips $entry without an issue number"
-    continue
-  fi
-  state="$(gh issue view "$issue" --json state -q .state 2>/dev/null || echo UNKNOWN)"
-  [[ "$state" == "OPEN" ]] || violation "scenario $name skips $entry under issue #$issue, which is $state (must be open)"
-done < <(jq -r '.scenarios[] | select(.skip != null) | [.name, .skip.entry, (.skip.gap // ""), (.skip.issue // "" | tostring)] | @tsv' "$SCENARIOS")
-
-while IFS=$'\t' read -r name entry reason; do
-  [[ -z "$name" ]] && continue
-  [[ "$entry" =~ ^(native|web|android)$ ]] || violation "scenario $name is not_on unknown front end '$entry'"
-  [[ -n "$reason" ]] || violation "scenario $name is not_on $entry without a reason"
-done < <(jq -r '.scenarios[] | select(.not_on != null) | .name as $n | .not_on | to_entries[] | [$n, .key, .value] | @tsv' "$SCENARIOS")
+# No exemption exists: a fixture key that is not a known field fails the runners, and the check below.
+if jq -e '[.. | objects | select(has("not_on") or has("skip") or has("steps_not_received"))] | length > 0' "$SCENARIOS" >/dev/null; then
+  violation "$SCENARIOS carries an exemption (not_on, skip or steps_not_received)"
+fi
 
 STEP_ZIG="src/core/flow/step.zig"
 STEP_HANDLER_ZIG="src/core/flow/step_handler.zig"
@@ -85,4 +80,4 @@ if [[ $FAIL -ne 0 ]]; then
   echo "✗ parity drift check failed — see $MATRIX" >&2
   exit 1
 fi
-echo "✓ parity: $(jq '.scenarios | length' "$SCENARIOS") scenario(s) on native, web and Android"
+echo "✓ parity: $(jq '.scenarios | length' "$SCENARIOS") scenario(s) on ${#RUNNERS[@]} runner(s)"

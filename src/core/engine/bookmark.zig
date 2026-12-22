@@ -52,6 +52,7 @@ const board_mod = @import("../board/board.zig");
 const cell_mod = @import("../board/cell.zig");
 const config = @import("../config.zig");
 const puzzle_gen = @import("../puzzle_gen/mod.zig");
+const mark_helper = @import("../../test/support/marks.zig");
 
 fn initEngine() !game_engine.GameEngine {
     return game_engine.GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
@@ -119,7 +120,7 @@ test "rewind undoes back to the bookmark in one step and leaves Redo one move at
 test "rewind puts back the pencil marks the undone moves cleared" {
     var engine = try initEngine();
     defer engine.deinit();
-    _ = engine.exec(.{ .pencil = .{ .row = 0, .col = 3, .digit = .seven } });
+    _ = mark_helper.toggleMark(&engine, 0, 3, .seven);
     const marked = engine.state.board.marksAt(0, 3);
     try std.testing.expect(marked != 0);
     _ = set(&engine);
