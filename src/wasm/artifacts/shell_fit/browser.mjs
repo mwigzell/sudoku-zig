@@ -330,15 +330,42 @@ export async function evaluate(cdp, expression) {
   return result.result.value;
 }
 
+/** Id of the script that scales the root font on every new document, or null when none is installed. */
+let fontScaleScriptId = null;
+
+/**
+ * Scale the root font of every document the page loads next, replacing any earlier scale.
+ * @param {Cdp} cdp client
+ * @param {number} scale 1 leaves the page alone; 1.3 is Android's largest font size
+ */
+async function applyFontScale(cdp, scale) {
+  if (fontScaleScriptId !== null) {
+    await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: fontScaleScriptId });
+    fontScaleScriptId = null;
+  }
+  if (scale === 1) return;
+  // A root font percentage moves every rem, as the system font size does in the Android WebView.
+  const rule = `html { font-size: ${scale * 100}%; }`;
+  const source = `document.addEventListener("DOMContentLoaded", () => {
+    const style = document.createElement("style");
+    style.textContent = ${JSON.stringify(rule)};
+    document.head.append(style);
+  });`;
+  const added = await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source });
+  fontScaleScriptId = added.identifier;
+}
+
 /**
  * Load the shell at one viewport and wait until the grid has rendered.
  * @param {Cdp} cdp client
  * @param {string} url page URL
- * @param {{ width: number, height: number, label: string }} viewport target viewport in CSS pixels
+ * @param {{ width: number, height: number, label: string, fontScale?: number }} viewport target viewport in CSS
+ *   pixels; `fontScale` stands in for Android's font size setting by scaling the root font before the page boots
  */
 export async function openShell(cdp, url, viewport) {
   await cdp.send("Page.enable");
   await cdp.send("Runtime.enable");
+  await applyFontScale(cdp, viewport.fontScale ?? 1);
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: viewport.width,
     height: viewport.height,

@@ -1014,6 +1014,8 @@
       width: var(--board-size);
       /* The floor is enforced here, in CSS: below it the window edge moves in, not the board. */
       min-width: var(--board-floor);
+      /* aspect-ratio's automatic minimum is the content height: large digits would stretch the frame past square. */
+      min-height: 0;
       /* Sized by the slot's measurement, never grown by the flex line. */
       flex: none;
       aspect-ratio: 1;

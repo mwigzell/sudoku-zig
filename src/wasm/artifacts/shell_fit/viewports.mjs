@@ -12,13 +12,17 @@ export const PLATFORM_ROWS = [
   { id: "gate-share", label: "Share Me" },
 ];
 
+/** Android's largest font size setting as a share of the default; the gate scales the root font by it. */
+export const ANDROID_LARGEST_FONT_SCALE = 1.3;
+
 /** Viewports the shell must fit, in CSS pixels. `bands` (portrait only) is what the F bands must be: the cap when the
- *  window has room for it, some (non-zero, under the cap) when it has less, none when it has none. `device` is the Agent_API_30 emulator's page: 720x1280 at dpr 2,
+ *  window has room for it, some (non-zero, under the cap) when it has less, none when it has none. `fontScale` scales the root font. `device` is the Agent_API_30 emulator's page: 720x1280 at dpr 2,
  *  less 24px for the status bar and 48px for the navigation bar. */
 export const VIEWPORTS = [
   { width: 360, height: 720, label: "smallest supported", bands: "cap" },
   { width: 393, height: 560, label: "small phone", bands: "none" },
   { width: 360, height: 568, label: "device", bands: "none" },
+  { width: 360, height: 568, label: "device, largest Android font size", bands: "none", fontScale: ANDROID_LARGEST_FONT_SCALE },
   { width: 360, height: 590, label: "just under 600" },
   { width: 393, height: 700, label: "tall phone", bands: "cap" },
   { width: 600, height: 900, label: "small tablet", bands: "some" },
