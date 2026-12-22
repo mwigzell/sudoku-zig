@@ -379,30 +379,21 @@ export fn flowFail(reason_ptr: u32, reason_len: u32) callconv(.c) u32 {
     return returnUnexpected(outBuffer());
 }
 
-/// The file a read reports: nothing when the platform names none (a paste), else its wire JSON.
-fn parseReadFile(arena: std.mem.Allocator, json: ?[]const u8) !boundary.ReadFileNames {
-    const text = json orelse return .{ .target = null, .name = null };
-    return try boundary.parseReadFile(arena, text);
-}
-
 /// Answer a reading step (`open`, `import_puzzle`, `restore`, `paste_puzzle`) with what was
-/// read and, for a chosen file, its target as JSON; returns the next step JSON.
-export fn flowRead(in_ptr: u32, in_len: u32, target_ptr: u32, target_len: u32) callconv(.c) u32 {
+/// read and its tagged source as JSON (`boundary.parseReadSource`); returns the next step JSON.
+export fn flowRead(in_ptr: u32, in_len: u32, source_ptr: u32, source_len: u32) callconv(.c) u32 {
     const out = outBuffer();
     if (!have_flow) return returnUnexpected(out);
     const bytes = if (in_len == 0) "" else @as([*]const u8, @ptrFromInt(in_ptr))[0..in_len];
+    const source_bytes: [*]const u8 = @ptrFromInt(source_ptr);
+    const source_json = source_bytes[0..source_len];
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
-    var target_json: ?[]const u8 = null;
-    if (target_len > 0) {
-        const target_bytes: [*]const u8 = @ptrFromInt(target_ptr);
-        target_json = target_bytes[0..target_len];
-    }
-    const named = parseReadFile(arena.allocator(), target_json) catch |err| {
-        log.err("unreadable read target ({s}): {s}", .{ @errorName(err), target_json.? });
+    const source = boundary.parseReadSource(arena.allocator(), source_json) catch |err| {
+        log.err("unreadable read source ({s}): {s}", .{ @errorName(err), source_json });
         return returnUnexpected(out);
     };
-    const file: flow.step.ReadFile = .{ .bytes = bytes, .target = named.target, .name = named.name };
+    const file: flow.step.ReadFile = .{ .bytes = bytes, .source = source };
     return returnStep(out, active_flow.next(.{ .read = .{ .file = file } }));
 }
 

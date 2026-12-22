@@ -1,10 +1,11 @@
 // file_menu.test.mjs — File menu session contract on the browser's step handlers.
 
 import assert from "node:assert/strict";
+import * as saveHandle from "../save_handle.js";
 import * as fileMenu from "./file_menu.js";
 import * as sessionMod from "../flows/session.js";
 import * as webSteps from "../flows/web_steps.js";
-import { asFake, PUZZLE_LINE, noPromptDialog, promptDialogStub, hostFetch, loadGame, moveWithAutosave, openAs, postedCurrentFile, startNewGame, withCoreFlow, coreText, configTable, fakeElement, fillText } from "../test_support.mjs";
+import { asFake, plainRead, PUZZLE_LINE, noPromptDialog, promptDialogStub, hostFetch, loadGame, moveWithAutosave, openAs, postedCurrentFile, startNewGame, withCoreFlow, coreText, configTable, fakeElement, fillText } from "../test_support.mjs";
 import * as settings from "./settings.js";
 import * as menuBar from "./menu_bar.js";
 
@@ -212,7 +213,7 @@ for (const autoSave of [false, true]) {
   globalThis.document = asFake({ getElementById: (id) => (id === sessionMod.CURRENT_FILE_DESKTOP_ID ? label : null) });
   wireFile({ import: importBtn }, game, session, {
     fetchFn: hostFetch().fetchFn,
-    pick: async () => ({ ok: true, name: "puzzle.txt", bytes: new TextEncoder().encode(PUZZLE_LINE) }),
+    pick: async () => ({ ok: true, bytes: new TextEncoder().encode(PUZZLE_LINE), source: saveHandle.named("puzzle.txt") }),
   });
   await importBtn.click();
   globalThis.document = prevDocument;
@@ -274,7 +275,7 @@ for (const autoSave of [false, true]) {
     promptDialog: prompts,
     pick: async (opts) => {
       assert.equal(opts.accept, ".txt,text/plain", "puzzle picker targets text files");
-      return { ok: true, name: "puzzle.txt", bytes: new TextEncoder().encode(PUZZLE_LINE) };
+      return { ok: true, bytes: new TextEncoder().encode(PUZZLE_LINE), source: saveHandle.named("puzzle.txt") };
     },
   });
   await importBtn.click();
@@ -294,7 +295,7 @@ for (const autoSave of [false, true]) {
   const importBtn = makeBtn();
   wireFile({ import: importBtn }, game, session, {
     promptDialog: prompts,
-    pick: async () => ({ ok: true, name: "bad.txt", bytes: new TextEncoder().encode("oops") }),
+    pick: async () => ({ ok: true, bytes: new TextEncoder().encode("oops"), source: saveHandle.named("bad.txt") }),
   });
   await importBtn.click();
   assert.equal(prompts.shown.length, 1, "error modal opens on invalid import");
@@ -310,7 +311,7 @@ for (const autoSave of [false, true]) {
   const session = { legend: { open: true }, state: { cells: [] } };
   const openBtn = makeBtn();
   wireFile({ open: openBtn }, game, session, {
-    pick: async () => ({ ok: true, name: "picked.sud", bytes: source.toSaveFormat().bytes }),
+    pick: async () => ({ ok: true, bytes: source.toSaveFormat().bytes, source: saveHandle.named("picked.sud") }),
   });
   await openBtn.click();
   assert.equal(session.state.cells[0].value, 5);
@@ -342,7 +343,7 @@ for (const autoSave of [false, true]) {
   let saved = null;
   const game = {
     toPuzzle() {
-      return { ok: true, bytes: lineBytes };
+      return plainRead(lineBytes);
     },
   };
   const exportBtn = makeBtn();
@@ -369,7 +370,7 @@ for (const autoSave of [false, true]) {
   };
   const game = {
     toPuzzle() {
-      return { ok: true, bytes: new TextEncoder().encode("x".repeat(81)) };
+      return plainRead(new TextEncoder().encode("x".repeat(81)));
     },
   };
   const prompts = promptDialogStub();
@@ -452,7 +453,7 @@ for (const autoSave of [false, true]) {
   const { steps } = wireFile(controls, game, session, {
     fetchFn: host.fetchFn,
     download: (bytes, name) => downloads.push(name),
-    pick: async () => ({ ok: true, name: "picked.sud", bytes: picked.shift() }),
+    pick: async () => ({ ok: true, bytes: picked.shift(), source: saveHandle.named("picked.sud") }),
     exportText: async (bytes, name) => {
       exported.push(name);
       return { ok: true, filename: name };

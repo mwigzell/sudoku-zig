@@ -271,9 +271,16 @@ export type WriteResult =
       error?: string;
     };
 
+/** Where a read came from, as core's `ReadSource` on the wire: a file the session adopts, a file only named
+ * (core labels the game and the current file stays), or bytes with no file behind them. */
+export type ReadSource =
+  | { kind: "adopted"; target: SaveHandle }
+  | { kind: "named"; name: string }
+  | { kind: "unlabelled" };
+
 /** Platform result of a reading step (`restore`, `open`, `import_puzzle`, `paste_puzzle`). */
 export type PickResult =
-  | { ok: true; bytes: Uint8Array; name?: string; target?: SaveHandle }
+  | { ok: true; bytes: Uint8Array; source: ReadSource }
   | { ok: false; cancelled?: boolean; error?: string };
 
 /** Platform result of a `persist_config` or `copy_puzzle` step. */

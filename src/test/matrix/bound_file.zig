@@ -97,7 +97,7 @@ test "Open keeps the reported kinds, and a Save then continues the file without 
         var open = command_mod.CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
         _ = open.next(.start);
         const reported = c.handle(DEFAULT_NAME);
-        const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .target = reported } };
+        const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .source = .{ .adopted = reported } } };
         _ = open.next(.{ .read = picked });
 
         const current = session.saveHandle().?;

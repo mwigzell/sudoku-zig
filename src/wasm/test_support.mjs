@@ -108,7 +108,7 @@ export function startNewGame(game, line = PUZZLE_LINE, difficulty = "easy") {
 
 /** Open saved-game `bytes` picked as `name` on a real wasm game; returns the `show_game` step. */
 export function openBytes(game, bytes, name = null, uri = null) {
-  return loadNow(game, { action: "open" }, () => game.flowRead(bytes, name ? { target: saveHandle.init(name, false, uri) } : null));
+  return loadNow(game, { action: "open" }, () => game.flowRead(bytes, name ? saveHandle.adopted(saveHandle.init(name, false, uri)) : saveHandle.unlabelled()));
 }
 
 /** Open the game's own bytes under `name` on a real wasm game, as File -> Open does. */
@@ -302,4 +302,9 @@ function makeRowEl() {
  */
 export function asFake(fake) {
   return /** @type {T} */ (fake);
+}
+
+/** A successful read of `bytes` with no file behind it (a paste, the host's copy), as a `PickResult`. */
+export function plainRead(bytes) {
+  return { ok: true, bytes, source: saveHandle.unlabelled() };
 }

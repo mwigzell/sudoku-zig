@@ -167,13 +167,21 @@ pub const Read = union(enum) {
     failed: []const u8,
 };
 
-/// What was read; `target` labels the game when it is a saved game, else null.
-/// `name` is for a file the platform keeps off the session: it names the file in the status
-/// and the current file stays as it is. It is read only when `target` is null.
+/// Which file a read came from, as one value: the cases cannot be combined.
+pub const ReadSource = union(enum) {
+    /// A saved game the session adopts as its current file.
+    adopted: SaveHandle,
+    /// A file the platform keeps off the session: the name labels it in the status and the
+    /// current file stays as it is.
+    named: []const u8,
+    /// Bytes with no file behind them (a paste, a plain read).
+    unlabelled,
+};
+
+/// What was read and where it came from.
 pub const ReadFile = struct {
     bytes: []const u8,
-    target: ?SaveHandle = null,
-    name: ?[]const u8 = null,
+    source: ReadSource = .unlabelled,
 };
 
 /// The current file to forget, and whether to delete it from disk too.

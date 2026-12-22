@@ -332,10 +332,11 @@ pub const CommandFlow = struct {
 
     /// An opened file is the current file when the platform reports a target; a bare name only labels it.
     fn openedLoad(file: step_mod.ReadFile) file_session_mod.Load {
-        if (file.target == null) {
-            if (file.name) |name| return .{ .open_unbound = name };
-        }
-        return .{ .open = file.target };
+        return switch (file.source) {
+            .adopted => |target| .{ .open = target },
+            .named => |name| .{ .open_unbound = name },
+            .unlabelled => .{ .open = null },
+        };
     }
 
     /// Replace the game from `data` and record the load, so later writes know whose file this is.
@@ -699,7 +700,7 @@ test "open asks for a game file, loads the pick and makes it the current file" {
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
     try testing.expect(flow.next(.start).open == null);
     const opened = SaveHandle.other("game.sud");
-    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .target = opened } };
+    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .source = .{ .adopted = opened } } };
     const shown = flow.next(.{ .read = picked }).show_game;
     try testing.expect(shown.loaded);
     try testing.expectEqualStrings("game.sud", shown.file.?.locator);
@@ -720,7 +721,7 @@ test "open of a file the platform keeps off the session names it in the status a
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
     _ = flow.next(.start);
-    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .name = "puzzle1.sud" } };
+    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .source = .{ .named = "puzzle1.sud" } } };
     const shown = flow.next(.{ .read = picked }).show_game;
     const opened = std.fmt.comptimePrint(game_engine.OPENED_FMT, .{"puzzle1.sud"});
     try testing.expect(std.mem.indexOf(u8, shown.frame.status.?, opened) != null);
@@ -740,7 +741,7 @@ test "open carrying a path asks the platform for that file and loads a name-only
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = incoming } });
     try testing.expectEqualStrings(incoming, flow.next(.start).open.?);
-    const read: step_mod.Read = .{ .file = .{ .bytes = saved, .name = "received.sud" } };
+    const read: step_mod.Read = .{ .file = .{ .bytes = saved, .source = .{ .named = "received.sud" } } };
     const shown = flow.next(.{ .read = read }).show_game;
     try testing.expect(shown.loaded);
     try testing.expect(shown.file == null);
@@ -759,7 +760,7 @@ test "open labels the game with the whole locator the platform reported" {
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
     _ = flow.next(.start);
     const reported = SaveHandle.other("/docs/game.sud");
-    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .target = reported } };
+    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .source = .{ .adopted = reported } } };
     const shown = flow.next(.{ .read = picked }).show_game;
     // Native reports a full path and its status has always named it whole.
     const opened = std.fmt.comptimePrint(game_engine.OPENED_FMT, .{"/docs/game.sud"});
@@ -778,7 +779,7 @@ test "open makes the file the current file with the kinds the platform reported"
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
     _ = flow.next(.start);
     const reported = SaveHandle.defaultFile("game.sud");
-    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .target = reported } };
+    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .source = .{ .adopted = reported } } };
     _ = flow.next(.{ .read = picked });
     const current = session.saveHandle().?;
     try testing.expectEqualStrings("game.sud", current.locator);
@@ -806,7 +807,7 @@ test "an import that is not a puzzle shows the error and keeps the board" {
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .import = .{ .path = null } });
     _ = flow.next(.start);
     const bad = SaveHandle.other("bad.txt");
-    const picked: step_mod.Read = .{ .file = .{ .bytes = "123", .target = bad } };
+    const picked: step_mod.Read = .{ .file = .{ .bytes = "123", .source = .{ .adopted = bad } } };
     try testing.expect(flow.next(.{ .read = picked }) == .prompt_message);
     try testing.expectEqualStrings(LOAD_ENDED_STATUS, flow.next(.{ .pressed = 0 }).show_status);
     try testing.expect(@import("../board/board.zig").equal(engine.state.board, before));
@@ -1120,7 +1121,7 @@ test "an import over a bound file unbinds it and writes the game to the default 
     var session = boundToMark();
     const picked: step_mod.Read = .{ .file = .{
         .bytes = puzzle_gen.PuzzleGen.medium(),
-        .target = SaveHandle.other("puzzle.txt"),
+        .source = .{ .adopted = SaveHandle.other("puzzle.txt") },
     } };
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .import = .{ .path = null } });
     try expectWrittenToDefault(&flow, &session, try loadThenAck(&flow, .{ .read = picked }));
@@ -1134,7 +1135,7 @@ test "a name-only open unbinds the old file and writes the game to the default f
     var session = boundToMark();
     const saved = try engine.toSaveFormat(testing.allocator);
     defer testing.allocator.free(saved);
-    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .name = "sudoku5.sud" } };
+    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .source = .{ .named = "sudoku5.sud" } } };
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
     try expectWrittenToDefault(&flow, &session, try loadThenAck(&flow, .{ .read = picked }));
 }
@@ -1147,7 +1148,8 @@ test "an open that reports its file binds it and writes nothing" {
     var session = boundToMark();
     const saved = try engine.toSaveFormat(testing.allocator);
     defer testing.allocator.free(saved);
-    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .target = SaveHandle.other("sudoku5.sud") } };
+    const target = SaveHandle.other("sudoku5.sud");
+    const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .source = .{ .adopted = target } } };
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .open = .{ .path = null } });
     try testing.expect(try loadThenAck(&flow, .{ .read = picked }) == .done);
     try testing.expectEqualStrings("sudoku5.sud", session.saveHandle().?.locator);

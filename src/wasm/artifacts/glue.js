@@ -283,15 +283,14 @@ export async function loadArtifact(wasmBytes) {
     /**
      * Answer a reading step with what was read and the file it came from; returns the next step.
      * @param {Uint8Array} bytes the file's bytes
-     * @param {{ target: import("../types").SaveHandle } | { name: string } | null} file `target` for a file the
-     *   session adopts, `name` for one it only names, null when the read names none
+     * @param {import("../types").ReadSource} source the file the read came from: adopted, only named, or none
      * @returns {import("../types").FlowStep}
      */
-    flowRead(bytes, file) {
+    flowRead(bytes, source) {
       writeBytes(memory, SCRATCH, bytes);
-      const targetBytes = new TextEncoder().encode(file ? JSON.stringify(file) : "");
-      writeBytes(memory, TARGET_SCRATCH, targetBytes);
-      return readJson(exports.flowRead(SCRATCH, bytes.length, TARGET_SCRATCH, targetBytes.length));
+      const sourceBytes = new TextEncoder().encode(JSON.stringify(source));
+      writeBytes(memory, TARGET_SCRATCH, sourceBytes);
+      return readJson(exports.flowRead(SCRATCH, bytes.length, TARGET_SCRATCH, sourceBytes.length));
     },
     get exports() {
       return exports;

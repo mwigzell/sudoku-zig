@@ -98,25 +98,13 @@ function outcomeInput(input, result) {
 }
 
 /**
- * The file a read reports: the handler's target (the session adopts it), else only the chosen
- * file's name (core labels the game with it and the current file stays); null when it names no file.
- * @param {import("../types").PickResult & { ok: true }} result
- * @returns {{ target: import("../types").SaveHandle } | { name: string } | null}
- */
-function readFile(result) {
-  if (result.target) return { target: result.target };
-  if (typeof result.name !== "string" || result.name.length === 0) return null;
-  return { name: result.name };
-}
-
-/**
  * Answer a reading step: bytes go to core through `flowRead`.
  * @param {GameApi} game
  * @param {import("../types").PickResult} result
  * @returns {FlowStep}
  */
 function readAnswer(game, result) {
-  if (result?.ok === true) return game.flowRead(result.bytes, readFile(result));
+  if (result?.ok === true) return game.flowRead(result.bytes, result.source);
   if (result?.cancelled === true) return game.flowNext({ input: INPUT_READ, ok: false, cancelled: true });
   return game.flowNext(failedInput(INPUT_READ, result));
 }

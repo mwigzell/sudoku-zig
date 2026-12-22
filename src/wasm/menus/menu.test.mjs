@@ -5,7 +5,7 @@ import * as board from "../board.js";
 import * as menu from "./menu.js";
 import * as menuBar from "./menu_bar.js";
 import * as webSteps from "../flows/web_steps.js";
-import { asFake, hostFetch, loadGame, postedCurrentFile, promptDialogStub, settleFlow, startNewGame, withCoreFlow, coreText, fillText } from "../test_support.mjs";
+import { asFake, plainRead, hostFetch, loadGame, postedCurrentFile, promptDialogStub, settleFlow, startNewGame, withCoreFlow, coreText, fillText } from "../test_support.mjs";
 
 
 /** @returns {HTMLButtonElement} */
@@ -273,7 +273,7 @@ assert.equal(menu.anyMenuOpen(asFake({ querySelectorAll: () => [] })), false);
   };
   const game = await withCoreFlow({
     toPuzzle() {
-      return { ok: true, bytes: new TextEncoder().encode(line) };
+      return plainRead(new TextEncoder().encode(line));
     },
   });
   const status = { textContent: "", className: "" };
@@ -300,7 +300,7 @@ assert.equal(menu.anyMenuOpen(asFake({ querySelectorAll: () => [] })), false);
   const prompts = promptDialogStub();
   const game = await withCoreFlow({
     toPuzzle() {
-      return { ok: true, bytes: new TextEncoder().encode("2".repeat(81)) };
+      return plainRead(new TextEncoder().encode("2".repeat(81)));
     },
   });
   const steps = webSteps.webSteps(game, asFake(session), {
@@ -350,7 +350,7 @@ assert.equal(menu.anyMenuOpen(asFake({ querySelectorAll: () => [] })), false);
   const lineBytes = new TextEncoder().encode("1".repeat(81));
   const game = await withCoreFlow({
     toPuzzle() {
-      return { ok: true, bytes: lineBytes };
+      return plainRead(lineBytes);
     },
   });
   menu.wireEditMenu(

@@ -338,23 +338,27 @@ const JsonSaveHandle = struct {
     }
 };
 
-/// The file a read reports, as `flowRead` receives it: a `target` the session adopts, or only a
-/// `name` for a file the page keeps off the session.
-pub const ReadFileNames = struct {
-    target: ?SaveHandle,
-    name: ?[]const u8,
-};
-
-const JsonReadFile = struct {
+/// `flowRead`'s payload: the tagged source of the read, `{kind, target?, name?}`.
+const JsonReadSource = struct {
+    kind: []const u8,
     target: ?JsonSaveHandle = null,
     name: ?[]const u8 = null,
 };
 
-/// Parse `flowRead`'s payload `{target?, name?}`; slices live in `arena`.
-pub fn parseReadFile(arena: std.mem.Allocator, json_text: []const u8) !ReadFileNames {
-    const v = try std.json.parseFromSliceLeaky(JsonReadFile, arena, json_text, .{});
-    const target: ?SaveHandle = if (v.target) |t| t.toTarget() else null;
-    return .{ .target = target, .name = v.name };
+/// Parse `flowRead`'s payload `{kind: "adopted", target} | {kind: "named", name} | {kind: "unlabelled"}`;
+/// slices live in `arena`. A kind without its field, or an unknown kind, is an error.
+pub fn parseReadSource(arena: std.mem.Allocator, json_text: []const u8) !flow.step.ReadSource {
+    const v = try std.json.parseFromSliceLeaky(JsonReadSource, arena, json_text, .{});
+    const Kind = std.meta.Tag(flow.step.ReadSource);
+    const kind = std.meta.stringToEnum(Kind, v.kind) orelse return error.UnknownReadSource;
+    return switch (kind) {
+        .adopted => adopted: {
+            const wire_target = v.target orelse return error.MissingField;
+            break :adopted .{ .adopted = wire_target.toTarget() };
+        },
+        .named => .{ .named = v.name orelse return error.MissingField },
+        .unlabelled => .unlabelled,
+    };
 }
 
 const JsonFlowInput = struct {
@@ -1356,11 +1360,16 @@ test "flow input parses every step result" {
     try std.testing.expectError(error.UnexpectedToken, parseFlowInput(a, bad_flag));
     const written = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":true,\"name\":\"w.sud\"}")).wrote;
     try std.testing.expectEqualStrings("w.sud", written.unbound);
-    const read_target = try parseReadFile(a, "{\"target\":{\"locator\":\"r.sud\"}}");
-    try std.testing.expectEqualStrings("r.sud", read_target.target.?.locator);
-    const read_name = try parseReadFile(a, "{\"name\":\"r.sud\"}");
-    try std.testing.expect(read_name.target == null);
-    try std.testing.expectEqualStrings("r.sud", read_name.name.?);
+    const adopted_json = "{\"kind\":\"adopted\",\"target\":{\"locator\":\"r.sud\"}}";
+    const read_target = try parseReadSource(a, adopted_json);
+    try std.testing.expectEqualStrings("r.sud", read_target.adopted.locator);
+    const read_name = try parseReadSource(a, "{\"kind\":\"named\",\"name\":\"r.sud\"}");
+    try std.testing.expectEqualStrings("r.sud", read_name.named);
+    const plain = try parseReadSource(a, "{\"kind\":\"unlabelled\"}");
+    try std.testing.expect(plain == .unlabelled);
+    try std.testing.expectError(error.MissingField, parseReadSource(a, "{\"kind\":\"named\"}"));
+    try std.testing.expectError(error.MissingField, parseReadSource(a, "{\"kind\":\"adopted\"}"));
+    try std.testing.expectError(error.UnknownReadSource, parseReadSource(a, "{\"kind\":\"both\"}"));
     const not_current = (try parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":false,\"written_not_current\":true,\"reason\":\"settings_unwritable\"}")).wrote.written_not_current;
     try std.testing.expectEqual(flow_forget.Refusal.settings_unwritable, not_current);
     try std.testing.expectError(error.UnknownInput, parseFlowInput(a, "{\"input\":\"wrote\",\"ok\":false,\"written_not_current\":true,\"reason\":\"no_such_cause\"}"));

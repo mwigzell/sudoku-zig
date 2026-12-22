@@ -101,7 +101,9 @@ export function androidSteps(game, session, bridge, options = {}) {
    */
   const readCurrentThroughBridge = async () => {
     const out = await bridge.readCurrentFile?.(game.getCurrentTarget());
-    if (out?.ok === true && typeof out.base64 === "string") return { ok: true, bytes: base64ToBytes(out.base64) };
+    if (out?.ok === true && typeof out.base64 === "string") {
+      return { ok: true, bytes: base64ToBytes(out.base64), source: saveHandle.unlabelled() };
+    }
     return null;
   };
   /**
@@ -165,8 +167,9 @@ export function androidSteps(game, session, bridge, options = {}) {
       const read = await readThroughBridge(() => pickOrReadIncoming(kind, path));
       // A file another app handed over has no file this install may write; it takes the file's name, and the
       // first change writes a file of that name beside the app's own.
-      const received = path && read.ok === true && read.target === undefined && read.name;
-      return received ? { ...read, target: saveHandle.init(received, false) } : read;
+      if (!path || read.ok !== true || read.source.kind !== "named") return read;
+      const target = saveHandle.init(read.source.name, false);
+      return { ...read, source: saveHandle.adopted(target) };
     },
     exportText: exportThroughBridge,
     readCurrent: readCurrentThroughBridge,
@@ -192,7 +195,8 @@ export function androidSteps(game, session, bridge, options = {}) {
       return { ok: false, error: out?.error };
     }
     if (typeof out.base64 !== "string" || typeof out.name !== "string") return { ok: false, error: INVALID_PAYLOAD_REASON };
-    return { ok: true, bytes: base64ToBytes(out.base64), name: out.name, target: out.target };
+    const source = out.target ? saveHandle.adopted(out.target) : saveHandle.named(out.name);
+    return { ok: true, bytes: base64ToBytes(out.base64), source };
   };
 
   /**

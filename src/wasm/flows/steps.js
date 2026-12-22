@@ -159,7 +159,8 @@ export function sharedSteps(ctx) {
     copyPuzzle: () => clipboardMod.startCopyPuzzleOnClick(game, { clipboard, doc }),
     pastePuzzle: async () => {
       const read = await clipboardMod.readClipboardText({ clipboard });
-      return read.ok === true ? { ok: true, bytes: new TextEncoder().encode(read.text) } : read;
+      if (read.ok !== true) return read;
+      return { ok: true, bytes: new TextEncoder().encode(read.text), source: saveHandle.unlabelled() };
     },
     // A platform that holds the current file itself (`readCurrent`) is read first; else the host's copy.
     restore: async (path) => (await readCurrent?.()) ?? hostApi.restore(path, fetchFn),

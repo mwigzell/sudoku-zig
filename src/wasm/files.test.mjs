@@ -86,7 +86,7 @@ import { asFake } from "./test_support.mjs";
   };
   const picked = await files.pickBytes(asFake(doc));
   assert.equal(picked.ok, true);
-  assert.equal(picked.name, "picked.sud");
+  assert.deepEqual(picked.source, { kind: "named", name: "picked.sud" });
   assert.deepEqual([...picked.bytes], [8, 8]);
 }
 

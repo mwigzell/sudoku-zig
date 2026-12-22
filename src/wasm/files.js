@@ -1,5 +1,7 @@
 // files.js — browser file I/O: save and open pickers, file handles, and the download fallback.
 
+import * as saveHandle from "./save_handle.js";
+
 /** @typedef {import("./types").WebSession} WebSession */
 /** @typedef {import("./types").PickResult} PickResult */
 
@@ -126,7 +128,8 @@ export async function pickBytes(doc = document, { types = sudFilePickerTypes, ac
         multiple: false,
       });
       const file = await handle.getFile();
-      return { ok: true, bytes: new Uint8Array(await file.arrayBuffer()), name: file.name };
+      const source = saveHandle.named(file.name);
+      return { ok: true, bytes: new Uint8Array(await file.arrayBuffer()), source };
     } catch (err) {
       const thrown = /** @type {import("./types").ErrorLike} */ (err);
       if (thrown?.name === ABORT_ERROR) return { ok: false, cancelled: true };
@@ -144,7 +147,8 @@ export async function pickBytes(doc = document, { types = sudFilePickerTypes, ac
         resolve({ ok: false, cancelled: true });
         return;
       }
-      resolve({ ok: true, bytes: new Uint8Array(await file.arrayBuffer()), name: file.name });
+      const source = saveHandle.named(file.name);
+      resolve({ ok: true, bytes: new Uint8Array(await file.arrayBuffer()), source });
     });
     input.click();
   });

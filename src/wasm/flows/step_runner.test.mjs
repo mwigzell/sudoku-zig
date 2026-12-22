@@ -6,7 +6,7 @@ import * as stepRunnerMod from "./step_runner.js";
 import * as clientLog from "../client_log.js";
 import * as hostApi from "../host_api.js";
 import * as saveHandle from "../save_handle.js";
-import { asFake, loadCoreFlow, loadGame, openAs, PUZZLE_LINE, startNewGame, coreText, fillText } from "../test_support.mjs";
+import { asFake, plainRead, loadCoreFlow, loadGame, openAs, PUZZLE_LINE, startNewGame, coreText, fillText } from "../test_support.mjs";
 
 /**
  * Record a prompt the way these tests read it: a one-button message as its type and text, a question as
@@ -340,7 +340,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const source = await loadGame();
   startNewGame(source);
   const game = await loadGame({ auto_restore: true });
-  const handlers = startupRecorder({ read: { ok: true, bytes: source.toSaveFormat().bytes } });
+  const handlers = startupRecorder({ read: plainRead(source.toSaveFormat().bytes) });
   const outcome = await stepRunner.runFlow(game, STARTUP_START, handlers);
   assert.equal(outcome.kind, "done");
   assert.deepEqual(handlers.log[0], ["read", "/current-file"]);
@@ -488,7 +488,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
 
   const opened = await stepRunner.runCommand(game, { action: "open" }, handlers((path) => {
     picks.push(path);
-    return { ok: true, bytes, name: "game.sud", target: saveHandle.init("game.sud", false) };
+    return { ok: true, bytes, source: saveHandle.adopted(saveHandle.init("game.sud", false)) };
   }));
   assert.deepEqual(opened, { kind: "done" });
   assert.deepEqual(picks, [null]);
@@ -499,7 +499,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   // A pick answered with a name and no target labels the game by that name and adopts no file.
   const named = [];
   await stepRunner.runCommand(await loadGame(), { action: "open" }, {
-    open: () => ({ ok: true, bytes, name: "picked.sud" }),
+    open: () => ({ ok: true, bytes, source: saveHandle.named("picked.sud") }),
     showGame: (step) => named.push(step),
     ...prompts,
   });
@@ -519,7 +519,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const game = await loadGame();
   const shown = [];
   const pasted = await stepRunner.runCommand(game, { action: "paste" }, {
-    pastePuzzle: () => ({ ok: true, bytes: new TextEncoder().encode(PUZZLE_LINE) }),
+    pastePuzzle: () => plainRead(new TextEncoder().encode(PUZZLE_LINE)),
     showGame: (step) => void shown.push(step),
   });
   assert.deepEqual(pasted, { kind: "done" });
@@ -544,8 +544,8 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const shown = [];
   for (const action of ["paste", "import"]) {
     const outcome = await stepRunner.runCommand(game, asFake({ action }), {
-      pastePuzzle: () => ({ ok: true, bytes }),
-      importPuzzle: () => ({ ok: true, bytes }),
+      pastePuzzle: () => plainRead(bytes),
+      importPuzzle: () => plainRead(bytes),
       showGame: (step) => shown.push(step),
     });
     assert.deepEqual(outcome, { kind: "done" }, `${action} accepts every blank marker`);
@@ -554,7 +554,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
 
   const padded = new TextEncoder().encode(`${PUZZLE_LINE}\n`);
   const prompts = promptTexts();
-  const rejected = await stepRunner.runCommand(game, { action: "paste" }, { pastePuzzle: () => ({ ok: true, bytes: padded }), ...prompts });
+  const rejected = await stepRunner.runCommand(game, { action: "paste" }, { pastePuzzle: () => plainRead(padded), ...prompts });
   assert.deepEqual(rejected, { kind: stepRunner.OUTCOME_SHOW_STATUS, text: coreText.LOAD_ENDED_STATUS });
   assert.deepEqual(prompts.texts, [coreText.PUZZLE_LENGTH_MSG]);
 }

@@ -181,9 +181,9 @@ for (const bound of ["", "sudoku.sud"]) {
   const steps = androidSteps.androidSteps({ getCurrentTarget: () => null }, {}, bridge);
   const picked = await steps.open(null);
   assert.equal(picked.ok, true);
-  assert.equal(picked.name, "bridge.sud");
   assert.deepEqual([...picked.bytes], [...bytes]);
-  assert.deepEqual(picked.target, saveHandle.init("bridge.sud", true), "the bridge's default flag rides on the read");
+  const expected = saveHandle.adopted(saveHandle.init("bridge.sud", true));
+  assert.deepEqual(picked.source, expected, "the bridge's default flag rides on the read");
   assert.deepEqual(await steps.open(null), { ok: false, cancelled: true });
 }
 
@@ -203,8 +203,7 @@ for (const bound of ["", "sudoku.sud"]) {
   const steps = androidSteps.androidSteps(game, {}, bridge, { exportText: () => assert.fail("Export must not use the browser picker") });
   const picked = await steps.importPuzzle(null);
   assert.equal(new TextDecoder().decode(picked.bytes), puzzle);
-  assert.equal(picked.name, "picked.txt");
-  assert.equal(picked.target, undefined, "an import binds no file");
+  assert.deepEqual(picked.source, saveHandle.named("picked.txt"), "an import binds no file");
   assert.deepEqual(await steps.exportPuzzle("sudoku.txt"), { ok: true, name: "written.txt" });
   assert.deepEqual(exported, [[puzzle, "sudoku.txt"]]);
 }
@@ -235,9 +234,9 @@ console.log("android_steps.test.mjs OK");
   assert.deepEqual(hostUris, [uri]);
   assert.deepEqual(hostBodies, [undefined], "the player's file is the only copy: the host is sent no bytes");
   const picked = await steps.open(null);
-  assert.deepEqual(picked.target, saveHandle.init("bridge.sud", false, uri));
-  assert.equal(picked.target.scheme, "media_store");
-  assert.equal(picked.target.uri, uri);
+  assert.deepEqual(picked.source.target, saveHandle.init("bridge.sud", false, uri));
+  assert.equal(picked.source.target.scheme, "media_store");
+  assert.equal(picked.source.target.uri, uri);
 }
 
 {
@@ -253,7 +252,7 @@ console.log("android_steps.test.mjs OK");
   const bridge = { readCurrentFile: () => ({ ok: true, name: "bound.sud", base64: stored }) };
   const steps = androidSteps.androidSteps(game, session, bridge, { fetchFn });
   const read = await steps.restore("./current-file");
-  assert.deepEqual(read, { ok: true, bytes: new Uint8Array([4, 2]) });
+  assert.deepEqual(read, support.plainRead(new Uint8Array([4, 2])));
   assert.deepEqual(hostFetches, []);
 }
 
@@ -263,7 +262,7 @@ console.log("android_steps.test.mjs OK");
   const bridge = { open: () => ({ ok: true, name: "bridge.sud", base64: Buffer.from([2]).toString("base64"), target }) };
   const steps = androidSteps.androidSteps({ getCurrentTarget: () => null }, {}, bridge);
   const picked = await steps.open(null);
-  assert.deepEqual(picked.target, target);
+  assert.deepEqual(picked.source.target, target);
 }
 
 {
@@ -300,6 +299,6 @@ console.log("android_steps.test.mjs OK");
   const steps = androidSteps.androidSteps({ getCurrentTarget: () => null }, {}, bridge);
   const read = await steps.open("content://provider/received.sud");
   assert.deepEqual(calls, ["content://provider/received.sud"]);
-  assert.equal(read.name, "received.sud");
-  assert.deepEqual(read.target, { locator: "received.sud", is_default: false, scheme: "path" });
+  const expected = saveHandle.adopted({ locator: "received.sud", is_default: false, scheme: "path" });
+  assert.deepEqual(read.source, expected);
 }

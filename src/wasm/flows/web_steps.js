@@ -58,7 +58,8 @@ function readBrowserFile(pick) {
     if (kind === "import") return pick({ types: files.puzzleTextPickerTypes, accept: files.PUZZLE_TEXT_ACCEPT });
     const picked = await pick();
     if (!picked.ok) return picked;
-    clientLog.clientLog(LOG_SCOPE, "info", "saved_game_imported", { name: picked.name ?? null, bytes: picked.bytes.length });
+    const name = picked.source.kind === "named" ? picked.source.name : null;
+    clientLog.clientLog(LOG_SCOPE, "info", "saved_game_imported", { name, bytes: picked.bytes.length });
     return picked;
   };
 }

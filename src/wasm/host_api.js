@@ -51,7 +51,7 @@ export async function fetchHostBuildInfo(fetchFn = globalThis.fetch) {
 export async function restore(path, fetchFn = globalThis.fetch) {
   const res = await fetchFn(path);
   if (!res.ok) return { ok: false, error: `fetch failed: ${res.status}` };
-  return { ok: true, bytes: new Uint8Array(await res.arrayBuffer()) };
+  return { ok: true, bytes: new Uint8Array(await res.arrayBuffer()), source: saveHandle.unlabelled() };
 }
 
 /**

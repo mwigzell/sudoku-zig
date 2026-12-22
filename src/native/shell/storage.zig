@@ -180,7 +180,8 @@ pub const Storage = struct {
         switch (self.readNamed(path, scratch)) {
             .ok => |got| {
                 read.* = got;
-                return .{ .file = .{ .bytes = got.bytes, .target = self.classify(got.resolved) } };
+                const target = self.classify(got.resolved);
+                return .{ .file = .{ .bytes = got.bytes, .source = .{ .adopted = target } } };
             },
             .failed => |text| return .{ .failed = text },
         }
@@ -421,7 +422,7 @@ test "the default file read from the data dir is reported default, one elsewhere
     defer std.testing.allocator.free(in_data_dir);
     try store.transport.write(store.transport.context, in_data_dir, "x");
     const default_read = store.open(in_data_dir, &scratch, &read).file;
-    try std.testing.expect(default_read.target.?.is_default);
+    try std.testing.expect(default_read.source.adopted.is_default);
 
     store.transport.free(store.transport.context, read.?.resolved);
     store.transport.free(store.transport.context, read.?.bytes);
@@ -430,7 +431,7 @@ test "the default file read from the data dir is reported default, one elsewhere
     defer std.testing.allocator.free(elsewhere);
     try store.transport.write(store.transport.context, elsewhere, "x");
     const other_read = store.importPuzzle(elsewhere, &scratch, &read).file;
-    try std.testing.expect(!other_read.target.?.is_default);
+    try std.testing.expect(!other_read.source.adopted.is_default);
 }
 
 test "saveGame stores the default flag beside the pointer, so the next launch finds both" {
@@ -626,7 +627,7 @@ test "importPuzzle and restore: a typed path's bytes come back, with the resolve
         store.transport.free(store.transport.context, r.bytes);
     };
     try std.testing.expectEqualSlices(u8, payload, picked.bytes);
-    try std.testing.expectEqualStrings(file, picked.target.?.locator);
+    try std.testing.expectEqualStrings(file, picked.source.adopted.locator);
 
     const bytes = store.restore(file, &scratch).file.bytes;
     defer store.transport.free(store.transport.context, @constCast(bytes));
