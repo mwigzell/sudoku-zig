@@ -41,8 +41,9 @@ const POLL_MS = 200;
 const LAUNCH_WAIT_MS = 20000;
 const GENERATE_WAIT_MS = 90000;
 const HINT_WAIT_MS = 5000;
-/** The digit in core's placement hint ("G1 takes 4."). */
-const PLACEMENT_DIGIT = /takes (\d)\./;
+/** The cell and digit in core's placement hint ("G1 takes 4."): column letter, row number, digit. */
+const PLACEMENT_HINT = /([A-I])([1-9]) takes (\d)\./;
+const FIRST_COLUMN_LETTER = "A";
 /** The win dialog's text; its button 0 is "Keep" (stay on the solved board), button 1 "New game". */
 const WIN_PROMPT_TEXT = "You solved the puzzle.";
 const WIN_KEEP_BUTTON = 0;
@@ -154,6 +155,7 @@ const PAGE_HELPERS = `
     click: (sel) => { const el = document.querySelector(sel); if (!el || el.disabled) return false; el.click(); return true; },
     emptyCells: () => [...document.querySelectorAll('#board [data-row][data-col]')].filter((c) => c.textContent === ''),
     selectEmpty: () => { const c = window.__mc.emptyCells()[0]; if (!c) return false; c.click(); return true; },
+    selectCell: (row, col) => { const c = document.querySelector('#board [data-row="' + row + '"][data-col="' + col + '"]'); if (!c) return false; if (!c.classList.contains('selected')) c.click(); return true; },
     status: () => document.querySelector('#status-bar')?.textContent ?? '',
     pad: (key) => window.__mc.click('#play-pad [data-play-key="' + key + '"]'),
   };
@@ -189,17 +191,22 @@ async function playOneCell(cdp, wrong) {
   const deadline = Date.now() + HINT_WAIT_MS;
   let match = null;
   while (!match && Date.now() < deadline) {
-    match = PLACEMENT_DIGIT.exec(await evaluate(cdp, "__mc.status()"));
+    match = PLACEMENT_HINT.exec(await evaluate(cdp, "__mc.status()"));
     if (!match) await sleep(POLL_MS);
   }
   if (!match) throw new Error(`no placement hint; status: ${await evaluate(cdp, "__mc.status()")}`);
-  const digit = Number(match[1]);
+  const digit = Number(match[3]);
+  // The hint may name a cell other than the first empty one: every digit goes into the hinted cell.
+  const col = match[1].charCodeAt(0) - FIRST_COLUMN_LETTER.charCodeAt(0);
+  const row = Number(match[2]) - 1;
+  const hinted = `__mc.selectCell(${row}, ${col})`;
+  await evaluate(cdp, hinted);
   if (wrong) {
     await evaluate(cdp, `__mc.pad('${(digit % 9) + 1}')`);
     await sleep(STEP_MS);
     await evaluate(cdp, "__mc.click('#edit-undo')");
     await sleep(STEP_MS);
-    await evaluate(cdp, "__mc.selectEmpty()");
+    await evaluate(cdp, hinted);
     await sleep(STEP_MS);
   }
   await evaluate(cdp, `__mc.pad('${digit}')`);
