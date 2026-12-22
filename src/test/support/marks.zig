@@ -3,8 +3,9 @@ const std = @import("std");
 const game_engine = @import("../../core/engine/game_engine.zig");
 const cell = @import("../../core/board/cell.zig");
 
-/// Toggle the mark `digit` in (row, col) through Pencil mode and `fill`, then put the Pencil switch
-/// and Auto Pencil back as they were. Returns the fill's event, which is the mark toggle's.
+/// Toggle the mark `digit` in (row, col) through Pencil mode and `fill`. It forces Pencil on and
+/// Auto Pencil off for the one fill, then puts both back as they were, so a test's own switches
+/// survive the call. Returns the fill's event, which is the mark toggle's.
 pub fn toggleMark(engine: *game_engine.GameEngine, row: u4, col: u4, digit: cell.CellValue) game_engine.Event {
     const pencil_was = engine.isPencil();
     const auto_was = engine.auto_pencil;

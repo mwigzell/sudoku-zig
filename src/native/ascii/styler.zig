@@ -9,8 +9,9 @@ const Frame = frame_mod.Frame;
 // ---------------------------------------------------------------------------
 /// Plain styler — produces unadorned layout identical to original cellRow output.
 pub const PlainStyler = struct {
-    /// No escapes: the plain styler shows no shade.
+    /// No escapes: the plain styler shows no shade before a lit legend entry.
     pub const TOGGLE_ON = "";
+    /// No escapes: nothing to switch off after a lit legend entry.
     pub const TOGGLE_OFF = "";
 
     /// Fill the passed buffer with a formatted row string for `row_idx`.

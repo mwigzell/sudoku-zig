@@ -720,14 +720,18 @@ fn loadSetupPuzzle(app: *shell.Sudoku, recorder: *Recorder, line: []const u8) !v
     recorder.recording = false;
     var fixed = FixedGeneration{ .line = line };
     const previous = app.generator;
+    // Restored on every exit, so a failed setup New leaves neither the fixed generator nor the
+    // emptied answers behind.
+    defer {
+        app.generator = previous;
+        recorder.recording = true;
+        recorder.answers = scenario_answers;
+        recorder.answered = scenario_answered;
+        recorder.offer_answers = scenario_offers;
+        recorder.offers_answered = scenario_offers_answered;
+    }
     app.generator = fixed.generator();
     try Rig.run(app, recorder, .{ .new = .{ .difficulty = .easy } });
-    app.generator = previous;
-    recorder.recording = true;
-    recorder.answers = scenario_answers;
-    recorder.answered = scenario_answered;
-    recorder.offer_answers = scenario_offers;
-    recorder.offers_answered = scenario_offers_answered;
 }
 
 fn finalState(arena: std.mem.Allocator, app: *shell.Sudoku, recorder: *Recorder) !Final {

@@ -61,10 +61,6 @@ dupes="$(jq -r '.scenarios[].name' "$SCENARIOS" | sort | uniq -d)"
 while IFS= read -r name; do
   grep -q "\`$name\`" "$MATRIX" || violation "scenario $name is not listed in $MATRIX"
 done < <(jq -r '.scenarios[].name' "$SCENARIOS")
-# No exemption exists: a fixture key that is not a known field fails the runners, and the check below.
-if jq -e '[.. | objects | select(has("not_on") or has("skip") or has("steps_not_received"))] | length > 0' "$SCENARIOS" >/dev/null; then
-  violation "$SCENARIOS carries an exemption (not_on, skip or steps_not_received)"
-fi
 
 STEP_ZIG="src/core/flow/step.zig"
 STEP_HANDLER_ZIG="src/core/flow/step_handler.zig"

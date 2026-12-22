@@ -10,6 +10,7 @@ const io_session = @import("io_session.zig");
 const input_source = @import("input_source.zig");
 const command = @import("../core/command.zig");
 const cell = @import("../core/board/cell.zig");
+const parse_support = @import("../test/support/parse_support.zig");
 const Alloc = @import("../native/ascii/alloc.zig").Alloc;
 const game_engine = @import("../core/engine/game_engine.zig");
 const file_transport = @import("shell/file_transport.zig");
@@ -157,15 +158,8 @@ test "host: createForTest .ascii preference yields a working facade" {
     // "fill A3 4" must round-trip into the very fill command it denotes
     // (names = the set of commands offered to the parser; a lone "Fill" is unambiguous).
     const parsed = try f.getCommandInput(&.{"Fill"}, config.Config.default());
-    switch (parsed) {
-        .error_msg, .menu => return error.ExpectedValidParse,
-        .valid => |c| {
-            try std.testing.expectEqual(
-                command.Command{ .fill = command.FillData{ .row = 2, .col = 0, .digit = cell.CellValue.four } },
-                c,
-            );
-        },
-    }
+    const expected = command.Command{ .fill = command.FillData{ .row = 2, .col = 0, .digit = cell.CellValue.four } };
+    try std.testing.expectEqual(expected, try parse_support.expectValid(parsed));
 }
 
 test "host: .tui preference falls back to .ascii and yields a working facade" {

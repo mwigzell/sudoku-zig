@@ -565,6 +565,7 @@ pub fn AsciiRenderer(StylerType: type) type {
 
 const game_engine = @import("../../core/engine/game_engine.zig");
 const legend = @import("../../core/renderer/legend.zig");
+const parse_support = @import("../../test/support/parse_support.zig");
 
 /// The Config the menu tests show: defaults with the dark theme.
 const test_cfg: config.Config = blk: {
@@ -611,7 +612,10 @@ test "showLegend: Pencil is shaded while the last frame had Pencil on, and only 
     defer aw.deinit();
 
     var s = styler.AnsiStyler{};
-    var renderer = AsciiRenderer(styler.AnsiStyler).init(std.testing.allocator, &aw.writer, &s, .{ .stdin = input_source.StdinSource.initStdin(std.testing.allocator, io) });
+    const stdin: input_source.ReaderSource = .{
+        .stdin = input_source.StdinSource.initStdin(std.testing.allocator, io),
+    };
+    var renderer = AsciiRenderer(styler.AnsiStyler).init(std.testing.allocator, &aw.writer, &s, stdin);
     const lit = styler.AnsiStyler.TOGGLE_ON ++ "(P)encil" ++ styler.AnsiStyler.TOGGLE_OFF;
     const cmds = legend.Legend{
         .fill = true,
@@ -843,16 +847,10 @@ test "getCommandInput: New opens the difficulty dialog; the pick rides the comma
     var names: [_command.Commands.len][]const u8 = undefined;
     const count = avail.getNames(&names);
     const result = try renderer.getCommandInput(names[0..count], test_cfg);
-    switch (result) {
-        .valid => |cmd| {
-            switch (cmd) {
-                .new => |data| {
-                    try std.testing.expectEqual(Difficulty.easy, data.difficulty.?);
-                },
-                else => return error.TestFailed,
-            }
-        },
-        .error_msg, .menu => return error.TestFailed,
+    const cmd = try parse_support.expectValid(result);
+    switch (cmd) {
+        .new => |data| try std.testing.expectEqual(Difficulty.easy, data.difficulty.?),
+        else => return error.TestFailed,
     }
     const contents = aw.writer.buffered();
     try std.testing.expect(std.mem.indexOf(u8, contents, "1) Easy") != null);
@@ -1132,10 +1130,7 @@ test "showMenu: quit pick returns quit command" {
     );
 
     const result = (try renderer.showMenu(test_cfg)).?;
-    switch (result) {
-        .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "quit"),
-        .error_msg, .menu => try std.testing.expect(false),
-    }
+    try std.testing.expectEqualStrings(@tagName(try parse_support.expectValid(result)), "quit");
 }
 
 test "showMenu: paste pick returns paste command with null line" {
@@ -1155,13 +1150,9 @@ test "showMenu: paste pick returns paste command with null line" {
     );
 
     const result = (try renderer.showMenu(test_cfg)).?;
-    switch (result) {
-        .valid => |cmd| {
-            try std.testing.expectEqualStrings(@tagName(cmd), "paste");
-            try std.testing.expect(cmd.paste.line == null);
-        },
-        .error_msg, .menu => try std.testing.expect(false),
-    }
+    const cmd = try parse_support.expectValid(result);
+    try std.testing.expectEqualStrings(@tagName(cmd), "paste");
+    try std.testing.expect(cmd.paste.line == null);
 }
 
 test "showMenu: copy pick returns copy command" {
@@ -1181,10 +1172,7 @@ test "showMenu: copy pick returns copy command" {
     );
 
     const result = (try renderer.showMenu(test_cfg)).?;
-    switch (result) {
-        .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "copy"),
-        .error_msg, .menu => try std.testing.expect(false),
-    }
+    try std.testing.expectEqualStrings(@tagName(try parse_support.expectValid(result)), "copy");
 }
 
 test "showMenu: import pick returns import command with null path" {
@@ -1204,13 +1192,9 @@ test "showMenu: import pick returns import command with null path" {
     );
 
     const result = (try renderer.showMenu(test_cfg)).?;
-    switch (result) {
-        .valid => |cmd| {
-            try std.testing.expectEqualStrings(@tagName(cmd), "import");
-            try std.testing.expect(cmd.import.path == null);
-        },
-        .error_msg, .menu => try std.testing.expect(false),
-    }
+    const cmd = try parse_support.expectValid(result);
+    try std.testing.expectEqualStrings(@tagName(cmd), "import");
+    try std.testing.expect(cmd.import.path == null);
 }
 test "showMenu: solve pick is ignored when unavailable" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
@@ -1229,10 +1213,7 @@ test "showMenu: solve pick is ignored when unavailable" {
     );
 
     const result = (try renderer.showMenu(test_cfg)).?;
-    switch (result) {
-        .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "quit"),
-        .error_msg, .menu => try std.testing.expect(false),
-    }
+    try std.testing.expectEqualStrings(@tagName(try parse_support.expectValid(result)), "quit");
     const written = aw.writer.buffered();
     try std.testing.expect(std.mem.indexOf(u8, written, menuRow(.solve, "Solve (unavailable)")) != null);
     try std.testing.expect(std.mem.indexOf(u8, written, "invalid menu choice") == null);
@@ -1256,10 +1237,7 @@ test "showMenu: solve pick returns solve when available" {
     renderer.can_solve = true;
 
     const result = (try renderer.showMenu(test_cfg)).?;
-    switch (result) {
-        .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "solve_for_me"),
-        .error_msg, .menu => try std.testing.expect(false),
-    }
+    try std.testing.expectEqualStrings(@tagName(try parse_support.expectValid(result)), "solve_for_me");
 }
 
 test "showMenu: q pick returns quit command" {
@@ -1279,10 +1257,7 @@ test "showMenu: q pick returns quit command" {
     );
 
     const result = (try renderer.showMenu(test_cfg)).?;
-    switch (result) {
-        .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "quit"),
-        .error_msg, .menu => try std.testing.expect(false),
-    }
+    try std.testing.expectEqualStrings(@tagName(try parse_support.expectValid(result)), "quit");
 }
 
 test "showMenu: invalid pick re-shows menu until valid choice" {
@@ -1302,10 +1277,7 @@ test "showMenu: invalid pick re-shows menu until valid choice" {
     );
 
     const result = (try renderer.showMenu(test_cfg)).?;
-    switch (result) {
-        .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "quit"),
-        .error_msg, .menu => try std.testing.expect(false),
-    }
+    try std.testing.expectEqualStrings(@tagName(try parse_support.expectValid(result)), "quit");
 
     const contents = aw.writer.buffered();
     const menu_count = std.mem.count(u8, contents, "Menu:\n");
@@ -1330,13 +1302,9 @@ test "showMenu: hint pick is board-wide (core picks the cell)" {
     );
 
     const result = (try renderer.showMenu(test_cfg)).?;
-    switch (result) {
-        .valid => |cmd| {
-            try std.testing.expectEqualStrings(@tagName(cmd), "hint");
-            try std.testing.expect(cmd.hint.row == null and cmd.hint.col == null);
-        },
-        .error_msg, .menu => try std.testing.expect(false),
-    }
+    const cmd = try parse_support.expectValid(result);
+    try std.testing.expectEqualStrings(@tagName(cmd), "hint");
+    try std.testing.expect(cmd.hint.row == null and cmd.hint.col == null);
     const written = aw.writer.buffered();
     try std.testing.expect(std.mem.indexOf(u8, written, "Hint (not yet)") == null);
 }
@@ -1358,13 +1326,9 @@ test "showMenu: Show Region flips the field with set_config" {
     );
 
     const result = (try renderer.showMenu(test_cfg)).?;
-    switch (result) {
-        .valid => |cmd| {
-            try std.testing.expectEqualStrings("show_region", cmd.set_config.field);
-            try std.testing.expect(cmd.set_config.value.on);
-        },
-        .error_msg, .menu => try std.testing.expect(false),
-    }
+    const cmd = try parse_support.expectValid(result);
+    try std.testing.expectEqualStrings("show_region", cmd.set_config.field);
+    try std.testing.expect(cmd.set_config.value.on);
 }
 
 test "showMenu: Settings lists every config table row; an on/off row flips its field" {
@@ -1384,13 +1348,9 @@ test "showMenu: Settings lists every config table row; an on/off row flips its f
     );
 
     const result = (try renderer.showMenu(test_cfg)).?;
-    switch (result) {
-        .valid => |cmd| {
-            try std.testing.expectEqualStrings("warn_solvability", cmd.set_config.field);
-            try std.testing.expect(cmd.set_config.value.on);
-        },
-        .error_msg, .menu => try std.testing.expect(false),
-    }
+    const cmd = try parse_support.expectValid(result);
+    try std.testing.expectEqualStrings("warn_solvability", cmd.set_config.field);
+    try std.testing.expect(cmd.set_config.value.on);
     const written = aw.writer.buffered();
     for (config_table.rows) |r| try std.testing.expect(std.mem.indexOf(u8, written, r.label) != null);
 }
@@ -1540,10 +1500,7 @@ test "showMenu: Show Pencil Marks reads unavailable and its pick is ignored whil
     cfg.auto_pencil = true;
 
     const result = (try renderer.showMenu(cfg)).?;
-    switch (result) {
-        .valid => |cmd| try std.testing.expectEqualStrings(@tagName(cmd), "quit"),
-        .error_msg, .menu => try std.testing.expect(false),
-    }
+    try std.testing.expectEqualStrings(@tagName(try parse_support.expectValid(result)), "quit");
     var buf: [64]u8 = undefined;
     const marks_row = try std.fmt.bufPrint(&buf, "{d}) {s} (unavailable)", .{ MenuEntry.pencil_marks.number(), config_table.row("show_marks").label });
     const written = aw.writer.buffered();

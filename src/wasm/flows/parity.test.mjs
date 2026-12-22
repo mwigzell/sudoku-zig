@@ -45,6 +45,18 @@ const stepRunner = {
 const SCENARIOS_URL = new URL("../../test/fixtures/parity_scenarios.json", import.meta.url);
 const NATIVE_TRANSCRIPTS_URL = new URL("../../../.zig-cache/parity/native.json", import.meta.url);
 const SCENARIOS = JSON.parse(readFileSync(SCENARIOS_URL, "utf8"));
+/** The fields a scenario may carry: the native runner's parse rejects any other, and so does this one. */
+const SCENARIO_FIELDS = new Set([
+  "name", "summary", "config", "current_file", "files", "puzzle_line", "world", "answers", "offer_answers", "steps", "expect",
+]);
+/** The fields the fixture may carry at its top level. */
+const FIXTURE_FIELDS = new Set(["flowless_commands", "scenarios"]);
+for (const field of Object.keys(SCENARIOS)) assert.ok(FIXTURE_FIELDS.has(field), `fixture: unknown field ${field}`);
+for (const scenario of SCENARIOS.scenarios) {
+  for (const field of Object.keys(scenario)) {
+    assert.ok(SCENARIO_FIELDS.has(field), `fixture: scenario ${scenario.name} has unknown field ${field}`);
+  }
+}
 /** The issue whose declared parity window turns this runner off; empty when parity is on. */
 const PARITY_OFF_ISSUE = (process.env.SUDOKU_PARITY_OFF ?? "").trim();
 
