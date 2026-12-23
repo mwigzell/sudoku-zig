@@ -1231,6 +1231,22 @@
       "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 4, "col": 4}}
     },
     {
+      "name": "navigate_moves_selection_and_clamps",
+      "summary": "A direction starts at A1 when nothing is selected, then moves one cell and stays at the edge; a box move keeps the position in the neighbouring box; a move ends a lit hilight.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
+        {"navigate": {"direction": "down"}},
+        {"navigate": {"direction": "left"}},
+        {"navigate": {"direction": "right", "unit": "box"}},
+        {"navigate": {"direction": "up", "unit": "box"}},
+        {"navigate": {"direction": "up"}},
+        {"navigate": {"direction": "up"}},
+        {"hilight": {"row": 0, "col": 2}},
+        {"navigate": {"direction": "right"}}
+      ],
+      "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 0, "col": 4}}
+    },
+    {
       "name": "press_ends_hilight_before_it_selects",
       "summary": "With a hilight on, a press on a cell only ends the hilight and selects nothing; the next press on that cell selects it, and a press on the selected cell deselects it.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",

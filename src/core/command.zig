@@ -11,6 +11,14 @@ pub const FillData = struct { row: u4, col: u4, digit: cell_module.CellValue };
 pub const ClearData = struct { row: u4, col: u4 };
 /// Select the cell at (row, col).
 pub const SelectData = struct { row: u4, col: u4 };
+/// A direction on the board; core resolves it to one cell.
+pub const Direction = enum { up, down, left, right };
+/// How far one move goes: one cell, or the same position in the neighbouring box.
+pub const MoveUnit = enum { cell, box };
+/// One move from the selected cell: `direction` by `unit`.
+pub const MoveData = struct { direction: Direction, unit: MoveUnit = .cell };
+/// Where Navigate goes: to a named cell, or one move from the selection.
+pub const NavigateData = union(enum) { cell: SelectData, move: MoveData };
 pub const HintData = struct {
     row: ?u4 = null,
     col: ?u4 = null,
@@ -60,6 +68,8 @@ pub const CommandTag = enum {
     hilight_digit,
     /// A press on a cell or on nothing: it ends a hilight, else selects or deselects the cell.
     press,
+    /// Move the selection to a named cell or one move from the selected cell; core resolves the cell.
+    navigate,
 };
 
 /// Command a player can issue to the game.
@@ -90,6 +100,7 @@ pub const Command = union(CommandTag) {
     deselect: void,
     hilight_digit: SelectData,
     press: PressData,
+    navigate: NavigateData,
 };
 
 pub const ParseResultTag = enum { valid, error_msg, menu };
@@ -131,6 +142,8 @@ pub const Commands = &[_]CommandTableEntry{
     .{ .tag = .rewind, .name = "Rewind" },
     // Typed `digit e5` (or `d e5`); bare `digit` is a `press` on no cell, which clears a hilight.
     .{ .tag = .hilight_digit, .name = "Digit" },
+    // Typed `N e5`, `N up` or `N box up`.
+    .{ .tag = .navigate, .name = "Navigate" },
 };
 
 /// Session commands reachable from the terminal menu (not main-line legend).
@@ -179,9 +192,9 @@ pub const ExportFileResult = SaveFileResult;
 
 const std = @import("std");
 
-test "CommandTag enum has 24 variants" {
+test "CommandTag enum has 25 variants" {
     const info = @typeInfo(CommandTag).@"enum";
-    try std.testing.expectEqual(@as(usize, 24), info.field_names.len);
+    try std.testing.expectEqual(@as(usize, 25), info.field_names.len);
 }
 
 test "getName returns correct display name for each tag" {

@@ -283,27 +283,6 @@ export function setStatus(statusEl, message, { error = false, busy = false } = {
 }
 
 /**
- * Arrow-key cursor movement constrained inside the 9x9 play grid.
- * @param {number} row
- * @param {number} col
- * @param {string} key
- */
-export function moveSelection(row, col, key) {
-  switch (key) {
-    case "ArrowUp":
-      return { row: Math.max(0, row - 1), col };
-    case "ArrowDown":
-      return { row: Math.min(GRID_SIZE - 1, row + 1), col };
-    case "ArrowLeft":
-      return { row, col: Math.max(0, col - 1) };
-    case "ArrowRight":
-      return { row, col: Math.min(GRID_SIZE - 1, col + 1) };
-    default:
-      return { row, col };
-  }
-}
-
-/**
  * Deliver a press to core: on the cell `at`, or on nothing when `at` is null. Core decides what it
  * means (ending a hilight, else select or deselect); the board redraws from core's frame.
  * @param {GameApi} game
@@ -317,6 +296,17 @@ export function pressCell(game, at, options) {
 }
 
 /**
+ * Ask core to move the selection one move from where it is (A1 when nothing is selected); core
+ * resolves the cell and the board redraws from its frame.
+ * @param {GameApi} game
+ * @param {{ direction: "up" | "down" | "left" | "right", unit?: "cell" | "box" }} move
+ * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
+ */
+export function navigateSelection(game, move, options) {
+  return runBoardCommand(game, { action: "navigate", ...move }, options);
+}
+
+/**
  * Ask core to hilight the digit at `at`; the board redraws from core's frame.
  * @param {GameApi} game
  * @param {{ row: number, col: number }} at
@@ -326,7 +316,13 @@ export function hilightCell(game, at, options) {
   return runBoardCommand(game, { action: "hilight_digit", row: at.row, col: at.col }, options);
 }
 
-const ARROW_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+/** The direction each arrow key names; core resolves it to a cell. */
+const ARROW_DIRECTIONS = /** @type {Record<string, "up" | "down" | "left" | "right">} */ ({
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+});
 /** Places that keep the arrow keys for themselves: text fields, the menu bar and any dialog. */
 const ARROW_OWNERS = "input, textarea, select, [contenteditable=true], #menu-bar, [aria-modal=true]";
 /** Keys that select the focused cell when nothing is selected yet. */
@@ -345,7 +341,7 @@ export function selectCell(game, at, options) {
 }
 
 /**
- * Tap, tap-again and arrow keys send select and deselect to core; the selection is core's, read from the session.
+ * Taps send press and arrow keys send navigate; focused-cell keys send select; the selection is core's, read from the session.
  * @param {HTMLElement} frameEl
  * @param {{ game: GameApi, session: import("./types").WebSession, steps: FlowHandlers, createElement?: (tag: string) => HTMLElement, onSelect?: () => void, onHilighted?: () => void }} options
  */
@@ -355,6 +351,9 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
   const current = () => session.state?.selected ?? null;
   /** @param {{ row: number, col: number } | null} at */
   const send = (at) => selectCell(game, at, { boardEl: frameEl, createElement, steps, onShown: () => onSelect?.() });
+  /** @param {{ direction: "up" | "down" | "left" | "right", unit: "cell" | "box" }} move */
+  const navigate = (move) =>
+    navigateSelection(game, move, { boardEl: frameEl, createElement, steps, onShown: () => onSelect?.() });
 
   // The grid itself is not a focus stop: a focusable grid makes TalkBack read it as one item, so each cell is one.
 
@@ -430,21 +429,22 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
 
   /** @param {KeyboardEvent} event */
   const onArrowKey = (event) => {
-    if (!ARROW_KEYS.has(event.key)) return;
+    const direction = ARROW_DIRECTIONS[event.key];
+    if (!direction) return;
     const target = /** @type {Element | null} */ (event.target);
     if (typeof target?.closest === "function" && target.closest(ARROW_OWNERS)) return;
-    const selected = current();
-    if (!selected) {
+    if (!current()) {
       selectFocusedCell(event);
       return;
     }
     // ARIA grid pattern: focus already on a cell follows the selection, so a screen reader speaks the
     // new cell from the tree. Focus elsewhere (the pad) stays put; arrows still move the selection.
     const focusWasOnBoard = playEl.contains(/** @type {Node | null} */ (target));
-    const next = moveSelection(selected.row, selected.col, event.key);
+    const unit = event.ctrlKey ? "box" : "cell";
     event.preventDefault();
-    void send(next).then(() => {
-      if (focusWasOnBoard) cellNode(next)?.focus?.();
+    void navigate({ direction, unit }).then(() => {
+      const moved = current();
+      if (focusWasOnBoard && moved) cellNode(moved)?.focus?.();
     });
   };
 

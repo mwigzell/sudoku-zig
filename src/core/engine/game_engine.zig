@@ -32,6 +32,7 @@ const hint_command = @import("hint.zig");
 const pencil_command = @import("pencil.zig");
 const bookmark_command = @import("bookmark.zig");
 const hilight_command = @import("hilight.zig");
+const navigate_command = @import("navigate.zig");
 const solver = @import("../solver.zig");
 pub const MutationEntry = mutation_history.MutationEntry;
 pub const MutationHistory = mutation_history.MutationHistory;
@@ -493,6 +494,7 @@ pub const GameEngine = struct {
             .toggle_pencil_mode => pencil_command.toggleMode(self),
             .hilight_digit => |h| hilight_command.execute(self, h),
             .press => |p| hilight_command.press(self, p),
+            .navigate => |n| navigate_command.execute(self, n),
             .select => |s| self.selectionEvent(.{ .row = s.row, .col = s.col }),
             .deselect => self.selectionEvent(null),
             .clear => |c| clear_command.execute(self, c),

@@ -680,6 +680,8 @@ async function runStep(run, world, ui, step) {
   if (step.hilight) return board.hilightCell(game, step.hilight, { boardEl: ui.boardEl, createElement, steps });
   if (step.press) return board.pressCell(game, step.press, { boardEl: ui.boardEl, createElement, steps });
   if (step.press_away) return board.pressCell(game, null, { boardEl: ui.boardEl, createElement, steps });
+  // An arrow key (Ctrl for a box) sends the direction; core picks the cell.
+  if (step.navigate) return board.navigateSelection(game, step.navigate, { boardEl: ui.boardEl, createElement, steps });
   // The pad's Pencil button runs `togglePencilMode`.
   if (step.toggle_pencil_mode) return run.marks.togglePencilMode();
   if (step.set_theme) {

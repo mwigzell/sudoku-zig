@@ -18,6 +18,7 @@ export type ExecAction =
   | { action: "deselect" }
   | { action: "hilight_digit"; row: number; col: number }
   | { action: "press"; row?: number; col?: number }
+  | { action: "navigate"; row?: number; col?: number; direction?: "up" | "down" | "left" | "right"; unit?: "cell" | "box" }
   | { action: "set_config"; field: string; value: boolean | string }
   | { action: "toggle_pencil_mode" }
   | { action: "new"; difficulty?: string }

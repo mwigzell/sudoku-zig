@@ -10,6 +10,7 @@ const config = @import("../../core/config.zig");
 const config_store = @import("../../core/config_store.zig");
 const config_table = @import("../../core/config_table.zig");
 const game_engine = @import("../../core/engine/game_engine.zig");
+const event = @import("../../core/event.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const frame_mod = @import("../../core/frame.zig");
 const file_policy = @import("../../core/file_policy.zig");
@@ -1070,6 +1071,31 @@ test "core_e2e: given_an_empty_cell_when_hinted_then_a_placement_is_reported" {
 
     const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
     try std.testing.expect(std.mem.indexOf(u8, contents, " takes ") != null);
+}
+
+test "core_e2e: given_typed_navigate_lines_when_run_then_core_selects_the_resolved_cell" {
+    const cfg = config.Config.default();
+
+    // n e5 → n down → n box right → quit; each typed line reaches core's Navigate.
+    const responses = [_][]const u8{
+        "n e5",
+        "n down",
+        "n box right",
+        "quit",
+    };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku.deinit();
+
+    try sudoku.showGame();
+    while (true) if (try sudoku.turn()) break;
+
+    const expected: ?event.CellCoord = .{ .row = 5, .col = 7 };
+    try std.testing.expectEqual(expected, sudoku.engine.selected());
 }
 
 test "core_e2e: given_a_game_when_solved_then_board_is_complete" {

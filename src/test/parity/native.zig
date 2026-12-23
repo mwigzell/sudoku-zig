@@ -48,6 +48,8 @@ fn parityWindowIssue() ?[:0]const u8 {
 
 const Move = struct { row: u8, col: u8, digit: u8 };
 const CellAt = struct { row: u8, col: u8 };
+/// A navigate step: a direction name and its unit (`cell` when absent).
+const MoveAt = struct { direction: []const u8, unit: ?[]const u8 = null };
 /// One cell's expected value; `marks` (bit `k` = digit `k + 1`) is checked when given.
 const Probe = struct { row: u8, col: u8, value: u8, given: bool, marks: ?board.MarkSet = null };
 /// One cell's expected marks in the final state's `marks` array: a literal golden, independent of
@@ -110,6 +112,7 @@ const Step = struct {
     hilight: ?CellAt = null,
     press: ?CellAt = null,
     press_away: ?bool = null,
+    navigate: ?MoveAt = null,
     relaunch: ?bool = null,
     // Steps where the player backs out or the clipboard fails: every arm carries them out.
     open_cancel: ?bool = null,
@@ -614,6 +617,7 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.hilight) |at| return .{ .hilight_digit = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
     if (step.press) |at| return .{ .press = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
     if (step.press_away != null) return .{ .press = .{} };
+    if (step.navigate) |m| return .{ .navigate = try navigateMove(m) };
     if (step.open_cancel != null) return .{ .open = .{ .path = null } };
     if (step.import_cancel != null) return .{ .import = .{ .path = null } };
     if (step.save_as_cancel != null) return .{ .save_as = .{ .path = null } };
@@ -621,6 +625,13 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.paste_fails != null) return .{ .paste = .{ .line = null } };
     if (step.copy_fails != null) return .{ .copy = {} };
     return error.UnknownScenarioStep;
+}
+
+/// The move a navigate step names, as core's types.
+fn navigateMove(m: MoveAt) !command.NavigateData {
+    const direction = std.meta.stringToEnum(command.Direction, m.direction) orelse return error.UnknownDirection;
+    const unit = if (m.unit) |name| std.meta.stringToEnum(command.MoveUnit, name) orelse return error.UnknownUnit else .cell;
+    return .{ .move = .{ .direction = direction, .unit = unit } };
 }
 
 /// A config step's change: toggles flip the field's value in `cfg`, choices go by name.

@@ -83,6 +83,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `fill_selects_cell_and_shades_region` | A fill selects its cell; with Show Region on, its row, column and box are shaded. |
 | `hilight_digit_marks_every_cell_holding_it` | Hilight Digit on a placed digit marks every cell holding it and selects nothing; an empty cell hilights nothing. |
 | `hilight_digit_clears_on_select_and_on_clear` | Selecting a cell drops the hilight; a press on nothing drops one too. |
+| `navigate_moves_selection_and_clamps` | A direction starts at A1 when nothing is selected, then moves one cell and stays at the edge; a box move keeps the position in the neighbouring box; a move ends a lit hilight. |
 | `press_ends_hilight_before_it_selects` | With a hilight on, a press on a cell only ends the hilight and selects nothing; the next press on that cell selects it, and a press on the selected cell deselects it. |
 | `mark_selects_cell` | In Pencil mode a digit selects the cell it marks. |
 | `undo_redo_select_cell_they_change` | Undo and Redo of a move select the cell they change, wherever the selection was. |

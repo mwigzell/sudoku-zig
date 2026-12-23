@@ -290,14 +290,6 @@ function makeRenderElement() {
   assert.equal(el.className, "");
 }
 
-// ── selection ──
-
-assert.deepEqual(boardMod.moveSelection(4, 4, "ArrowUp"), { row: 3, col: 4 });
-assert.deepEqual(boardMod.moveSelection(0, 0, "ArrowUp"), { row: 0, col: 0 });
-assert.deepEqual(boardMod.moveSelection(8, 8, "ArrowDown"), { row: 8, col: 8 });
-assert.deepEqual(boardMod.moveSelection(2, 5, "ArrowLeft"), { row: 2, col: 4 });
-assert.deepEqual(boardMod.moveSelection(2, 8, "ArrowRight"), { row: 2, col: 8 });
-
 /** The digit a cell draws: its first child, the aria-hidden span. */
 function digitOf(cell) {
   return cell._children[0]?.textContent ?? "";
@@ -633,14 +625,20 @@ function selectedAt(board, row, col) {
   assert.deepEqual(controller.getSelection(), { row: 1, col: 1 });
   assert.equal(cellAt(board, 1, 1).focused, 1, "an arrow with focus on a cell moves focus to the new selection");
 
+  // Ctrl with an arrow jumps a box: core keeps the position and moves three cells.
+  const jump = { key: "ArrowRight", ctrlKey: true, preventDefault() {}, target: cellAt(board, 1, 1) };
+  board.play._docListeners.keydown?.(jump);
+  await settleFlow();
+  assert.deepEqual(controller.getSelection(), { row: 1, col: 4 }, "Ctrl+arrow jumps to the same position in the next box");
+
   // A menu or dialog keeps its arrows: the target sits inside the menu bar or a modal.
   board.play._docListeners.keydown?.({ key: "ArrowDown", preventDefault() {}, target: { closest: () => ({}) } });
   await settleFlow();
-  assert.deepEqual(controller.getSelection(), { row: 1, col: 1 }, "an arrow inside a menu or dialog leaves the selection alone");
+  assert.deepEqual(controller.getSelection(), { row: 1, col: 4 }, "an arrow inside a menu or dialog leaves the selection alone");
 
   await controller.deselect();
   assert.equal(controller.getSelection(), null);
-  assert.equal(selects, 15, "every select and deselect reports once the board is redrawn");
+  assert.equal(selects, 16, "every select and deselect reports once the board is redrawn");
 }
 
 {

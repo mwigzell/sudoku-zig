@@ -108,6 +108,9 @@ const JsonAction = struct {
     /// `set_config`: the Config field's name and its new value (a bool, or a choice's name).
     field: ?[]const u8 = null,
     value: ?std.json.Value = null,
+    /// `navigate`: a direction name (up, down, left, right) and its unit (cell or box; default cell).
+    direction: ?[]const u8 = null,
+    unit: ?[]const u8 = null,
     /// `open`: the file the host already holds (a file another app handed over); absent when core asks the player.
     path: ?[]const u8 = null,
 };
@@ -141,6 +144,18 @@ fn parseChange(action: JsonAction) !config_table.Change {
 
 fn parseDifficulty(name: []const u8) !config.Difficulty {
     return config_table.parseChoice(config.Difficulty, "difficulty", name) catch error.InvalidDifficulty;
+}
+
+/// A `navigate` action names a cell (`row` and `col`) or one move (`direction`, optionally `unit`).
+fn parseNavigate(action: JsonAction, row: ?u4, col: ?u4) !command.NavigateData {
+    if (action.direction) |name| {
+        const direction = std.meta.stringToEnum(command.Direction, name) orelse return error.InvalidDirection;
+        const unit = if (action.unit) |u| std.meta.stringToEnum(command.MoveUnit, u) orelse return error.InvalidUnit else .cell;
+        return .{ .move = .{ .direction = direction, .unit = unit } };
+    }
+    const r = row orelse return error.MissingField;
+    const c = col orelse return error.MissingField;
+    return .{ .cell = .{ .row = r, .col = c } };
 }
 
 /// Load actions carry no line: core asks the page for the clipboard text. `open` carries a path only when the
@@ -192,6 +207,7 @@ pub fn parseAction(json_text: []const u8) !command.Command {
         if ((row == null) != (col == null)) return error.MissingField;
         return .{ .press = .{ .row = row, .col = col } };
     }
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "navigate")) return .{ .navigate = try parseNavigate(parsed.value, row, col) };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "undo")) return .{ .undo = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "redo")) return .{ .redo = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "bookmark")) return .{ .bookmark = {} };
@@ -1567,4 +1583,18 @@ test "writeHelpQueryJson answers contents and entry queries and rejects others" 
 
     try writeHelpQueryJson(out, .web, "not json");
     try std.testing.expectEqualStrings(help_bad_query_json, out.finishJson());
+}
+
+test "parseAction navigate carries a cell, or a direction with an optional unit" {
+    const named = (try parseAction("{\"action\":\"navigate\",\"row\":2,\"col\":5}")).navigate.cell;
+    try std.testing.expectEqual(@as(u4, 2), named.row);
+    try std.testing.expectEqual(@as(u4, 5), named.col);
+    const step = (try parseAction("{\"action\":\"navigate\",\"direction\":\"up\"}")).navigate.move;
+    try std.testing.expectEqual(command.Direction.up, step.direction);
+    try std.testing.expectEqual(command.MoveUnit.cell, step.unit);
+    const jump = (try parseAction("{\"action\":\"navigate\",\"direction\":\"left\",\"unit\":\"box\"}")).navigate.move;
+    try std.testing.expectEqual(command.MoveUnit.box, jump.unit);
+    try std.testing.expectError(error.MissingField, parseAction("{\"action\":\"navigate\",\"row\":2}"));
+    try std.testing.expectError(error.InvalidDirection, parseAction("{\"action\":\"navigate\",\"direction\":\"north\"}"));
+    try std.testing.expectError(error.InvalidUnit, parseAction("{\"action\":\"navigate\",\"direction\":\"up\",\"unit\":\"row\"}"));
 }

@@ -37,6 +37,7 @@ pub const HINT_USAGE_MSG = "Hint takes at most one cell, for example: hint A1.";
 pub const CELL_FORMAT_MSG = "A cell is a letter from A to I followed by a number from 1 to 9, for example A1.";
 pub const DIGIT_FORMAT_MSG = "The digit must be a number from 1 to 9.";
 pub const DIGIT_USAGE_MSG = "Digit takes at most one cell, for example: digit E5.";
+pub const NAVIGATE_USAGE_MSG = "Navigate takes a cell or a direction, for example: n e5, n up or n box up.";
 pub const BOOKMARK_USAGE_MSG = "Bookmark takes no words after it, for example: bookmark.";
 pub const REWIND_USAGE_MSG = "Rewind takes no words after it, for example: rewind.";
 const AMBIGUOUS_FMT = "That could mean {s}. Type more of the command to choose one.";
@@ -88,6 +89,7 @@ fn dispatchToParser(cmd_name: []const u8, it: anytype) ParseCommandResult {
     if (std.ascii.eqlIgnoreCase(cmd_name, "bookmark")) return parseNoArgs(it, Command.bookmark, BOOKMARK_USAGE_MSG);
     if (std.ascii.eqlIgnoreCase(cmd_name, "rewind")) return parseNoArgs(it, Command.rewind, REWIND_USAGE_MSG);
     if (std.ascii.eqlIgnoreCase(cmd_name, "digit")) return parseDigit(it);
+    if (std.ascii.eqlIgnoreCase(cmd_name, "navigate")) return parseNavigate(it);
     if (std.ascii.eqlIgnoreCase(cmd_name, "menu")) return .menu;
     if (std.ascii.eqlIgnoreCase(cmd_name, "save"))
         return .{ .valid = Command{ .save = SaveData{ .path = null } } };
@@ -200,6 +202,33 @@ fn parseDigit(it: anytype) ParseCommandResult {
     const pos = parseCoordinate(coord_s) orelse return coordError;
     if (it.next() != null) return .{ .error_msg = DIGIT_USAGE_MSG };
     return .{ .valid = Command{ .hilight_digit = .{ .row = pos.row, .col = pos.col } } };
+}
+
+/// Navigate takes a cell (`N e5`) or a direction, optionally by box (`N up`, `N box up`).
+fn parseNavigate(it: anytype) ParseCommandResult {
+    const first = it.next() orelse return .{ .error_msg = NAVIGATE_USAGE_MSG };
+    const second = it.next();
+    if (it.next() != null) return .{ .error_msg = NAVIGATE_USAGE_MSG };
+    if (second == null) {
+        if (parseDirection(first)) |direction| return navigateMove(direction, .cell);
+        const pos = parseCoordinate(first) orelse return .{ .error_msg = NAVIGATE_USAGE_MSG };
+        return .{ .valid = Command{ .navigate = .{ .cell = .{ .row = pos.row, .col = pos.col } } } };
+    }
+    if (!std.ascii.eqlIgnoreCase(first, "box")) return .{ .error_msg = NAVIGATE_USAGE_MSG };
+    const direction = parseDirection(second.?) orelse return .{ .error_msg = NAVIGATE_USAGE_MSG };
+    return navigateMove(direction, .box);
+}
+
+/// The Navigate command for one move.
+fn navigateMove(direction: cm.Direction, unit: cm.MoveUnit) ParseCommandResult {
+    return .{ .valid = Command{ .navigate = .{ .move = .{ .direction = direction, .unit = unit } } } };
+}
+
+/// A direction word, any case; null for anything else.
+fn parseDirection(word: []const u8) ?cm.Direction {
+    var buf: [8]u8 = undefined;
+    if (word.len > buf.len) return null;
+    return std.meta.stringToEnum(cm.Direction, std.ascii.lowerString(&buf, word));
 }
 
 /// Clear requires a chess-style coordinate.
@@ -540,4 +569,22 @@ test "getName returns correct display name for each tag" {
     try std.testing.expectEqualStrings("Open", getName(.open));
     try std.testing.expectEqualStrings("Import", getName(.import));
     try std.testing.expectEqualStrings("New", getName(.new));
+}
+
+test "parse navigate: a cell, a direction, or a box move" {
+    const cell = parse("n e5").valid.navigate.cell;
+    try std.testing.expectEqual(@as(u4, 4), cell.row);
+    try std.testing.expectEqual(@as(u4, 4), cell.col);
+    const up = parse("N UP").valid.navigate.move;
+    try std.testing.expectEqual(cm.Direction.up, up.direction);
+    try std.testing.expectEqual(cm.MoveUnit.cell, up.unit);
+    const box = parse("navigate box left").valid.navigate.move;
+    try std.testing.expectEqual(cm.Direction.left, box.direction);
+    try std.testing.expectEqual(cm.MoveUnit.box, box.unit);
+}
+
+test "parse navigate: anything else asks for a cell or a direction" {
+    for ([_][]const u8{ "n", "n sideways", "n box", "n box e5", "n up up up", "n z9" }) |line| {
+        try std.testing.expectEqualStrings(NAVIGATE_USAGE_MSG, parse(line).error_msg);
+    }
 }
