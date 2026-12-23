@@ -14,6 +14,8 @@ const file_policy = @import("../file_policy.zig");
 // Moved to src/core/event.zig, re-exported for backward compat
 const event = @import("../event.zig");
 pub const Event = event.Event;
+/// The status line a result shows, with whether it is news (`event.Status`).
+pub const Status = event.Status;
 
 // SUD0 codec and the State it reads and writes.
 const save_format = @import("save_format.zig");
@@ -313,7 +315,7 @@ pub const GameEngine = struct {
         self.pending_status.append(part);
     }
 
-    /// Append formatted text to the current `.ok.msg` scratch buffer.
+    /// Append formatted text to the current `.ok.status` scratch buffer.
     pub fn appendPendingStatusFmt(self: *@This(), comptime fmt: []const u8, args: anytype) void {
         self.pending_status.appendFmt(fmt, args);
     }
@@ -378,10 +380,11 @@ pub const GameEngine = struct {
             self.state.status.reset();
             self.state.status.append(msg);
         }
+        const text = self.state.status.optional();
+        const status = if (wrote != null or displaced) event.Status.set(text) else event.Status.preserve(text);
         return .{ .ok = .{
             .board_view = view,
-            .msg = self.state.status.optional(),
-            .status_life = if (wrote != null or displaced) .set else .preserve,
+            .status = status,
             .is_quit = is_quit,
         } };
     }
@@ -656,7 +659,7 @@ test "exec solve_for_me fills a known partial as one solve batch" {
     }
     // Solve is a "show me the answer" action: no win status or dialog, so the durable status
     // stays as it was and the board is simply shown solved.
-    try std.testing.expect(ev.ok.msg == null);
+    try std.testing.expect(ev.ok.status.text == null);
     try std.testing.expect(engine.durableStatus() == null);
     try std.testing.expect(!engine.getLegend(false).solve);
 }
@@ -671,7 +674,7 @@ test "exec solve_for_me returns ok and leaves an unsolvable board unchanged" {
 
     const ev = execTest(&engine, .{ .solve_for_me = {} });
     _ = try expectOk(ev);
-    try std.testing.expectEqualStrings(hint_command.no_solution_msg, ev.ok.msg.?);
+    try std.testing.expectEqualStrings(hint_command.no_solution_msg, ev.ok.status.text.?);
     try std.testing.expectEqualStrings(hint_command.no_solution_msg, engine.durableStatus().?);
     try std.testing.expectEqual(before, board.toFlat(engine.state.board));
     try std.testing.expectEqual(@as(usize, 0), engine.state.history.count());
@@ -721,8 +724,8 @@ test "openFromSave warns when SUD0 bytes encode an unsolvable grid" {
 
     const ev = openFromSaveProbeTest(&engine, buf, "dead.sud");
     try std.testing.expect(ev == .ok);
-    try std.testing.expect(ev.ok.msg != null);
-    const msg = ev.ok.msg.?;
+    try std.testing.expect(ev.ok.status.text != null);
+    const msg = ev.ok.status.text.?;
     try std.testing.expect(std.mem.indexOf(u8, msg, std.fmt.comptimePrint(OPENED_FMT, .{"dead.sud"})) != null);
     try std.testing.expect(std.mem.indexOf(u8, msg, "no solution") != null);
 }
@@ -748,7 +751,7 @@ test "openFromSave joins competing status sentences with a space" {
 
     const ev = openFromSaveProbeTest(&engine, buf, "dead.sud");
     try std.testing.expect(ev == .ok);
-    const msg = ev.ok.msg.?;
+    const msg = ev.ok.status.text.?;
     try std.testing.expect(std.mem.indexOf(u8, msg, std.fmt.comptimePrint(OPENED_FMT, .{"dead.sud"})) != null);
     try std.testing.expect(std.mem.indexOf(u8, msg, hint_command.load_no_solution_msg) != null);
     try std.testing.expectEqualStrings(std.fmt.comptimePrint(OPENED_FMT, .{"dead.sud"}) ++ " " ++ hint_command.load_no_solution_msg, msg);
@@ -782,7 +785,7 @@ test "fromPuzzle loads a one-line puzzle and clears history" {
     const line = puzzle_gen.PuzzleGen.hard();
     const ev = engine.fromPuzzle(line);
     try std.testing.expect(ev == .ok);
-    try std.testing.expectEqualStrings(IMPORTED_MSG, ev.ok.msg.?);
+    try std.testing.expectEqualStrings(IMPORTED_MSG, ev.ok.status.text.?);
 
     const expected = try board.fromPuzzle(line);
     try std.testing.expect(board.equal(engine.state.board, expected));
@@ -987,24 +990,24 @@ test "select sets the selection and says so; deselect drops it and leaves the st
     try expectSelected(&engine, 4, 7);
     var buf: [64]u8 = undefined;
     const expected = try std.fmt.bufPrint(&buf, SELECTED_FMT, .{"H5"});
-    try std.testing.expectEqualStrings(expected, selected.ok.msg.?);
-    try std.testing.expectEqual(event.StatusLife.set, selected.ok.status_life);
+    try std.testing.expectEqualStrings(expected, selected.ok.status.text.?);
+    try std.testing.expectEqual(event.StatusLife.set, selected.ok.status.life);
 
     const deselected = execTest(&engine, .{ .deselect = {} });
     try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
-    try std.testing.expectEqualStrings(expected, deselected.ok.msg.?);
-    try std.testing.expectEqual(event.StatusLife.preserve, deselected.ok.status_life);
-    try std.testing.expect(!std.mem.eql(u8, status, deselected.ok.msg.?));
+    try std.testing.expectEqualStrings(expected, deselected.ok.status.text.?);
+    try std.testing.expectEqual(event.StatusLife.preserve, deselected.ok.status.life);
+    try std.testing.expect(!std.mem.eql(u8, status, deselected.ok.status.text.?));
 }
 
 test "a command that writes no text leaves the durable status as preserve; one that writes is set" {
     var engine = try GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer engine.deinit();
     const hinted = execTest(&engine, .{ .hint = .{} });
-    try std.testing.expectEqual(event.StatusLife.set, hinted.ok.status_life);
+    try std.testing.expectEqual(event.StatusLife.set, hinted.ok.status.life);
     const unchanged = engine.unchanged();
-    try std.testing.expectEqual(event.StatusLife.preserve, unchanged.ok.status_life);
-    try std.testing.expectEqualStrings(hinted.ok.msg.?, unchanged.ok.msg.?);
+    try std.testing.expectEqual(event.StatusLife.preserve, unchanged.ok.status.life);
+    try std.testing.expectEqualStrings(hinted.ok.status.text.?, unchanged.ok.status.text.?);
 }
 
 test "Hint, Solve and a refused move leave the selection; loading a game restores it" {
@@ -1070,8 +1073,8 @@ test "exec fill on dead board emits the no-solution sentence on ok msg" {
         .fill = command.FillData{ .row = 1, .col = 1, .digit = cell.CellValue.eight },
     });
     try std.testing.expect(ev == .ok);
-    try std.testing.expect(ev.ok.msg != null);
-    const msg = ev.ok.msg.?;
+    try std.testing.expect(ev.ok.status.text != null);
+    const msg = ev.ok.status.text.?;
     try std.testing.expect(std.mem.indexOf(u8, msg, "no solution") != null);
     try std.testing.expect(std.mem.indexOf(u8, msg, "(blocker)") == null);
     try std.testing.expect(!ev.ok.board_view.isConflictingRowCol(1, 1));
@@ -1097,15 +1100,15 @@ test "inline unsolvable grid: fill warns and clear restores same dead board" {
         .fill = command.FillData{ .row = 7, .col = 6, .digit = cell.CellValue.seven },
     });
     try std.testing.expect(filled == .ok);
-    try std.testing.expect(filled.ok.msg != null);
-    try std.testing.expect(std.mem.indexOf(u8, filled.ok.msg.?, "no solution") != null);
+    try std.testing.expect(filled.ok.status.text != null);
+    try std.testing.expect(std.mem.indexOf(u8, filled.ok.status.text.?, "no solution") != null);
 
     const cleared = execMoveTest(&engine, command.Command{
         .clear = command.ClearData{ .row = 7, .col = 6 },
     });
     try std.testing.expect(cleared == .ok);
-    try std.testing.expect(cleared.ok.msg != null);
-    try std.testing.expect(std.mem.indexOf(u8, cleared.ok.msg.?, "no solution") != null);
+    try std.testing.expect(cleared.ok.status.text != null);
+    try std.testing.expect(std.mem.indexOf(u8, cleared.ok.status.text.?, "no solution") != null);
     try std.testing.expect(board.equal(
         engine.state.board,
         try board.fromFlat(flat, .{ .given_bits = given_bits }),
@@ -1127,7 +1130,7 @@ test "exec clear after unsolvable fill restores solvable board without warning" 
     var cell_text_buf: [48]u8 = undefined;
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&cell_text_buf, CLEARED_FMT, .{"B2"}),
-        cleared.ok.msg.?,
+        cleared.ok.status.text.?,
     );
     const solved = try solver.solve(engine.state.board);
     try std.testing.expect(solved == .solution);
@@ -1146,7 +1149,7 @@ test "exec undo after unsolvable fill restores solvable board without warning" {
     var cell_text_buf: [48]u8 = undefined;
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&cell_text_buf, UNDID_MOVE_FMT, .{"B2"}),
-        undo.ok.msg.?,
+        undo.ok.status.text.?,
     );
     const solved = try solver.solve(engine.state.board);
     try std.testing.expect(solved == .solution);
@@ -1165,7 +1168,7 @@ test "exec fill creates conflict → cell marked and status msg set" {
     try std.testing.expect(first == .ok);
     // A fill with no conflict shows its own sentence and nothing else.
     var fill_buf: [64]u8 = undefined;
-    try std.testing.expectEqualStrings(try std.fmt.bufPrint(&fill_buf, FILLED_FMT, .{ "C1", 1 }), first.ok.msg.?);
+    try std.testing.expectEqualStrings(try std.fmt.bufPrint(&fill_buf, FILLED_FMT, .{ "C1", 1 }), first.ok.status.text.?);
 
     const second = execTest(&engine, command.Command{
         .fill = command.FillData{ .row = 0, .col = 3, .digit = cell.CellValue.one },
@@ -1178,7 +1181,7 @@ test "exec fill creates conflict → cell marked and status msg set" {
         try std.fmt.bufPrint(&filled_buf, FILLED_FMT, .{ "D1", 1 }),
         CONFLICT_MSG,
     });
-    try std.testing.expectEqualStrings(second_want, second.ok.msg.?);
+    try std.testing.expectEqualStrings(second_want, second.ok.status.text.?);
 
     // Both cells in row 0 must now be flagged as conflicting
     try std.testing.expect(view.isConflictingRowCol(0, 2));
@@ -1226,7 +1229,7 @@ test "exec fill no conflict → no bits set" {
     });
     try std.testing.expect(ev == .ok);
     var fill_buf: [64]u8 = undefined;
-    try std.testing.expectEqualStrings(try std.fmt.bufPrint(&fill_buf, FILLED_FMT, .{ "C1", 1 }), ev.ok.msg.?);
+    try std.testing.expectEqualStrings(try std.fmt.bufPrint(&fill_buf, FILLED_FMT, .{ "C1", 1 }), ev.ok.status.text.?);
     const view = ev.ok.board_view;
 
     // The filled cell must be conflict-free
@@ -1261,7 +1264,7 @@ test "Event.ok carries board_view and optional msg" {
     _ = Event{
         .ok = .{
             .board_view = view,
-            .msg = null,
+            .status = Status.none,
             .is_quit = false,
         },
     };
@@ -1275,7 +1278,7 @@ test "Event.ok can carry a message" {
     _ = Event{
         .ok = .{
             .board_view = view,
-            .msg = "puzzle complete!",
+            .status = Status.set("puzzle complete!"),
             .is_quit = false,
         },
     };
@@ -1606,7 +1609,7 @@ test "exec fill that completes the board shows its fill sentence and then You wi
         labelOf(&label_buf, row, col),
         cell.rawToCellValue(fill_digit - '0'),
     });
-    try std.testing.expectEqualStrings(sentenceThen(&text_buf, filled, WIN_STATUS_MSG), ev.ok.msg.?);
+    try std.testing.expectEqualStrings(sentenceThen(&text_buf, filled, WIN_STATUS_MSG), ev.ok.status.text.?);
 }
 
 test "exec fill that does not complete the board has no win message" {
@@ -1617,7 +1620,7 @@ test "exec fill that does not complete the board has no win message" {
         .fill = command.FillData{ .row = 4, .col = 4, .digit = cell.CellValue.three },
     });
     try std.testing.expect(ev == .ok);
-    if (ev.ok.msg) |msg| {
+    if (ev.ok.status.text) |msg| {
         try std.testing.expect(std.mem.indexOf(u8, msg, "You win!") == null);
     }
 }
@@ -1638,15 +1641,15 @@ test "exec win is re-announced when a solved board is edited again" {
     const win = execTest(&engine, command.Command{
         .fill = command.FillData{ .row = row, .col = col, .digit = digit },
     });
-    try std.testing.expect(win.ok.msg != null);
-    try std.testing.expect(std.mem.indexOf(u8, win.ok.msg.?, "You win!") != null);
+    try std.testing.expect(win.ok.status.text != null);
+    try std.testing.expect(std.mem.indexOf(u8, win.ok.status.text.?, "You win!") != null);
 
     const again = execTest(&engine, command.Command{
         .fill = command.FillData{ .row = row, .col = col, .digit = digit },
     });
     try std.testing.expect(again == .ok);
-    try std.testing.expect(again.ok.msg != null);
-    try std.testing.expect(std.mem.indexOf(u8, again.ok.msg.?, "You win!") != null);
+    try std.testing.expect(again.ok.status.text != null);
+    try std.testing.expect(std.mem.indexOf(u8, again.ok.status.text.?, "You win!") != null);
 }
 
 test "durable status drops the win text on a solved-to-unsolved cell edit and re-announces on re-solve" {
@@ -1666,8 +1669,8 @@ test "durable status drops the win text on a solved-to-unsolved cell edit and re
         .fill = .{ .row = row, .col = col, .digit = digit },
     });
     try std.testing.expect(win == .ok);
-    try std.testing.expect(win.ok.msg != null);
-    try std.testing.expect(std.mem.indexOf(u8, win.ok.msg.?, "You win!") != null);
+    try std.testing.expect(win.ok.status.text != null);
+    try std.testing.expect(std.mem.indexOf(u8, win.ok.status.text.?, "You win!") != null);
 
     const unsolve = execTest(&engine, command.Command{
         .clear = .{ .row = row, .col = col },
@@ -1677,15 +1680,15 @@ test "durable status drops the win text on a solved-to-unsolved cell edit and re
     var label_buf: [2]u8 = undefined;
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&cleared_buf, CLEARED_FMT, .{board.formatCellLabel(&label_buf, row, col)}),
-        unsolve.ok.msg.?,
+        unsolve.ok.status.text.?,
     );
 
     const win_again = execTest(&engine, command.Command{
         .fill = .{ .row = row, .col = col, .digit = digit },
     });
     try std.testing.expect(win_again == .ok);
-    try std.testing.expect(win_again.ok.msg != null);
-    try std.testing.expect(std.mem.indexOf(u8, win_again.ok.msg.?, "You win!") != null);
+    try std.testing.expect(win_again.ok.status.text != null);
+    try std.testing.expect(std.mem.indexOf(u8, win_again.ok.status.text.?, "You win!") != null);
 }
 
 test "getLegend: after fill Undo appears" {
@@ -1967,7 +1970,7 @@ test "a new game reaches the status line through the seam and keeps no selection
     engine.appendPendingStatus("stale fragment");
     const started = engine.newFromOneLinePuzzle(puzzle_gen.PuzzleGen.hard());
     try std.testing.expect(started == .ok);
-    try std.testing.expectEqualStrings(NEW_GAME_STARTED_MSG, started.ok.msg.?);
+    try std.testing.expectEqualStrings(NEW_GAME_STARTED_MSG, started.ok.status.text.?);
     try std.testing.expectEqualStrings(NEW_GAME_STARTED_MSG, engine.durableStatus().?);
     try std.testing.expectEqualStrings(NEW_GAME_STARTED_MSG, engine.pending_status.optional().?);
     // The selection is the new board's own; a new game neither sets nor carries one over.
@@ -2018,51 +2021,51 @@ test "each board-changing command says what it did, and a new game speaks too" {
     const marked = marks.toggleMark(&engine, 0, 1, .eight);
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&text_buf, MARKED_FMT, .{ 8, labelOf(&label_buf, 0, 1) }),
-        marked.ok.msg.?,
+        marked.ok.status.text.?,
     );
     const unmarked = marks.toggleMark(&engine, 0, 1, .eight);
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&text_buf, MARK_REMOVED_FMT, .{ 8, labelOf(&label_buf, 0, 1) }),
-        unmarked.ok.msg.?,
+        unmarked.ok.status.text.?,
     );
 
     // Undo and redo name the entry they replay: a mark, then a cell move.
     const undone_mark = execTest(&engine, .{ .undo = {} });
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&text_buf, UNDID_MARK_FMT, .{labelOf(&label_buf, 0, 1)}),
-        undone_mark.ok.msg.?,
+        undone_mark.ok.status.text.?,
     );
     const redone_mark = execTest(&engine, .{ .redo = {} });
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&text_buf, REDID_MARK_FMT, .{labelOf(&label_buf, 0, 1)}),
-        redone_mark.ok.msg.?,
+        redone_mark.ok.status.text.?,
     );
     const filled = execTest(&engine, .{ .fill = .{ .row = 0, .col = 0, .digit = .four } });
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&text_buf, FILLED_FMT, .{ labelOf(&label_buf, 0, 0), 4 }),
-        filled.ok.msg.?,
+        filled.ok.status.text.?,
     );
     const undone_move = execTest(&engine, .{ .undo = {} });
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&text_buf, UNDID_MOVE_FMT, .{labelOf(&label_buf, 0, 0)}),
-        undone_move.ok.msg.?,
+        undone_move.ok.status.text.?,
     );
     const redone_move = execTest(&engine, .{ .redo = {} });
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&text_buf, REDID_MOVE_FMT, .{labelOf(&label_buf, 0, 0)}),
-        redone_move.ok.msg.?,
+        redone_move.ok.status.text.?,
     );
 
     // A clear names the cell it emptied.
     const cleared = execTest(&engine, .{ .clear = .{ .row = 0, .col = 0 } });
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&text_buf, CLEARED_FMT, .{labelOf(&label_buf, 0, 0)}),
-        cleared.ok.msg.?,
+        cleared.ok.status.text.?,
     );
 
     // A new game reaches the line through the same seam as Open, Import and Paste.
     const started = engine.newFromOneLinePuzzle(puzzle_gen.PuzzleGen.hard());
-    try std.testing.expectEqualStrings(NEW_GAME_STARTED_MSG, started.ok.msg.?);
+    try std.testing.expectEqualStrings(NEW_GAME_STARTED_MSG, started.ok.status.text.?);
 }
 
 test "a conflicting fill shows its fill sentence and then the conflict" {
@@ -2075,7 +2078,7 @@ test "a conflicting fill shows its fill sentence and then the conflict" {
     var filled_buf: [64]u8 = undefined;
     var text_buf: [160]u8 = undefined;
     const filled = try std.fmt.bufPrint(&filled_buf, FILLED_FMT, .{ labelOf(&label_buf, 0, 3), 1 });
-    try std.testing.expectEqualStrings(sentenceThen(&text_buf, filled, CONFLICT_MSG), clash.ok.msg.?);
+    try std.testing.expectEqualStrings(sentenceThen(&text_buf, filled, CONFLICT_MSG), clash.ok.status.text.?);
 }
 
 test "a status shown outside the engine makes the next unchanged result news, once" {
@@ -2083,8 +2086,8 @@ test "a status shown outside the engine makes the next unchanged result news, on
     defer engine.deinit();
     _ = execTest(&engine, .{ .hint = .{} });
     engine.displaceStatus();
-    try std.testing.expectEqual(event.StatusLife.set, engine.unchanged().ok.status_life);
-    try std.testing.expectEqual(event.StatusLife.preserve, engine.unchanged().ok.status_life);
+    try std.testing.expectEqual(event.StatusLife.set, engine.unchanged().ok.status.life);
+    try std.testing.expectEqual(event.StatusLife.preserve, engine.unchanged().ok.status.life);
 }
 
 test "a hint survives a deselect, a select replaces it, and a new game replaces that" {
@@ -2092,15 +2095,15 @@ test "a hint survives a deselect, a select replaces it, and a new game replaces 
     defer engine.deinit();
     const hint = execTest(&engine, .{ .hint = .{} });
     var hint_buf: [256]u8 = undefined;
-    const hint_text = try std.fmt.bufPrint(&hint_buf, "{s}", .{hint.ok.msg.?});
+    const hint_text = try std.fmt.bufPrint(&hint_buf, "{s}", .{hint.ok.status.text.?});
 
     // Deselecting writes nothing, so the hint stays on the line.
     const deselected = execTest(&engine, .{ .deselect = {} });
-    try std.testing.expectEqualStrings(hint_text, deselected.ok.msg.?);
+    try std.testing.expectEqualStrings(hint_text, deselected.ok.status.text.?);
     // Selecting says which cell, which is news.
     const selected = execTest(&engine, .{ .select = .{ .row = 4, .col = 4 } });
-    try std.testing.expect(!std.mem.eql(u8, hint_text, selected.ok.msg.?));
+    try std.testing.expect(!std.mem.eql(u8, hint_text, selected.ok.status.text.?));
 
     const started = engine.newFromOneLinePuzzle(puzzle_gen.PuzzleGen.hard());
-    try std.testing.expectEqualStrings(NEW_GAME_STARTED_MSG, started.ok.msg.?);
+    try std.testing.expectEqualStrings(NEW_GAME_STARTED_MSG, started.ok.status.text.?);
 }

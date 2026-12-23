@@ -287,7 +287,7 @@ const StepDescriber = struct {
     /// `show_game`: the status line and whether the game was replaced. The file it is bound to is a platform's.
     pub fn describeShowGame(self: *StepDescriber, event: *TranscriptEvent, game: flow_mod.step.ShowGame) Error!void {
         const recorder = self.recorder;
-        event.status = if (game.frame.status) |s| (if (s.len == 0) null else try recorder.text(s)) else null;
+        event.status = if (game.frame.status.text) |s| (if (s.len == 0) null else try recorder.text(s)) else null;
         event.loaded = if (game.loaded) true else null;
     }
 
@@ -384,7 +384,7 @@ const Recorder = struct {
 
     /// Keeps the status line, selection and region the board was last drawn with, for the final state.
     pub fn render(self: *Recorder, frame: facade_mod.Frame) !void {
-        self.last_status = if (frame.status) |m| (if (m.len == 0) null else self.text(m) catch return error.System) else null;
+        self.last_status = if (frame.status.text) |m| (if (m.len == 0) null else self.text(m) catch return error.System) else null;
         self.last_selected = if (frame.selected) |s| .{ .row = s.row, .col = s.col } else null;
         self.last_region = if (frame.region) |mask| self.regionCells(mask) catch return error.System else null;
         self.last_hilight = self.hilightCells(frame) catch return error.System;
@@ -748,7 +748,7 @@ fn finalState(arena: std.mem.Allocator, app: *shell.Sudoku, recorder: *Recorder)
     const cfg = app.cfg;
     // The marks the board is drawn with: one source for the whole board, so a divergence in the
     // drawing rule cannot hide in a cell no probe names.
-    const drawn = frame_mod.build(&app.engine, cfg, null).drawnMarks();
+    const drawn = frame_mod.build(&app.engine, cfg, game_engine.Status.none).drawnMarks();
     const marks = try arena.alloc(board.MarkSet, board.CELL_COUNT);
     for (drawn, marks) |set, *out| out.* = set;
     return .{
@@ -903,7 +903,7 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
     const view = app.engine.eventBoard();
     // Probes read the marks the board is drawn with, the same source `final` reports, so a probe
     // and the final state can never mean two different rules.
-    const drawn = frame_mod.build(&app.engine, app.cfg, null).drawnMarks();
+    const drawn = frame_mod.build(&app.engine, app.cfg, game_engine.Status.none).drawnMarks();
     for (expect.probes) |p| {
         const row: u4 = @intCast(p.row);
         const col: u4 = @intCast(p.col);

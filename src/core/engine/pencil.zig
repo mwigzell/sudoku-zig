@@ -178,7 +178,7 @@ test "a mark on a player's digit replaces it, says so, and Undo puts the digit b
         try std.fmt.bufPrint(&marked_buf, game_engine.MARKED_FMT, .{ 5, label }),
         try std.fmt.bufPrint(&replaced_buf, REPLACED_BY_MARK_FMT, .{ 7, label }),
     });
-    try std.testing.expectEqualStrings(want, ev.ok.msg.?);
+    try std.testing.expectEqualStrings(want, ev.ok.status.text.?);
 
     const undone = engine.exec(.{ .undo = {} });
     try std.testing.expect(undone == .ok);
@@ -260,7 +260,7 @@ test "a command that says nothing leaves the durable status alone" {
     // A deselect writes nothing, so the hint sentence is still the line.
     const deselected = engine.exec(.{ .deselect = {} });
     try std.testing.expect(deselected == .ok);
-    try std.testing.expectEqualStrings(after_hint, deselected.ok.msg.?);
+    try std.testing.expectEqualStrings(after_hint, deselected.ok.status.text.?);
     try std.testing.expectEqualStrings(after_hint, engine.durableStatus().?);
 }
 
@@ -274,19 +274,19 @@ test "a mark, its undo and its redo each say what they did" {
     const on = marks.toggleMark(&engine, EMPTY_ROW, EMPTY_COL, .three);
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&want_buf, game_engine.MARKED_FMT, .{ 3, label }),
-        on.ok.msg.?,
+        on.ok.status.text.?,
     );
 
     const off = marks.toggleMark(&engine, EMPTY_ROW, EMPTY_COL, .three);
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&want_buf, game_engine.MARK_REMOVED_FMT, .{ 3, label }),
-        off.ok.msg.?,
+        off.ok.status.text.?,
     );
 
     const undone = engine.exec(.{ .undo = {} });
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&want_buf, game_engine.UNDID_MARK_FMT, .{label}),
-        undone.ok.msg.?,
+        undone.ok.status.text.?,
     );
 
     const redone = engine.exec(.{ .redo = {} });
@@ -294,7 +294,7 @@ test "a mark, its undo and its redo each say what they did" {
     var redo_buf: [64]u8 = undefined;
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&redo_buf, game_engine.REDID_MARK_FMT, .{label}),
-        redone.ok.msg.?,
+        redone.ok.status.text.?,
     );
 }
 

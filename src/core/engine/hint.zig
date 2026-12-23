@@ -1,4 +1,4 @@
-// hint.zig — solver-backed hint: one solve, the hint as a sentence on `.ok.msg`, display-only.
+// hint.zig — solver-backed hint: one solve, the hint as a sentence on `.ok.status`, display-only.
 
 const std = @import("std");
 const game_engine = @import("game_engine.zig");
@@ -19,7 +19,7 @@ pub const BLOCKER_FMT = "{s} should be {c}, not {c}.";
 /// Hint for an empty cell: cell, solution digit.
 pub const PLACEMENT_FMT = "{s} takes {c}.";
 
-/// Append a no-solution sentence after a probe finds no completion (`.ok.msg` fragment).
+/// Append a no-solution sentence after a probe finds no completion (`.ok.status` fragment).
 pub fn appendNoSolutionMsg(engine: *game_engine.GameEngine, sentence: []const u8) void {
     engine.appendPendingStatus(sentence);
 }
@@ -192,7 +192,7 @@ const HINT_MSG_CAP = 128;
 fn hintMsg(engine: *game_engine.GameEngine, hint: command.HintData, buf: *[HINT_MSG_CAP]u8) ![]const u8 {
     const ev = engine.exec(command.Command{ .hint = hint });
     if (ev != .ok) return error.TestFailed;
-    const msg = ev.ok.msg orelse return error.TestFailed;
+    const msg = ev.ok.status.text orelse return error.TestFailed;
     if (msg.len > buf.len) return error.TestFailed;
     @memcpy(buf[0..msg.len], msg);
     return buf[0..msg.len];
@@ -209,7 +209,7 @@ test "hint: unsolvable board returns the no-solution sentence" {
 
     const ev = engine.exec(command.Command{ .hint = .{} });
     try std.testing.expect(ev == .ok);
-    const msg = ev.ok.msg orelse return error.TestFailed;
+    const msg = ev.ok.status.text orelse return error.TestFailed;
     try std.testing.expect(std.mem.indexOf(u8, msg, "no solution") != null);
 }
 
@@ -259,7 +259,7 @@ test "hint: targeted consistent sentence" {
         .hint = .{ .row = slot.row, .col = slot.col },
     });
     try std.testing.expect(ev == .ok);
-    const msg = ev.ok.msg orelse return error.TestFailed;
+    const msg = ev.ok.status.text orelse return error.TestFailed;
     var label: [2]u8 = undefined;
     var want_buf: [64]u8 = undefined;
     const want = try std.fmt.bufPrint(&want_buf, CONSISTENT_FMT, .{ flatDigitDisplay(solution[slot.idx]), board.formatCellLabel(&label, slot.row, slot.col) });
@@ -324,7 +324,7 @@ test "hint: targeted empty cell returns placement sentence" {
         .hint = .{ .row = 0, .col = 0 },
     });
     try std.testing.expect(ev == .ok);
-    const msg = ev.ok.msg orelse return error.TestFailed;
+    const msg = ev.ok.status.text orelse return error.TestFailed;
     try std.testing.expect(std.mem.indexOf(u8, msg, " takes ") != null);
     try std.testing.expect(std.mem.indexOf(u8, msg, "A1") != null);
     try std.testing.expect(msg.len > 0 and msg[0] != 0x08);
@@ -349,7 +349,7 @@ test "hint: targeted on dead board returns no-solution not blocker" {
         .hint = .{ .row = 1, .col = 1 },
     });
     try std.testing.expect(ev == .ok);
-    const msg = ev.ok.msg orelse return error.TestFailed;
+    const msg = ev.ok.status.text orelse return error.TestFailed;
     try std.testing.expect(std.mem.indexOf(u8, msg, "no solution") != null);
     try std.testing.expect(std.mem.indexOf(u8, msg, "B2") != null);
     try std.testing.expect(std.mem.indexOf(u8, msg, " should be ") == null);
@@ -363,7 +363,7 @@ test "hint: engine-pick on complete puzzle reports complete" {
 
     const ev = engine.exec(command.Command{ .hint = .{} });
     try std.testing.expect(ev == .ok);
-    const msg = ev.ok.msg orelse return error.TestFailed;
+    const msg = ev.ok.status.text orelse return error.TestFailed;
     try std.testing.expect(std.mem.eql(u8, msg, puzzle_complete_msg));
 }
 
@@ -373,7 +373,7 @@ test "hint: engine-pick on solvable board returns placement" {
 
     const ev = engine.exec(command.Command{ .hint = .{} });
     try std.testing.expect(ev == .ok);
-    const msg = ev.ok.msg orelse return error.TestFailed;
+    const msg = ev.ok.status.text orelse return error.TestFailed;
     try std.testing.expect(std.mem.indexOf(u8, msg, " takes ") != null);
 }
 
@@ -386,7 +386,7 @@ test "fill on dead board uses no-solution hint copy only" {
         .fill = .{ .row = 1, .col = 1, .digit = cell.CellValue.eight },
     });
     try std.testing.expect(ev == .ok);
-    const msg = ev.ok.msg orelse return error.TestFailed;
+    const msg = ev.ok.status.text orelse return error.TestFailed;
     try std.testing.expect(std.mem.indexOf(u8, msg, "no solution") != null);
     try std.testing.expect(std.mem.indexOf(u8, msg, " should be ") == null);
     try std.testing.expect(std.mem.indexOf(u8, msg, "unsolvable") == null);

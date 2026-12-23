@@ -312,12 +312,12 @@ pub const Sudoku = struct {
     }
 
     /// Dispatch one engine event to the renderer; returns true when the loop should end.
-    /// `.ok.msg` rides the status slot (null shows none); `.error_msg` is core's error prompt.
+    /// `.ok.status` rides the status slot (null shows none); `.error_msg` is core's error prompt.
     fn handleEvent(self: *@This(), event: game_engine.Event) Error!bool {
         switch (event) {
             .ok => |ev| {
                 if (ev.is_quit) return true;
-                try self.renderer.render(frame_mod.build(&self.engine, self.cfg, ev.msg));
+                try self.renderer.render(frame_mod.build(&self.engine, self.cfg, ev.status));
                 try self.renderer.showLegend(self.engine.getLegend(self.cfg.auto_save));
                 return false;
             },
@@ -368,7 +368,7 @@ pub const Sudoku = struct {
 
     /// First-screen render variant that allows a startup status line.
     pub fn showGameWithStatus(self: *@This(), status_msg: ?[]const u8) Error!void {
-        try self.renderer.render(frame_mod.build(&self.engine, self.cfg, status_msg));
+        try self.renderer.render(frame_mod.build(&self.engine, self.cfg, game_engine.Status.set(status_msg)));
         try self.renderer.showLegend(self.engine.getLegend(self.cfg.auto_save));
     }
 
@@ -432,7 +432,7 @@ const DeterministicFacade = struct {
     pub fn render(self: *@This(), frame: facade_mod.Frame) !void {
         self.render_calls += 1;
         self.last_marks_visible = frame.marks_visible;
-        self.last_render_msg = frame.status;
+        self.last_render_msg = frame.status.text;
     }
 
     /// Records legend refreshes from successful event handling, keeping the last one shown.

@@ -104,7 +104,7 @@ test "core_e2e: given_auto_pencil_on_when_pencil_toggled_then_candidates_draw_an
     try std.testing.expect(!try sudoku.turn()); // P
     try std.testing.expect(sudoku.engine.isPencil());
     {
-        const frame = frame_mod.build(&sudoku.engine, sudoku.cfg, null);
+        const frame = frame_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none);
         const drawn = frame.drawnMarks();
         var any_marks = false;
         for (drawn) |m| {
@@ -117,7 +117,7 @@ test "core_e2e: given_auto_pencil_on_when_pencil_toggled_then_candidates_draw_an
     try std.testing.expect(!try sudoku.turn()); // P
     try std.testing.expect(!sudoku.engine.isPencil());
     {
-        const frame = frame_mod.build(&sudoku.engine, sudoku.cfg, null);
+        const frame = frame_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none);
         for (frame.drawnMarks()) |m| try std.testing.expectEqual(@as(board.MarkSet, 0), m);
     }
 

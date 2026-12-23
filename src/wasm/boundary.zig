@@ -276,10 +276,10 @@ pub fn writeEventJson(out: OutBuffer, ev: event_mod.Event, engine: *game_engine.
     switch (ev) {
         .error_msg => |msg| try writeErrorJsonTo(&jw.writer, msg),
         .ok => |data| {
-            const frame = frame_mod.build(engine, cfg, data.msg);
+            const frame = frame_mod.build(engine, cfg, data.status);
             try std.Io.Writer.writeAll(&jw.writer, "{\"ok\":true,\"is_quit\":");
             try std.Io.Writer.print(&jw.writer, "{any},\"hilighted\":{any},\"msg\":", .{ data.is_quit, data.hilighted });
-            if (frame.status) |m| {
+            if (frame.status.text) |m| {
                 try writeJsonString(&jw.writer, m);
                 try std.Io.Writer.writeAll(&jw.writer, ",");
             } else {
@@ -490,7 +490,7 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
         },
         .show_game => |g| {
             try std.Io.Writer.writeAll(w, ",\"text\":");
-            try writeOptionalJsonString(w, g.frame.status);
+            try writeOptionalJsonString(w, g.frame.status.text);
             try std.Io.Writer.writeAll(w, ",\"file\":");
             const file_locator = if (g.file) |f| f.locator else null;
             try writeOptionalJsonString(w, file_locator);
@@ -502,7 +502,7 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try config_store.writeConfigJson(w, g.config);
             if (g.loaded) try std.Io.Writer.writeAll(w, ",\"loaded\":true");
             if (g.hilighted) try std.Io.Writer.writeAll(w, ",\"hilighted\":true");
-            if (g.frame.status_life == .preserve) {
+            if (g.frame.status.life == .preserve) {
                 try std.Io.Writer.writeAll(w, ",\"status_life\":\"preserve\"");
             }
         },
@@ -1226,7 +1226,7 @@ test "writeEventJson ok msg escapes special characters" {
     const ev = event_mod.Event{ .ok = .{
         .board_view = engine.eventBoard(),
         .is_quit = false,
-        .msg = "saved \"game\"\nok",
+        .status = game_engine.Status.set("saved \"game\"\nok"),
     } };
     try writeEventJson(out, ev, &engine, config.Config.default());
 
@@ -1428,7 +1428,7 @@ test "step JSON carries the tag and its payload" {
     var shown_engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer shown_engine.deinit();
     shown_engine.setSelected(.{ .row = 1, .col = 2 });
-    var shown = flow.step.showGame(&shown_engine, config.Config.default(), null, SaveHandle.other("g.sud"));
+    var shown = flow.step.showGame(&shown_engine, config.Config.default(), game_engine.Status.none, SaveHandle.other("g.sud"));
     try writeStepJson(out, shown);
     const shown_json = out.finishJson();
     try std.testing.expect(std.mem.startsWith(u8, shown_json, "{\"step\":\"show_game\",\"text\":null,\"file\":\"g.sud\",\"state\":{"));
@@ -1441,7 +1441,7 @@ test "step JSON carries the tag and its payload" {
     shown.show_game.hilighted = true;
     try writeStepJson(out, shown);
     try std.testing.expect(std.mem.endsWith(u8, out.finishJson(), ",\"hilighted\":true}"));
-    shown.show_game.frame.status_life = .preserve;
+    shown.show_game.frame.status.life = .preserve;
     try writeStepJson(out, shown);
     try std.testing.expect(std.mem.endsWith(u8, out.finishJson(), ",\"status_life\":\"preserve\"}"));
     try writeStepJson(out, .{ .import_puzzle = null });

@@ -75,7 +75,7 @@ test "set pins the current move and names it in the status" {
     _ = engine.exec(.{ .fill = .{ .row = 0, .col = 0, .digit = .four } });
 
     const ev = try expectOk(set(&engine));
-    try std.testing.expectEqualStrings(std.fmt.comptimePrint(BOOKMARK_SET_FMT, .{1}), ev.ok.msg.?);
+    try std.testing.expectEqualStrings(std.fmt.comptimePrint(BOOKMARK_SET_FMT, .{1}), ev.ok.status.text.?);
     try std.testing.expectEqual(@as(?u16, 1), engine.state.bookmark);
     // Bookmarking the move you are on leaves nothing to rewind to.
     try std.testing.expect(!canRewind(&engine));
@@ -89,7 +89,7 @@ test "bookmarking again moves the bookmark to the newer move" {
     _ = engine.exec(.{ .fill = .{ .row = 0, .col = 3, .digit = .nine } });
 
     const ev = try expectOk(set(&engine));
-    try std.testing.expectEqualStrings(std.fmt.comptimePrint(BOOKMARK_SET_FMT, .{2}), ev.ok.msg.?);
+    try std.testing.expectEqualStrings(std.fmt.comptimePrint(BOOKMARK_SET_FMT, .{2}), ev.ok.status.text.?);
     try std.testing.expectEqual(@as(?u16, 2), engine.state.bookmark);
     try std.testing.expect(!canRewind(&engine));
 }
@@ -104,7 +104,7 @@ test "rewind undoes back to the bookmark in one step and leaves Redo one move at
     try std.testing.expect(canRewind(&engine));
 
     const ev = try expectOk(rewind(&engine));
-    try std.testing.expectEqualStrings(std.fmt.comptimePrint(REWOUND_FMT, .{1}), ev.ok.msg.?);
+    try std.testing.expectEqualStrings(std.fmt.comptimePrint(REWOUND_FMT, .{1}), ev.ok.status.text.?);
     try std.testing.expectEqual(@as(usize, 1), engine.state.history.pointer);
     try std.testing.expectEqual(cell_mod.CellValue.four, ev.ok.board_view.get(0, 0));
     try std.testing.expectEqual(cell_mod.CellValue.zero, ev.ok.board_view.get(0, 3));
@@ -206,5 +206,5 @@ test "a rewind reports itself once, not the notices of the undos it replayed" {
     const event = try expectOk(rewind(&engine));
     var buf: [64]u8 = undefined;
     const want = try std.fmt.bufPrint(&buf, REWOUND_FMT, .{1});
-    try std.testing.expectEqualStrings(want, event.ok.msg.?);
+    try std.testing.expectEqualStrings(want, event.ok.status.text.?);
 }

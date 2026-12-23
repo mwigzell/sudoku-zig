@@ -92,7 +92,7 @@ test "matrix 3: no file, auto_new off: idle board with the welcome line, no writ
         const shown = f.next(.start);
         try std.testing.expectEqualStrings(
             "Welcome to sudoku-zig! Choose New or Open to play.",
-            shown.show_game.frame.status.?,
+            shown.show_game.frame.status.text.?,
         );
         try std.testing.expectEqual(Step.done, f.next(.ack));
     };
@@ -169,7 +169,7 @@ test "matrix 9: auto_restore off, auto_new off: idle board, current file forgott
         const shown = f.next(.start);
         try std.testing.expectEqualStrings(
             "Welcome to sudoku-zig! Choose New or Open to play.",
-            shown.show_game.frame.status.?,
+            shown.show_game.frame.status.text.?,
         );
         try std.testing.expect(l.session.saveHandle() == null);
         try std.testing.expectEqual(Step.done, f.next(.ack));
@@ -183,7 +183,7 @@ test "matrix 10: saved unreadable, auto_restore on: idle, Restore failed, Delete
         var f = l.flow(true, new, true, saved_file);
         _ = f.next(.start);
         const shown = f.next(.{ .read = .{ .file = .{ .bytes = "not a save" } } });
-        try std.testing.expect(shown.show_game.frame.status != null);
+        try std.testing.expect(shown.show_game.frame.status.text != null);
         const asked = f.next(.ack);
         try std.testing.expectEqualStrings("Restore failed", asked.prompt_message.title);
         const answer = if (delete) step_mod.QUESTION_OK else step_mod.QUESTION_CANCEL;
@@ -200,7 +200,7 @@ test "matrix 11: generator cancelled: restored board stays, else idle" {
     const shown = idle.next(.{ .generated = .cancelled });
     try std.testing.expectEqualStrings(
         "Welcome to sudoku-zig! Choose New or Open to play.",
-        shown.show_game.frame.status.?,
+        shown.show_game.frame.status.text.?,
     );
 
     var l = try Launch.init();

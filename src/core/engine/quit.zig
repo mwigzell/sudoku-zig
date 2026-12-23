@@ -1,11 +1,12 @@
 const std = @import("std");
 const game_engine = @import("game_engine.zig");
+const event_mod = @import("../event.zig");
 
 /// Execute quit — returns ok with is_quit = true.
 pub fn execute(engine: *game_engine.GameEngine) game_engine.Event {
     return game_engine.Event{ .ok = .{
         .board_view = engine.state.board.asView(),
-        .msg = null,
+        .status = event_mod.Status.none,
         .is_quit = true,
     } };
 }

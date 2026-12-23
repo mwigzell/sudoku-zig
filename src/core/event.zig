@@ -4,7 +4,7 @@ const logger = @import("logger.zig");
 
 const log = logger.Logger(.event);
 
-/// Scratch buffer for assembling optional `.ok.msg` text during one exec step.
+/// Scratch buffer for assembling optional `.ok.status` text during one exec step.
 /// Start empty; append from any number of sources; pass `optional()` into Event.
 pub const EventMsg = struct {
     buf: [256]u8 = undefined,
@@ -64,13 +64,34 @@ pub const CellCoord = struct {
 /// the command left as it was: a front end keeps what it shows and says nothing.
 pub const StatusLife = enum { set, preserve };
 
+/// The status line one result shows: its words and whether they are news. It travels as one value
+/// from the engine to every front end, so a front end never pairs text with a flag of its own.
+pub const Status = struct {
+    /// The sentence to show; null shows none.
+    text: ?[]const u8,
+    /// Whether `text` is news or the durable line left standing; see `StatusLife`.
+    life: StatusLife,
+
+    /// No status line, as news: the bar is emptied.
+    pub const none: Status = .{ .text = null, .life = .set };
+
+    /// `text` as news: a front end that speaks its status says it.
+    pub fn set(text: ?[]const u8) Status {
+        return .{ .text = text, .life = .set };
+    }
+
+    /// `text` as the durable line a command left standing: a front end keeps what it shows.
+    pub fn preserve(text: ?[]const u8) Status {
+        return .{ .text = text, .life = .preserve };
+    }
+};
+
 /// Event union type — public output contract of GameEngine.exec().
 pub const Event = union(enum) {
     ok: struct {
         board_view: board.Board.BoardView,
-        msg: ?[]const u8,
-        /// Whether `msg` is news or the durable status left standing; see `StatusLife`.
-        status_life: StatusLife = .set,
+        /// The status line this command leaves, and whether it is news.
+        status: Status,
         is_quit: bool,
         /// The board just became solved on this command: the flow shows the You-win dialog.
         just_won: bool = false,
@@ -101,7 +122,7 @@ test "Event.ok is_quit defaults false" {
 
     const e: Event = .{ .ok = .{
         .board_view = view,
-        .msg = null,
+        .status = Status.none,
         .is_quit = false,
     } };
     switch (e) {
@@ -116,7 +137,7 @@ test "Event.ok is_quit can be set true" {
 
     const e: Event = .{ .ok = .{
         .board_view = view,
-        .msg = null,
+        .status = Status.none,
         .is_quit = true,
     } };
     switch (e) {

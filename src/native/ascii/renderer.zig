@@ -161,7 +161,7 @@ pub fn AsciiRenderer(StylerType: type) type {
         pub fn render(self: *@This(), frame: facade.Frame) anyerror!void {
             self.pencil_on = frame.is_pencil;
             if (frame.marks_visible) try self.drawLargeBoard(frame) else try self.drawBoard(frame);
-            if (frame.status) |msg| try self.drawBox(msg);
+            if (frame.status.text) |msg| try self.drawBox(msg);
         }
 
         /// The one-character-per-cell board.

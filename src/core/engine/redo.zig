@@ -77,7 +77,7 @@ test "a redo of a mark names only the redo, not what the mark did" {
     var text_buf: [64]u8 = undefined;
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&text_buf, game_engine.REDID_MARK_FMT, .{board.formatCellLabel(&label_buf, 0, 1)}),
-        redone.ok.msg.?,
+        redone.ok.status.text.?,
     );
 }
 
@@ -90,13 +90,13 @@ test "a redo after an undo starts its own line instead of appending to it" {
     // The undo leaves its sentence on the line; the redo is a separate command and must not join it.
     _ = mark_helper.toggleMark(&engine, 0, 1, .eight);
     const undone = engine.exec(.{ .undo = {} });
-    try std.testing.expect(std.mem.indexOf(u8, undone.ok.msg.?, game_engine.UNDID_MARK_FMT[0..7]) != null);
+    try std.testing.expect(std.mem.indexOf(u8, undone.ok.status.text.?, game_engine.UNDID_MARK_FMT[0..7]) != null);
     const redone = engine.exec(.{ .redo = {} });
     var label_buf: [2]u8 = undefined;
     var text_buf: [64]u8 = undefined;
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&text_buf, game_engine.REDID_MARK_FMT, .{board.formatCellLabel(&label_buf, 0, 1)}),
-        redone.ok.msg.?,
+        redone.ok.status.text.?,
     );
 }
 
@@ -171,7 +171,7 @@ test "command.redo.execute re-solves a solve batch to the captured grid" {
     try std.testing.expectEqual(@as(usize, 1), engine.state.history.pointer);
     // The undo was its own command, so the redo starts a fresh line instead of appending to it.
     const want = game_engine.REDID_SOLVE_MSG;
-    try std.testing.expectEqualStrings(want, event.ok.msg.?);
+    try std.testing.expectEqualStrings(want, event.ok.status.text.?);
     try std.testing.expectEqualStrings(want, engine.durableStatus().?);
 }
 

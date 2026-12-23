@@ -69,7 +69,7 @@ test "hilight_digit says which digit it hilighted" {
     const result = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
     var buf: [64]u8 = undefined;
     const expected = try std.fmt.bufPrint(&buf, HILIGHTED_FMT, .{@backingInt(given)});
-    try std.testing.expectEqualStrings(expected, result.ok.msg.?);
+    try std.testing.expectEqualStrings(expected, result.ok.status.text.?);
 }
 
 test "hilight_digit on an empty cell hilights nothing and clears an earlier hilight" {

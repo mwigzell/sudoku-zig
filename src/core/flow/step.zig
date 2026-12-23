@@ -150,7 +150,7 @@ pub const ShowGame = struct {
 };
 
 /// The `show_game` step for the engine's current game under the player's Config.
-pub fn showGame(engine: *game_engine.GameEngine, cfg: config.Config, status: ?[]const u8, file: ?SaveHandle) Step {
+pub fn showGame(engine: *game_engine.GameEngine, cfg: config.Config, status: game_engine.Status, file: ?SaveHandle) Step {
     return .{ .show_game = .{
         .frame = frame_mod.build(engine, cfg, status),
         .file = file,

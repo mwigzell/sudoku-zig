@@ -9,6 +9,7 @@ const game_engine = @import("../engine/game_engine.zig");
 const hint_command = @import("../engine/hint.zig");
 const board = @import("../board/board.zig");
 const step_mod = @import("step.zig");
+const Status = @import("../event.zig").Status;
 const StatusLife = @import("../event.zig").StatusLife;
 const file_session_mod = @import("file_session.zig");
 const config_flow = @import("config.zig");
@@ -364,7 +365,7 @@ pub const CommandFlow = struct {
         if (step == .show_game) {
             // A replaced game has a status line of its own, whatever the old one said.
             step.show_game.loaded = true;
-            step.show_game.frame.status_life = .set;
+            step.show_game.frame.status.life = .set;
         }
         return step;
     }
@@ -377,16 +378,15 @@ pub const CommandFlow = struct {
                 // decision; the status line stays as the durable record. `just_won` is the single
                 // transition signal, so the dialog shows once, not on every edit of a solved board.
                 if (ok.just_won) {
-                    self.won_msg = ok.msg;
+                    self.won_msg = ok.status.text;
                     // Draw the solved board first, then show the win dialog over it: the
                     // `.won_showing` phase turns the board's ack into the dialog step.
                     self.phase = .won_showing;
-                    return step_mod.showGame(self.engine, self.cfg.*, ok.msg, self.session.saveHandle());
+                    return step_mod.showGame(self.engine, self.cfg.*, ok.status, self.session.saveHandle());
                 }
                 self.phase = .showing;
-                var shown = step_mod.showGame(self.engine, self.cfg.*, ok.msg, self.session.saveHandle());
+                var shown = step_mod.showGame(self.engine, self.cfg.*, ok.status, self.session.saveHandle());
                 shown.show_game.hilighted = ok.hilighted;
-                shown.show_game.frame.status_life = ok.status_life;
                 return shown;
             },
         }
@@ -397,7 +397,7 @@ pub const CommandFlow = struct {
     /// with the win status line, so the reward and the durable record stay together.
     fn showWonBoard(self: *CommandFlow) Step {
         self.phase = .showing;
-        return step_mod.showGame(self.engine, self.cfg.*, self.won_msg, self.session.saveHandle());
+        return step_mod.showGame(self.engine, self.cfg.*, Status.set(self.won_msg), self.session.saveHandle());
     }
 
     fn startWrite(self: *CommandFlow, write: Write) Step {
@@ -515,14 +515,14 @@ test "a select shows its own sentence as news; a deselect shows the line it left
     var select = CommandFlow.init(&engine, &session, &cfg, .{ .select = .{ .row = 2, .col = 1 } });
 
     const selected = select.next(.start).show_game;
-    try testing.expectEqual(StatusLife.set, selected.frame.status_life);
+    try testing.expectEqual(StatusLife.set, selected.frame.status.life);
     var buf: [64]u8 = undefined;
     const expected = try std.fmt.bufPrint(&buf, game_engine.SELECTED_FMT, .{"B3"});
-    try testing.expectEqualStrings(expected, selected.frame.status.?);
+    try testing.expectEqualStrings(expected, selected.frame.status.text.?);
 
     var deselect = CommandFlow.init(&engine, &session, &cfg, .{ .deselect = {} });
     const deselected = deselect.next(.start).show_game;
-    try testing.expectEqual(StatusLife.preserve, deselected.frame.status_life);
+    try testing.expectEqual(StatusLife.preserve, deselected.frame.status.life);
 }
 
 /// The first cell, in board order, that holds a digit (`placed`) or is empty (not `placed`).
@@ -667,7 +667,7 @@ test "toggling warn_solvability on over a dead board appends the no-solution sen
     var session = FileSession{};
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .set_config = .{ .field = "warn_solvability", .value = .{ .on = true } } });
     const shown = flow.next(.start).show_game;
-    try testing.expectEqualStrings("existing message " ++ hint_command.no_solution_msg, shown.frame.status.?);
+    try testing.expectEqualStrings("existing message " ++ hint_command.no_solution_msg, shown.frame.status.text.?);
 }
 
 test "toggling warn_solvability on again appends nothing when the sentence is already showing" {
@@ -690,7 +690,7 @@ test "toggling warn_solvability on again appends nothing when the sentence is al
     // Toggle on again: the sentence is already showing, so nothing is appended.
     var flow2 = CommandFlow.init(&engine, &session, &cfg, .{ .set_config = .{ .field = "warn_solvability", .value = .{ .on = true } } });
     const shown2 = flow2.next(.start).show_game;
-    try testing.expectEqualStrings("existing message " ++ hint_command.no_solution_msg, shown2.frame.status.?);
+    try testing.expectEqualStrings("existing message " ++ hint_command.no_solution_msg, shown2.frame.status.text.?);
 }
 
 test "a refused set_config shows core's sentence, changes nothing and persists nothing" {
@@ -747,7 +747,7 @@ test "open of a file the platform keeps off the session names it in the status a
     const picked: step_mod.Read = .{ .file = .{ .bytes = saved, .source = .{ .named = "puzzle1.sud" } } };
     const shown = flow.next(.{ .read = picked }).show_game;
     const opened = std.fmt.comptimePrint(game_engine.OPENED_FMT, .{"puzzle1.sud"});
-    try testing.expect(std.mem.indexOf(u8, shown.frame.status.?, opened) != null);
+    try testing.expect(std.mem.indexOf(u8, shown.frame.status.text.?, opened) != null);
     try testing.expect(shown.file == null);
     try testing.expect(session.saveHandle() == null);
 }
@@ -787,7 +787,7 @@ test "open labels the game with the whole locator the platform reported" {
     const shown = flow.next(.{ .read = picked }).show_game;
     // Native reports a full path and its status has always named it whole.
     const opened = std.fmt.comptimePrint(game_engine.OPENED_FMT, .{"/docs/game.sud"});
-    try testing.expect(std.mem.indexOf(u8, shown.frame.status.?, opened) != null);
+    try testing.expect(std.mem.indexOf(u8, shown.frame.status.text.?, opened) != null);
 }
 
 test "open makes the file the current file with the kinds the platform reported" {
@@ -858,7 +858,7 @@ test "paste with a line skips the clipboard; without one it reads the clipboard"
     var typed = CommandFlow.init(&engine, &session, &cfg, .{ .paste = .{ .line = line } });
     const shown = typed.next(.start).show_game;
     try testing.expect(shown.loaded);
-    try testing.expectEqualStrings(game_engine.PASTED_MSG, shown.frame.status.?);
+    try testing.expectEqualStrings(game_engine.PASTED_MSG, shown.frame.status.text.?);
 
     var clipboard = CommandFlow.init(&engine, &session, &cfg, .{ .paste = .{ .line = null } });
     try testing.expect(clipboard.next(.start) == .paste_puzzle);

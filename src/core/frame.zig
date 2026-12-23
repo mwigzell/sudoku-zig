@@ -13,11 +13,9 @@ const config = @import("config.zig");
 pub const Frame = struct {
     /// The puzzle: values, givens, conflicts, marks.
     board: board.Board.BoardView,
-    /// Status line; null shows none.
-    status: ?[]const u8 = null,
-    /// Whether `status` is news (`set`) or the durable line left standing (`preserve`); a front
-    /// end that speaks its status says only a `set` one.
-    status_life: event.StatusLife = .set,
+    /// Status line and whether it is news; a null text shows none. A front end that speaks its
+    /// status says only a `set` one.
+    status: event.Status = event.Status.none,
     /// The selected cell; null when nothing is selected.
     selected: ?event.CellCoord = null,
     /// The selected cell's row, column and box; null when Show Region is off or nothing is selected.
@@ -78,7 +76,7 @@ pub const Frame = struct {
 
 /// Build the frame for the engine's current game and selection, with this status line;
 /// `cfg` is the player's Config (Show Region shades the selected cell's units).
-pub fn build(engine: *game_engine.GameEngine, cfg: config.Config, status: ?[]const u8) Frame {
+pub fn build(engine: *game_engine.GameEngine, cfg: config.Config, status: event.Status) Frame {
     const selected = engine.selected();
     return .{
         .board = engine.eventBoard(),
@@ -101,7 +99,7 @@ test "the frame shades the selected cell's row, column and box only while Show R
     defer engine.deinit();
 
     engine.setSelected(.{ .row = 4, .col = 4 });
-    const on = build(&engine, cfg, null);
+    const on = build(&engine, cfg, game_engine.Status.none);
     try std.testing.expect(on.isSelected(4, 4));
     try std.testing.expect(on.inRegion(4, 0));
     try std.testing.expect(on.inRegion(0, 4));
@@ -109,7 +107,7 @@ test "the frame shades the selected cell's row, column and box only while Show R
     try std.testing.expect(!on.inRegion(0, 0));
 
     cfg.show_region = false;
-    const off = build(&engine, cfg, null);
+    const off = build(&engine, cfg, game_engine.Status.none);
     try std.testing.expect(off.isSelected(4, 4));
     try std.testing.expectEqual(@as(?board.CellMask, null), off.region);
 }
@@ -119,7 +117,7 @@ test "the frame hilights every cell holding the hilighted digit, and no empty ce
     defer engine.deinit();
     const digit = engine.eventBoard().get(0, 0);
     _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
-    const frame = build(&engine, config.Config.default(), null);
+    const frame = build(&engine, config.Config.default(), game_engine.Status.none);
     for (0..board.DIMENSION_SIZE) |r| {
         for (0..board.DIMENSION_SIZE) |c| {
             const row: u4 = @intCast(r);
@@ -133,8 +131,8 @@ test "the frame carries the status line, marks_visible and Pencil; nothing selec
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
     defer engine.deinit();
 
-    const frame = build(&engine, config.Config.default(), "status line 1");
-    try std.testing.expectEqualStrings("status line 1", frame.status.?);
+    const frame = build(&engine, config.Config.default(), game_engine.Status.set("status line 1"));
+    try std.testing.expectEqualStrings("status line 1", frame.status.text.?);
     try std.testing.expectEqual(engine.marksVisible(), frame.marks_visible);
     try std.testing.expectEqual(engine.isPencil(), frame.is_pencil);
     try std.testing.expectEqual(@as(?board.CellMask, null), frame.region);
@@ -177,23 +175,23 @@ test "drawn marks: the four combinations of Auto Pencil and Show Pencil Marks, w
     try std.testing.expectEqual(@as(board.MarkSet, 0), engine.eventBoard().marks(1, 1));
 
     // Auto Pencil on, Pencil off: nothing drawn, whatever Show Pencil Marks says.
-    try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, cfg, null), 1, 1));
+    try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
     // Auto Pencil on, Pencil on: the board's candidates, Show Pencil Marks ignored.
     engine.setPencil(true);
-    try std.testing.expectEqual(candidates, drawnAt(build(&engine, cfg, null), 1, 1));
+    try std.testing.expectEqual(candidates, drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
     cfg.show_marks = false;
-    try std.testing.expectEqual(candidates, drawnAt(build(&engine, cfg, null), 1, 1));
+    try std.testing.expectEqual(candidates, drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
 
     // Auto Pencil off, Pencil on: the player's marks, which a fresh game does not have.
     cfg.auto_pencil = false;
-    try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, cfg, null), 1, 1));
+    try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
     // Auto Pencil off, Show Pencil Marks on, Pencil off: the player's marks.
     engine.setPencil(false);
     cfg.show_marks = true;
-    try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, cfg, null), 1, 1));
+    try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
     // Auto Pencil off, both off: nothing.
     cfg.show_marks = false;
-    try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, cfg, null), 1, 1));
+    try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
 }
 
 test "drawn marks: a filled cell reports none in every combination" {
@@ -207,9 +205,9 @@ test "drawn marks: a filled cell reports none in every combination" {
         combo.auto_pencil = auto;
         combo.show_marks = show;
         engine.setPencil(pencil);
-        try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, combo, null), EMPTY.row, EMPTY.col));
+        try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, combo, game_engine.Status.none), EMPTY.row, EMPTY.col));
         // A given holds a digit too.
-        try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, combo, null), GIVEN.row, GIVEN.col));
+        try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, combo, game_engine.Status.none), GIVEN.row, GIVEN.col));
     };
 }
 
@@ -228,5 +226,5 @@ test "drawn marks: Auto Pencil off with Pencil on draws an unselected empty cell
 
     const mark_seven: board.MarkSet = @as(board.MarkSet, 1) << @intCast(board.markPlane(.seven));
     try std.testing.expectEqual(mark_seven, engine.eventBoard().marks(1, 1));
-    try std.testing.expectEqual(mark_seven, drawnAt(build(&engine, cfg, null), 1, 1));
+    try std.testing.expectEqual(mark_seven, drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
 }

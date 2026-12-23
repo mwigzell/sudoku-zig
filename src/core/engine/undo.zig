@@ -74,7 +74,7 @@ fn bookmarkNoticeAfterUndo(engine: *game_engine.GameEngine) BookmarkNotice {
     return .none;
 }
 
-/// Append the notice to the command's status text; every front end shows `ok.msg` unchanged.
+/// Append the notice to the command's status text; every front end shows `ok.status` unchanged.
 fn appendBookmarkNotice(engine: *game_engine.GameEngine, notice: BookmarkNotice) void {
     switch (notice) {
         .none => {},
@@ -156,7 +156,7 @@ test "command.undo.execute of a solve batch says what it undid" {
     const event = execute(&engine);
     try std.testing.expect(event == .ok);
     const want = game_engine.UNDID_SOLVE_MSG;
-    try std.testing.expectEqualStrings(want, event.ok.msg.?);
+    try std.testing.expectEqualStrings(want, event.ok.status.text.?);
     try std.testing.expectEqualStrings(want, engine.durableStatus().?);
     try std.testing.expect(!engine.state.board.isSolved());
 }
@@ -200,7 +200,7 @@ test "an undo that lands on the bookmark warns the next one drops it" {
     try std.testing.expectEqualStrings(
         std.fmt.comptimePrint(game_engine.UNDID_MOVE_FMT, .{"D1"}) ++ " " ++
             std.fmt.comptimePrint(bookmark_command.AT_BOOKMARK_FMT, .{1}),
-        event.ok.msg.?,
+        event.ok.status.text.?,
     );
     try std.testing.expectEqual(@as(?u16, 1), engine.state.bookmark);
 }
@@ -220,7 +220,7 @@ test "the undo past the bookmark says it was cleared" {
     try std.testing.expectEqualStrings(
         std.fmt.comptimePrint(game_engine.UNDID_MOVE_FMT, .{"A1"}) ++ " " ++
             std.fmt.comptimePrint(bookmark_command.BOOKMARK_CLEARED_FMT, .{1}),
-        event.ok.msg.?,
+        event.ok.status.text.?,
     );
     try std.testing.expectEqual(@as(?u16, null), engine.state.bookmark);
 }
@@ -241,7 +241,7 @@ test "a bookmark at move zero is kept, with no next-undo claim" {
     var want_buf: [48]u8 = undefined;
     try std.testing.expectEqualStrings(
         try std.fmt.bufPrint(&want_buf, game_engine.UNDID_MOVE_FMT, .{board.formatCellLabel(&label_buf, 0, 3)}),
-        event.ok.msg.?,
+        event.ok.status.text.?,
     );
 }
 

@@ -269,7 +269,7 @@ export fn getStepTable() callconv(.c) u32 {
 export fn getState() callconv(.c) u32 {
     const out = outBuffer();
     const eng = engineOrError(out) orelse return returnJson(out);
-    boundary.writeStateJson(out, frame_mod.build(eng, cfg, null)) catch |err| return exportWriteFailed(out, err);
+    boundary.writeStateJson(out, frame_mod.build(eng, cfg, game_engine.Status.none)) catch |err| return exportWriteFailed(out, err);
     return returnJson(out);
 }
 
