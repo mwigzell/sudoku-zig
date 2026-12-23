@@ -1,6 +1,7 @@
 // status_bar.test.mjs — status bar shows core's text and clears on an empty message.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as statusBar from "./status_bar.js";
 import { asFake, coreText, fillText } from "./test_support.mjs";
 
@@ -95,6 +96,15 @@ import { asFake, coreText, fillText } from "./test_support.mjs";
   status.scrollTop = 10;
   handlers["win:resize"]();
   assert.equal(status.dataset.more, "true");
+}
+
+// ── the bar is a Tab stop, so a keyboard or screen-reader player can go back and read the message ──
+{
+  const html = readFileSync(new URL("./artifacts/page.html", import.meta.url), "utf8");
+  const tag = html.match(/<div id="status-bar"[^>]*>/)?.[0];
+  assert.ok(tag, "page.html has the status bar");
+  assert.match(tag, /tabindex="0"/);
+  assert.match(tag, /role="status"/);
 }
 
 console.log("status_bar.test.mjs OK");
