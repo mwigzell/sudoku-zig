@@ -575,7 +575,8 @@ function selectedAt(board, row, col) {
   assert.equal(controller.getSelection(), null, "an arrow with nothing selected and no focused cell does nothing");
 
   // Nothing selected and focus on a cell: an arrow, Enter or Space selects that cell in core.
-  const onCellA1 = (key) => ({ key, preventDefault() {}, target: { closest: () => cellAt(board, 0, 0) } });
+  const cellOnly = (sel) => (sel === "[data-row][data-col]" ? cellAt(board, 0, 0) : null);
+  const onCellA1 = (key) => ({ key, preventDefault() {}, target: { closest: cellOnly } });
   board.play._docListeners.keydown?.(onCellA1("ArrowDown"));
   await settleFlow();
   assert.deepEqual(controller.getSelection(), { row: 0, col: 0 }, "an arrow on a focused cell selects it");
@@ -588,7 +589,7 @@ function selectedAt(board, row, col) {
   }
 
   // Tab onto a cell selects it once; a mouse focus does not (the click that follows would deselect it).
-  const focusOnA1 = (keyboard) => ({ preventDefault() {}, target: { matches: () => keyboard, closest: () => cellAt(board, 0, 0) } });
+  const focusOnA1 = (keyboard) => ({ preventDefault() {}, target: { matches: () => keyboard, closest: cellOnly } });
   board.play._listeners.focusin?.(focusOnA1(false));
   await settleFlow();
   assert.equal(controller.getSelection(), null, "a mouse focus does not select");
@@ -631,6 +632,11 @@ function selectedAt(board, row, col) {
   await settleFlow();
   assert.deepEqual(controller.getSelection(), { row: 1, col: 1 });
   assert.equal(cellAt(board, 1, 1).focused, 1, "an arrow with focus on a cell moves focus to the new selection");
+
+  // A menu or dialog keeps its arrows: the target sits inside the menu bar or a modal.
+  board.play._docListeners.keydown?.({ key: "ArrowDown", preventDefault() {}, target: { closest: () => ({}) } });
+  await settleFlow();
+  assert.deepEqual(controller.getSelection(), { row: 1, col: 1 }, "an arrow inside a menu or dialog leaves the selection alone");
 
   await controller.deselect();
   assert.equal(controller.getSelection(), null);

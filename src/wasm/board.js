@@ -327,6 +327,8 @@ export function hilightCell(game, at, options) {
 }
 
 const ARROW_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+/** Places that keep the arrow keys for themselves: text fields, the menu bar and any dialog. */
+const ARROW_OWNERS = "input, textarea, select, [contenteditable=true], #menu-bar, [aria-modal=true]";
 /** Keys that select the focused cell when nothing is selected yet. */
 const SELECT_KEYS = new Set(["Enter", " "]);
 
@@ -429,14 +431,12 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
   /** @param {KeyboardEvent} event */
   const onArrowKey = (event) => {
     if (!ARROW_KEYS.has(event.key)) return;
+    const target = /** @type {Element | null} */ (event.target);
+    if (typeof target?.closest === "function" && target.closest(ARROW_OWNERS)) return;
     const selected = current();
     if (!selected) {
       selectFocusedCell(event);
       return;
-    }
-    const target = /** @type {Element | null} */ (event.target);
-    if (typeof target?.closest === "function") {
-      if (target.closest("input, textarea, select, [contenteditable=true]")) return;
     }
     // ARIA grid pattern: focus already on a cell follows the selection, so a screen reader speaks the
     // new cell from the tree. Focus elsewhere (the pad) stays put; arrows still move the selection.
