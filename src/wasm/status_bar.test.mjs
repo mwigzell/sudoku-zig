@@ -39,6 +39,21 @@ import { asFake, coreText, fillText } from "./test_support.mjs";
   assert.equal(status.textContent, "");
 }
 
+// ── the same message twice in a row is written twice, so the live region announces it each time ──
+{
+  let writes = 0;
+  /** @type {HTMLElement} */
+  const status = asFake({
+    className: "",
+    set textContent(_value) {
+      writes += 1;
+    },
+  });
+  statusBar.showStepStatus(status, { text: "E5 takes 5.", status_life: "set" });
+  statusBar.showStepStatus(status, { text: "E5 takes 5.", status_life: "set" });
+  assert.equal(writes, 2);
+}
+
 // ── overflow: `data-more` while text is hidden below; a new message starts from its first line ──
 {
   const handlers = {};
