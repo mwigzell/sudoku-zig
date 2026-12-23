@@ -327,6 +327,8 @@ export function hilightCell(game, at, options) {
 }
 
 const ARROW_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+/** Keys that select the focused cell when nothing is selected yet. */
+const SELECT_KEYS = new Set(["Enter", " "]);
 
 /**
  * Select the cell at `at` in core, or deselect when `at` is null; the board redraws from core's frame.
@@ -412,11 +414,26 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
     void pressCell(game, cell, { boardEl: frameEl, createElement, steps, onShown: () => onSelect?.() });
   });
 
+  /**
+   * Nothing is selected and focus is on a cell: select that cell, so a keyboard or screen-reader player
+   * can start from the cell they tabbed to. Core does the selecting; with a selection the keys keep their meaning.
+   * @param {KeyboardEvent} event
+   */
+  const selectFocusedCell = (event) => {
+    const cell = cellFromElement(/** @type {Element | null} */ (event.target));
+    if (!cell) return;
+    event.preventDefault();
+    void send(cell);
+  };
+
   /** @param {KeyboardEvent} event */
   const onArrowKey = (event) => {
     if (!ARROW_KEYS.has(event.key)) return;
     const selected = current();
-    if (!selected) return;
+    if (!selected) {
+      selectFocusedCell(event);
+      return;
+    }
     const target = /** @type {Element | null} */ (event.target);
     if (typeof target?.closest === "function") {
       if (target.closest("input, textarea, select, [contenteditable=true]")) return;
@@ -432,6 +449,11 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
   };
 
   doc.addEventListener("keydown", onArrowKey);
+  // Enter or Space on a focused cell starts a selection; with one, Space clears (the play loop) as before.
+  playEl.addEventListener("keydown", (event) => {
+    if (!SELECT_KEYS.has(event.key) || current()) return;
+    selectFocusedCell(event);
+  });
 
   return {
     /** Core's selected cell, or null. */

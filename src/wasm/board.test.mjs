@@ -572,7 +572,20 @@ function selectedAt(board, row, col) {
 
   board.play._docListeners.keydown?.({ key: "ArrowRight", preventDefault() {}, target: board.play });
   await settleFlow();
-  assert.equal(controller.getSelection(), null, "an arrow with nothing selected does nothing");
+  assert.equal(controller.getSelection(), null, "an arrow with nothing selected and no focused cell does nothing");
+
+  // Nothing selected and focus on a cell: an arrow, Enter or Space selects that cell in core.
+  const onCellA1 = (key) => ({ key, preventDefault() {}, target: { closest: () => cellAt(board, 0, 0) } });
+  board.play._docListeners.keydown?.(onCellA1("ArrowDown"));
+  await settleFlow();
+  assert.deepEqual(controller.getSelection(), { row: 0, col: 0 }, "an arrow on a focused cell selects it");
+  await controller.deselect();
+  for (const key of ["Enter", " "]) {
+    board.play._listeners.keydown?.(onCellA1(key));
+    await settleFlow();
+    assert.deepEqual(controller.getSelection(), { row: 0, col: 0 }, `${JSON.stringify(key)} on a focused cell selects it`);
+    await controller.deselect();
+  }
 
   const clickCell = (row, col, pressRow = row, pressCol = col) => {
     board.play._listeners.pointerdown?.({ target: { closest: () => cellAt(board, pressRow, pressCol) } });
@@ -608,7 +621,7 @@ function selectedAt(board, row, col) {
 
   await controller.deselect();
   assert.equal(controller.getSelection(), null);
-  assert.equal(selects, 7, "every select and deselect reports once the board is redrawn");
+  assert.equal(selects, 13, "every select and deselect reports once the board is redrawn");
 }
 
 {

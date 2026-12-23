@@ -11,6 +11,6 @@ You play with the mouse and the keyboard.
 
 ## Keyboard
 
-- Arrow keys move the selection.
+- Arrow keys move the selection. With nothing selected, an arrow key, **Enter** or **Space** on the focused cell selects it.
 - **1** to **9** fill the selected cell.
 - **0**, **Space**, **Delete** or **Backspace** clear it.
