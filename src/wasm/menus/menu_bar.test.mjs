@@ -240,6 +240,17 @@ function makeFakeControls() {
   });
   assert.equal(prevented, true);
   assert.equal(panels[0].hidden, false);
+
+  // A keyboard press on a title arrives as a click with no pointer (detail 0): it toggles the menu.
+  const keyboardClick = { stopPropagation() {}, detail: 0 };
+  triggerListeners.click(keyboardClick);
+  assert.equal(panels[0].hidden, true, "a keyboard press on an open title closes its menu");
+  triggerListeners.click(keyboardClick);
+  assert.equal(panels[0].hidden, false, "a keyboard press on a closed title opens its menu");
+  triggerListeners.click(keyboardClick);
+  assert.equal(panels[0].hidden, true);
+  triggerListeners.click({ stopPropagation() {}, detail: 1 });
+  assert.equal(panels[0].hidden, true, "a mouse click was handled on mousedown and does nothing here");
 }
 
 // ── drag across menu triggers while mouse down ──

@@ -298,9 +298,13 @@ export function wireMenuDropdowns(root = document) {
       if (!barDragging) return;
       openMenu(menu);
     });
-    // Swallow the click that follows mousedown so root click does not instantly close.
+    // Swallow the click that follows mousedown so root click does not instantly close. A keyboard activation
+    // arrives as a click with no pointer (detail 0): it toggles this menu, as mousedown does for the mouse.
     trigger?.addEventListener("click", (event) => {
       event.stopPropagation();
+      if (/** @type {MouseEvent} */ (event).detail > 0) return;
+      if (menu.dataset.open === "true") closePanels();
+      else openMenu(menu);
     });
     const panel = menu.querySelector(".menu-panel");
     panel?.addEventListener?.("click", (event) => {
