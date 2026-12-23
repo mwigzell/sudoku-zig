@@ -1,6 +1,7 @@
 // menu_bar.js — top menu bar: legend-driven enablement; Config items labelled from core's config table.
 
 import * as settings from "./settings.js";
+import * as menuKeys from "./menu_keys.js";
 
 /** @typedef {import("../types").Config} Config */
 /** @typedef {import("../types").ConfigTable} ConfigTable */
@@ -251,8 +252,7 @@ export function wireMenuDropdowns(root = document) {
   };
 
   const doc = root.ownerDocument ?? globalThis.document;
-  const panelItemSelector =
-    ".menu-panel button[role=menuitem], .menu-panel button[role=menuitemradio], .menu-panel button[role=menuitemcheckbox]";
+  const panelItemSelector = menuKeys.MENU_ITEM_SELECTOR;
 
   /** Trigger mousedown suppresses the item's native click — activate release target ourselves. */
   /** @param {MouseEvent} event */
@@ -335,6 +335,8 @@ export function wireMenuDropdowns(root = document) {
     toggleTitles();
   });
 
+  // Wired before the Escape handler below: Escape on an item moves focus to its title before the panel hides.
+  menuKeys.wireMenuKeys(root, menus, openMenu);
   root.addEventListener("click", () => closeAll());
   root.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeAll();

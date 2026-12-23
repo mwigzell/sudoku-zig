@@ -40,6 +40,7 @@ pub const js_modules = [_]JsModule{
     .{ .path = "/board.js", .body = @embedFile("../wasm/board.js") },
     .{ .path = "/menus/menu.js", .body = @embedFile("../wasm/menus/menu.js") },
     .{ .path = "/menus/menu_bar.js", .body = @embedFile("../wasm/menus/menu_bar.js") },
+    .{ .path = "/menus/menu_keys.js", .body = @embedFile("../wasm/menus/menu_keys.js") },
     .{ .path = "/menus/theme.js", .body = @embedFile("../wasm/menus/theme.js") },
     .{ .path = "/menus/file_menu.js", .body = @embedFile("../wasm/menus/file_menu.js") },
     .{ .path = "/menus/web_file_menu.js", .body = @embedFile("../wasm/menus/web_file_menu.js") },
