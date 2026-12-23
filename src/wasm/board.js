@@ -416,8 +416,8 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
 
   /**
    * Nothing is selected and focus is on a cell: select that cell, so a keyboard or screen-reader player
-   * can start from the cell they tabbed to. Core does the selecting; with a selection the keys keep their meaning.
-   * @param {KeyboardEvent} event
+   * can start from the cell they tabbed to, or arrive on. Core does the selecting; with a selection the keys keep their meaning.
+   * @param {Event} event a key or focus event whose target is the cell
    */
   const selectFocusedCell = (event) => {
     const cell = cellFromElement(/** @type {Element | null} */ (event.target));
@@ -452,6 +452,13 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
   // Enter or Space on a focused cell starts a selection; with one, Space clears (the play loop) as before.
   playEl.addEventListener("keydown", (event) => {
     if (!SELECT_KEYS.has(event.key) || current()) return;
+    selectFocusedCell(event);
+  });
+  // Tab onto a cell with nothing selected selects it once, so the selector shows. A mouse click also
+  // focuses the cell and then presses it, so only keyboard focus (`:focus-visible`) counts.
+  playEl.addEventListener("focusin", (event) => {
+    const target = /** @type {Element | null} */ (event.target);
+    if (current() || !target?.matches?.(":focus-visible")) return;
     selectFocusedCell(event);
   });
 

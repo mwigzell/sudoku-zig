@@ -587,6 +587,19 @@ function selectedAt(board, row, col) {
     await controller.deselect();
   }
 
+  // Tab onto a cell selects it once; a mouse focus does not (the click that follows would deselect it).
+  const focusOnA1 = (keyboard) => ({ preventDefault() {}, target: { matches: () => keyboard, closest: () => cellAt(board, 0, 0) } });
+  board.play._listeners.focusin?.(focusOnA1(false));
+  await settleFlow();
+  assert.equal(controller.getSelection(), null, "a mouse focus does not select");
+  board.play._listeners.focusin?.(focusOnA1(true));
+  await settleFlow();
+  assert.deepEqual(controller.getSelection(), { row: 0, col: 0 }, "keyboard focus on a cell selects it when nothing is");
+  board.play._listeners.focusin?.(focusOnA1(true));
+  await settleFlow();
+  assert.deepEqual(controller.getSelection(), { row: 0, col: 0 }, "focus with a selection changes nothing");
+  await controller.deselect();
+
   const clickCell = (row, col, pressRow = row, pressCol = col) => {
     board.play._listeners.pointerdown?.({ target: { closest: () => cellAt(board, pressRow, pressCol) } });
     board.play._listeners.pointerup?.({});
@@ -621,7 +634,7 @@ function selectedAt(board, row, col) {
 
   await controller.deselect();
   assert.equal(controller.getSelection(), null);
-  assert.equal(selects, 13, "every select and deselect reports once the board is redrawn");
+  assert.equal(selects, 15, "every select and deselect reports once the board is redrawn");
 }
 
 {
