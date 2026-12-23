@@ -170,6 +170,7 @@ export function sharedSteps(ctx) {
         legend: step.legend,
         config: step.config,
         msg: step.text ?? null,
+        statusLife: step.status_life,
       });
       // Every Config change (and boot's first game) ends in show_game, so this is the one place the page-facing
       // values reach the page: the handedness attribute the landscape CSS keys on, and the theme with its system bars.

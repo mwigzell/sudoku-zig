@@ -113,6 +113,7 @@ const app_rows = [_]Row{
     .{ .field = "auto_pencil", .label = "Auto Pencil", .kind = .on_off },
     .{ .field = "show_region", .label = "Show Region", .kind = .on_off },
     .{ .field = "show_marks", .label = "Pencil Marks", .kind = .on_off },
+    .{ .field = "color_blind", .label = "Color-blind palette", .kind = .on_off },
 };
 
 /// Comptime string comparisons over the rows and Config's fields need more than the default branch budget.

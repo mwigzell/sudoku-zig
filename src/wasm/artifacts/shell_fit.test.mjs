@@ -2,7 +2,7 @@
 // Thin runner: boots headless Chromium over CDP against the real page, then dispatches each viewport to its orientation's checks.
 
 import assert from "node:assert/strict";
-import { openShell, setHandedness, startSession } from "./shell_fit/browser.mjs";
+import { openShell, setColorBlind, setHandedness, startSession } from "./shell_fit/browser.mjs";
 import { landscapeFitFailures, landscapeOverlayFailures, resizeFailures } from "./shell_fit/landscape.mjs";
 import { collectPageErrors, drainPageErrors, measure, scrollDownAndRead } from "./shell_fit/measure.mjs";
 import { pageStateFailures } from "./shell_fit/page_state.mjs";
@@ -59,6 +59,31 @@ async function runPass(handedness, portraitBoxes) {
   }
 }
 
+/**
+ * The color-blind palette changes colors only: every region sits where it sat with the palette off.
+ * @returns {Promise<string[]>} human-readable failures
+ */
+async function paletteLayoutFailures() {
+  const failures = [];
+  for (const viewport of VIEWPORTS) {
+    const regions = [];
+    for (const on of [false, true]) {
+      setColorBlind(on);
+      await openShell(cdp, url, viewport);
+      const layout = await measure(cdp);
+      const palette = await cdp.send("Runtime.evaluate", {
+        expression: "document.documentElement.dataset.colorBlind ?? 'off'",
+        returnByValue: true,
+      });
+      if (palette.result.value !== (on ? "on" : "off")) failures.push(`${viewport.label}: palette attribute is ${palette.result.value}`);
+      regions.push(JSON.stringify(layout.regions));
+    }
+    if (regions[0] !== regions[1]) failures.push(`${viewport.width}x${viewport.height} (${viewport.label}): the color-blind palette moves a region`);
+  }
+  setColorBlind(false);
+  return failures;
+}
+
 try {
   /** @type {Record<string, Record<string, string>>} */
   const portraitBoxes = {};
@@ -69,6 +94,10 @@ try {
       failedViewports += 1;
       report.push(`  - ${name}: portrait layout differs between right- and left-handed`);
     }
+  }
+  for (const failure of await paletteLayoutFailures()) {
+    failedViewports += 1;
+    report.push(`  - ${failure}`);
   }
 } finally {
   close();

@@ -78,10 +78,21 @@ export function applyTheme(theme, root, win = /** @type {Window & typeof globalT
 }
 
 /**
+ * Mirror core's `color_blind` setting onto `html[data-color-blind]`, which the page's palette override keys on.
+ * @param {boolean} on
+ * @param {HTMLElement} root
+ */
+export function applyColorBlind(on, root) {
+  if (on) root.dataset.colorBlind = "on";
+  else delete root.dataset.colorBlind;
+}
+
+/**
  * @param {import("../types").Config} config
  * @param {Document} [root]
  */
 export function applyThemeFromConfig(config, root = document) {
+  applyColorBlind(config?.color_blind === true, root.documentElement);
   applyTheme(themeFromConfig(config), root.documentElement, root.defaultView ?? /** @type {Window & typeof globalThis} */ (globalThis));
 }
 

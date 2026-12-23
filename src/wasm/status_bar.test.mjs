@@ -15,6 +15,30 @@ import { asFake, coreText, fillText } from "./test_support.mjs";
   assert.equal(status.className, "");
 }
 
+// ── a preserved status is not rewritten (a rewrite is what a screen reader announces again) ──
+{
+  let writes = 0;
+  let text = "kept";
+  /** @type {HTMLElement} */
+  const status = asFake({
+    className: "",
+    get textContent() {
+      return text;
+    },
+    set textContent(value) {
+      writes += 1;
+      text = value;
+    },
+  });
+  statusBar.showStepStatus(status, { text: "kept", status_life: "preserve" });
+  assert.equal(writes, 0);
+  statusBar.showStepStatus(status, { text: "news" });
+  assert.equal(writes, 1);
+  assert.equal(status.textContent, "news");
+  statusBar.showStepStatus(status, { text: null, status_life: "set" });
+  assert.equal(status.textContent, "");
+}
+
 // ── overflow: `data-more` while text is hidden below; a new message starts from its first line ──
 {
   const handlers = {};

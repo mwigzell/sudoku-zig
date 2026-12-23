@@ -55,6 +55,19 @@ function makeThemeBtn() {
 }
 
 {
+  const html = { dataset: {} };
+  const page = asFake({ documentElement: html, defaultView: {} });
+  themeMod.applyThemeFromConfig({ theme: "dark", color_blind: true }, page);
+  assert.equal(html.dataset.colorBlind, "on");
+  themeMod.applyThemeFromConfig({ theme: "light", color_blind: true }, page);
+  assert.equal(html.dataset.colorBlind, "on", "theme changes keep the palette");
+  themeMod.applyThemeFromConfig({ theme: "light", color_blind: false }, page);
+  assert.equal(html.dataset.colorBlind, undefined);
+  themeMod.applyBootTheme(asFake({ ok: true, config: { theme: "dark", color_blind: true } }), page);
+  assert.equal(html.dataset.colorBlind, "on", "boot applies it before any modal");
+}
+
+{
   const controls = { viewSystem: makeThemeBtn(), viewLight: makeThemeBtn(), viewDark: makeThemeBtn() };
   themeMod.syncThemeMenu(asFake(controls), { theme: "light", show_region: false });
   assert.equal(controls.viewSystem.attrs["aria-checked"], "false");

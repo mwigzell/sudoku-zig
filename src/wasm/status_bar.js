@@ -21,6 +21,17 @@ export function showStatusText(statusEl, text) {
   applyEventStatus(statusEl, { ok: true, msg: text ?? null });
 }
 
+/**
+ * Show a `show_game` step's status. A `preserve` step is the durable line core left standing, so
+ * the bar is not rewritten: a rewrite is what a screen reader announces again.
+ * @param {HTMLElement} statusEl
+ * @param {{ text?: string | null, status_life?: string }} step
+ */
+export function showStepStatus(statusEl, step) {
+  if (step.status_life === "preserve") return;
+  showStatusText(statusEl, step.text);
+}
+
 /** Scroll positions within this many pixels of the end count as the end: browsers round fractional sizes. */
 const SCROLL_END_SLACK_PX = 1;
 

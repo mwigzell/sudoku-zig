@@ -337,6 +337,7 @@ fn nonDefaultConfig() config.Config {
         .always_replace = false,
         .auto_pencil = true,
         .show_marks = false,
+        .color_blind = true,
         .test_probe = true,
     };
 }
@@ -409,11 +410,11 @@ test "the file is {config, locator}; every saved field round-trips; renderers ar
 }
 
 test "the config object writes bools as bools and choices by name" {
-    var buf: [256]u8 = undefined;
+    var buf: [512]u8 = undefined;
     var w = std.Io.Writer.fixed(&buf);
     try writeConfigJson(&w, nonDefaultConfig());
     try std.testing.expectEqualStrings(
-        "{\"difficulty\":\"hard\",\"log_level\":\"warn\",\"theme\":\"light\",\"handedness\":\"right\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":false,\"auto_pencil\":true,\"show_marks\":false,\"test_probe\":true}",
+        "{\"difficulty\":\"hard\",\"log_level\":\"warn\",\"theme\":\"light\",\"handedness\":\"right\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":false,\"auto_pencil\":true,\"show_marks\":false,\"color_blind\":true,\"test_probe\":true}",
         w.buffered(),
     );
 }
@@ -421,7 +422,7 @@ test "the config object writes bools as bools and choices by name" {
 test "a field this app does not know is ignored; the known fields and the current file still load" {
     const newer =
         \\{"config":{"difficulty":"hard","log_level":"warn","theme":"light","show_region":true,"warn_solvability":true,
-        \\"auto_restore":true,"auto_new":true,"auto_save":true,"always_replace":false,"auto_pencil":true,"show_marks":false,"test_probe":true,"from_a_newer_app":{"x":[1,2]}},
+        \\"auto_restore":true,"auto_new":true,"auto_save":true,"always_replace":false,"auto_pencil":true,"show_marks":false,"color_blind":true,"test_probe":true,"from_a_newer_app":{"x":[1,2]}},
         \\"also_newer":1,"locator":"/games/a.sud"}
     ;
     try expectSavedFieldsEqual(nonDefaultConfig(), try loadBytes(std.testing.allocator, newer));
@@ -456,6 +457,7 @@ const BOOL_DEFAULTS = [_]BoolDefault{
     .{ .name = "always_replace", .default = true },
     .{ .name = "auto_pencil", .default = true },
     .{ .name = "show_marks", .default = true },
+    .{ .name = "color_blind", .default = false },
 };
 
 test "a config file with no members gets every field's default" {
@@ -471,6 +473,7 @@ test "a config file with no members gets every field's default" {
     try std.testing.expect(cfg.always_replace);
     try std.testing.expect(cfg.auto_pencil);
     try std.testing.expect(cfg.show_marks);
+    try std.testing.expect(!cfg.color_blind);
 }
 
 test "a file lacking one switch gets that switch's default while the others keep their saved value" {

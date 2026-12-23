@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import * as regionMod from "./region.js";
 import * as webSteps from "../flows/web_steps.js";
-import { asFake, loadGame, settleFlow } from "../test_support.mjs";
+import { asFake, gridCells, loadGame, settleFlow } from "../test_support.mjs";
 
 function makeToggleBtn() {
   return {
@@ -34,8 +34,11 @@ function createElement() {
     dataset: {},
     textContent: "",
     classList: { add: (...names) => names.forEach((n) => set.add(n)), contains: (name) => set.has(name) },
+    children: [],
     setAttribute() {},
-    appendChild() {},
+    appendChild(node) {
+      this.children.push(node);
+    },
   };
 }
 
@@ -89,7 +92,7 @@ function makePlayGrid() {
   controls.viewRegion.click();
   await settleFlow();
   assert.equal(menu.isEnabled(), true);
-  const shaded = board.children.filter((c) => c.classList.contains("region")).map((c) => `${c.dataset.row},${c.dataset.col}`);
+  const shaded = gridCells(board).filter((c) => c.classList.contains("region")).map((c) => `${c.dataset.row},${c.dataset.col}`);
   assert.equal(shaded.length, 21, "the board shades the region core returns around its selected cell");
   assert.ok(shaded.includes("1,1") && shaded.includes("8,1") && shaded.includes("1,8") && shaded.includes("2,2"));
   assert.equal(persistCalls.length, 1, "core asks to persist after the region toggle");

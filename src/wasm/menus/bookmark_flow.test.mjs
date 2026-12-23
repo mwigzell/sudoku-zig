@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import * as menu from "./menu.js";
 import * as webSteps from "../flows/web_steps.js";
 import * as stepRunner from "../flows/step_runner.js";
-import { asFake, coreText, fillText, loadGame, openAs, startNewGame } from "../test_support.mjs";
+import { asFake, boardCells, coreText, fillText, loadGame, openAs, startNewGame } from "../test_support.mjs";
 
 function makeMockBoard() {
   return {
@@ -76,21 +76,21 @@ async function bookmarkGame() {
 
   // ── no bookmark: Rewind is greyed, and a rewind that is not offered changes and says nothing ──
   assert.equal(session.legend.rewind, false, "no bookmark means Rewind is not offered");
-  const atStart = JSON.stringify(session.state.cells);
+  const atStart = JSON.stringify(boardCells(session.state));
   status.textContent = "keep";
   assert.equal(runMenu("rewind").handled, false);
   assert.equal(status.textContent, "keep", "a rewind that is not offered reports nothing");
-  assert.equal(JSON.stringify(session.state.cells), atStart);
+  assert.equal(JSON.stringify(boardCells(session.state)), atStart);
 
   // ── any position, move 0 included, can be pinned; core names the move ──
   assert.equal((await runMenu("bookmark").done).kind, stepRunner.OUTCOME_DONE);
   assert.equal(status.textContent, fillText(coreText.BOOKMARK_SET_FMT, 0));
-  const atBookmark = JSON.stringify(session.state.cells);
+  const atBookmark = JSON.stringify(boardCells(session.state));
   assert.equal(session.legend.rewind, false, "a bookmark at the pointer leaves nothing to rewind to");
   status.textContent = "keep";
   assert.equal(runMenu("rewind").handled, false);
   assert.equal(status.textContent, "keep");
-  assert.equal(JSON.stringify(session.state.cells), atBookmark);
+  assert.equal(JSON.stringify(boardCells(session.state)), atBookmark);
 
   // ── a fill and a pencil mark put the bookmark behind the pointer ──
   assert.equal((await move({ action: "fill", row: 0, col: 2, digit: 4 })).kind, stepRunner.OUTCOME_DONE);
@@ -112,7 +112,7 @@ async function bookmarkGame() {
   assert.equal(rewound.handled, true);
   await rewound.done;
   assert.equal(status.textContent, fillText(coreText.REWOUND_FMT, 0));
-  assert.equal(JSON.stringify(session.state.cells), atBookmark);
+  assert.equal(JSON.stringify(boardCells(session.state)), atBookmark);
   assert.equal(session.legend.rewind, false);
   assert.equal(session.legend.redo, true);
 

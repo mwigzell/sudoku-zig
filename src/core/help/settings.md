@@ -12,3 +12,4 @@ Each setting is saved and kept the next time you play.
 - **Auto Pencil:** on, the pencil marks are the candidates for each empty cell, worked out for you. Off, they are your own notes. See Play controls.
 - **Show Region:** highlights the selected cell's row, column and box.
 - **Pencil Marks:** shows or hides your own pencil marks. It does nothing, and is greyed in the menu, while Auto Pencil is on.
+- **Color-blind palette:** swaps the red and green hints for colors that stay apart with color blindness. Web and Android only.

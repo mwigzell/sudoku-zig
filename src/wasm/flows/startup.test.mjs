@@ -23,6 +23,7 @@ const PLAYER_CONFIG = {
   always_replace: true,
   auto_pencil: false,
   show_marks: false,
+  color_blind: false,
 };
 
 // Fakes carry only the slice the flow reads, so the step builder is loosened here.

@@ -29,7 +29,7 @@ function makeBoard() {
 }
 
 function makeRenderElement() {
-  return asFake((tag) => ({ tag, classList: { add() {}, remove() {} }, textContent: "", dataset: {}, setAttribute() {} }));
+  return asFake((tag) => ({ tag, classList: { add() {}, remove() {} }, textContent: "", dataset: {}, setAttribute() {}, appendChild() {} }));
 }
 
 /**

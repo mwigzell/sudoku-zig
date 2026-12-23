@@ -5,7 +5,7 @@ import * as board from "../board.js";
 import * as menu from "./menu.js";
 import * as menuBar from "./menu_bar.js";
 import * as webSteps from "../flows/web_steps.js";
-import { asFake, plainRead, hostFetch, loadGame, postedCurrentFile, promptDialogStub, settleFlow, startNewGame, withCoreFlow, coreText, fillText } from "../test_support.mjs";
+import { asFake, gridCells, plainRead, hostFetch, loadGame, postedCurrentFile, promptDialogStub, settleFlow, startNewGame, withCoreFlow, coreText, fillText } from "../test_support.mjs";
 
 
 /** @returns {HTMLButtonElement} */
@@ -35,9 +35,12 @@ function emptyState() {
 
 function makeRenderElement() {
   return (tag) => {
-    const el = { tag, className: "", textContent: "", dataset: {}, attrs: {} };
+    const el = { tag, className: "", textContent: "", dataset: {}, attrs: {}, children: [] };
     el.setAttribute = (name, value) => {
       el.attrs[name] = value;
+    };
+    el.appendChild = (node) => {
+      el.children.push(node);
     };
     el.classList = {
       _set: new Set(),
@@ -424,7 +427,7 @@ const clipboardWith = (text) => ({ readText: async () => text });
   pasteBtn.click();
   await settleFlow();
   globalThis.fetch = prevFetch;
-  assert.equal(boardEl.children.length, 81, "board re-rendered after paste");
+  assert.equal(gridCells(boardEl).length, 81, "board re-rendered after paste");
   assert.equal(session.state.cells[2].value, 3);
   assert.equal(postedCurrentFile(host.calls)?.init?.method, "POST");
 }

@@ -30,6 +30,7 @@ const flow_discard = @import("../core/flow/discard_guard.zig");
 const flow_export = @import("../core/flow/export.zig");
 const flow_forget = @import("../core/flow/forget.zig");
 const bookmark_command = @import("../core/engine/bookmark.zig");
+const cell_label = @import("../core/cell_label.zig");
 
 const system_error_json = "{\"ok\":false,\"error\":\"system\"}";
 
@@ -501,6 +502,9 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try config_store.writeConfigJson(w, g.config);
             if (g.loaded) try std.Io.Writer.writeAll(w, ",\"loaded\":true");
             if (g.hilighted) try std.Io.Writer.writeAll(w, ",\"hilighted\":true");
+            if (g.frame.status_life == .preserve) {
+                try std.Io.Writer.writeAll(w, ",\"status_life\":\"preserve\"");
+            }
         },
         .generate_game => |d| {
             try std.Io.Writer.writeAll(w, ",\"difficulty\":");
@@ -737,6 +741,10 @@ pub fn writeCoreTextJson(out: OutBuffer) !void {
         .{ .key = "PUZZLE_CELL_MSG", .text = game_engine.PUZZLE_CELL_MSG },
         .{ .key = "BOOKMARK_SET_FMT", .text = bookmark_command.BOOKMARK_SET_FMT },
         .{ .key = "REWOUND_FMT", .text = bookmark_command.REWOUND_FMT },
+        // The words of a cell's spoken label (the label itself travels in the snapshot).
+        .{ .key = "CELL_GIVEN_TEXT", .text = cell_label.GIVEN_TEXT },
+        .{ .key = "CELL_CONFLICT_TEXT", .text = cell_label.CONFLICT_TEXT },
+        .{ .key = "CELL_CANDIDATES_PREFIX", .text = cell_label.CANDIDATES_PREFIX },
     });
 }
 
@@ -1433,6 +1441,9 @@ test "step JSON carries the tag and its payload" {
     shown.show_game.hilighted = true;
     try writeStepJson(out, shown);
     try std.testing.expect(std.mem.endsWith(u8, out.finishJson(), ",\"hilighted\":true}"));
+    shown.show_game.frame.status_life = .preserve;
+    try writeStepJson(out, shown);
+    try std.testing.expect(std.mem.endsWith(u8, out.finishJson(), ",\"status_life\":\"preserve\"}"));
     try writeStepJson(out, .{ .import_puzzle = null });
     try std.testing.expectEqualStrings("{\"step\":\"import_puzzle\",\"path\":null}", out.finishJson());
     try writeStepJson(out, .{ .open = "g.sud" });

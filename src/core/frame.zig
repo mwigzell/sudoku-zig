@@ -15,6 +15,9 @@ pub const Frame = struct {
     board: board.Board.BoardView,
     /// Status line; null shows none.
     status: ?[]const u8 = null,
+    /// Whether `status` is news (`set`) or the durable line left standing (`preserve`); a front
+    /// end that speaks its status says only a `set` one.
+    status_life: event.StatusLife = .set,
     /// The selected cell; null when nothing is selected.
     selected: ?event.CellCoord = null,
     /// The selected cell's row, column and box; null when Show Region is off or nothing is selected.

@@ -27,12 +27,13 @@ export function showCurrentFileLabel(name, unsavedLabel, root = globalThis.docum
   if (!root || typeof root.getElementById !== "function") return;
   const label = typeof name === "string" && name.length > 0 ? name : unsavedLabel;
   const desktop = root.getElementById(CURRENT_FILE_DESKTOP_ID);
-  if (desktop) desktop.textContent = label;
+  // The slot is a live region: rewriting the same name on every redraw would make a screen reader repeat it.
+  if (desktop && desktop.textContent !== label) desktop.textContent = label;
 }
 
 /**
  * A result snapshot; each field present replaces the session's.
- * @typedef {{ state?: import("../types").GameState, legend?: Record<string, boolean>, config?: import("../types").Config, msg?: string | null }} SessionOutcome
+ * @typedef {{ state?: import("../types").GameState, legend?: Record<string, boolean>, config?: import("../types").Config, msg?: string | null, statusLife?: string }} SessionOutcome
  */
 
 /**
@@ -58,8 +59,8 @@ export function applySessionOutcome(
 export function applySessionOutcomeStatus(
   session,
   statusEl,
-  { state, legend, config, msg },
+  { state, legend, config, msg, statusLife },
 ) {
   applySessionOutcome(session, { state, legend, config });
-  if (statusEl) statusBar.showStatusText(statusEl, msg);
+  if (statusEl) statusBar.showStepStatus(statusEl, { text: msg, status_life: statusLife });
 }

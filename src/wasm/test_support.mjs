@@ -18,6 +18,15 @@ const textGame = await glue.loadArtifact(wasmBytes);
 export const genText = textGame.getGenText();
 /** Core's dialog and status text by constant name, read from the real artifact. */
 export const coreText = textGame.getCoreText();
+/**
+ * The board a snapshot holds, without each cell's spoken label: the label also depends on the selection and
+ * region, so a test that asks whether the board came back unchanged compares this.
+ * @param {import("./types").GameState} state
+ */
+export function boardCells(state) {
+  return state.cells.map(({ label: _label, ...rest }) => rest);
+}
+
 /** Core's config table, read from the real artifact. */
 export const configTable = textGame.getConfigTable();
 
@@ -131,6 +140,16 @@ export function runConfigCommand(game, action) {
   const step = game.flowNext({ input: "persisted", ok: true });
   if (step.step !== "done") throw new Error(`${action.action} ended with ${JSON.stringify(step)}`);
   return shown;
+}
+
+/**
+ * The cell nodes of a fake play grid, whether or not they sit inside row elements.
+ * @param {any} grid
+ * @returns {any[]}
+ */
+export function gridCells(grid) {
+  const kids = grid.children ?? grid._children ?? [];
+  return kids.flatMap((/** @type {any} */ node) => (node.classList?.contains?.("board-row") ? (node.children ?? node._children ?? []) : [node]));
 }
 
 /** A node element fake for generated dialogs: children, dataset, class list, text, listeners as `on<type>`. */

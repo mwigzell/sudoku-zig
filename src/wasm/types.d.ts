@@ -177,6 +177,8 @@ export type CellSnapshot = {
   marks: number;
   /** Core's Hilight Digit rule: the cell holds the hilighted digit. */
   hilight: boolean;
+  /** Core's spoken text for the cell: position, value, each state that applies, and candidates when marks show. */
+  label: string;
 };
 
 /** The Config as core writes it to `config.json`: one entry per config table row, on/off as a boolean, a choice by name. */
@@ -235,6 +237,8 @@ export type FlowStep =
       config: Config;
       cell?: { row: number; col: number };
       loaded?: true;
+      /** Present when `text` is the durable line core left standing: the page keeps the bar as it is. */
+      status_life?: "preserve";
       /** Core's reply to `hilight_digit`: a digit is now hilighted; Android buzzes on it. */
       hilighted?: true;
     }

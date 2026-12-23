@@ -47,6 +47,8 @@ export function ensureBoardFrame(frameEl, createElement = (tag) => document.crea
       if (r >= PLAY_OFFSET && r < playEnd && c >= PLAY_OFFSET && c < playEnd) continue;
 
       const el = createElement("div");
+      // Legends and gutters are for the eye: each cell's spoken label already names its column and row.
+      el.setAttribute("aria-hidden", "true");
       el.style.gridRow = String(r + 1);
       el.style.gridColumn = String(c + 1);
 
@@ -173,8 +175,20 @@ export function boardCellDescriptors(state) {
       classes,
       text: formatDigit(cell),
       marks: shownMarks(cell),
+      label: cell.label,
     };
   });
+}
+
+/**
+ * Roving tab stop: the selected cell is the board's one `tabindex=0`; with nothing selected, A1 is.
+ * @param {import("./types").GameState} state
+ * @param {number} row
+ * @param {number} col
+ */
+export function isTabStop(state, row, col) {
+  const selected = state.selected ?? { row: 0, col: 0 };
+  return selected.row === row && selected.col === col;
 }
 
 /**
@@ -187,17 +201,58 @@ export function renderBoard(frameEl, state, createElement = (tag) => document.cr
     typeof frameEl.querySelector === "function"
       ? ensureBoardFrame(frameEl, createElement)
       : resolvePlayGrid(frameEl);
-  const cells = boardCellDescriptors(state).map(({ row, col, classes, text, marks }) => {
+  const descriptors = boardCellDescriptors(state);
+  const cellNodes = playEl.querySelectorAll ? playEl.querySelectorAll("[role=gridcell]") : playEl.children;
+  const existing = /** @type {HTMLElement[]} */ (cellNodes ? Array.from(cellNodes) : []);
+  // The same 81 nodes are repainted, never replaced: a screen reader's focus sits on a node, and a
+  // destroyed node throws it to another cell, so the next double-tap lands on the wrong control.
+  if (existing.length === descriptors.length) {
+    descriptors.forEach((descriptor, index) => paintCell(existing[index], descriptor, state, createElement));
+    return;
+  }
+  const cells = descriptors.map((descriptor) => {
     const el = createElement("div");
-    el.classList.add(...classes);
-    el.textContent = text;
-    if (marks) el.appendChild(marksGrid(marks, createElement));
-    el.dataset.row = String(row);
-    el.dataset.col = String(col);
+    el.dataset.row = String(descriptor.row);
+    el.dataset.col = String(descriptor.col);
     el.setAttribute("role", "gridcell");
+    paintCell(el, descriptor, state, createElement);
     return el;
   });
-  playEl.replaceChildren(...cells);
+  // Nine row elements, so a screen reader reads a 9 by 9 grid, not one row of 81 columns.
+  const rows = Array.from({ length: GRID_SIZE }, (_, row) => {
+    const rowEl = createElement("div");
+    rowEl.setAttribute("role", "row");
+    rowEl.classList.add("board-row");
+    for (const cell of cells.slice(row * GRID_SIZE, (row + 1) * GRID_SIZE)) rowEl.appendChild(cell);
+    return rowEl;
+  });
+  playEl.replaceChildren(...rows);
+}
+
+/** What each cell node last showed, so an unchanged cell is not touched. */
+const paintedCells = new WeakMap();
+
+/**
+ * Make one cell node show `descriptor`; a node already showing it is left alone.
+ * @param {HTMLElement} el
+ * @param {ReturnType<typeof boardCellDescriptors>[number]} descriptor
+ * @param {import("./types").GameState} state
+ * @param {(tag: string) => HTMLElement} createElement
+ */
+function paintCell(el, descriptor, state, createElement) {
+  const { row, col, classes, text, marks, label } = descriptor;
+  const tab = isTabStop(state, row, col) ? "0" : "-1";
+  const shown = JSON.stringify([classes, text, marks, label ?? null, tab]);
+  if (paintedCells.get(el) === shown) return;
+  paintedCells.set(el, shown);
+  el.className = "";
+  el.classList.add(...classes);
+  el.textContent = text;
+  if (marks) el.appendChild(marksGrid(marks, createElement));
+  // The words are core's; the page only hands them to the screen reader.
+  if (label) el.setAttribute("aria-label", label);
+  else el.removeAttribute?.("aria-label");
+  el.setAttribute("tabindex", tab);
 }
 
 /**
@@ -280,7 +335,7 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
   /** @param {{ row: number, col: number } | null} at */
   const send = (at) => selectCell(game, at, { boardEl: frameEl, createElement, steps, onShown: () => onSelect?.() });
 
-  playEl.tabIndex = 0;
+  // The grid itself is not a focus stop: a focusable grid makes TalkBack read it as one item, so each cell is one.
 
   /** @param {Event} event */
   const cellFromEvent = (event) => cellFromElement(/** @type {Element | null} */ (event.target));

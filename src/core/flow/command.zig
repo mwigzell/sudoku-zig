@@ -9,6 +9,7 @@ const game_engine = @import("../engine/game_engine.zig");
 const hint_command = @import("../engine/hint.zig");
 const board = @import("../board/board.zig");
 const step_mod = @import("step.zig");
+const StatusLife = @import("../event.zig").StatusLife;
 const file_session_mod = @import("file_session.zig");
 const config_flow = @import("config.zig");
 const autosave_mod = @import("autosave.zig");
@@ -360,7 +361,11 @@ pub const CommandFlow = struct {
             }
         }
         var step = self.show(ev);
-        if (step == .show_game) step.show_game.loaded = true;
+        if (step == .show_game) {
+            // A replaced game has a status line of its own, whatever the old one said.
+            step.show_game.loaded = true;
+            step.show_game.frame.status_life = .set;
+        }
         return step;
     }
 
@@ -381,6 +386,7 @@ pub const CommandFlow = struct {
                 self.phase = .showing;
                 var shown = step_mod.showGame(self.engine, self.cfg.*, ok.msg, self.session.saveHandle());
                 shown.show_game.hilighted = ok.hilighted;
+                shown.show_game.frame.status_life = ok.status_life;
                 return shown;
             },
         }
@@ -447,6 +453,8 @@ pub const CommandFlow = struct {
 
     fn finish(self: *CommandFlow, terminal: Step) Step {
         self.phase = .finished;
+        // A status shown outside the engine covers the durable line: the next show of it is news.
+        if (terminal == .show_status) self.engine.displaceStatus();
         return terminal;
     }
 };
@@ -497,6 +505,24 @@ test "a move shows the board and the edited cell, then autosaves to the default 
     const written = flow.next(default_answer).autosave;
     try testing.expectEqualStrings("sudoku.sud", written.target.locator);
     try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
+}
+
+test "a select shows its own sentence as news; a deselect shows the line it left as preserved" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    var select = CommandFlow.init(&engine, &session, &cfg, .{ .select = .{ .row = 2, .col = 1 } });
+
+    const selected = select.next(.start).show_game;
+    try testing.expectEqual(StatusLife.set, selected.frame.status_life);
+    var buf: [64]u8 = undefined;
+    const expected = try std.fmt.bufPrint(&buf, game_engine.SELECTED_FMT, .{"B3"});
+    try testing.expectEqualStrings(expected, selected.frame.status.?);
+
+    var deselect = CommandFlow.init(&engine, &session, &cfg, .{ .deselect = {} });
+    const deselected = deselect.next(.start).show_game;
+    try testing.expectEqual(StatusLife.preserve, deselected.frame.status_life);
 }
 
 /// The first cell, in board order, that holds a digit (`placed`) or is empty (not `placed`).

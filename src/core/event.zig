@@ -59,11 +59,18 @@ pub const CellCoord = struct {
     col: u4,
 };
 
+/// Whether a status line is news. `set` is a message this command wrote (or an empty line it
+/// cleared): a front end that speaks its status says it again. `preserve` is the durable status
+/// the command left as it was: a front end keeps what it shows and says nothing.
+pub const StatusLife = enum { set, preserve };
+
 /// Event union type — public output contract of GameEngine.exec().
 pub const Event = union(enum) {
     ok: struct {
         board_view: board.Board.BoardView,
         msg: ?[]const u8,
+        /// Whether `msg` is news or the durable status left standing; see `StatusLife`.
+        status_life: StatusLife = .set,
         is_quit: bool,
         /// The board just became solved on this command: the flow shows the You-win dialog.
         just_won: bool = false,

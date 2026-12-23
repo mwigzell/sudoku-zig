@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import * as glue from "./glue.js";
 import * as saveHandle from "../save_handle.js";
-import { coreText, fillText, openBytes, runConfigCommand, startNewGame } from "../test_support.mjs";
+import { boardCells, coreText, fillText, openBytes, runConfigCommand, startNewGame } from "../test_support.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wasmBytes = readFileSync(join(here, "artifact.wasm"));
@@ -290,7 +290,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   // The open says it opened the file and appends no warning: a solvable load has nothing to add.
   assert.equal(loaded.text, coreText.OPENED_FMT.replace("{s}", "round_trip.sud"), "a solvable open warns about nothing");
   const opened = fresh.getState();
-  assert.deepEqual(opened.cells, before.cells, "open did not restore the board");
+  assert.deepEqual(boardCells(opened), boardCells(before), "open did not restore the board");
   assert.deepEqual(opened.selected, before.selected, "open restores the selection");
   assert.equal(opened.region, null, "fresh has Show Region off, so nothing shades");
 }

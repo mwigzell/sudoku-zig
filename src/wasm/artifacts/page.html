@@ -176,6 +176,30 @@
       --badge-info-bg: rgb(37 99 235);
     }
 
+    /* Color-blind palette (Wong): overrides only the hue-bearing variables, once per theme. Conflict, hilight
+       and selection differ in lightness as well as hue, so each stays apart if the hue is lost. */
+    :root[data-color-blind="on"]:not([data-theme="light"]) {
+      --status-error: #e69f00;
+      --conflict-bg: #d55e00;
+      --hilight-bg: #0072b2;
+      --selection-ring: #56b4e9;
+      --region-tint: rgba(86, 180, 233, 0.22);
+      --badge-error-bg: #d55e00;
+      --badge-warning-bg: #e69f00;
+    }
+
+    :root[data-color-blind="on"][data-theme="light"] {
+      --status-error: #d55e00;
+      --player-fg: #0072b2;
+      --player-fg-lit: #004c75;
+      --conflict-bg: #d55e00;
+      --hilight-bg: #56b4e9;
+      --selection-ring: #0072b2;
+      --region-tint: rgba(0, 114, 178, 0.16);
+      --badge-error-bg: #d55e00;
+      --badge-warning-bg: #e69f00;
+    }
+
     * {
       box-sizing: border-box;
     }
@@ -1051,6 +1075,11 @@
       border: 1px solid var(--line-box);
     }
 
+    /* A row exists for screen readers only: its cells are laid out by the grid. */
+    .board-row {
+      display: contents;
+    }
+
     .cell {
       display: flex;
       align-items: center;
@@ -1066,11 +1095,11 @@
       border-bottom: 1px solid var(--line-cell);
     }
 
-    .cell:nth-child(9n) {
+    .cell:last-child {
       border-right: none;
     }
 
-    .cell:nth-child(n + 73) {
+    .board-row:last-child .cell {
       border-bottom: none;
     }
 
@@ -1082,11 +1111,11 @@
       border-bottom: 1px solid var(--line-box);
     }
 
-    .cell:nth-child(9n).box-right {
+    .cell:last-child.box-right {
       border-right: none;
     }
 
-    .cell:nth-child(n + 73).box-bottom {
+    .board-row:last-child .cell.box-bottom {
       border-bottom: none;
     }
 

@@ -254,12 +254,13 @@ test "a command that says nothing leaves the durable status alone" {
     defer engine.deinit();
 
     _ = engine.exec(.{ .hint = .{ .row = EMPTY_ROW, .col = EMPTY_COL } });
-    const after_hint = engine.durableStatus().?;
+    var after_hint_buf: [256]u8 = undefined;
+    const after_hint = std.fmt.bufPrint(&after_hint_buf, "{s}", .{engine.durableStatus().?}) catch unreachable;
 
-    // A select writes nothing, so the hint sentence is still the line.
-    const selected = engine.exec(.{ .select = .{ .row = EMPTY_ROW, .col = EMPTY_COL } });
-    try std.testing.expect(selected == .ok);
-    try std.testing.expectEqualStrings(after_hint, selected.ok.msg.?);
+    // A deselect writes nothing, so the hint sentence is still the line.
+    const deselected = engine.exec(.{ .deselect = {} });
+    try std.testing.expect(deselected == .ok);
+    try std.testing.expectEqualStrings(after_hint, deselected.ok.msg.?);
     try std.testing.expectEqualStrings(after_hint, engine.durableStatus().?);
 }
 

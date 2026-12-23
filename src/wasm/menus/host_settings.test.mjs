@@ -23,6 +23,7 @@ const DEFAULT_CONFIG = {
   always_replace: true,
   auto_pencil: true,
   show_marks: true,
+  color_blind: false,
 };
 
 /** Web step handlers whose host answers `status`, recording posts and shown errors. */

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import * as boardModule from "./board.js";
 import * as webSteps from "./flows/web_steps.js";
 import * as longPressMod from "./long_press.js";
-import { asFake, hostFetch, loadGame, postedCurrentFile, promptDialogStub, settleFlow, startNewGame, coreText, fillText } from "./test_support.mjs";
+import { gridCells, asFake, hostFetch, loadGame, postedCurrentFile, promptDialogStub, settleFlow, startNewGame, coreText, fillText } from "./test_support.mjs";
 
 // The board is drawn into stub elements from partial snapshots, so the module is called untyped.
 /** @type {any} */
@@ -101,7 +101,6 @@ function makeRenderElement() {
   return (tag) => {
     const el = {
       tag,
-      className: "",
       textContent: "",
       dataset: {},
       attrs: {},
@@ -115,7 +114,7 @@ function makeRenderElement() {
       _set: new Set(),
       add(...names) {
         names.forEach((n) => this._set.add(n));
-        el.className = [...this._set].join(" ");
+        classText = [...this._set].join(" ");
       },
       remove(...names) {
         names.forEach((n) => this._set.delete(n));
@@ -129,7 +128,18 @@ function makeRenderElement() {
     };
     el.replaceChildren = (...nodes) => {
       el._children = nodes;
+      el.children = nodes;
     };
+    el.querySelectorAll = () => gridCells(el);
+    // Assigning className rewrites the class set, as the DOM does.
+    let classText = "";
+    Object.defineProperty(el, "className", {
+      get: () => classText,
+      set: (value) => {
+        classText = value;
+        el.classList._set = new Set(value.split(" ").filter(Boolean));
+      },
+    });
     return el;
   };
 }
@@ -164,6 +174,8 @@ function makeRenderElement() {
     if (cell.classList.contains("gutter-cell")) {
       assert.ok(!cell.classList.contains("cell"));
     }
+    if (cell === playEl) continue;
+    assert.equal(cell.attrs["aria-hidden"], "true", "a legend or gutter is hidden from screen readers");
   }
 
   const gutter = frameEl._children.filter((c) => c.classList.contains("gutter-cell"));
@@ -190,10 +202,36 @@ function makeRenderElement() {
   };
   boardMod.renderBoard(frameEl, state, createElement);
   const playEl = boardMod.getPlayGrid(frameEl);
-  assert.equal(playEl._children.length, 81);
-  assert.equal(playEl._children[0].textContent, "1");
-  assert.ok(playEl._children[0].classList.contains("given"));
-  assert.ok(playEl._children[0].classList.contains("cell"));
+  const drawn = gridCells(playEl);
+  assert.equal(drawn.length, 81);
+  assert.equal(drawn[0].textContent, "1");
+  assert.ok(drawn[0].classList.contains("given"));
+  assert.ok(drawn[0].classList.contains("cell"));
+  // Nine rows of nine, so a screen reader reads a 9 by 9 grid.
+  assert.equal(playEl.children.length, 9);
+  assert.ok(playEl.children.every((/** @type {any} */ row) => row.attrs.role === "row" && row._children.length === 9));
+}
+
+// ── a redraw repaints the same nodes: replacing them would throw a screen reader's focus to another cell ──
+{
+  const frameEl = makeFrameElement();
+  const createElement = makeRenderElement();
+  const cellsOf = (/** @type {number} */ selectedIndex) => ({
+    cells: Array.from({ length: 81 }, (_, i) => ({ value: i === 4 ? 7 : 0, given: false, conflict: false, label: `cell ${i}` })),
+    selected: { row: Math.floor(selectedIndex / 9), col: selectedIndex % 9 },
+  });
+  boardMod.renderBoard(frameEl, cellsOf(0), createElement);
+  const playEl = boardMod.getPlayGrid(frameEl);
+  const before = gridCells(playEl);
+  boardMod.renderBoard(frameEl, cellsOf(5), createElement);
+  const after = gridCells(playEl);
+  assert.equal(after.length, 81);
+  assert.ok(after.every((node, i) => node === before[i]), "the same 81 nodes");
+  assert.ok(!after[0].classList.contains("selected"), "the old selection is dropped");
+  assert.ok(after[5].classList.contains("selected"));
+  assert.equal(after[0].attrs.tabindex, "-1");
+  assert.equal(after[5].attrs.tabindex, "0");
+  assert.equal(after[4].textContent, "7");
 }
 
 // ── marks: drawn in nine fixed slots, exactly the marks core's snapshot carries ──
@@ -208,7 +246,7 @@ function makeRenderElement() {
     const frameEl = makeFrameElement();
     const state = { cells: cells.map((c, i) => ({ ...c, marks: drawn[i] ?? 0 })), marks_visible: marksVisible };
     boardMod.renderBoard(frameEl, state, makeRenderElement());
-    return boardMod.getPlayGrid(frameEl)._children;
+    return gridCells(boardMod.getPlayGrid(frameEl));
   };
   const playerMarks = { 1: 0b1_0000_0101 };
 
@@ -253,6 +291,16 @@ assert.deepEqual(boardMod.moveSelection(2, 8, "ArrowRight"), { row: 2, col: 8 })
 function makeMockCell(row, col) {
   const el = {
     dataset: { row: String(row), col: String(col) },
+    attrs: {},
+    textContent: "",
+    setAttribute(name, value) {
+      this.attrs[name] = value;
+    },
+    appendChild() {},
+    // Assigning className rewrites the class set, as the DOM does.
+    set className(value) {
+      this.classList._set = new Set(value.split(" ").filter(Boolean));
+    },
     classList: {
       _set: new Set(),
       add(...names) {
@@ -353,6 +401,41 @@ function cellAt(board, row, col) {
 /** Cells drawn with `name` on a mock board, as "row,col". */
 function cellsWith(board, name) {
   return board.play.children.filter((c) => c.classList.contains(name)).map((c) => `${c.dataset.row},${c.dataset.col}`);
+}
+
+// One cell is the board's tab stop: the selected one, else A1.
+{
+  const none = { selected: null };
+  assert.equal(boardMod.isTabStop(none, 0, 0), true);
+  assert.equal(boardMod.isTabStop(none, 0, 1), false);
+  const some = { selected: { row: 4, col: 2 } };
+  assert.equal(boardMod.isTabStop(some, 4, 2), true);
+  assert.equal(boardMod.isTabStop(some, 0, 0), false);
+  const state = { cells: Array.from({ length: 81 }, () => ({ value: 0, given: false, conflict: false, marks: 0 })), selected: { row: 4, col: 2 }, region: null };
+  const board = makeMockBoard();
+  boardMod.renderBoard(board, state, makeRenderElement());
+  const stops = board.play.children.filter((c) => c.attrs.tabindex === "0").map((c) => `${c.dataset.row},${c.dataset.col}`);
+  assert.deepEqual(stops, ["4,2"], "exactly one cell is in the tab order");
+  assert.ok(board.play.children.every((c) => c.attrs.tabindex !== undefined), "every cell can take focus");
+}
+
+// Each cell's aria-label is core's label from the snapshot, never composed by the page.
+{
+  const game = await loadGame({ show_region: true });
+  startNewGame(game);
+  assert.equal(game.commandStart({ action: "select", row: 4, col: 4 }).step, "show_game");
+  const state = game.getState();
+  const board = makeMockBoard();
+  boardMod.renderBoard(board, state, makeRenderElement());
+  state.cells.forEach((cell, index) => {
+    const el = cellAt(board, Math.floor(index / 9), index % 9);
+    assert.equal(el.attrs["aria-label"], cell.label, "the label is core's, verbatim");
+    assert.ok(cell.label.length > 0);
+  });
+  const given = state.cells.findIndex((cell) => cell.given);
+  assert.ok(state.cells[given].label.includes(coreText.CELL_GIVEN_TEXT), "a given cell says so in core's words");
+  const empty = state.cells.findIndex((cell) => cell.value === 0);
+  assert.ok(!state.cells[empty].label.includes(coreText.CELL_GIVEN_TEXT));
 }
 
 {
@@ -458,7 +541,7 @@ function selectedAt(board, row, col) {
   const steps = webSteps.webSteps(game, session, { statusEl: statusStub() });
   let selects = 0;
   const controller = boardMod.wireSelection(board, { game, session, steps, createElement, onSelect: () => (selects += 1) });
-  assert.equal(board.tabIndex, 0);
+  assert.equal(board.tabIndex, undefined, "the grid is not a focus stop; its cells are");
   assert.equal(controller.getSelection(), null);
 
   board.play._docListeners.keydown?.({ key: "ArrowRight", preventDefault() {}, target: board.play });

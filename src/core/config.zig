@@ -53,6 +53,8 @@ pub const Config = struct {
     auto_pencil: bool = true,
     /// Draw pencil marks. Hiding them never removes them.
     show_marks: bool = true,
+    /// Colour-blind-safe palette for the web shell's hue-bearing colours. Native draws no palette.
+    color_blind: bool = false,
     /// Exists only in test builds, to prove a new field needs no production code beyond this struct and the config table.
     test_probe: TestProbe = if (builtin.is_test) false else {},
 
@@ -85,5 +87,6 @@ test "config.default produces valid config" {
     if (!cfg.auto_save) return error.TestFailed;
     if (!cfg.show_marks) return error.TestFailed;
     if (!cfg.auto_pencil) return error.TestFailed;
+    if (cfg.color_blind) return error.TestFailed;
     if (!cfg.always_replace) return error.TestFailed;
 }

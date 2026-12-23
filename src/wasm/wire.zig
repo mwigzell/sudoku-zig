@@ -6,6 +6,7 @@ const clear_command = @import("../core/engine/clear.zig");
 const fill_command = @import("../core/engine/fill.zig");
 const event = @import("../core/event.zig");
 const frame_mod = @import("../core/frame.zig");
+const cell_label = @import("../core/cell_label.zig");
 
 /// Serializable display twin of one board cell.
 pub const CellSnapshot = struct {
@@ -61,6 +62,26 @@ pub const GameSnapshot = struct {
         return snap;
     }
 
+    /// What cell `idx` (row * 9 + col) shows, for its spoken label: its own state plus the selection and region.
+    pub fn factsAt(self: GameSnapshot, idx: usize) cell_label.CellFacts {
+        const cell = self.cells[idx];
+        const row: u4 = @intCast(idx / board.DIMENSION_SIZE);
+        const col: u4 = @intCast(idx % board.DIMENSION_SIZE);
+        const is_selected = if (self.selected) |sel| sel.row == row and sel.col == col else false;
+        const mask = self.region orelse 0;
+        return .{
+            .row = row,
+            .col = col,
+            .value = cell.value,
+            .given = cell.given,
+            .conflict = cell.conflict,
+            .selected = is_selected,
+            .in_region = mask & board.indexBit(idx) != 0,
+            .hilight = cell.hilight,
+            .marks = cell.marks,
+        };
+    }
+
     pub fn eql(self: GameSnapshot, other: GameSnapshot) bool {
         return std.meta.eql(self, other);
     }
@@ -75,19 +96,23 @@ const JsonSnapshot = struct {
     region: ?[]const u8,
 };
 
-pub fn writeCellJson(w: *std.Io.Writer, cell: CellSnapshot) !void {
+/// One cell as JSON: its snapshot fields plus `label`, core's spoken text for it (`cell_label`). The label holds
+/// no character JSON escapes.
+pub fn writeCellJson(w: *std.Io.Writer, cell: CellSnapshot, facts: cell_label.CellFacts) !void {
     try std.Io.Writer.print(
         w,
-        "{{\"value\":{d},\"given\":{any},\"conflict\":{any},\"clearable\":{any},\"fillable\":{any},\"marks\":{d},\"hilight\":{any}}}",
+        "{{\"value\":{d},\"given\":{any},\"conflict\":{any},\"clearable\":{any},\"fillable\":{any},\"marks\":{d},\"hilight\":{any},\"label\":\"",
         .{ cell.value, cell.given, cell.conflict, cell.clearable, cell.fillable, cell.marks, cell.hilight },
     );
+    try cell_label.write(w, facts);
+    try std.Io.Writer.writeAll(w, "\"}");
 }
 
 pub fn writeGameSnapshotJson(w: *std.Io.Writer, snap: GameSnapshot) !void {
     try std.Io.Writer.writeAll(w, "{\"cells\":[");
     for (snap.cells, 0..) |cell, i| {
         if (i > 0) try std.Io.Writer.writeAll(w, ",");
-        try writeCellJson(w, cell);
+        try writeCellJson(w, cell, snap.factsAt(i));
     }
     try std.Io.Writer.print(w, "],\"is_pencil\":{any},\"marks_visible\":{any},\"selected\":", .{
         snap.is_pencil,
@@ -125,7 +150,8 @@ pub fn serializeSnapshot(allocator: std.mem.Allocator, snap: GameSnapshot) ![]u8
 
 /// Parse a JSON snapshot produced by `serializeSnapshot`.
 pub fn deserializeSnapshot(allocator: std.mem.Allocator, json_text: []const u8) !GameSnapshot {
-    const parsed = try std.json.parseFromSlice(JsonSnapshot, allocator, json_text, .{});
+    // `label` is derived on the way out, so it is not read back.
+    const parsed = try std.json.parseFromSlice(JsonSnapshot, allocator, json_text, .{ .ignore_unknown_fields = true });
     defer parsed.deinit();
     var region: ?board.CellMask = null;
     if (parsed.value.region) |indices| {
@@ -201,6 +227,30 @@ test "GameSnapshot JSON round-trip preserves cells, selection and region" {
     try std.testing.expect(std.mem.indexOf(u8, json, "\"selected\":{\"row\":1,\"col\":2},\"region\":[0,1,2,") != null);
     const restored = try deserializeSnapshot(std.testing.allocator, json);
     try std.testing.expect(original.eql(restored));
+}
+
+test "GameSnapshot JSON gives each cell core's label, with the selection and region applied" {
+    var b = try board.fromPuzzle(puzzle_gen.PuzzleGen.medium());
+    try b.setCell(1, 2, .five);
+    const snap = GameSnapshot.fromFrame(.{
+        .board = b.asView(),
+        .selected = .{ .row = 1, .col = 2 },
+        .region = conflict.unitsMask(1, 2),
+    });
+    const json = try serializeSnapshot(std.testing.allocator, snap);
+    defer std.testing.allocator.free(json);
+
+    var buf: [128]u8 = undefined;
+    var w = std.Io.Writer.fixed(&buf);
+    const selected_idx = 1 * board.DIMENSION_SIZE + 2;
+    try cell_label.write(&w, snap.factsAt(selected_idx));
+    const needle = try std.fmt.allocPrint(std.testing.allocator, "\"label\":\"{s}\"", .{w.buffered()});
+    defer std.testing.allocator.free(needle);
+    try std.testing.expect(std.mem.indexOf(u8, json, needle) != null);
+    try std.testing.expect(std.mem.indexOf(u8, w.buffered(), cell_label.SELECTED_TEXT) != null);
+    try std.testing.expect(std.mem.indexOf(u8, w.buffered(), cell_label.IN_REGION_TEXT) != null);
+    try std.testing.expect(snap.factsAt(0).in_region);
+    try std.testing.expect(!snap.factsAt(0).selected);
 }
 
 test "GameSnapshot JSON writes null selection and region when nothing is selected" {

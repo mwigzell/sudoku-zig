@@ -16,6 +16,16 @@ const wasmBytes = readFileSync(join(here, "../artifacts/artifact.wasm"));
 function makeMockCell(row, col) {
   return {
     dataset: { row: String(row), col: String(col) },
+    attrs: {},
+    textContent: "",
+    setAttribute(name, value) {
+      this.attrs[name] = value;
+    },
+    appendChild() {},
+    // Assigning className rewrites the class set, as the DOM does.
+    set className(value) {
+      this.classList._set = new Set(value.split(" ").filter(Boolean));
+    },
     classList: {
       _set: new Set(),
       add(...names) {

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import * as sessionModule from "./session.js";
-import { coreText } from "../test_support.mjs";
+import { asFake, coreText } from "../test_support.mjs";
 
 // Fake sessions and roots carry only the slice each function reads, so the module is loosened here.
 const sessionMod = /** @type {any} */ (sessionModule);
@@ -67,4 +67,25 @@ const sessionMod = /** @type {any} */ (sessionModule);
   };
   sessionMod.showCurrentFileLabel("alpha.sud", coreText.UNSAVED_FILE_LABEL, root);
   assert.equal(nodes[sessionMod.CURRENT_FILE_DESKTOP_ID].textContent, "alpha.sud");
+}
+
+// The same name again is not written: the slot is a live region and a rewrite is announced.
+{
+  let writes = 0;
+  let text = "";
+  const node = {
+    get textContent() {
+      return text;
+    },
+    set textContent(value) {
+      writes += 1;
+      text = value;
+    },
+  };
+  const root = { getElementById: () => node };
+  sessionMod.showCurrentFileLabel("alpha.sud", coreText.UNSAVED_FILE_LABEL, asFake(root));
+  sessionMod.showCurrentFileLabel("alpha.sud", coreText.UNSAVED_FILE_LABEL, asFake(root));
+  assert.equal(writes, 1);
+  sessionMod.showCurrentFileLabel("beta.sud", coreText.UNSAVED_FILE_LABEL, asFake(root));
+  assert.equal(writes, 2, "a different name is written");
 }

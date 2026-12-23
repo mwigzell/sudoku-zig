@@ -42,6 +42,8 @@ pub const CONFLICT_MSG = "That digit clashes with another in the same row, colum
 pub const WIN_STATUS_MSG = "You win!";
 /// Status line for a cell filled; `{s}` is the cell label (e.g. E5), `{d}` the digit.
 pub const FILLED_FMT = "Filled {s} with {d}.";
+/// Status line for a cell selected; `{s}` is the cell label (e.g. C2).
+pub const SELECTED_FMT = "{s} selected.";
 /// Status line for a cell cleared; `{s}` is the cell label.
 pub const CLEARED_FMT = "Cleared {s}.";
 /// Status line for a pencil mark added; `{d}` is the digit, `{s}` the cell label (e.g. C3).
@@ -102,6 +104,9 @@ pub const GameEngine = struct {
     /// Whether the command just run changed the game. `unchanged()` is the only ok result that
     /// leaves this false; autosave reads it so a command that could not act writes nothing.
     last_exec_changed: bool = true,
+    /// A status shown outside the engine (a save's sentence) covers the durable line, so the next
+    /// `.ok` carries it as news again; `finishOkEvent` clears it.
+    status_displaced: bool = false,
     /// The selected cell: set by a select, or by the last cell a move changed (fill, clear, mark,
     /// or their Undo or Redo). Deselect and starting a fresh board (New, Import, Paste) drop it;
     /// Hint, Solve and refused moves leave it. Saved with the game, restored on Restore/Open.
@@ -366,13 +371,17 @@ pub const GameEngine = struct {
         edited_cell: ?event.CellCoord,
     ) Event {
         if (edited_cell) |c| self.setSelected(c);
-        if (self.pending_status.optional()) |msg| {
+        const wrote = self.pending_status.optional();
+        const displaced = self.status_displaced;
+        self.status_displaced = false;
+        if (wrote) |msg| {
             self.state.status.reset();
             self.state.status.append(msg);
         }
         return .{ .ok = .{
             .board_view = view,
             .msg = self.state.status.optional(),
+            .status_life = if (wrote != null or displaced) .set else .preserve,
             .is_quit = is_quit,
         } };
     }
@@ -385,9 +394,19 @@ pub const GameEngine = struct {
         return self.finishOkEvent(self.state.board.asView(), false, null);
     }
 
+    /// Note that a status shown outside the engine now covers the durable line.
+    pub fn displaceStatus(self: *@This()) void {
+        self.status_displaced = true;
+    }
+
     /// Make `coord` the selected cell (null: none) and show the game as it now is.
     pub fn selectionEvent(self: *@This(), coord: ?event.CellCoord) Event {
         self.setSelected(coord);
+        if (coord) |c| {
+            var label_buf: [2]u8 = undefined;
+            const label = board.formatCellLabel(&label_buf, c.row, c.col);
+            self.appendPendingStatusFmt(SELECTED_FMT, .{label});
+        }
         return self.finishOkEvent(self.state.board.asView(), false, null);
     }
 
@@ -958,7 +977,7 @@ test "a fill, clear or mark selects its cell; Undo and Redo select the cell they
     try expectSelected(&engine, 0, 0);
 }
 
-test "select sets the selection and deselect drops it; neither changes the status line" {
+test "select sets the selection and says so; deselect drops it and leaves the status line" {
     var engine = try GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer engine.deinit();
     _ = execTest(&engine, .{ .hint = .{} });
@@ -966,14 +985,26 @@ test "select sets the selection and deselect drops it; neither changes the statu
 
     const selected = execTest(&engine, .{ .select = .{ .row = 4, .col = 7 } });
     try expectSelected(&engine, 4, 7);
-    try std.testing.expectEqualStrings(status, selected.ok.msg.?);
-    const given = execTest(&engine, .{ .select = .{ .row = 0, .col = 2 } });
-    try expectSelected(&engine, 0, 2);
-    try std.testing.expectEqualStrings(status, given.ok.msg.?);
+    var buf: [64]u8 = undefined;
+    const expected = try std.fmt.bufPrint(&buf, SELECTED_FMT, .{"H5"});
+    try std.testing.expectEqualStrings(expected, selected.ok.msg.?);
+    try std.testing.expectEqual(event.StatusLife.set, selected.ok.status_life);
 
     const deselected = execTest(&engine, .{ .deselect = {} });
     try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
-    try std.testing.expectEqualStrings(status, deselected.ok.msg.?);
+    try std.testing.expectEqualStrings(expected, deselected.ok.msg.?);
+    try std.testing.expectEqual(event.StatusLife.preserve, deselected.ok.status_life);
+    try std.testing.expect(!std.mem.eql(u8, status, deselected.ok.msg.?));
+}
+
+test "a command that writes no text leaves the durable status as preserve; one that writes is set" {
+    var engine = try GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
+    defer engine.deinit();
+    const hinted = execTest(&engine, .{ .hint = .{} });
+    try std.testing.expectEqual(event.StatusLife.set, hinted.ok.status_life);
+    const unchanged = engine.unchanged();
+    try std.testing.expectEqual(event.StatusLife.preserve, unchanged.ok.status_life);
+    try std.testing.expectEqualStrings(hinted.ok.msg.?, unchanged.ok.msg.?);
 }
 
 test "Hint, Solve and a refused move leave the selection; loading a game restores it" {
@@ -2047,17 +2078,28 @@ test "a conflicting fill shows its fill sentence and then the conflict" {
     try std.testing.expectEqualStrings(sentenceThen(&text_buf, filled, CONFLICT_MSG), clash.ok.msg.?);
 }
 
-test "a hint survives a select, and a new game replaces it" {
+test "a status shown outside the engine makes the next unchanged result news, once" {
+    var engine = try GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
+    defer engine.deinit();
+    _ = execTest(&engine, .{ .hint = .{} });
+    engine.displaceStatus();
+    try std.testing.expectEqual(event.StatusLife.set, engine.unchanged().ok.status_life);
+    try std.testing.expectEqual(event.StatusLife.preserve, engine.unchanged().ok.status_life);
+}
+
+test "a hint survives a deselect, a select replaces it, and a new game replaces that" {
     var engine = try GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer engine.deinit();
     const hint = execTest(&engine, .{ .hint = .{} });
-    const hint_text = hint.ok.msg.?;
+    var hint_buf: [256]u8 = undefined;
+    const hint_text = try std.fmt.bufPrint(&hint_buf, "{s}", .{hint.ok.msg.?});
 
-    // Selecting changes no board, so it writes nothing and the hint stays on the line.
-    const selected = execTest(&engine, .{ .select = .{ .row = 4, .col = 4 } });
-    try std.testing.expectEqualStrings(hint_text, selected.ok.msg.?);
+    // Deselecting writes nothing, so the hint stays on the line.
     const deselected = execTest(&engine, .{ .deselect = {} });
     try std.testing.expectEqualStrings(hint_text, deselected.ok.msg.?);
+    // Selecting says which cell, which is news.
+    const selected = execTest(&engine, .{ .select = .{ .row = 4, .col = 4 } });
+    try std.testing.expect(!std.mem.eql(u8, hint_text, selected.ok.msg.?));
 
     const started = engine.newFromOneLinePuzzle(puzzle_gen.PuzzleGen.hard());
     try std.testing.expectEqualStrings(NEW_GAME_STARTED_MSG, started.ok.msg.?);

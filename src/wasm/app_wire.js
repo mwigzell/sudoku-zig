@@ -253,14 +253,14 @@ export function wireSudokuApp({
   settings.wireSettingsGear(root.querySelector("#settings-gear"), menuControls.settings);
 
   /** Redraw board, menus, status and file label after a flow shows the game. */
-  const showGame = (/** @type {{ text: string | null, file: string | null }} */ step) => {
+  const showGame = (/** @type {{ text: string | null, file: string | null, status_life?: string }} */ step) => {
     board.renderBoard(boardEl, session.state);
     syncControls();
     editMenu.sync();
     themeMenu.sync();
     regionMenu.sync();
     marksMenu.sync();
-    statusBarMod.showStatusText(statusBar, step.text);
+    statusBarMod.showStepStatus(statusBar, step);
     sessionMod.showCurrentFileLabel(step.file, game.getCoreText().UNSAVED_FILE_LABEL, root);
   };
 

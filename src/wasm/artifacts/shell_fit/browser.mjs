@@ -37,6 +37,7 @@ const HOST_CONFIG = {
     auto_new: false,
     auto_save: false,
     show_marks: true,
+    color_blind: false,
   },
   startup_save_path: null,
   startup_target: null,
@@ -60,6 +61,14 @@ const CONTENT_TYPES = {
  */
 export function setHandedness(value) {
   HOST_CONFIG.config.handedness = value;
+}
+
+/**
+ * Set the color-blind palette the served host config carries; it is read at each page boot.
+ * @param {boolean} on the Config value the next page boots with
+ */
+export function setColorBlind(on) {
+  HOST_CONFIG.config.color_blind = on;
 }
 
 /**
