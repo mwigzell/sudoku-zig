@@ -25,6 +25,7 @@ pub const js_modules = [_]JsModule{
     .{ .path = "/long_press.js", .body = @embedFile("../wasm/long_press.js") },
     .{ .path = "/dialogs/prompt_dialog.js", .body = @embedFile("../wasm/dialogs/prompt_dialog.js") },
     .{ .path = "/dialogs/backdrop.js", .body = @embedFile("../wasm/dialogs/backdrop.js") },
+    .{ .path = "/dialogs/modal_focus.js", .body = @embedFile("../wasm/dialogs/modal_focus.js") },
     .{ .path = "/client_log.js", .body = @embedFile("../wasm/client_log.js") },
     .{ .path = "/flows/session.js", .body = @embedFile("../wasm/flows/session.js") },
     .{ .path = "/save_handle.js", .body = @embedFile("../wasm/save_handle.js") },

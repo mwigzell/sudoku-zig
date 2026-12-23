@@ -19,6 +19,7 @@ import * as helpViewer from "./menus/help_viewer.js";
 import * as settings from "./menus/settings.js";
 import * as shortcuts from "./menus/shortcuts.js";
 import * as backdrop from "./dialogs/backdrop.js";
+import * as modalFocus from "./dialogs/modal_focus.js";
 import * as stepRunner from "./flows/step_runner.js";
 import * as stepTable from "./flows/step_table.js";
 
@@ -284,6 +285,7 @@ export function wireSudokuApp({
 
   shortcuts.wireShortcuts(root, win.navigator);
   backdrop.wireBackdrop(root, () => void board.pressCell(game, null, { boardEl, steps }));
+  modalFocus.wireModalFocus(root);
 
   if (win.matchMedia?.("(pointer: fine)")?.matches === true) {
     board.getPlayGrid(boardEl)?.focus();
