@@ -30,6 +30,10 @@ function makePage() {
     return null;
   };
   page.querySelectorAll = () => [page.modal];
+  page.addEventListener = () => {};
+  page.second = control("second");
+  page.third = control("third");
+  page.modal.querySelectorAll = () => [page.first, page.second, page.third];
   page.opener.focus();
   return page;
 }
@@ -74,6 +78,37 @@ function makePage() {
   page.modal.hidden = true;
   modalFocus.syncModalFocus(state, page);
   assert.equal(page.activeElement, page.menuToggle, "a hidden opener falls back to the menu button");
+}
+
+{
+  // With no modal open the arrows are not ours: nothing is prevented and focus does not move.
+  const page = makePage();
+  let prevented = false;
+  modalFocus.moveModalFocus(page, /** @type {any} */ ({ key: "ArrowDown", target: page.first, preventDefault: () => (prevented = true) }));
+  assert.equal(prevented, false);
+  assert.equal(page.activeElement, page.opener);
+}
+
+{
+  // The same, with the real control as the target.
+  const page = makePage();
+  page.modal.hidden = false;
+  const key = (/** @type {string} */ k, /** @type {any} */ target) => modalFocus.moveModalFocus(page, /** @type {any} */ ({ key: k, target, preventDefault() {} }));
+  key("ArrowDown", page.first);
+  assert.equal(page.activeElement, page.second, "down moves to the next control");
+  key("ArrowRight", page.second);
+  assert.equal(page.activeElement, page.third);
+  key("ArrowDown", page.third);
+  assert.equal(page.activeElement, page.third, "it stops at the last control");
+  key("ArrowUp", page.third);
+  key("ArrowLeft", page.second);
+  assert.equal(page.activeElement, page.first, "up and left move back");
+  key("ArrowUp", page.first);
+  assert.equal(page.activeElement, page.first, "it stops at the first control");
+  page.second.matches = () => true;
+  page.first.focus();
+  key("ArrowDown", page.second);
+  assert.equal(page.activeElement, page.first, "a drop-down or text field keeps its arrows");
 }
 
 {

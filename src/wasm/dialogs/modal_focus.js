@@ -9,6 +9,10 @@ const ANY_MODAL = '[aria-modal="true"]';
 const BACKGROUND = "#app";
 /** A control the player can Tab to. */
 const FOCUSABLE = "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])";
+/** How far each arrow key moves focus through a modal's controls. */
+const ARROW_STEPS = /** @type {Record<string, number>} */ ({ ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 });
+/** Fields whose own arrow-key behaviour a modal leaves alone. */
+const ARROW_FIELDS = "select, textarea, input";
 /** Where focus lands when the control that opened a dialog is gone (a menu item closes with its menu). */
 const FALLBACK_FOCUS = "#menu-toggle";
 
@@ -66,11 +70,30 @@ function leave(state, root, background) {
 }
 
 /**
- * Watch every modal's `hidden` attribute and keep focus in step with it.
+ * An arrow key inside an open modal moves focus to the previous or next control, like Shift+Tab and Tab,
+ * stopping at the ends. A field that uses the arrows itself (drop-down, text, slider) keeps them.
+ * @param {Document} root
+ * @param {KeyboardEvent} event
+ */
+export function moveModalFocus(root, event) {
+  const step = ARROW_STEPS[event.key];
+  const open = root.querySelector(OPEN_MODAL);
+  const target = /** @type {HTMLElement | null} */ (event.target);
+  if (!step || !open || target?.matches?.(ARROW_FIELDS)) return;
+  const controls = /** @type {HTMLElement[]} */ (Array.from(open.querySelectorAll(FOCUSABLE)));
+  const here = controls.indexOf(/** @type {HTMLElement} */ (target));
+  if (here < 0) return;
+  event.preventDefault();
+  controls[Math.min(controls.length - 1, Math.max(0, here + step))].focus();
+}
+
+/**
+ * Watch every modal's `hidden` attribute and keep focus in step with it, and give the arrow keys to the open modal.
  * @param {Document} root
  * @param {typeof MutationObserver} [Observer] injected by tests
  */
 export function wireModalFocus(root, Observer = globalThis.MutationObserver) {
+  root.addEventListener("keydown", (event) => moveModalFocus(root, /** @type {KeyboardEvent} */ (event)));
   const state = newModalFocusState();
   const observer = new Observer(() => syncModalFocus(state, root));
   for (const modal of root.querySelectorAll(ANY_MODAL)) {
