@@ -125,6 +125,7 @@ function shownMarks(cell) {
 function marksGrid(marks, createElement) {
   const grid = createElement("div");
   grid.classList.add("marks");
+  grid.setAttribute("aria-hidden", "true");
   for (let k = 0; k < GRID_SIZE; k += 1) {
     const slot = createElement("span");
     if (marks & (1 << k)) slot.textContent = String(k + 1);
@@ -229,6 +230,19 @@ export function renderBoard(frameEl, state, createElement = (tag) => document.cr
   playEl.replaceChildren(...rows);
 }
 
+/**
+ * A drawn digit that is visible but not in the accessibility tree.
+ * @param {string} text
+ * @param {(tag: string) => HTMLElement} createElement
+ * @returns {HTMLElement}
+ */
+function hiddenText(text, createElement) {
+  const el = createElement("span");
+  el.setAttribute("aria-hidden", "true");
+  el.textContent = text;
+  return el;
+}
+
 /** What each cell node last showed, so an unchanged cell is not touched. */
 const paintedCells = new WeakMap();
 
@@ -247,7 +261,10 @@ function paintCell(el, descriptor, state, createElement) {
   paintedCells.set(el, shown);
   el.className = "";
   el.classList.add(...classes);
-  el.textContent = text;
+  // The drawn digit and marks are hidden from the tree: the label says them, and the tree's own text
+  // would be read again as a number (marks 2 4 7 as "two hundred forty seven").
+  el.textContent = "";
+  if (text) el.appendChild(hiddenText(text, createElement));
   if (marks) el.appendChild(marksGrid(marks, createElement));
   // The words are core's; the page only hands them to the screen reader.
   if (label) el.setAttribute("aria-label", label);
@@ -337,6 +354,13 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
 
   // The grid itself is not a focus stop: a focusable grid makes TalkBack read it as one item, so each cell is one.
 
+  /**
+   * The rendered cell node at `at`.
+   * @param {{ row: number, col: number }} at
+   * @returns {HTMLElement | null}
+   */
+  const cellNode = (at) => playEl.querySelector(`[data-row="${at.row}"][data-col="${at.col}"]`);
+
   /** @param {Event} event */
   const cellFromEvent = (event) => cellFromElement(/** @type {Element | null} */ (event.target));
 
@@ -397,8 +421,14 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
     if (typeof target?.closest === "function") {
       if (target.closest("input, textarea, select, [contenteditable=true]")) return;
     }
+    // ARIA grid pattern: focus already on a cell follows the selection, so a screen reader speaks the
+    // new cell from the tree. Focus elsewhere (the pad) stays put; arrows still move the selection.
+    const focusWasOnBoard = playEl.contains(/** @type {Node | null} */ (target));
+    const next = moveSelection(selected.row, selected.col, event.key);
     event.preventDefault();
-    void send(moveSelection(selected.row, selected.col, event.key));
+    void send(next).then(() => {
+      if (focusWasOnBoard) cellNode(next)?.focus?.();
+    });
   };
 
   doc.addEventListener("keydown", onArrowKey);

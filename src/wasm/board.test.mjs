@@ -99,9 +99,17 @@ function makeFrameElement() {
 /** @returns {any} */
 function makeRenderElement() {
   return (tag) => {
+    let text = "";
     const el = {
       tag,
-      textContent: "",
+      // Assigning text replaces the children, as the DOM does.
+      get textContent() {
+        return text;
+      },
+      set textContent(value) {
+        text = value;
+        this._children = [];
+      },
       dataset: {},
       attrs: {},
       style: {},
@@ -204,7 +212,8 @@ function makeRenderElement() {
   const playEl = boardMod.getPlayGrid(frameEl);
   const drawn = gridCells(playEl);
   assert.equal(drawn.length, 81);
-  assert.equal(drawn[0].textContent, "1");
+  assert.equal(digitOf(drawn[0]), "1");
+  assert.equal(drawn[0]._children[0].attrs["aria-hidden"], "true", "the drawn digit is out of the tree; the label says it");
   assert.ok(drawn[0].classList.contains("given"));
   assert.ok(drawn[0].classList.contains("cell"));
   // Nine rows of nine, so a screen reader reads a 9 by 9 grid.
@@ -231,7 +240,7 @@ function makeRenderElement() {
   assert.ok(after[5].classList.contains("selected"));
   assert.equal(after[0].attrs.tabindex, "-1");
   assert.equal(after[5].attrs.tabindex, "0");
-  assert.equal(after[4].textContent, "7");
+  assert.equal(digitOf(after[4]), "7");
 }
 
 // ── marks: drawn in nine fixed slots, exactly the marks core's snapshot carries ──
@@ -255,8 +264,9 @@ function makeRenderElement() {
   assert.ok(grid.classList.contains("marks"));
   assert.deepEqual(grid._children.map((slot) => slot.textContent), ["1", "", "3", "", "", "", "", "", "9"]);
   assert.equal(shown[0]._children.length, 0, "a cell with no marks is blank");
-  assert.equal(shown[2]._children.length, 0, "a filled cell shows only its digit");
-  assert.equal(shown[2].textContent, "6");
+  assert.equal(shown[2]._children.length, 1, "a filled cell shows only its digit");
+  assert.equal(digitOf(shown[2]), "6");
+  assert.equal(grid.attrs["aria-hidden"], "true", "the marks are out of the tree; the label lists them");
 
   // Core decides which cells draw marks; the page draws the marks it is handed either way.
   assert.equal(render(false, {})[1]._children.length, 0, "nothing drawn where core draws nothing");
@@ -265,7 +275,7 @@ function makeRenderElement() {
     ["1", "", "3", "", "", "", "", "", "9"],
     "marks core draws are drawn even with the flag off",
   );
-  assert.equal(render(true, {})[2]._children.length, 0, "a filled cell shows only its digit, whatever core draws elsewhere");
+  assert.equal(render(true, {})[2]._children.length, 1, "a filled cell shows only its digit, whatever core draws elsewhere");
 }
 
 {
@@ -288,15 +298,30 @@ assert.deepEqual(boardMod.moveSelection(8, 8, "ArrowDown"), { row: 8, col: 8 });
 assert.deepEqual(boardMod.moveSelection(2, 5, "ArrowLeft"), { row: 2, col: 4 });
 assert.deepEqual(boardMod.moveSelection(2, 8, "ArrowRight"), { row: 2, col: 8 });
 
+/** The digit a cell draws: its first child, the aria-hidden span. */
+function digitOf(cell) {
+  return cell._children[0]?.textContent ?? "";
+}
+
 function makeMockCell(row, col) {
   const el = {
     dataset: { row: String(row), col: String(col) },
     attrs: {},
-    textContent: "",
+    _children: [],
+    // Assigning text replaces the children, as the DOM does.
+    set textContent(_value) {
+      this._children = [];
+    },
+    appendChild(node) {
+      this._children.push(node);
+    },
+    focused: 0,
+    focus() {
+      this.focused += 1;
+    },
     setAttribute(name, value) {
       this.attrs[name] = value;
     },
-    appendChild() {},
     // Assigning className rewrites the class set, as the DOM does.
     set className(value) {
       this.classList._set = new Set(value.split(" ").filter(Boolean));
@@ -352,8 +377,9 @@ function makeMockBoard() {
       return this.children.includes(node);
     },
     querySelector(sel) {
-      if (sel !== ".selected[data-row][data-col]") return null;
-      return cells.find((c) => c.classList.contains("selected")) ?? null;
+      if (sel === ".selected[data-row][data-col]") return cells.find((c) => c.classList.contains("selected")) ?? null;
+      const at = /^\[data-row="(\d)"\]\[data-col="(\d)"\]$/.exec(sel);
+      return at ? cellAt({ play: { children: cells } }, Number(at[1]), Number(at[2])) : null;
     },
     replaceChildren(...nodes) {
       this.children.length = 0;
@@ -572,10 +598,17 @@ function selectedAt(board, row, col) {
   board.play._docListeners.keydown?.({ key: "ArrowRight", preventDefault() {}, target: board.play });
   await settleFlow();
   assert.deepEqual(controller.getSelection(), { row: 0, col: 1 }, "an arrow moves core's selection");
+  assert.equal(cellAt(board, 0, 1).focused, 0, "an arrow with focus off the board leaves focus alone");
+
+  const onCell = { key: "ArrowDown", preventDefault() {}, target: cellAt(board, 0, 1) };
+  board.play._docListeners.keydown?.(onCell);
+  await settleFlow();
+  assert.deepEqual(controller.getSelection(), { row: 1, col: 1 });
+  assert.equal(cellAt(board, 1, 1).focused, 1, "an arrow with focus on a cell moves focus to the new selection");
 
   await controller.deselect();
   assert.equal(controller.getSelection(), null);
-  assert.equal(selects, 6, "every select and deselect reports once the board is redrawn");
+  assert.equal(selects, 7, "every select and deselect reports once the board is redrawn");
 }
 
 {
@@ -586,7 +619,7 @@ function selectedAt(board, row, col) {
   assert.equal(outcome.handled, true);
   await outcome.done;
   assert.equal(session.state.cells[boardMod.cellIndex(0, 2)].value, 4);
-  assert.equal(cellAt(board, 0, 2).textContent, "4");
+  assert.equal(digitOf(cellAt(board, 0, 2)), "4");
   assert.ok(cellAt(board, 0, 2).classList.contains("selected"), "a fill selects its cell in core");
   assert.equal(session.legend.undo, true);
 }
