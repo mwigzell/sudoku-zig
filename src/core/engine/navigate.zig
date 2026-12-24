@@ -133,3 +133,14 @@ test "a box move keeps the position in the neighbouring box and stays at the edg
     _ = go(&engine, .left, .box);
     try expectSelected(&engine, 1, 1);
 }
+
+test "navigate works on the empty startup grid like on any board" {
+    var blank: [81]u8 = undefined;
+    @memset(&blank, '0');
+    var engine = try game_engine.GameEngine.init(&blank, config.Config.default());
+    defer engine.deinit();
+    _ = go(&engine, .right, .cell);
+    try expectSelected(&engine, 0, 0);
+    _ = go(&engine, .down, .box);
+    try expectSelected(&engine, 3, 0);
+}
