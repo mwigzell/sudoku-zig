@@ -144,6 +144,13 @@ public final class FileBridgeTest {
     private static final Pattern CONSOLE_COPY_LOG = Pattern.compile("JS console: .*client_log\\.js");
     private static final Pattern BOUNDS = Pattern.compile("\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]");
     private static final String COLUMN_LABELS = "ABCDEFGHI";
+    /** A cell's content description ("B3, empty", "C1, 3, given"): column letter, row digit, then the digit or "empty". */
+    private static final Pattern CELL_LABEL = Pattern.compile("([A-I])([1-9]), (empty|[1-9])(?:, .*)?");
+    private static final int CELL_COL_GROUP = 1;
+    private static final int CELL_ROW_GROUP = 2;
+    private static final int CELL_VALUE_GROUP = 3;
+    /** The value part of a cell label that holds no digit. */
+    private static final String CELL_EMPTY = "empty";
     /** The digit a move on a generated board enters; any digit will do, the board's solution is unknown. */
     private static final String ANY_DIGIT = "1";
     /** Where `firstEmptyCellCenter` puts the cell's row and column, after {x, y, pitch}. */
@@ -263,12 +270,15 @@ public final class FileBridgeTest {
         final String resourceId;
         final String className;
         final String text;
+        /** The accessibility label (`content-desc`): where the page puts a cell's words. */
+        final String description;
         final Rect bounds;
 
-        SnapshotNode(String resourceId, String className, String text, Rect bounds) {
+        SnapshotNode(String resourceId, String className, String text, String description, Rect bounds) {
             this.resourceId = resourceId;
             this.className = className;
             this.text = text;
+            this.description = description;
             this.bounds = bounds;
         }
 
@@ -285,6 +295,7 @@ public final class FileBridgeTest {
                         attr(parser, "resource-id"),
                         attr(parser, "class"),
                         attr(parser, "text"),
+                        attr(parser, "content-desc"),
                         new Rect(Integer.parseInt(b.group(1)), Integer.parseInt(b.group(2)), Integer.parseInt(b.group(3)), Integer.parseInt(b.group(4)))));
                 }
             } catch (XmlPullParserException err) {
@@ -666,7 +677,7 @@ public final class FileBridgeTest {
         writeConfig(String.format(AUTO_SAVE_CONFIG_FMT, true).replace("}}", "},\"current_file\":\"old.sud\"}"));
         sh("run-as " + APP + " sh -c 'echo SUD0 older game > files/old.sud'\n");
         writeOldBindingPrefs();
-        launchApp();
+        launchAppToDialog();
         assertTrue("the app is still running with the older files present", !sh("pidof " + APP + "\n").trim().isEmpty());
 
         // The older name is not a file this build can read back, so core asks; Keep leaves the file alone.
@@ -1247,10 +1258,10 @@ public final class FileBridgeTest {
         need(By.res("about-modal-dismiss"), UI_WAIT_MS);
     }
 
-    /** The board, the play pad and the open About dialog lie wholly on the screen as it is now. */
-    private void assertPageFitsScreen(String when) {
+    /** Each element named lies wholly on the screen as it is now. */
+    private void assertFitsScreen(String when, String... ids) {
         final Rect screen = new Rect(0, 0, device.getDisplayWidth(), device.getDisplayHeight());
-        for (String id : new String[] { "board", "play-pad", "about-modal-dismiss" }) {
+        for (String id : ids) {
             final Rect bounds = need(By.res(id), UI_WAIT_MS).getVisibleBounds();
             assertTrue(id + " is not fully on the screen " + when + ": " + bounds + " in " + screen, screen.contains(bounds));
         }
@@ -1266,23 +1277,28 @@ public final class FileBridgeTest {
         openAbout();
         need(By.res("about-modal-dismiss"), UI_WAIT_MS).click();
         final int filledBefore = settledFilledCellCount();
-        openAbout();
+        // The page behind an open dialog is inert, so the board and pad are checked with the dialog closed.
         try {
+            openAbout();
             device.setOrientationLeft();
             device.waitForIdle();
             assertTrue("the screen is not landscape", device.getDisplayWidth() > device.getDisplayHeight());
-            assertPageFitsScreen("in landscape");
+            assertFitsScreen("in landscape with the dialog", "about-modal-dismiss");
+            need(By.res("about-modal-dismiss"), UI_WAIT_MS).click();
+            assertFitsScreen("in landscape", "board", "play-pad");
             final Rect board = need(By.res("board"), UI_WAIT_MS).getVisibleBounds();
             final Rect pad = need(By.res("play-pad"), UI_WAIT_MS).getVisibleBounds();
             // Default Handedness is right: the board sits on the right and the controls (the pad) on the left.
             assertTrue("the pad is not left of the board in landscape: " + pad + " vs " + board, pad.right <= board.left);
             device.setOrientationNatural();
             device.waitForIdle();
-            assertPageFitsScreen("back in portrait");
+            assertFitsScreen("back in portrait", "board", "play-pad");
+            openAbout();
+            assertFitsScreen("back in portrait with the dialog", "about-modal-dismiss");
+            need(By.res("about-modal-dismiss"), UI_WAIT_MS).click();
         } finally {
             device.unfreezeRotation();
         }
-        need(By.res("about-modal-dismiss"), UI_WAIT_MS).click();
         assertEquals("the game survives the rotation", filledBefore, settledFilledCellCount());
     }
 
@@ -1361,7 +1377,7 @@ public final class FileBridgeTest {
     @Test
     public void winningAndKeepingStaysSolvedThenTheRelaunchOffersNewGame() throws IOException {
         writeConfig(AUTO_NEW_CONFIG);
-        launchApp();
+        launchAppToDialog();
         // auto_new on with no file auto-generates at boot; acknowledge it to reach a fresh game.
         continueGeneration();
         sh("logcat -c\n");
@@ -1376,7 +1392,7 @@ public final class FileBridgeTest {
         awaitLog(CURRENT_FILE_WRITE);
 
         sh("am force-stop " + APP + "\n");
-        launchApp();
+        launchAppToDialog();
         // The restored board is solved, so auto_new on asks whether to start a new game.
         need(By.res(ASK_TEXT), UI_WAIT_MS);
     }
@@ -1388,7 +1404,7 @@ public final class FileBridgeTest {
     @Test
     public void winningAndChoosingNewGameGeneratesTheNextGame() throws IOException {
         writeConfig(AUTO_NEW_CONFIG);
-        launchApp();
+        launchAppToDialog();
         // auto_new on with no file auto-generates at boot; acknowledge it to reach a fresh game.
         continueGeneration();
         sh("logcat -c\n");
@@ -1474,6 +1490,14 @@ public final class FileBridgeTest {
         sh("am start -W -n " + APP + "/.MainActivity\n");
         need(By.res("board"), UI_WAIT_MS);
         need(By.res(MENU_TOGGLE), UI_WAIT_MS);
+    }
+
+    /**
+     * Start the app for a test whose launch opens a dialog: the page behind a dialog is inert, so the board and the menu
+     * are not in the accessibility tree until the test has answered it. The test waits for its own dialog next.
+     */
+    private void launchAppToDialog() throws IOException {
+        sh("am start -W -n " + APP + "/.MainActivity\n");
     }
 
     /** Press the hamburger so the menu titles show, then open the titled menu. */
@@ -1690,6 +1714,26 @@ public final class FileBridgeTest {
      * nodes are replaced while the board redraws); a snapshot taken mid-rebuild may lack the board, so take another.
      */
     private int[] firstEmptyCellCenter() throws IOException {
+        // Cells arrive in board order, row by row, so the first untapped empty one is the first empty cell.
+        for (SnapshotNode n : boardCellNodes()) {
+            final Matcher label = CELL_LABEL.matcher(n.description);
+            if (!label.matches() || !CELL_EMPTY.equals(label.group(CELL_VALUE_GROUP))) continue;
+            final int x = n.bounds.centerX();
+            final int y = n.bounds.centerY();
+            if (tappedCells.contains(x + "," + y)) continue;
+            final int row = label.group(CELL_ROW_GROUP).charAt(0) - '1';
+            final int col = label.group(CELL_COL_GROUP).charAt(0) - 'A';
+            return new int[] { x, y, n.bounds.width(), row, col };
+        }
+        fail("the board has no empty cell");
+        return null;
+    }
+
+    /**
+     * The board's cell nodes in board order, from one hierarchy snapshot: a cell is the node whose content description is core's
+     * cell label ("C1, 3, given"). A snapshot taken while the board redraws may lack it, so take another.
+     */
+    private List<SnapshotNode> boardCellNodes() throws IOException {
         final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
         List<SnapshotNode> nodes;
         Rect board;
@@ -1702,30 +1746,11 @@ public final class FileBridgeTest {
             if (board == null) SystemClock.sleep(POLL_MS);
         } while (board == null && SystemClock.uptimeMillis() < deadline);
         assertNotNull("the board is not shown", board);
-        final int[] columnX = new int[COLUMN_LABELS.length()];
-        final int[] rowY = new int[COLUMN_LABELS.length()];
-        final List<Rect> filled = new ArrayList<>();
+        final List<SnapshotNode> cells = new ArrayList<>();
         for (SnapshotNode n : nodes) {
-            if (!board.contains(n.bounds) || n.text.length() != 1) continue;
-            final char c = n.text.charAt(0);
-            if (n.className.endsWith("TextView")) {
-                if (c >= 'A' && c <= 'I') columnX[c - 'A'] = n.bounds.centerX();
-                if (c >= '1' && c <= '9') rowY[c - '1'] = n.bounds.centerY();
-            } else if (isFilledDigit(n)) {
-                filled.add(n.bounds);
-            }
+            if (board.contains(n.bounds) && CELL_LABEL.matcher(n.description).matches()) cells.add(n);
         }
-        for (int row = 0; row < rowY.length; row++) {
-            for (int col = 0; col < columnX.length; col++) {
-                final int x = columnX[col];
-                final int y = rowY[row];
-                if (x == 0 || y == 0) fail("board labels are not all shown");
-                if (containsPoint(filled, x, y) || tappedCells.contains(x + "," + y)) continue;
-                return new int[] { x, y, columnX[1] - columnX[0], row, col };
-            }
-        }
-        fail("the board has no empty cell");
-        return null;
+        return cells;
     }
 
     /** The digit count once it has stopped changing: two reads a moment apart agree, so a digit still being drawn is counted. */
@@ -1742,29 +1767,12 @@ public final class FileBridgeTest {
         return previous;
     }
 
-    /** A board node that is a digit in a cell: a one-character node that is not a row or column label (a TextView). */
-    private static boolean isFilledDigit(SnapshotNode n) {
-        return n.text.length() == 1 && !n.className.endsWith("TextView") && n.text.charAt(0) >= '1' && n.text.charAt(0) <= '9';
-    }
-
     /** How many cells of the board show a digit now, from one hierarchy snapshot. */
     private int filledCellCount() throws IOException {
-        // A snapshot taken while the board redraws may lack it, so take another.
-        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
-        List<SnapshotNode> nodes;
-        Rect board;
-        do {
-            nodes = windowNodes();
-            board = null;
-            for (SnapshotNode n : nodes) {
-                if ("board".equals(n.resourceId)) board = n.bounds;
-            }
-            if (board == null) SystemClock.sleep(POLL_MS);
-        } while (board == null && SystemClock.uptimeMillis() < deadline);
-        assertNotNull("the board is not shown", board);
         int count = 0;
-        for (SnapshotNode n : nodes) {
-            if (board.contains(n.bounds) && isFilledDigit(n)) count++;
+        for (SnapshotNode n : boardCellNodes()) {
+            final Matcher label = CELL_LABEL.matcher(n.description);
+            if (label.matches() && !CELL_EMPTY.equals(label.group(CELL_VALUE_GROUP))) count++;
         }
         return count;
     }
@@ -1787,14 +1795,6 @@ public final class FileBridgeTest {
         device.waitForIdle();
         // Undo the clear: the board returns to solved, which fires the win dialog.
         need(By.res("play-pad"), UI_WAIT_MS).findObject(By.text("Undo")).click();
-    }
-
-
-    private static boolean containsPoint(List<Rect> rects, int x, int y) {
-        for (Rect r : rects) {
-            if (r.contains(x, y)) return true;
-        }
-        return false;
     }
 
     /** UiAutomator's node cache can keep a stale copy of the page; it is cleared between short waits. */
