@@ -742,4 +742,32 @@ function selectedAt(board, row, col) {
   assert.equal(shownLegend?.undo, true);
 }
 
+{
+  // Focus on a pad button keeps the keyboard's digits working; Space stays the button's own press.
+  const board = makeMockBoard();
+  const { game, session } = await playGame();
+  /** @type {Record<string, (event: any) => void>} */
+  const padHandlers = {};
+  const pad = {
+    querySelectorAll: () => [],
+    addEventListener(type, fn) {
+      padHandlers[type] = fn;
+    },
+  };
+  boardMod.wirePlayLoop(board, game, selectedAt(board, 0, 2), session, {
+    steps: webSteps.webSteps(game, session, { statusEl: statusStub(), promptDialog: promptDialogStub() }),
+    playPadEl: pad,
+    createElement: makeRenderElement(),
+  });
+  let prevented = 0;
+  const press = (key, code = "") => padHandlers.keydown?.({ key, code, preventDefault: () => (prevented += 1) });
+  press(" ", "Space");
+  await settleFlow();
+  assert.equal(prevented, 0, "Space on a pad button is left to the button");
+  press("4", "Digit4");
+  await settleFlow();
+  assert.equal(game.getState().cells[boardMod.cellIndex(0, 2)].value, 4, "a digit typed with focus on the pad fills the selected cell");
+  assert.equal(prevented, 1);
+}
+
 console.log("board.test.mjs OK");

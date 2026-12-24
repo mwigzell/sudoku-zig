@@ -584,6 +584,12 @@ export function wirePlayLoop(
     if (!outcome.handled) return;
     event.preventDefault();
   }, { capture: true });
+  // Focus on a pad button keeps the keyboard's digits and Delete working; Space stays the button's own press.
+  playPadEl?.addEventListener?.("keydown", (event) => {
+    if (event.key === " ") return;
+    const outcome = runPlayInput(event.key, event.code);
+    if (outcome.handled) event.preventDefault();
+  });
 
   if (playPadEl?.querySelectorAll) {
     for (const btn of /** @type {NodeListOf<HTMLElement>} */ (playPadEl.querySelectorAll("[data-play-key]"))) {
