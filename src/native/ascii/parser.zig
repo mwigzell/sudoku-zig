@@ -37,7 +37,7 @@ pub const HINT_USAGE_MSG = "Hint takes at most one cell, for example: hint A1.";
 pub const CELL_FORMAT_MSG = "A cell is a letter from A to I followed by a number from 1 to 9, for example A1.";
 pub const DIGIT_FORMAT_MSG = "The digit must be a number from 1 to 9.";
 pub const DIGIT_USAGE_MSG = "Digit takes at most one cell, for example: digit E5.";
-pub const NAVIGATE_USAGE_MSG = "Navigate takes a cell or a direction, for example: n e5, n up or n box up.";
+pub const NAVIGATE_USAGE_MSG = "Navigate takes a cell, a direction or nothing, for example: n e5, n up, n box up or n.";
 pub const BOOKMARK_USAGE_MSG = "Bookmark takes no words after it, for example: bookmark.";
 pub const REWIND_USAGE_MSG = "Rewind takes no words after it, for example: rewind.";
 const AMBIGUOUS_FMT = "That could mean {s}. Type more of the command to choose one.";
@@ -198,15 +198,15 @@ fn parseHint(it: anytype) ParseCommandResult {
 
 /// Digit with a cell hilights that cell's digit; bare Digit clears the hilight.
 fn parseDigit(it: anytype) ParseCommandResult {
-    const coord_s = it.next() orelse return .{ .valid = Command{ .press = .{} } };
+    const coord_s = it.next() orelse return .{ .valid = Command{ .navigate = .{ .none = {} } } };
     const pos = parseCoordinate(coord_s) orelse return coordError;
     if (it.next() != null) return .{ .error_msg = DIGIT_USAGE_MSG };
     return .{ .valid = Command{ .hilight_digit = .{ .row = pos.row, .col = pos.col } } };
 }
 
-/// Navigate takes a cell (`N e5`) or a direction, optionally by box (`N up`, `N box up`).
+/// Navigate takes a cell (`N e5`), a direction, optionally by box (`N up`, `N box up`), or nothing (`N`).
 fn parseNavigate(it: anytype) ParseCommandResult {
-    const first = it.next() orelse return .{ .error_msg = NAVIGATE_USAGE_MSG };
+    const first = it.next() orelse return .{ .valid = Command{ .navigate = .{ .none = {} } } };
     const second = it.next();
     if (it.next() != null) return .{ .error_msg = NAVIGATE_USAGE_MSG };
     if (second == null) {
@@ -288,7 +288,7 @@ test "parse digit E5 and d e5 hilight that cell; bare digit clears; extra words 
     try std.testing.expectEqual(@as(u4, 4), full.col);
     const short = parse("d e5").valid.hilight_digit;
     try std.testing.expectEqual(full, short);
-    try std.testing.expectEqual(Command{ .press = .{} }, parse("digit").valid);
+    try std.testing.expectEqual(Command{ .navigate = .{ .none = {} } }, parse("digit").valid);
     try std.testing.expectEqualStrings(DIGIT_USAGE_MSG, parse("digit e5 e6").error_msg);
     try std.testing.expectEqualStrings(CELL_FORMAT_MSG, parse("digit z9").error_msg);
 }
@@ -583,8 +583,13 @@ test "parse navigate: a cell, a direction, or a box move" {
     try std.testing.expectEqual(cm.MoveUnit.box, box.unit);
 }
 
-test "parse navigate: anything else asks for a cell or a direction" {
-    for ([_][]const u8{ "n", "n sideways", "n box", "n box e5", "n up up up", "n z9" }) |line| {
+test "parse navigate: bare n is a navigate to nowhere" {
+    try std.testing.expect(parse("n").valid.navigate == .none);
+    try std.testing.expect(parse("navigate").valid.navigate == .none);
+}
+
+test "parse navigate: anything else gets the usage sentence" {
+    for ([_][]const u8{ "n sideways", "n box", "n box e5", "n up up up", "n z9" }) |line| {
         try std.testing.expectEqualStrings(NAVIGATE_USAGE_MSG, parse(line).error_msg);
     }
 }

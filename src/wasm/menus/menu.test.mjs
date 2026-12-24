@@ -73,33 +73,9 @@ function makeMockBoard() {
 {
   const undoBtn = makeBtn();
   const redoBtn = makeBtn();
-  const deselectBtn = makeBtn();
-  menu.syncEditMenu({ undo: false, redo: true }, { undo: undoBtn, redo: redoBtn, deselect: deselectBtn }, asFake({
-    getSelection: () => ({ row: 0, col: 0 }),
-  }));
+  menu.syncEditMenu({ undo: false, redo: true }, { undo: undoBtn, redo: redoBtn });
   assert.equal(undoBtn.disabled, true);
   assert.equal(redoBtn.disabled, false);
-  assert.equal(deselectBtn.disabled, false);
-
-  menu.syncEditMenu({ undo: false, redo: true }, { undo: undoBtn, redo: redoBtn, deselect: deselectBtn }, asFake({
-    getSelection: () => null,
-  }));
-  assert.equal(deselectBtn.disabled, true);
-}
-
-// ── deselect ──
-{
-  let selected = { row: 1, col: 2 };
-  const selection = {
-    getSelection: () => selected,
-    deselect() {
-      selected = null;
-      return Promise.resolve();
-    },
-  };
-  assert.equal(menu.handleDeselect(asFake(selection)).handled, true);
-  assert.equal(selected, null);
-  assert.equal(menu.handleDeselect(asFake(selection)).handled, false);
 }
 
 // ── edit actions against a real game ──
@@ -154,7 +130,6 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
   menu.wireEditMenu(
     makeBtn(),
     makeBtn(),
-    makeBtn(),
     game,
     asFake(makeMockBoard()),
     asFake({ getSelection: () => ({ row: 2, col: 3 }), navigateTo() {} }),
@@ -184,39 +159,23 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
   undoBtn.id = "edit-undo";
   const redoBtn = makeBtn();
   redoBtn.id = "edit-redo";
-  const deselectBtn = makeBtn();
-  deselectBtn.id = "edit-deselect";
   const { game, session } = await editGame();
   assert.equal(game.exec({ action: "fill", row: 0, col: 2, digit: 4 }).ok, true);
   session.legend = game.getLegend();
-  const listeners = {};
   const root = {
     querySelector() {
       return null;
     },
-    querySelectorAll(selector) {
-      if (selector === "#menu-bar .menu") return [{ dataset: { open: "false" } }];
+    querySelectorAll() {
       return [];
     },
-    addEventListener(type, fn) {
-      listeners[type] = fn;
-    },
+    addEventListener() {},
   };
-
-  let selected = { row: 0, col: 0 };
-  const selection = {
-    getSelection: () => selected,
-    deselect() {
-      selected = null;
-      return Promise.resolve();
-    },
-    navigateTo() {},
-  };
+  const selection = { getSelection: () => null, navigateTo() {} };
 
   menu.wireEditMenu(
     undoBtn,
     redoBtn,
-    deselectBtn,
     game,
     asFake(makeMockBoard()),
     asFake(selection),
@@ -228,43 +187,11 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
 
   assert.equal(undoBtn.disabled, false);
   assert.equal(redoBtn.disabled, true);
-  assert.equal(deselectBtn.disabled, false);
   undoBtn.click();
   await settleFlow();
   assert.equal(undoBtn.disabled, true);
   assert.equal(redoBtn.disabled, false);
-
-  selected = { row: 3, col: 3 };
-  deselectBtn.click();
-  await settleFlow();
-  assert.equal(selected, null);
-  assert.equal(deselectBtn.disabled, true);
-
-  selected = { row: 1, col: 1 };
-  let escPrevented = false;
-  listeners.keydown({
-    key: "Escape",
-    preventDefault() {
-      escPrevented = true;
-    },
-  });
-  assert.equal(escPrevented, true);
-  assert.equal(selected, null);
-
-  selected = { row: 2, col: 2 };
-  root.querySelectorAll = () => [{ dataset: { open: "true" } }];
-  escPrevented = false;
-  listeners.keydown({
-    key: "Escape",
-    preventDefault() {
-      escPrevented = true;
-    },
-  });
-  assert.equal(escPrevented, false, "Escape with menu open should not deselect");
-  assert.deepEqual(selected, { row: 2, col: 2 });
 }
-
-assert.equal(menu.anyMenuOpen(asFake({ querySelectorAll: () => [] })), false);
 
 // ── Copy sends toPuzzle bytes as clipboard text ──
 {
@@ -359,7 +286,6 @@ assert.equal(menu.anyMenuOpen(asFake({ querySelectorAll: () => [] })), false);
   menu.wireEditMenu(
     makeBtn(),
     makeBtn(),
-    makeBtn(),
     game,
     asFake(makeMockBoard()),
     asFake({ getSelection: () => null, deselect() {}, navigateTo() {} }),
@@ -413,7 +339,6 @@ const clipboardWith = (text) => ({ readText: async () => text });
   const prevFetch = globalThis.fetch;
   globalThis.fetch = asFake(host.fetchFn);
   menu.wireEditMenu(
-    makeBtn(),
     makeBtn(),
     makeBtn(),
     game,
@@ -480,7 +405,6 @@ const clipboardWith = (text) => ({ readText: async () => text });
   const { game, session } = await editGame();
   const status = statusStub("keep");
   const edit = menu.wireEditMenu(
-    makeBtn(),
     makeBtn(),
     makeBtn(),
     game,

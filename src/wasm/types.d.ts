@@ -14,9 +14,7 @@ export type ExecAction =
   | { action: "save_guard" }
   | { action: "solve" }
   | { action: "hint"; row?: number; col?: number }
-  | { action: "deselect" }
   | { action: "hilight_digit"; row: number; col: number }
-  | { action: "press"; row?: number; col?: number }
   | { action: "navigate"; row?: number; col?: number; direction?: "up" | "down" | "left" | "right"; unit?: "cell" | "box" }
   | { action: "set_config"; field: string; value: boolean | string }
   | { action: "toggle_pencil_mode" }
@@ -41,7 +39,7 @@ export type WebSession = ReturnType<typeof import("./flows/session.js").createWe
 export type MenuBarControls = ReturnType<typeof import("./menus/menu_bar.js").collectMenuBarControls>;
 /** Wired menubar: `sync()` re-applies legend/config enablement and labels; `closeAll()` closes open dropdowns. */
 export type MenuBar = ReturnType<typeof import("./menus/menu_bar.js").wireMenuBar>;
-/** Core's cell selection as the page sees it: `getSelection()` reads it, `navigateTo()`/`deselect()` send it to core. */
+/** Core's cell selection as the page sees it: `getSelection()` reads it, `navigateTo()` sends a navigate to core. */
 export type BoardSelection = ReturnType<typeof import("./board.js").wireSelection>;
 /** File menu items `wireFileMenu` wires; a missing item is skipped. */
 export type FileMenuControls = Partial<

@@ -469,8 +469,8 @@
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
       "steps": [
-        {"navigate_to": {"row": 0, "col": 0}},
-        {"deselect": true}
+        {"navigate_absolute": {"row": 0, "col": 0}},
+        {"navigate_absolute": {"row": 0, "col": 0}}
       ],
       "expect": {
         "questions": 0,
@@ -484,7 +484,7 @@
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"toggle_region": true},
-        {"navigate_to": {"row": 4, "col": 4}},
+        {"navigate_absolute": {"row": 4, "col": 4}},
         {"fill": {"row": 0, "col": 0, "digit": 4}}
       ],
       "expect": {
@@ -497,7 +497,7 @@
       "summary": "In Pencil mode a digit selects the cell it marks.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
-        {"navigate_to": {"row": 0, "col": 0}},
+        {"navigate_absolute": {"row": 0, "col": 0}},
         {"toggle_pencil_mode": true},
         {"fill": {"row": 4, "col": 5, "digit": 2}}
       ],
@@ -512,9 +512,9 @@
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"fill": {"row": 0, "col": 0, "digit": 4}},
-        {"navigate_to": {"row": 8, "col": 8}},
+        {"navigate_absolute": {"row": 8, "col": 8}},
         {"undo": true},
-        {"navigate_to": {"row": 8, "col": 8}},
+        {"navigate_absolute": {"row": 8, "col": 8}},
         {"redo": true}
       ],
       "expect": {
@@ -529,7 +529,7 @@
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"toggle_region": true},
-        {"navigate_to": {"row": 4, "col": 4}},
+        {"navigate_absolute": {"row": 4, "col": 4}},
         {"hint": true}
       ],
       "expect": {
@@ -542,7 +542,7 @@
       "summary": "Solve and the Undo of a Solve leave the selected cell selected.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
-        {"navigate_to": {"row": 4, "col": 4}},
+        {"navigate_absolute": {"row": 4, "col": 4}},
         {"solve": true},
         {"undo": true}
       ],
@@ -556,7 +556,7 @@
       "summary": "A move refused on a given shows core's error and leaves the selection where it was.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
-        {"navigate_to": {"row": 4, "col": 4}},
+        {"navigate_absolute": {"row": 4, "col": 4}},
         {"fill": {"row": 0, "col": 2, "digit": 1}}
       ],
       "expect": {
@@ -1219,14 +1219,15 @@
       "expect": {"errors": 0, "hilight": [2, 12, 68, 78], "nothing_selected": true}
     },
     {
-      "name": "hilight_digit_clears_on_select_and_on_clear",
-      "summary": "Selecting a cell drops the hilight; a press on nothing drops one too.",
+      "name": "hilight_digit_ends_on_any_navigate",
+      "summary": "A lit hilight is ended by a navigate to a cell, which selects nothing, and by a navigate to nowhere.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
+        {"navigate_absolute": {"row": 4, "col": 4}},
         {"hilight": {"row": 0, "col": 2}},
-        {"navigate_to": {"row": 4, "col": 4}},
+        {"navigate_absolute": {"row": 1, "col": 1}},
         {"hilight": {"row": 0, "col": 2}},
-        {"press_away": true}
+        {"navigate_end": true}
       ],
       "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 4, "col": 4}}
     },
@@ -1235,37 +1236,37 @@
       "summary": "A direction starts at A1 when nothing is selected, then moves one cell and stays at the edge; a box move keeps the position in the neighbouring box; a move ends a lit hilight.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
-        {"navigate": {"direction": "down"}},
-        {"navigate": {"direction": "left"}},
-        {"navigate": {"direction": "right", "unit": "box"}},
-        {"navigate": {"direction": "up", "unit": "box"}},
-        {"navigate": {"direction": "up"}},
-        {"navigate": {"direction": "up"}},
+        {"navigate_relative": {"direction": "down"}},
+        {"navigate_relative": {"direction": "left"}},
+        {"navigate_relative": {"direction": "right", "unit": "box"}},
+        {"navigate_relative": {"direction": "up", "unit": "box"}},
+        {"navigate_relative": {"direction": "up"}},
+        {"navigate_relative": {"direction": "up"}},
         {"hilight": {"row": 0, "col": 2}},
-        {"navigate": {"direction": "right"}}
+        {"navigate_relative": {"direction": "right"}}
       ],
       "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 0, "col": 4}}
     },
     {
-      "name": "press_on_selected_cell_with_hilight_keeps_selection",
-      "summary": "With a cell selected and a hilight lit, a press on the selected cell only ends the hilight; the cell stays selected.",
+      "name": "navigate_to_selected_cell_with_hilight_keeps_selection",
+      "summary": "With a cell selected and a hilight lit, a navigate to the selected cell only ends the hilight; the cell stays selected.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
-        {"navigate_to": {"row": 4, "col": 4}},
+        {"navigate_absolute": {"row": 4, "col": 4}},
         {"hilight": {"row": 0, "col": 2}},
-        {"press": {"row": 4, "col": 4}}
+        {"navigate_absolute": {"row": 4, "col": 4}}
       ],
       "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 4, "col": 4}}
     },
     {
-      "name": "press_ends_hilight_before_it_selects",
-      "summary": "With a hilight on, a press on a cell only ends the hilight and selects nothing; the next press on that cell selects it, and a press on the selected cell deselects it.",
+      "name": "navigate_to_cell_ends_hilight_before_it_selects",
+      "summary": "With a hilight on, a navigate to a cell only ends the hilight and selects nothing; the next navigate to that cell selects it, and a navigate to the selected cell deselects it.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"hilight": {"row": 0, "col": 2}},
-        {"press": {"row": 4, "col": 4}},
-        {"press": {"row": 4, "col": 4}},
-        {"press": {"row": 4, "col": 4}}
+        {"navigate_absolute": {"row": 4, "col": 4}},
+        {"navigate_absolute": {"row": 4, "col": 4}},
+        {"navigate_absolute": {"row": 4, "col": 4}}
       ],
       "expect": {"errors": 0, "nothing_hilighted": true, "nothing_selected": true}
     }

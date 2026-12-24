@@ -559,6 +559,11 @@ function selectedAt(board, row, col) {
   const steps = webSteps.webSteps(game, session, { statusEl: statusStub() });
   let selects = 0;
   const controller = boardMod.wireSelection(board, { game, session, steps, createElement, onSelect: () => (selects += 1) });
+  // A navigate to the selected cell deselects it.
+  const deselect = () => {
+    const at = controller.getSelection();
+    return at ? controller.navigateTo(at.row, at.col) : undefined;
+  };
   assert.equal(board.tabIndex, undefined, "the grid is not a focus stop; its cells are");
   assert.equal(controller.getSelection(), null);
 
@@ -572,12 +577,12 @@ function selectedAt(board, row, col) {
   board.play._docListeners.keydown?.(onCellA1("ArrowDown"));
   await settleFlow();
   assert.deepEqual(controller.getSelection(), { row: 0, col: 0 }, "an arrow on a focused cell selects it");
-  await controller.deselect();
+  await deselect();
   for (const key of ["Enter", " "]) {
     board.play._listeners.keydown?.(onCellA1(key));
     await settleFlow();
     assert.deepEqual(controller.getSelection(), { row: 0, col: 0 }, `${JSON.stringify(key)} on a focused cell selects it`);
-    await controller.deselect();
+    await deselect();
   }
 
   // Tab onto a cell selects it once; a mouse focus does not (the click that follows would deselect it).
@@ -591,7 +596,7 @@ function selectedAt(board, row, col) {
   board.play._listeners.focusin?.(focusOnA1(true));
   await settleFlow();
   assert.deepEqual(controller.getSelection(), { row: 0, col: 0 }, "focus with a selection changes nothing");
-  await controller.deselect();
+  await deselect();
 
   const clickCell = (row, col) => {
     board.play._listeners.pointerup?.({});
@@ -633,7 +638,7 @@ function selectedAt(board, row, col) {
   await settleFlow();
   assert.deepEqual(controller.getSelection(), { row: 1, col: 4 }, "an arrow inside a menu or dialog leaves the selection alone");
 
-  await controller.deselect();
+  await deselect();
   assert.equal(controller.getSelection(), null);
   assert.equal(selects, 15, "every select and deselect reports once the board is redrawn");
 }

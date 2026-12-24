@@ -15,14 +15,25 @@ const BOX_SIDE: i16 = 3;
 /// The cell a direction starts from when nothing is selected.
 const START: event_mod.CellCoord = .{ .row = 0, .col = 0 };
 
-/// Execute `navigate`: select the named cell, or move from the selection (A1 when none) and select
-/// the result. A move past the edge stays put.
+/// Execute `navigate`. A lit hilight is modal: a cell or `none` only ends it, a move ends it and
+/// moves. With none lit, a cell selects it (or deselects it when already selected), a move goes
+/// from the selection (A1 when none) and `none` does nothing. A move past the edge stays put.
 pub fn execute(engine: *game_engine.GameEngine, data: command.NavigateData) game_engine.Event {
-    const target: event_mod.CellCoord = switch (data) {
-        .cell => |c| .{ .row = c.row, .col = c.col },
-        .move => |m| if (engine.selected()) |from| moved(from, m) else START,
+    const was_lit = engine.state.board.hilight_bits != 0;
+    engine.state.board.clearHilight();
+    return switch (data) {
+        .cell => |c| if (was_lit) engine.unchanged() else toggled(engine, c),
+        .move => |m| engine.selectionEvent(if (engine.selected()) |from| moved(from, m) else START),
+        .none => engine.unchanged(),
     };
-    return engine.selectionEvent(target);
+}
+
+/// Select the cell, or deselect it when it is the selected one.
+fn toggled(engine: *game_engine.GameEngine, c: command.SelectData) game_engine.Event {
+    const target: event_mod.CellCoord = .{ .row = c.row, .col = c.col };
+    const selected = engine.selected();
+    const already = selected != null and selected.?.row == c.row and selected.?.col == c.col;
+    return engine.selectionEvent(if (already) null else target);
 }
 
 /// The cell one move from `from`, or `from` itself when the move would leave the board.
@@ -83,8 +94,9 @@ test "a move at the edge stays on the edge and still says the cell" {
     _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 0, .col = 8 } } });
     const result = go(&engine, .up, .cell);
     try expectSelected(&engine, 0, 8);
-    const said = engine.exec(.{ .navigate = .{ .cell = .{ .row = 0, .col = 8 } } });
-    try std.testing.expectEqualStrings(said.ok.status.text.?, result.ok.status.text.?);
+    var buf: [32]u8 = undefined;
+    const expected = try std.fmt.bufPrint(&buf, game_engine.SELECTED_FMT, .{"I1"});
+    try std.testing.expectEqualStrings(expected, result.ok.status.text.?);
     _ = go(&engine, .right, .cell);
     try expectSelected(&engine, 0, 8);
 }
@@ -116,6 +128,69 @@ test "navigate clears a lit hilight and selects" {
     _ = go(&engine, .down, .cell);
     try std.testing.expect(engine.state.board.hilight_bits == 0);
     try expectSelected(&engine, 0, 0);
+}
+
+fn lit(engine: *const game_engine.GameEngine) bool {
+    return engine.state.board.hilight_bits != 0;
+}
+
+fn litEngineSelecting(row: u4, col: u4) !game_engine.GameEngine {
+    var engine = try testEngine();
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = row, .col = col } } });
+    _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
+    return engine;
+}
+
+test "a cell with nothing lit selects it, and deselects it when already selected" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });
+    try expectSelected(&engine, 4, 4);
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });
+    try std.testing.expectEqual(@as(?event_mod.CellCoord, null), engine.selected());
+}
+
+test "a cell with a hilight lit only ends the hilight" {
+    var engine = try litEngineSelecting(2, 2);
+    defer engine.deinit();
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });
+    try std.testing.expect(!lit(&engine));
+    try expectSelected(&engine, 2, 2);
+}
+
+test "the selected cell with a hilight lit keeps the selection" {
+    var engine = try litEngineSelecting(4, 4);
+    defer engine.deinit();
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });
+    try std.testing.expect(!lit(&engine));
+    try expectSelected(&engine, 4, 4);
+}
+
+test "a move with a hilight lit ends it and moves" {
+    var engine = try litEngineSelecting(4, 4);
+    defer engine.deinit();
+    _ = go(&engine, .down, .cell);
+    try std.testing.expect(!lit(&engine));
+    try expectSelected(&engine, 5, 4);
+}
+
+test "none with a hilight lit only ends it" {
+    var engine = try litEngineSelecting(4, 4);
+    defer engine.deinit();
+    const result = engine.exec(.{ .navigate = .{ .none = {} } });
+    try std.testing.expect(!lit(&engine));
+    try expectSelected(&engine, 4, 4);
+    try std.testing.expect(result == .ok);
+    try std.testing.expect(!engine.lastExecChanged());
+}
+
+test "none with nothing lit does nothing" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });
+    _ = engine.exec(.{ .navigate = .{ .none = {} } });
+    try expectSelected(&engine, 4, 4);
+    try std.testing.expect(!engine.lastExecChanged());
 }
 
 test "a box move keeps the position in the neighbouring box and stays at the edge" {

@@ -6,7 +6,7 @@
 const OPEN_MODAL = '[aria-modal="true"]:not([hidden])';
 /** The button inside a modal that dismisses it: its Close, OK or Cancel. */
 const BACK_BUTTON = "[data-back]";
-/** A board cell; a tap on one selects or deselects it in core, which also drops the hilight. */
+/** A board cell; a tap on one is a navigate to that cell, sent by the board. */
 const BOARD_CELL = "[data-row][data-col]";
 
 /**

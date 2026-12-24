@@ -209,7 +209,6 @@ export function wireSudokuApp({
   editMenu = menu.wireEditMenu(
     requireControl(menuControls.undo, "undo"),
     requireControl(menuControls.redo, "redo"),
-    requireControl(menuControls.deselect, "deselect"),
     game,
     boardEl,
     selection,
@@ -284,7 +283,7 @@ export function wireSudokuApp({
   }
 
   shortcuts.wireShortcuts(root, win.navigator);
-  backdrop.wireBackdrop(root, () => void board.pressCell(game, null, { boardEl, steps }));
+  backdrop.wireBackdrop(root, () => void board.navigateEnd(game, { boardEl, steps }));
   modalFocus.wireModalFocus(root);
 
   if (win.matchMedia?.("(pointer: fine)")?.matches === true) {

@@ -93,10 +93,10 @@ pub const HILIGHT_ON = "\x1b[48;5;58m";
 /// Foreground of a hilighted digit: bright yellow, readable on every background.
 const HILIGHT_FG = "\x1b[38;5;227m";
 
-/// Is (row, col) shaded as the selected cell? Only while its region is shown: the terminal
-/// has no deselect, so a selection drawn with Show Region off could never be turned off.
+/// Is (row, col) shaded as the selected cell? Always, as on web and Android; Show Region only
+/// adds the region around it.
 fn shadesSelected(frame: Frame, row: u4, col: u4) bool {
-    return frame.region != null and frame.isSelected(row, col);
+    return frame.isSelected(row, col);
 }
 
 /// What shades one cell besides its own value: the selected cell's region, the selection
@@ -403,13 +403,13 @@ test "AnsiStyler: peer region cells get region background when selection set" {
     try std.testing.expectEqual(@as(usize, 1), select_count);
 }
 
-test "AnsiStyler: with Show Region off nothing is shaded, not even the selected cell" {
+test "AnsiStyler: with Show Region off only the selected cell is shaded" {
     var b = board.Board.init();
     const frame = Frame{ .board = b.asView(), .selected = .{ .row = 4, .col = 4 } };
     var buf: [512]u8 = undefined;
     var ansi = AnsiStyler{};
     const line = try ansi.formatRow(4, frame, &buf);
-    try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, line, SELECT_ON));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, line, SELECT_ON));
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, line, REGION_ON));
 }
 
@@ -469,13 +469,13 @@ test "the region and selected-cell greys are clearly apart, the selected cell li
     try std.testing.expect(GREY_SELECTED - GREY_REGION >= min_step);
 }
 
-test "large board, styled, Show Region off: nothing is shaded, not even the selected cell" {
+test "large board, styled, Show Region off: only the selected cell is shaded" {
     var b = board.Board.init();
     const frame = Frame{ .board = b.asView(), .selected = .{ .row = 0, .col = 0 } };
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
     const top = try ansi.formatLargeLine(0, 0, frame, &buf);
-    try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, top, SELECT_ON));
+    try std.testing.expect(std.mem.count(u8, top, SELECT_ON) > 0);
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, top, REGION_ON));
 }
 

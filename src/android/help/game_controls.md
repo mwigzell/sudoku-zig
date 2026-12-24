@@ -7,7 +7,7 @@ You play by touch.
 - Tap **Clear** to empty the selected cell.
 - Press and hold a cell to hilight its digit; the phone buzzes. Tap anywhere outside a dialog, or on a cell, or make a move, to clear the hilight.
 - **Undo**, **Redo**, **Pencil**, **Hint** and **Region** are buttons on the pad.
-- The menu has four groups. **File:** New, Open, Import, Export, Save, Save As, Auto Save and Settings. **Edit:** Undo, Redo, Set Bookmark, Rewind to Bookmark, Copy, Paste, Solve, Hint and Deselect Cell. **View:** System, Light and Dark themes, Show Region and Pencil Marks. **Help:** About and the Help sections.
+- The menu has four groups. **File:** New, Open, Import, Export, Save, Save As, Auto Save and Settings. **Edit:** Undo, Redo, Set Bookmark, Rewind to Bookmark, Copy, Paste, Solve and Hint. **View:** System, Light and Dark themes, Show Region and Pencil Marks. **Help:** About and the Help sections.
 
 ## Back
 

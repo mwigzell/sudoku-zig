@@ -283,19 +283,6 @@ export function setStatus(statusEl, message, { error = false, busy = false } = {
 }
 
 /**
- * Deliver a press to core: on the cell `at`, or on nothing when `at` is null. Core decides what it
- * means (ending a hilight, else select or deselect); the board redraws from core's frame.
- * @param {GameApi} game
- * @param {{ row: number, col: number } | null} at
- * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
- */
-export function pressCell(game, at, options) {
-  /** @type {import("./types").ExecAction} */
-  const action = at ? { action: "press", row: at.row, col: at.col } : { action: "press" };
-  return runBoardCommand(game, action, options);
-}
-
-/**
  * Ask core to move the selection one move from where it is (A1 when nothing is selected); core
  * resolves the cell and the board redraws from its frame.
  * @param {GameApi} game
@@ -329,7 +316,8 @@ const ARROW_OWNERS = "input, textarea, select, [contenteditable=true], #menu-bar
 const SELECT_KEYS = new Set(["Enter", " "]);
 
 /**
- * Ask core to move the selection to the cell `at`; the board redraws from core's frame.
+ * Ask core to navigate to the cell `at`: it selects it, deselects it when already selected, and only
+ * ends a lit hilight; the board redraws from core's frame.
  * @param {GameApi} game
  * @param {{ row: number, col: number }} at
  * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
@@ -339,17 +327,17 @@ export function navigateToCell(game, at, options) {
 }
 
 /**
- * Ask core to drop the selection; the board redraws from core's frame.
+ * Ask core to navigate to nowhere (a tap on empty space): it ends a lit hilight and does nothing else.
  * @param {GameApi} game
  * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
  */
-export function deselectCell(game, options) {
-  return runBoardCommand(game, { action: "deselect" }, options);
+export function navigateEnd(game, options) {
+  return runBoardCommand(game, { action: "navigate" }, options);
 }
 
 
 /**
- * Taps send press and arrow keys send navigate; focused-cell keys send navigate to that cell; the selection is core's, read from the session.
+ * Taps, arrow keys and focused-cell keys all send navigate; the selection is core's, read from the session.
  * @param {HTMLElement} frameEl
  * @param {{ game: GameApi, session: import("./types").WebSession, steps: FlowHandlers, createElement?: (tag: string) => HTMLElement, onSelect?: () => void, onHilighted?: () => void }} options
  */
@@ -359,7 +347,6 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
   const current = () => session.state?.selected ?? null;
   /** @param {{ row: number, col: number }} at */
   const goTo = (at) => navigateToCell(game, at, { boardEl: frameEl, createElement, steps, onShown: () => onSelect?.() });
-  const clear = () => deselectCell(game, { boardEl: frameEl, createElement, steps, onShown: () => onSelect?.() });
   /** @param {{ direction: "up" | "down" | "left" | "right", unit: "cell" | "box" }} move */
   const navigate = (move) =>
     navigateSelection(game, move, { boardEl: frameEl, createElement, steps, onShown: () => onSelect?.() });
@@ -402,7 +389,7 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
     if (press.consumeFired()) return;
     const cell = cellFromEvent(event);
     if (!cell) return;
-    void pressCell(game, cell, { boardEl: frameEl, createElement, steps, onShown: () => onSelect?.() });
+    void goTo(cell);
   });
 
   /**
@@ -460,7 +447,6 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
     },
     /** @param {number} row @param {number} col */
     navigateTo: (row, col) => goTo({ row, col }),
-    deselect: () => clear(),
   };
 }
 

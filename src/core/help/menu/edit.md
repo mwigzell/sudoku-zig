@@ -6,4 +6,3 @@ The Edit menu changes the game.
 - **Copy** puts the board on the clipboard as a puzzle. **Paste** starts a game from a puzzle on the clipboard.
 - **Solve** fills every empty cell in one step. Undo takes it back. It is unavailable when the board is full or has a conflict.
 - **Hint** explains one move in a sentence and never changes the board. With a cell selected it speaks about that cell, otherwise it picks one.
-- **Deselect Cell** clears the selection.

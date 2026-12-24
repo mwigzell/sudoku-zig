@@ -520,7 +520,7 @@ test "a select shows its own sentence as news; a deselect shows the line it left
     const expected = try std.fmt.bufPrint(&buf, game_engine.SELECTED_FMT, .{"B3"});
     try testing.expectEqualStrings(expected, selected.frame.status.text.?);
 
-    var deselect = CommandFlow.init(&engine, &session, &cfg, .{ .deselect = {} });
+    var deselect = CommandFlow.init(&engine, &session, &cfg, .{ .navigate = .{ .cell = .{ .row = 2, .col = 1 } } });
     const deselected = deselect.next(.start).show_game;
     try testing.expectEqual(StatusLife.preserve, deselected.frame.status.life);
 }

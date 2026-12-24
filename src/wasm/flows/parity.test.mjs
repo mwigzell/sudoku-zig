@@ -603,7 +603,7 @@ async function launch(platform, cfg, world, ui) {
 async function runStep(run, world, ui, step) {
   const { game, session, steps, controls, settingsField, settingsBtn } = run;
   const edit = (action, selected = null) =>
-    menu.handleEditAction(action, game, ui.boardEl, { getSelection: () => selected, navigateTo() {}, deselect() {} }, session, createElement, { steps }).done;
+    menu.handleEditAction(action, game, ui.boardEl, { getSelection: () => selected, navigateTo() {} }, session, createElement, { steps }).done;
   /** File → Settings, then pick `value` in the field's select, or click its checkbox when no value is given. */
   const setting = async (field, value) => {
     await settingsBtn.click();
@@ -673,15 +673,13 @@ async function runStep(run, world, ui, step) {
     return settleFlow();
   }
   if (step.toggle_auto_pencil) return setting("auto_pencil");
-  // A tap on a cell, a tap on the selected cell, Esc and Edit → Deselect Cell run `navigateToCell` and `deselectCell`.
-  if (step.navigate_to) return board.navigateToCell(game, step.navigate_to, { boardEl: ui.boardEl, createElement, steps });
-  if (step.deselect) return board.deselectCell(game, { boardEl: ui.boardEl, createElement, steps });
-  // A long press hilights the cell's digit; a press on a cell or on nothing is `pressCell`.
+  // A tap on a cell is `navigateToCell`; a tap on empty space is `navigateEnd`.
+  if (step.navigate_absolute) return board.navigateToCell(game, step.navigate_absolute, { boardEl: ui.boardEl, createElement, steps });
+  if (step.navigate_end) return board.navigateEnd(game, { boardEl: ui.boardEl, createElement, steps });
+  // A long press hilights the cell's digit.
   if (step.hilight) return board.hilightCell(game, step.hilight, { boardEl: ui.boardEl, createElement, steps });
-  if (step.press) return board.pressCell(game, step.press, { boardEl: ui.boardEl, createElement, steps });
-  if (step.press_away) return board.pressCell(game, null, { boardEl: ui.boardEl, createElement, steps });
   // An arrow key (Ctrl for a box) sends the direction; core picks the cell.
-  if (step.navigate) return board.navigateSelection(game, step.navigate, { boardEl: ui.boardEl, createElement, steps });
+  if (step.navigate_relative) return board.navigateSelection(game, step.navigate_relative, { boardEl: ui.boardEl, createElement, steps });
   // The pad's Pencil button runs `togglePencilMode`.
   if (step.toggle_pencil_mode) return run.marks.togglePencilMode();
   if (step.set_theme) {

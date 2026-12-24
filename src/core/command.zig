@@ -17,15 +17,9 @@ pub const Direction = enum { up, down, left, right };
 pub const MoveUnit = enum { cell, box };
 /// One move from the selected cell: `direction` by `unit`.
 pub const MoveData = struct { direction: Direction, unit: MoveUnit = .cell };
-/// Where Navigate goes: to a named cell, or one move from the selection.
-pub const NavigateData = union(enum) { cell: SelectData, move: MoveData };
+/// Where Navigate goes: to a named cell, one move from the selection, or nowhere (`none`).
+pub const NavigateData = union(enum) { cell: SelectData, move: MoveData, none: void };
 pub const HintData = struct {
-    row: ?u4 = null,
-    col: ?u4 = null,
-};
-/// A press on the board: the cell it landed on, or no cell when it landed anywhere else.
-/// Core decides what it means: it ends a hilight, else it selects or deselects the cell.
-pub const PressData = struct {
     row: ?u4 = null,
     col: ?u4 = null,
 };
@@ -62,11 +56,8 @@ pub const CommandTag = enum {
     /// Android Back at the main screen: asks to save when the game is unsaved, then ends.
     save_guard,
     toggle_pencil_mode,
-    deselect,
     /// Hilight every cell holding the digit at (row, col); a transient view, never saved.
     hilight_digit,
-    /// A press on a cell or on nothing: it ends a hilight, else selects or deselects the cell.
-    press,
     /// Move the selection to a named cell or one move from the selected cell; core resolves the cell.
     navigate,
 };
@@ -95,9 +86,7 @@ pub const Command = union(CommandTag) {
     /// Android Back at the main screen; a meta command with no name, key or typed form.
     save_guard: void,
     toggle_pencil_mode: void,
-    deselect: void,
     hilight_digit: SelectData,
-    press: PressData,
     navigate: NavigateData,
 };
 
@@ -138,9 +127,9 @@ pub const Commands = &[_]CommandTableEntry{
     // Both are always dispatchable; the legend line lists Rewind only when it can act.
     .{ .tag = .bookmark, .name = "Bookmark" },
     .{ .tag = .rewind, .name = "Rewind" },
-    // Typed `digit e5` (or `d e5`); bare `digit` is a `press` on no cell, which clears a hilight.
+    // Typed `digit e5` (or `d e5`); bare `digit` is `navigate` to nowhere, which clears a hilight.
     .{ .tag = .hilight_digit, .name = "Digit" },
-    // Typed `N e5`, `N up` or `N box up`.
+    // Typed `N e5`, `N up`, `N box up` or bare `N`.
     .{ .tag = .navigate, .name = "Navigate" },
 };
 
@@ -192,7 +181,7 @@ const std = @import("std");
 
 test "CommandTag enum has 24 variants" {
     const info = @typeInfo(CommandTag).@"enum";
-    try std.testing.expectEqual(@as(usize, 24), info.field_names.len);
+    try std.testing.expectEqual(@as(usize, 22), info.field_names.len);
 }
 
 test "getName returns correct display name for each tag" {
@@ -216,8 +205,8 @@ test "getName returns correct display name for each tag" {
 
 test "comptime invariant: CommandTag covers terminal line plus session and config commands" {
     const enum_field_count = @typeInfo(CommandTag).@"enum".field_names.len;
-    // Commands (less the tagless Menu word) + SessionCommands + set_config, save_guard, deselect and press cover all CommandTag variants.
-    try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len + 3);
+    // Commands (the tagless Menu word counts one, set_config and save_guard add two) + SessionCommands cover all CommandTag variants.
+    try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len + 1);
 }
 
 test "comptime invariant: Bookmark and Rewind are main-line terminal commands" {

@@ -114,7 +114,7 @@ function makePadControls() {
   selectAndSync(null);
   /** @type {any} */
   const root = { addEventListener() {}, querySelector: () => null };
-  const editMenu = menu.wireEditMenu(menuControls.undo, menuControls.redo, null, game, boardEl, selection, session, createElement, root, {
+  const editMenu = menu.wireEditMenu(menuControls.undo, menuControls.redo, game, boardEl, selection, session, createElement, root, {
     steps,
     syncLegend: syncControls,
   });

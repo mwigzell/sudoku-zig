@@ -1,4 +1,4 @@
-// menu.js — Edit menu: undo/redo/bookmark/rewind/solve/deselect (web only; native has no cell selection).
+// menu.js — Edit menu: undo/redo/bookmark/rewind/copy/paste/solve/hint.
 
 import * as menuBar from "./menu_bar.js";
 import * as board from "../board.js";
@@ -10,29 +10,18 @@ import * as stepRunner from "../flows/step_runner.js";
 /** @typedef {import("../types").FlowHandlers} FlowHandlers */
 /** @typedef {import("../types").FlowStep} FlowStep */
 /** @typedef {import("../types").ShowGameStep} ShowGameStep */
-/** @typedef {"undo" | "redo" | "bookmark" | "rewind" | "solve" | "copy" | "paste" | "deselect" | "hint"} EditAction */
+/** @typedef {"undo" | "redo" | "bookmark" | "rewind" | "solve" | "copy" | "paste" | "hint"} EditAction */
 
 const PASTE_COMMAND = "paste";
 const COPY_COMMAND = "copy";
 
 /**
- * Mirror legend flags and deselect enablement (active only when core has a cell selected).
+ * Mirror the legend flags onto the Edit controls.
  * @param {Record<string, boolean>} legend
  * @param {Record<string, HTMLButtonElement | null | undefined>} controls
- * @param {import("../types").BoardSelection | null | undefined} selection
  */
-export function syncEditMenu(legend, controls, selection) {
+export function syncEditMenu(legend, controls) {
   menuBarMod.syncMenuBar(legend, controls);
-  if (controls.deselect) controls.deselect.disabled = selection?.getSelection?.() == null;
-}
-
-/**
- * Used by Escape handling to avoid deselect while a menubar popup is active.
- * @param {Document} root
- */
-export function anyMenuOpen(root) {
-  if (typeof root.querySelectorAll !== "function") return false;
-  return [...root.querySelectorAll("#menu-bar .menu")].some((menu) => /** @type {HTMLElement} */ (menu).dataset.open === "true");
 }
 
 /**
@@ -57,16 +46,6 @@ export async function handleCopyPuzzle(game, session, steps) {
 export function handlePastePuzzle(game, session, steps, onShown) {
   if (!session.legend[menuBar.LEGEND_WIRE_PASTE]) return { handled: false };
   return { handled: true, done: stepRunner.runCommand(game, { action: PASTE_COMMAND }, steps, onShown) };
-}
-
-/**
- * Deselect in core when a cell is selected; `done` settles once the board is redrawn.
- * @param {import("../types").BoardSelection} selection
- * @returns {{ handled: false } | { handled: true, done: ReturnType<import("../types").BoardSelection["deselect"]> }}
- */
-export function handleDeselect(selection) {
-  if (!selection.getSelection()) return { handled: false };
-  return { handled: true, done: selection.deselect() };
 }
 
 /** Hint carries core's selected cell as its target (board-wide when none); other edit actions carry nothing. */
@@ -108,10 +87,9 @@ export function handleEditAction(
 }
 
 /**
- * Wires edit controls and Escape (deselect) onto one shared edit action dispatcher.
+ * Wires edit controls onto one shared edit action dispatcher.
  * @param {HTMLButtonElement} undoBtn
  * @param {HTMLButtonElement} redoBtn
- * @param {HTMLButtonElement} deselectBtn
  * @param {GameApi} game
  * @param {HTMLElement} boardEl
  * @param {import("../types").BoardSelection} selection
@@ -123,7 +101,6 @@ export function handleEditAction(
 export function wireEditMenu(
   undoBtn,
   redoBtn,
-  deselectBtn,
   game,
   boardEl,
   selection,
@@ -135,26 +112,19 @@ export function wireEditMenu(
   const controls = {
     undo: undoBtn,
     redo: redoBtn,
-    deselect: deselectBtn,
     copy: copyBtn,
     paste: pasteBtn,
   };
 
   const syncEdit = () => {
     if (syncLegend) syncLegend();
-    syncEditMenu(session.legend, controls, selection);
+    syncEditMenu(session.legend, controls);
   };
   syncEdit();
 
   /** @param {EditAction} action */
   const run = (action) =>
     handleEditAction(action, game, boardEl, selection, session, createElement, { steps, onShown: syncEdit });
-
-  const runDeselect = () => {
-    const outcome = handleDeselect(selection);
-    if (outcome.handled) void outcome.done.then(syncEdit);
-    return outcome;
-  };
 
   undoBtn.addEventListener("click", () => {
     closeMenus?.();
@@ -163,10 +133,6 @@ export function wireEditMenu(
   redoBtn.addEventListener("click", () => {
     closeMenus?.();
     run("redo");
-  });
-  deselectBtn?.addEventListener("click", () => {
-    closeMenus?.();
-    runDeselect();
   });
   copyBtn?.addEventListener("click", (event) => {
     closeMenus?.();
@@ -205,14 +171,5 @@ export function wireEditMenu(
     });
   }
 
-  root.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      if (anyMenuOpen(root)) return;
-      const outcome = runDeselect();
-      if (!outcome.handled) return;
-      event.preventDefault();
-    }
-  });
-
-  return { sync: syncEdit, run, runDeselect };
+  return { sync: syncEdit, run };
 }

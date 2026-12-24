@@ -82,10 +82,10 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `select_deselect_writes_the_game` | Selecting and deselecting a cell runs through core and writes the game file each time, with Auto Save on, because the saved game holds the selection. |
 | `fill_selects_cell_and_shades_region` | A fill selects its cell; with Show Region on, its row, column and box are shaded. |
 | `hilight_digit_marks_every_cell_holding_it` | Hilight Digit on a placed digit marks every cell holding it and selects nothing; an empty cell hilights nothing. |
-| `hilight_digit_clears_on_select_and_on_clear` | Selecting a cell drops the hilight; a press on nothing drops one too. |
+| `hilight_digit_ends_on_any_navigate` | A lit hilight is ended by a navigate to a cell, which selects nothing, and by a navigate to nowhere. |
 | `navigate_moves_selection_and_clamps` | A direction starts at A1 when nothing is selected, then moves one cell and stays at the edge; a box move keeps the position in the neighbouring box; a move ends a lit hilight. |
-| `press_on_selected_cell_with_hilight_keeps_selection` | With a cell selected and a hilight lit, a press on the selected cell only ends the hilight; the cell stays selected. |
-| `press_ends_hilight_before_it_selects` | With a hilight on, a press on a cell only ends the hilight and selects nothing; the next press on that cell selects it, and a press on the selected cell deselects it. |
+| `navigate_to_selected_cell_with_hilight_keeps_selection` | With a cell selected and a hilight lit, a navigate to the selected cell only ends the hilight; the cell stays selected. |
+| `navigate_to_cell_ends_hilight_before_it_selects` | With a hilight on, a navigate to a cell only ends the hilight and selects nothing; the next navigate to that cell selects it, and a navigate to the selected cell deselects it. |
 | `mark_selects_cell` | In Pencil mode a digit selects the cell it marks. |
 | `undo_redo_select_cell_they_change` | Undo and Redo of a move select the cell they change, wherever the selection was. |
 | `hint_leaves_selection` | A board-wide hint leaves the selected cell selected. |

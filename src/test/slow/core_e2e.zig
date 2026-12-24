@@ -1165,6 +1165,64 @@ test "core_e2e: given_a_placed_digit_when_typed_digit_then_it_hilights_until_the
     try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
 }
 
+test "core_e2e: given_typed_navigate_and_bare_digit_when_run_then_a_lit_hilight_is_modal" {
+    const cfg = config.Config.default();
+
+    // fill A3 7, then: n e5 selects, digit A3 lights, n e5 only ends the hilight, n e5 deselects,
+    // digit A3 lights, bare digit ends it.
+    const responses = [_][]const u8{ "fill A3 7", "n e5", "digit A3", "n e5", "n e5", "digit A3", "digit", "quit" };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku.deinit();
+
+    const e5: ?event.CellCoord = .{ .row = 4, .col = 4 };
+    try sudoku.showGame();
+    _ = try sudoku.turn();
+    _ = try sudoku.turn();
+    try std.testing.expectEqual(e5, sudoku.engine.selected());
+    _ = try sudoku.turn();
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
+    _ = try sudoku.turn();
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
+    try std.testing.expectEqual(e5, sudoku.engine.selected());
+    _ = try sudoku.turn();
+    try std.testing.expectEqual(@as(?event.CellCoord, null), sudoku.engine.selected());
+    _ = try sudoku.turn();
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
+    _ = try sudoku.turn();
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
+}
+
+test "core_e2e: given_bare_n_when_run_then_it_ends_a_hilight_and_otherwise_does_nothing" {
+    const cfg = config.Config.default();
+
+    // fill A3 7, n e5 selects, bare n does nothing, digit A3 lights, bare n ends it, selection stays.
+    const responses = [_][]const u8{ "fill A3 7", "n e5", "n", "digit A3", "n", "quit" };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku.deinit();
+
+    const e5: ?event.CellCoord = .{ .row = 4, .col = 4 };
+    try sudoku.showGame();
+    _ = try sudoku.turn();
+    _ = try sudoku.turn();
+    _ = try sudoku.turn();
+    try std.testing.expectEqual(e5, sudoku.engine.selected());
+    _ = try sudoku.turn();
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
+    _ = try sudoku.turn();
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
+    try std.testing.expectEqual(e5, sudoku.engine.selected());
+}
+
 test "core_e2e: given_a_bookmark_when_rewound_then_board_returns" {
     const cfg = config.Config.default();
 

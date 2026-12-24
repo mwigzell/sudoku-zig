@@ -107,12 +107,10 @@ const Step = struct {
     toggle_pencil_mode: ?bool = null,
     toggle_show_marks: ?bool = null,
     toggle_auto_pencil: ?bool = null,
-    navigate_to: ?CellAt = null,
-    deselect: ?bool = null,
+    navigate_absolute: ?CellAt = null,
     hilight: ?CellAt = null,
-    press: ?CellAt = null,
-    press_away: ?bool = null,
-    navigate: ?MoveAt = null,
+    navigate_relative: ?MoveAt = null,
+    navigate_end: ?bool = null,
     relaunch: ?bool = null,
     // Steps where the player backs out or the clipboard fails: every arm carries them out.
     open_cancel: ?bool = null,
@@ -612,12 +610,10 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.new) |name| return .{ .new = .{ .difficulty = std.meta.stringToEnum(config.Difficulty, name) orelse return error.UnknownDifficulty } };
     if (step.@"export" != null) return .{ .@"export" = .{ .path = null } };
     if (step.toggle_pencil_mode != null) return .{ .toggle_pencil_mode = {} };
-    if (step.navigate_to) |at| return .{ .navigate = cellTarget(at) };
-    if (step.deselect != null) return .{ .deselect = {} };
+    if (step.navigate_absolute) |at| return .{ .navigate = cellTarget(at) };
     if (step.hilight) |at| return .{ .hilight_digit = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
-    if (step.press) |at| return .{ .press = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
-    if (step.press_away != null) return .{ .press = .{} };
-    if (step.navigate) |m| return .{ .navigate = try navigateMove(m) };
+    if (step.navigate_relative) |m| return .{ .navigate = try navigateMove(m) };
+    if (step.navigate_end != null) return .{ .navigate = .{ .none = {} } };
     if (step.open_cancel != null) return .{ .open = .{ .path = null } };
     if (step.import_cancel != null) return .{ .import = .{ .path = null } };
     if (step.save_as_cancel != null) return .{ .save_as = .{ .path = null } };

@@ -257,8 +257,8 @@ test "a command that says nothing leaves the durable status alone" {
     var after_hint_buf: [256]u8 = undefined;
     const after_hint = std.fmt.bufPrint(&after_hint_buf, "{s}", .{engine.durableStatus().?}) catch unreachable;
 
-    // A deselect writes nothing, so the hint sentence is still the line.
-    const deselected = engine.exec(.{ .deselect = {} });
+    // A navigate to nowhere writes nothing, so the hint sentence is still the line.
+    const deselected = engine.exec(.{ .navigate = .{ .none = {} } });
     try std.testing.expect(deselected == .ok);
     try std.testing.expectEqualStrings(after_hint, deselected.ok.status.text.?);
     try std.testing.expectEqualStrings(after_hint, engine.durableStatus().?);

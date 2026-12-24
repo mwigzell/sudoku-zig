@@ -414,12 +414,12 @@ pub const GameEngine = struct {
         return self.finishOkEvent(self.state.board.asView(), false, null);
     }
 
-    /// A hilight lasts until the next command: any command but `hilight_digit` and `press` drops
-    /// it, on every front end; a press ends it itself, so it can tell whether it consumed it.
+    /// A hilight lasts until the next command: any command but `hilight_digit` and `navigate` drops
+    /// it, on every front end; a navigate ends it itself, so it can tell whether it consumed it.
     /// The command flow calls this too, so a command that never reaches `exec` (settings) also
     /// clears it.
     pub fn expireHilight(self: *@This(), cmd: command.Command) void {
-        if (cmd != .hilight_digit and cmd != .press) self.state.board.clearHilight();
+        if (cmd != .hilight_digit and cmd != .navigate) self.state.board.clearHilight();
     }
 
     /// Whether the command just run changed the game; false after an `unchanged()` result.
@@ -487,9 +487,7 @@ pub const GameEngine = struct {
             .fill => |f| self.fillOrMark(f),
             .toggle_pencil_mode => pencil_command.toggleMode(self),
             .hilight_digit => |h| hilight_command.execute(self, h),
-            .press => |p| hilight_command.press(self, p),
             .navigate => |n| navigate_command.execute(self, n),
-            .deselect => self.selectionEvent(null),
             .clear => |c| clear_command.execute(self, c),
             .quit => quit_command.execute(self),
             .undo => undo_command.execute(self),
@@ -997,7 +995,7 @@ test "select sets the selection and says so; deselect drops it and leaves the st
     try std.testing.expectEqualStrings(expected, selected.ok.status.text.?);
     try std.testing.expectEqual(event.StatusLife.set, selected.ok.status.life);
 
-    const deselected = execTest(&engine, .{ .deselect = {} });
+    const deselected = execTest(&engine, .{ .navigate = .{ .cell = .{ .row = 4, .col = 7 } } });
     try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
     try std.testing.expectEqualStrings(expected, deselected.ok.status.text.?);
     try std.testing.expectEqual(event.StatusLife.preserve, deselected.ok.status.life);
@@ -2102,7 +2100,7 @@ test "a hint survives a deselect, a select replaces it, and a new game replaces 
     const hint_text = try std.fmt.bufPrint(&hint_buf, "{s}", .{hint.ok.status.text.?});
 
     // Deselecting writes nothing, so the hint stays on the line.
-    const deselected = execTest(&engine, .{ .deselect = {} });
+    const deselected = execTest(&engine, .{ .navigate = .{ .none = {} } });
     try std.testing.expectEqualStrings(hint_text, deselected.ok.status.text.?);
     // Selecting says which cell, which is news.
     const selected = execTest(&engine, .{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });

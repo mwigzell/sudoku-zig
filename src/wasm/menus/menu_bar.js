@@ -42,7 +42,6 @@ export const MENU_BAR_MENUS = [
       { id: "paste", label: "Paste", legendKey: LEGEND_WIRE_PASTE },
       { id: "solve", label: "Solve", legendKey: "solve" },
       { id: "hint", label: "Hint", legendKey: "hint" },
-      { id: "deselect", label: "Deselect Cell" },
     ],
   },
     {
@@ -182,7 +181,6 @@ export function collectMenuBarControls(root) {
     paste: byId("edit-paste"),
     solve: byId("edit-solve"),
     hint: byId("edit-hint"),
-    deselect: byId("edit-deselect"),
     viewSystem: byId("view-system"),
     viewLight: byId("view-light"),
     viewDark: byId("view-dark"),
