@@ -4,6 +4,7 @@
 const std = @import("std");
 const game_engine = @import("game_engine.zig");
 const command = @import("../command.zig");
+const cell = @import("../board/cell.zig");
 const event_mod = @import("../event.zig");
 const puzzle_gen = @import("../puzzle_gen/mod.zig");
 const config = @import("../config.zig");
@@ -19,13 +20,23 @@ const START: event_mod.CellCoord = .{ .row = 0, .col = 0 };
 /// moves. With none lit, a cell selects it (or deselects it when already selected), a move goes
 /// from the selection (A1 when none) and `none` does nothing. A move past the edge stays put.
 pub fn execute(engine: *game_engine.GameEngine, data: command.NavigateData) game_engine.Event {
-    const was_lit = engine.state.board.hilight_bits != 0;
+    const lit_digit = engine.state.board.hilightedDigit();
     engine.state.board.clearHilight();
     return switch (data) {
-        .cell => |c| if (was_lit) engine.unchanged() else toggled(engine, c),
-        .move => |m| engine.selectionEvent(if (engine.selected()) |from| moved(from, m) else START),
-        .none => engine.unchanged(),
+        .cell => |c| if (lit_digit) |d| dismissed(engine, d) else toggled(engine, c),
+        .move => |m| {
+            const target = if (engine.selected()) |from| moved(from, m) else START;
+            return engine.selectionEvent(target, lit_digit);
+        },
+        .none => if (lit_digit) |d| dismissed(engine, d) else engine.unchanged(),
     };
+}
+
+/// A hilight ended with the selection untouched: say which digit it was.
+fn dismissed(engine: *game_engine.GameEngine, digit: cell.CellValue) game_engine.Event {
+    _ = engine.unchanged();
+    engine.appendPendingStatusFmt(game_engine.DISMISSED_FMT, .{@backingInt(digit)});
+    return engine.finishOkEvent(engine.eventBoard(), false, null);
 }
 
 /// Select the cell, or deselect it when it is the selected one.
@@ -33,7 +44,7 @@ fn toggled(engine: *game_engine.GameEngine, c: command.SelectData) game_engine.E
     const target: event_mod.CellCoord = .{ .row = c.row, .col = c.col };
     const selected = engine.selected();
     const already = selected != null and selected.?.row == c.row and selected.?.col == c.col;
-    return engine.selectionEvent(if (already) null else target);
+    return engine.selectionEvent(if (already) null else target, null);
 }
 
 /// The cell one move from `from`, or `from` itself when the move would leave the board.
@@ -233,4 +244,27 @@ test "a move lands on a given, moves through it and on to an empty cell" {
     _ = go(&engine, .right, .cell);
     try expectSelected(&engine, 0, 2);
     try std.testing.expect(!engine.eventBoard().isGiven(0, 2));
+}
+
+test "ending a hilight by cell or none says which digit was dismissed" {
+    var engine = try litEngineSelecting(4, 4);
+    defer engine.deinit();
+    const digit = engine.eventBoard().get(0, 0);
+    var buf: [64]u8 = undefined;
+    const expected = try std.fmt.bufPrint(&buf, game_engine.DISMISSED_FMT, .{@backingInt(digit)});
+    const result = engine.exec(.{ .navigate = .{ .cell = .{ .row = 2, .col = 2 } } });
+    try std.testing.expectEqualStrings(expected, result.ok.status.text.?);
+    _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
+    const bare = engine.exec(.{ .navigate = .none });
+    try std.testing.expectEqualStrings(expected, bare.ok.status.text.?);
+}
+
+test "ending a hilight by a move says the digit and the cell moved to" {
+    var engine = try litEngineSelecting(4, 4);
+    defer engine.deinit();
+    const digit = engine.eventBoard().get(0, 0);
+    var buf: [64]u8 = undefined;
+    const expected = try std.fmt.bufPrint(&buf, game_engine.DISMISSED_SELECTED_FMT, .{ @backingInt(digit), "E6" });
+    const result = go(&engine, .down, .cell);
+    try std.testing.expectEqualStrings(expected, result.ok.status.text.?);
 }

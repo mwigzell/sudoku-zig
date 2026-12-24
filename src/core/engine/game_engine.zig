@@ -47,6 +47,10 @@ pub const WIN_STATUS_MSG = "You win!";
 pub const FILLED_FMT = "Filled {s} with {d}.";
 /// Status line for a cell selected; `{s}` is the cell label (e.g. C2).
 pub const SELECTED_FMT = "{s} selected.";
+/// Status line for a hilight ended by a navigate that names no cell to move to; `{d}` is the digit.
+pub const DISMISSED_FMT = "Dismiss hilight {d}.";
+/// Status line for a hilight ended by a move; `{d}` is the digit, `{s}` the cell moved to.
+pub const DISMISSED_SELECTED_FMT = "Dismiss hilight {d}, {s} selected.";
 /// Status line for a cell cleared; `{s}` is the cell label.
 pub const CLEARED_FMT = "Cleared {s}.";
 /// Status line for a pencil mark added; `{d}` is the digit, `{s}` the cell label (e.g. C3).
@@ -403,13 +407,18 @@ pub const GameEngine = struct {
         self.status_displaced = true;
     }
 
-    /// Make `coord` the selected cell (null: none) and show the game as it now is.
-    pub fn selectionEvent(self: *@This(), coord: ?event.CellCoord) Event {
+    /// Make `coord` the selected cell (null: none) and show the game as it now is. `dismissed` is
+    /// the digit of a hilight this selection ended, so the status says so.
+    pub fn selectionEvent(self: *@This(), coord: ?event.CellCoord, dismissed: ?cell.CellValue) Event {
         self.setSelected(coord);
         if (coord) |c| {
             var label_buf: [2]u8 = undefined;
             const label = board.formatCellLabel(&label_buf, c.row, c.col);
-            self.appendPendingStatusFmt(SELECTED_FMT, .{label});
+            if (dismissed) |d| {
+                self.appendPendingStatusFmt(DISMISSED_SELECTED_FMT, .{ @backingInt(d), label });
+            } else {
+                self.appendPendingStatusFmt(SELECTED_FMT, .{label});
+            }
         }
         return self.finishOkEvent(self.state.board.asView(), false, null);
     }

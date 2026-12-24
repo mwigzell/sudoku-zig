@@ -218,6 +218,15 @@ pub const Board = struct {
         return self.hilight_bits != 0;
     }
 
+    /// The digit now hilighted, or null when nothing is.
+    pub fn hilightedDigit(self: Board) ?CellValue {
+        if (self.hilight_bits == 0) return null;
+        for (self.cells, 0..) |c, idx| {
+            if ((self.hilight_bits & indexBit(idx)) != 0) return c.value;
+        }
+        return null;
+    }
+
     /// Drop the hilight.
     pub fn clearHilight(self: *Board) void {
         self.hilight_bits = 0;
