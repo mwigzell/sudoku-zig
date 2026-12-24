@@ -138,3 +138,37 @@ test "the next command of any kind clears the hilight" {
     _ = engine.exec(.{ .fill = .{ .row = 0, .col = 2, .digit = .five } });
     try std.testing.expect(!anyLit(&engine));
 }
+
+test "a press on the selected cell while a hilight is lit ends the hilight and keeps the selection" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });
+    _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
+    _ = engine.exec(.{ .press = .{ .row = 4, .col = 4 } });
+    try std.testing.expect(!anyLit(&engine));
+    try std.testing.expectEqual(@as(?event_mod.CellCoord, .{ .row = 4, .col = 4 }), engine.selected());
+}
+
+test "deselect with nothing selected leaves nothing selected" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    const result = engine.exec(.{ .deselect = {} });
+    try std.testing.expectEqual(@as(?event_mod.CellCoord, null), engine.selected());
+    try std.testing.expect(result == .ok);
+}
+
+test "a press with a row but no column does nothing" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    _ = engine.exec(.{ .press = .{ .row = 4 } });
+    try std.testing.expectEqual(@as(?event_mod.CellCoord, null), engine.selected());
+    try std.testing.expect(!engine.lastExecChanged());
+}
+
+test "hilighting an empty cell keeps the selection" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });
+    _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 2 } });
+    try std.testing.expectEqual(@as(?event_mod.CellCoord, .{ .row = 4, .col = 4 }), engine.selected());
+}

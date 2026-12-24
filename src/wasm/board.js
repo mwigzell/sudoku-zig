@@ -383,20 +383,7 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
     return { row: Number(el.dataset.row), col: Number(el.dataset.col) };
   };
 
-  /** Track press target so click-to-deselect only toggles off when press+click match. */
-  /** @type {{ row: number, col: number } | null} */
-  let pointerDownCell = null;
   const doc = playEl.ownerDocument ?? globalThis.document;
-  doc.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (!playEl.contains(/** @type {Node | null} */ (event.target))) pointerDownCell = null;
-    },
-    { capture: true },
-  );
-  playEl.addEventListener("pointerdown", (event) => {
-    pointerDownCell = cellFromEvent(event);
-  });
   // A long press asks core to hilight the cell's digit; core's reply says whether one lit, and only then the
   // platform buzzes. The release that follows the press is not a tap.
   const press = longPress.wireLongPress(playEl, {
@@ -415,12 +402,6 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
     if (press.consumeFired()) return;
     const cell = cellFromEvent(event);
     if (!cell) return;
-    const sameAsPress = pointerDownCell?.row === cell.row && pointerDownCell?.col === cell.col;
-    // A press that began on another cell is not a press on this one: it selects, as it always did.
-    if (!sameAsPress) {
-      void goTo(cell);
-      return;
-    }
     void pressCell(game, cell, { boardEl: frameEl, createElement, steps, onShown: () => onSelect?.() });
   });
 

@@ -144,3 +144,18 @@ test "navigate works on the empty startup grid like on any board" {
     _ = go(&engine, .down, .box);
     try expectSelected(&engine, 3, 0);
 }
+
+test "a move lands on a given, moves through it and on to an empty cell" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    // The default puzzle has givens at A1 and B1 and an empty C1.
+    _ = go(&engine, .down, .cell);
+    try expectSelected(&engine, 0, 0);
+    try std.testing.expect(engine.eventBoard().isGiven(0, 0));
+    _ = go(&engine, .right, .cell);
+    try expectSelected(&engine, 0, 1);
+    try std.testing.expect(engine.eventBoard().isGiven(0, 1));
+    _ = go(&engine, .right, .cell);
+    try expectSelected(&engine, 0, 2);
+    try std.testing.expect(!engine.eventBoard().isGiven(0, 2));
+}

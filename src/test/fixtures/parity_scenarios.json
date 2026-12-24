@@ -1247,6 +1247,17 @@
       "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 0, "col": 4}}
     },
     {
+      "name": "press_on_selected_cell_with_hilight_keeps_selection",
+      "summary": "With a cell selected and a hilight lit, a press on the selected cell only ends the hilight; the cell stays selected.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
+        {"navigate_to": {"row": 4, "col": 4}},
+        {"hilight": {"row": 0, "col": 2}},
+        {"press": {"row": 4, "col": 4}}
+      ],
+      "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 4, "col": 4}}
+    },
+    {
       "name": "press_ends_hilight_before_it_selects",
       "summary": "With a hilight on, a press on a cell only ends the hilight and selects nothing; the next press on that cell selects it, and a press on the selected cell deselects it.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",

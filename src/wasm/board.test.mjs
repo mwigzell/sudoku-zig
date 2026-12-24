@@ -593,8 +593,7 @@ function selectedAt(board, row, col) {
   assert.deepEqual(controller.getSelection(), { row: 0, col: 0 }, "focus with a selection changes nothing");
   await controller.deselect();
 
-  const clickCell = (row, col, pressRow = row, pressCol = col) => {
-    board.play._listeners.pointerdown?.({ target: { closest: () => cellAt(board, pressRow, pressCol) } });
+  const clickCell = (row, col) => {
     board.play._listeners.pointerup?.({});
     board.play._listeners.click({ target: { closest: () => cellAt(board, row, col) } });
     return settleFlow();
@@ -610,8 +609,6 @@ function selectedAt(board, row, col) {
   assert.deepEqual(cellsWith(board, "selected"), []);
   assert.deepEqual(cellsWith(board, "region"), []);
 
-  await clickCell(1, 2, 0, 2);
-  assert.deepEqual(controller.getSelection(), { row: 1, col: 2 }, "a click whose press began elsewhere selects");
 
   await controller.navigateTo(0, 0);
   board.play._docListeners.keydown?.({ key: "ArrowRight", preventDefault() {}, target: board.play });
@@ -638,7 +635,7 @@ function selectedAt(board, row, col) {
 
   await controller.deselect();
   assert.equal(controller.getSelection(), null);
-  assert.equal(selects, 16, "every select and deselect reports once the board is redrawn");
+  assert.equal(selects, 15, "every select and deselect reports once the board is redrawn");
 }
 
 {
