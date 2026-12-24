@@ -62,7 +62,6 @@ pub const CommandTag = enum {
     /// Android Back at the main screen: asks to save when the game is unsaved, then ends.
     save_guard,
     toggle_pencil_mode,
-    select,
     deselect,
     /// Hilight every cell holding the digit at (row, col); a transient view, never saved.
     hilight_digit,
@@ -96,7 +95,6 @@ pub const Command = union(CommandTag) {
     /// Android Back at the main screen; a meta command with no name, key or typed form.
     save_guard: void,
     toggle_pencil_mode: void,
-    select: SelectData,
     deselect: void,
     hilight_digit: SelectData,
     press: PressData,
@@ -192,9 +190,9 @@ pub const ExportFileResult = SaveFileResult;
 
 const std = @import("std");
 
-test "CommandTag enum has 25 variants" {
+test "CommandTag enum has 24 variants" {
     const info = @typeInfo(CommandTag).@"enum";
-    try std.testing.expectEqual(@as(usize, 25), info.field_names.len);
+    try std.testing.expectEqual(@as(usize, 24), info.field_names.len);
 }
 
 test "getName returns correct display name for each tag" {
@@ -218,8 +216,8 @@ test "getName returns correct display name for each tag" {
 
 test "comptime invariant: CommandTag covers terminal line plus session and config commands" {
     const enum_field_count = @typeInfo(CommandTag).@"enum".field_names.len;
-    // Commands (less the tagless Menu word) + SessionCommands + set_config, save_guard, select/deselect and press cover all CommandTag variants.
-    try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len + 4);
+    // Commands (less the tagless Menu word) + SessionCommands + set_config, save_guard, deselect and press cover all CommandTag variants.
+    try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len + 3);
 }
 
 test "comptime invariant: Bookmark and Rewind are main-line terminal commands" {

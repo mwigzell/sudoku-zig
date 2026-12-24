@@ -512,7 +512,7 @@ test "a select shows its own sentence as news; a deselect shows the line it left
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
-    var select = CommandFlow.init(&engine, &session, &cfg, .{ .select = .{ .row = 2, .col = 1 } });
+    var select = CommandFlow.init(&engine, &session, &cfg, .{ .navigate = .{ .cell = .{ .row = 2, .col = 1 } } });
 
     const selected = select.next(.start).show_game;
     try testing.expectEqual(StatusLife.set, selected.frame.status.life);

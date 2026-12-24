@@ -56,7 +56,7 @@ async function bookmarkGame() {
   };
   const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake(status) });
   const boardEl = makeMockBoard();
-  const selection = { getSelection: () => null, select() {} };
+  const selection = { getSelection: () => null, navigateTo() {} };
   return {
     game,
     session,

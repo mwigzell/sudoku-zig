@@ -169,13 +169,13 @@ async function runHint(game, board, selection, session, status) {
   const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake(status) });
   const selection = boardMod.wireSelection(board, { game, session: asFake(session), steps, createElement: makeRenderElement() });
 
-  await selection.select(0, 2);
+  await selection.navigateTo(0, 2);
   assert.deepEqual(selection.getSelection(), { row: 0, col: 2 });
   await runHint(game, board, selection, session, status);
   assert.match(status.textContent, /C1 takes [1-9]\./);
   const msgC1 = status.textContent;
 
-  await selection.select(1, 2);
+  await selection.navigateTo(1, 2);
   assert.deepEqual(selection.getSelection(), { row: 1, col: 2 });
   await runHint(game, board, selection, session, status);
   assert.match(status.textContent, /C2 takes [1-9]\./);

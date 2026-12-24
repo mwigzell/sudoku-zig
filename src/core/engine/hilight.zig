@@ -85,7 +85,7 @@ test "select and deselect drop the hilight" {
     var engine = try testEngine();
     defer engine.deinit();
     _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
-    _ = engine.exec(.{ .select = .{ .row = 4, .col = 4 } });
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });
     try std.testing.expect(!anyLit(&engine));
     _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
     _ = engine.exec(.{ .deselect = {} });

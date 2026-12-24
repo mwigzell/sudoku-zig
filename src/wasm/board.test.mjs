@@ -441,7 +441,7 @@ function cellsWith(board, name) {
 {
   const game = await loadGame({ show_region: true });
   startNewGame(game);
-  assert.equal(game.commandStart({ action: "select", row: 4, col: 4 }).step, "show_game");
+  assert.equal(game.commandStart({ action: "navigate", row: 4, col: 4 }).step, "show_game");
   const state = game.getState();
   const board = makeMockBoard();
   boardMod.renderBoard(board, state, makeRenderElement());
@@ -513,7 +513,7 @@ function cellsWith(board, name) {
     "hint",
     game,
     board,
-    asFake({ getSelection: () => ({ row: 1, col: 2 }), select() {} }),
+    asFake({ getSelection: () => ({ row: 1, col: 2 }), navigateTo() {} }),
     session,
     makeRenderElement(),
     { steps: webSteps.webSteps(game, session, { statusEl: status }) },
@@ -548,7 +548,7 @@ async function playGame(config = {}) {
 }
 
 function selectedAt(board, row, col) {
-  return { getSelection: () => ({ row, col }), select() {} };
+  return { getSelection: () => ({ row, col }), navigateTo() {} };
 }
 
 {
@@ -613,7 +613,7 @@ function selectedAt(board, row, col) {
   await clickCell(1, 2, 0, 2);
   assert.deepEqual(controller.getSelection(), { row: 1, col: 2 }, "a click whose press began elsewhere selects");
 
-  await controller.select(0, 0);
+  await controller.navigateTo(0, 0);
   board.play._docListeners.keydown?.({ key: "ArrowRight", preventDefault() {}, target: board.play });
   await settleFlow();
   assert.deepEqual(controller.getSelection(), { row: 0, col: 1 }, "an arrow moves core's selection");
@@ -673,7 +673,7 @@ function selectedAt(board, row, col) {
   const outcome = boardMod.handlePlayKey(
     game,
     makeMockBoard(),
-    { getSelection: () => null, select() {} },
+    { getSelection: () => null, navigateTo() {} },
     "5",
     makeRenderElement(),
     "",

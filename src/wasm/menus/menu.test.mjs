@@ -119,7 +119,7 @@ async function editGame(config = {}) {
   };
 }
 
-function runEdit(action, game, session, { selection = { getSelection: () => null, select() {} }, status = statusStub() } = {}) {
+function runEdit(action, game, session, { selection = { getSelection: () => null, navigateTo() {} }, status = statusStub() } = {}) {
   const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake(status), promptDialog: promptDialogStub() });
   return menu.handleEditAction(action, game, asFake(makeMockBoard()), asFake(selection), asFake(session), asFake(makeRenderElement()), { steps });
 }
@@ -130,7 +130,7 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
   const status = statusStub();
   await runEdit("hint", game, session, { status }).done;
   assert.match(status.textContent, /takes [1-9]\./);
-  await runEdit("hint", game, session, { status, selection: { getSelection: () => ({ row: 1, col: 2 }), select() {} } }).done;
+  await runEdit("hint", game, session, { status, selection: { getSelection: () => ({ row: 1, col: 2 }), navigateTo() {} } }).done;
   assert.match(status.textContent, /^C2 takes [1-9]\./);
 }
 
@@ -157,7 +157,7 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
     makeBtn(),
     game,
     asFake(makeMockBoard()),
-    asFake({ getSelection: () => ({ row: 2, col: 3 }), select() {} }),
+    asFake({ getSelection: () => ({ row: 2, col: 3 }), navigateTo() {} }),
     asFake(session),
     asFake(makeRenderElement()),
     asFake(root),
@@ -210,7 +210,7 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
       selected = null;
       return Promise.resolve();
     },
-    select() {},
+    navigateTo() {},
   };
 
   menu.wireEditMenu(
@@ -317,7 +317,7 @@ assert.equal(menu.anyMenuOpen(asFake({ querySelectorAll: () => [] })), false);
     doc: asFake({
       createElement() {
         return {
-          select() {},
+          navigateTo() {},
           style: {},
           setAttribute() {},
         };
@@ -362,7 +362,7 @@ assert.equal(menu.anyMenuOpen(asFake({ querySelectorAll: () => [] })), false);
     makeBtn(),
     game,
     asFake(makeMockBoard()),
-    asFake({ getSelection: () => null, deselect() {}, select() {} }),
+    asFake({ getSelection: () => null, deselect() {}, navigateTo() {} }),
     asFake(session),
     asFake(makeRenderElement()),
     asFake({ querySelectorAll: () => [], addEventListener() {} }),
@@ -485,7 +485,7 @@ const clipboardWith = (text) => ({ readText: async () => text });
     makeBtn(),
     game,
     asFake(makeMockBoard()),
-    asFake({ getSelection: () => null, deselect() {}, select() {} }),
+    asFake({ getSelection: () => null, deselect() {}, navigateTo() {} }),
     asFake(session),
     asFake(makeRenderElement()),
     asFake(root),

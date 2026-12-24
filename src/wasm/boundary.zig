@@ -192,11 +192,6 @@ pub fn parseAction(json_text: []const u8) !command.Command {
         const c = col orelse return error.MissingField;
         return .{ .clear = .{ .row = r, .col = c } };
     }
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "select")) {
-        const r = row orelse return error.MissingField;
-        const c = col orelse return error.MissingField;
-        return .{ .select = .{ .row = r, .col = c } };
-    }
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "deselect")) return .{ .deselect = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "hilight_digit")) {
         const r = row orelse return error.MissingField;
@@ -902,14 +897,6 @@ pub fn writeCurrentTargetJson(out: OutBuffer, target: ?SaveHandle) !void {
     JsonWriter.init(&mutable, &jw);
     try std.json.Stringify.value(target, .{}, &jw.writer);
     try std.Io.Writer.flush(&jw.writer);
-}
-
-test "parseAction select carries its cell; deselect has none" {
-    const sel = try parseAction("{\"action\":\"select\",\"row\":4,\"col\":7}");
-    try std.testing.expectEqual(@as(u4, 4), sel.select.row);
-    try std.testing.expectEqual(@as(u4, 7), sel.select.col);
-    try std.testing.expectError(error.MissingField, parseAction("{\"action\":\"select\",\"row\":4}"));
-    try std.testing.expect(try parseAction("{\"action\":\"deselect\"}") == .deselect);
 }
 
 test "parseAction fill maps row col digit" {

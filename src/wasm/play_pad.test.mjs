@@ -90,7 +90,7 @@ function makePadControls() {
   /** @type {any} */
   const createElement = () => ({ dataset: {}, setAttribute() {}, appendChild() {}, classList: { add() {}, remove() {}, contains: () => false } });
   /** @type {any} */
-  const selection = { getSelection: () => null, select() {}, deselect() {} };
+  const selection = { getSelection: () => null, navigateTo() {}, deselect() {} };
   /** @type {any} */
   const menuControls = { undo: makeBtn(), redo: makeBtn(), hint: makeBtn(), viewRegion: makeBtn(), viewMarks: makeBtn() };
   const pad = makePadControls();
@@ -165,7 +165,7 @@ function makePadControls() {
   await settleFlow();
   assert.equal(session.state.is_pencil, true);
   assert.equal(pad.pencil.attrs["aria-pressed"], "true");
-  const marked = board.handlePlayKey(game, boardEl, asFake({ getSelection: () => markCell, select() {} }), "3", createElement, "", { steps });
+  const marked = board.handlePlayKey(game, boardEl, asFake({ getSelection: () => markCell, navigateTo() {} }), "3", createElement, "", { steps });
   await marked.done;
   assert.equal(cellAt(markCell).value, 0, "a digit in Pencil does not fill");
   assert.deepEqual(board.markDigits(cellAt(markCell).marks), [3]);

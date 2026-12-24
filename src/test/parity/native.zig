@@ -107,7 +107,7 @@ const Step = struct {
     toggle_pencil_mode: ?bool = null,
     toggle_show_marks: ?bool = null,
     toggle_auto_pencil: ?bool = null,
-    select: ?CellAt = null,
+    navigate_to: ?CellAt = null,
     deselect: ?bool = null,
     hilight: ?CellAt = null,
     press: ?CellAt = null,
@@ -612,7 +612,7 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.new) |name| return .{ .new = .{ .difficulty = std.meta.stringToEnum(config.Difficulty, name) orelse return error.UnknownDifficulty } };
     if (step.@"export" != null) return .{ .@"export" = .{ .path = null } };
     if (step.toggle_pencil_mode != null) return .{ .toggle_pencil_mode = {} };
-    if (step.select) |at| return .{ .select = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
+    if (step.navigate_to) |at| return .{ .navigate = cellTarget(at) };
     if (step.deselect != null) return .{ .deselect = {} };
     if (step.hilight) |at| return .{ .hilight_digit = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
     if (step.press) |at| return .{ .press = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
@@ -625,6 +625,12 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.paste_fails != null) return .{ .paste = .{ .line = null } };
     if (step.copy_fails != null) return .{ .copy = {} };
     return error.UnknownScenarioStep;
+}
+
+/// A navigate step's target cell, as core's type.
+fn cellTarget(at: CellAt) command.NavigateData {
+    const cell_data: command.SelectData = .{ .row = @intCast(at.row), .col = @intCast(at.col) };
+    return .{ .cell = cell_data };
 }
 
 /// The move a navigate step names, as core's types.

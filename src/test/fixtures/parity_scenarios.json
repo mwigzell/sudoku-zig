@@ -469,7 +469,7 @@
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
       "steps": [
-        {"select": {"row": 0, "col": 0}},
+        {"navigate_to": {"row": 0, "col": 0}},
         {"deselect": true}
       ],
       "expect": {
@@ -484,7 +484,7 @@
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"toggle_region": true},
-        {"select": {"row": 4, "col": 4}},
+        {"navigate_to": {"row": 4, "col": 4}},
         {"fill": {"row": 0, "col": 0, "digit": 4}}
       ],
       "expect": {
@@ -497,7 +497,7 @@
       "summary": "In Pencil mode a digit selects the cell it marks.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
-        {"select": {"row": 0, "col": 0}},
+        {"navigate_to": {"row": 0, "col": 0}},
         {"toggle_pencil_mode": true},
         {"fill": {"row": 4, "col": 5, "digit": 2}}
       ],
@@ -512,9 +512,9 @@
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"fill": {"row": 0, "col": 0, "digit": 4}},
-        {"select": {"row": 8, "col": 8}},
+        {"navigate_to": {"row": 8, "col": 8}},
         {"undo": true},
-        {"select": {"row": 8, "col": 8}},
+        {"navigate_to": {"row": 8, "col": 8}},
         {"redo": true}
       ],
       "expect": {
@@ -529,7 +529,7 @@
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"toggle_region": true},
-        {"select": {"row": 4, "col": 4}},
+        {"navigate_to": {"row": 4, "col": 4}},
         {"hint": true}
       ],
       "expect": {
@@ -542,7 +542,7 @@
       "summary": "Solve and the Undo of a Solve leave the selected cell selected.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
-        {"select": {"row": 4, "col": 4}},
+        {"navigate_to": {"row": 4, "col": 4}},
         {"solve": true},
         {"undo": true}
       ],
@@ -556,7 +556,7 @@
       "summary": "A move refused on a given shows core's error and leaves the selection where it was.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
-        {"select": {"row": 4, "col": 4}},
+        {"navigate_to": {"row": 4, "col": 4}},
         {"fill": {"row": 0, "col": 2, "digit": 1}}
       ],
       "expect": {
@@ -1224,7 +1224,7 @@
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"hilight": {"row": 0, "col": 2}},
-        {"select": {"row": 4, "col": 4}},
+        {"navigate_to": {"row": 4, "col": 4}},
         {"hilight": {"row": 0, "col": 2}},
         {"press_away": true}
       ],

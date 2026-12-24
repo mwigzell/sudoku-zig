@@ -160,7 +160,7 @@ fn playedEngine(cfg: config.Config) !game_engine.GameEngine {
     _ = engine.exec(.{ .fill = .{ .row = EMPTY.row, .col = EMPTY.col, .digit = .five } });
     _ = mark_helper.toggleMark(&engine, 1, 1, .seven);
     // The mark command selects B2; a later command leaves the selection where it is.
-    _ = engine.exec(.{ .select = .{ .row = 8, .col = 8 } });
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 8, .col = 8 } } });
     return engine;
 }
 

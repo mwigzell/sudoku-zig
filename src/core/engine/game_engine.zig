@@ -484,18 +484,11 @@ pub const GameEngine = struct {
         const was_solved = self.state.board.isSolved();
         self.expireHilight(cmd);
         var result: Event = switch (cmd) {
-            .fill => |f| blk: {
-                // Pencil toggles a mark in the manual game only; Auto Pencil keeps a digit a fill.
-                if (self.isPencil() and !self.auto_pencil and f.digit != .zero) {
-                    break :blk pencil_command.execute(self, f);
-                }
-                break :blk fill_command.execute(self, f);
-            },
+            .fill => |f| self.fillOrMark(f),
             .toggle_pencil_mode => pencil_command.toggleMode(self),
             .hilight_digit => |h| hilight_command.execute(self, h),
             .press => |p| hilight_command.press(self, p),
             .navigate => |n| navigate_command.execute(self, n),
-            .select => |s| self.selectionEvent(.{ .row = s.row, .col = s.col }),
             .deselect => self.selectionEvent(null),
             .clear => |c| clear_command.execute(self, c),
             .quit => quit_command.execute(self),
@@ -561,6 +554,15 @@ pub const GameEngine = struct {
             _ = fill_command.clearMarks(&self.state.board, row, col, value);
         }
         return null;
+    }
+
+    /// A digit fills the cell, or toggles a mark when Pencil is on. Pencil toggles a mark in the
+    /// manual game only; Auto Pencil keeps a digit a fill.
+    fn fillOrMark(self: *@This(), f: command.FillData) Event {
+        if (self.isPencil() and !self.auto_pencil and f.digit != .zero) {
+            return pencil_command.execute(self, f);
+        }
+        return fill_command.execute(self, f);
     }
 
     /// Fill every empty cell from one solver pass. One history step, not N fills.
@@ -988,7 +990,7 @@ test "select sets the selection and says so; deselect drops it and leaves the st
     _ = execTest(&engine, .{ .hint = .{} });
     const status = engine.durableStatus().?;
 
-    const selected = execTest(&engine, .{ .select = .{ .row = 4, .col = 7 } });
+    const selected = execTest(&engine, .{ .navigate = .{ .cell = .{ .row = 4, .col = 7 } } });
     try expectSelected(&engine, 4, 7);
     var buf: [64]u8 = undefined;
     const expected = try std.fmt.bufPrint(&buf, SELECTED_FMT, .{"H5"});
@@ -2000,13 +2002,13 @@ test "a saved selection and Pencil do not leak onto a New, Import or Paste board
     try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
     try std.testing.expect(!engine.isPencil());
 
-    _ = try expectOk(execTest(&engine, .{ .select = .{ .row = 1, .col = 1 } }));
+    _ = try expectOk(execTest(&engine, .{ .navigate = .{ .cell = .{ .row = 1, .col = 1 } } }));
     _ = try expectOk(execTest(&engine, .{ .toggle_pencil_mode = {} }));
     _ = try expectOk(engine.fromPuzzle(puzzle_gen.PuzzleGen.easy()));
     try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
     try std.testing.expect(!engine.isPencil());
 
-    _ = try expectOk(execTest(&engine, .{ .select = .{ .row = 2, .col = 2 } }));
+    _ = try expectOk(execTest(&engine, .{ .navigate = .{ .cell = .{ .row = 2, .col = 2 } } }));
     _ = try expectOk(execTest(&engine, .{ .toggle_pencil_mode = {} }));
     _ = try expectOk(engine.pasteFromLine(puzzle_gen.PuzzleGen.easy()));
     try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
@@ -2103,7 +2105,7 @@ test "a hint survives a deselect, a select replaces it, and a new game replaces 
     const deselected = execTest(&engine, .{ .deselect = {} });
     try std.testing.expectEqualStrings(hint_text, deselected.ok.status.text.?);
     // Selecting says which cell, which is news.
-    const selected = execTest(&engine, .{ .select = .{ .row = 4, .col = 4 } });
+    const selected = execTest(&engine, .{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });
     try std.testing.expect(!std.mem.eql(u8, hint_text, selected.ok.status.text.?));
 
     const started = engine.newFromOneLinePuzzle(puzzle_gen.PuzzleGen.hard());

@@ -60,7 +60,7 @@ fn expectSelected(engine: *const game_engine.GameEngine, row: u4, col: u4) !void
 test "down from a selected cell selects the cell below" {
     var engine = try testEngine();
     defer engine.deinit();
-    _ = engine.exec(.{ .select = .{ .row = 4, .col = 4 } });
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });
     _ = go(&engine, .down, .cell);
     try expectSelected(&engine, 5, 4);
 }
@@ -68,7 +68,7 @@ test "down from a selected cell selects the cell below" {
 test "each direction moves one cell" {
     var engine = try testEngine();
     defer engine.deinit();
-    _ = engine.exec(.{ .select = .{ .row = 4, .col = 4 } });
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });
     _ = go(&engine, .up, .cell);
     try expectSelected(&engine, 3, 4);
     _ = go(&engine, .left, .cell);
@@ -80,10 +80,10 @@ test "each direction moves one cell" {
 test "a move at the edge stays on the edge and still says the cell" {
     var engine = try testEngine();
     defer engine.deinit();
-    _ = engine.exec(.{ .select = .{ .row = 0, .col = 8 } });
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 0, .col = 8 } } });
     const result = go(&engine, .up, .cell);
     try expectSelected(&engine, 0, 8);
-    const said = engine.exec(.{ .select = .{ .row = 0, .col = 8 } });
+    const said = engine.exec(.{ .navigate = .{ .cell = .{ .row = 0, .col = 8 } } });
     try std.testing.expectEqualStrings(said.ok.status.text.?, result.ok.status.text.?);
     _ = go(&engine, .right, .cell);
     try expectSelected(&engine, 0, 8);
@@ -121,7 +121,7 @@ test "navigate clears a lit hilight and selects" {
 test "a box move keeps the position in the neighbouring box and stays at the edge" {
     var engine = try testEngine();
     defer engine.deinit();
-    _ = engine.exec(.{ .select = .{ .row = 1, .col = 1 } });
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 1, .col = 1 } } });
     _ = go(&engine, .right, .box);
     try expectSelected(&engine, 1, 4);
     _ = go(&engine, .down, .box);

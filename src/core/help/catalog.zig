@@ -162,7 +162,7 @@ fn helpTerm(tag: command.CommandTag) ?[]const u8 {
         .save_as => "**Save As**",
         .solve_for_me => "**Solve**",
         .quit => null,
-        .set_config, .save_guard, .select, .deselect, .press, .navigate => null,
+        .set_config, .save_guard, .deselect, .press, .navigate => null,
     };
 }
 

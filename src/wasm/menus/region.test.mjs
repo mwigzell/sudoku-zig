@@ -62,7 +62,7 @@ function makePlayGrid() {
 {
   const board = makePlayGrid();
   const game = await loadGame();
-  assert.equal(game.exec({ action: "select", row: 1, col: 1 }).ok, true);
+  assert.equal(game.exec({ action: "navigate", row: 1, col: 1 }).ok, true);
   const session = { config: game.getConfig(), legend: game.getLegend(), state: game.getState() };
   const controls = {
     viewRegion: {

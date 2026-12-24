@@ -118,7 +118,7 @@ pub fn commandTraits(tag: command.CommandTag) CommandTraits {
         .bookmark, .rewind => .{ .triggers_autosave = true },
         // The saved game holds the selected cell and the pencil flag, so changing them is written
         // at once: nothing is left for a closing app to flush.
-        .select, .deselect, .press, .navigate, .toggle_pencil_mode => .{ .triggers_autosave = true },
+        .deselect, .press, .navigate, .toggle_pencil_mode => .{ .triggers_autosave = true },
         // A load writes nothing: the loaded bytes are the game; autosave runs after the player's next change.
         .open, .import, .paste => .{ .discards_game = true },
         .new, .quit, .save_guard => .{ .discards_game = true },
@@ -214,7 +214,7 @@ test "game-changing commands trigger autosave; saves and settings do not" {
 }
 
 test "selecting a cell and the pencil flag trigger autosave: the saved game holds both" {
-    for ([_]command.CommandTag{ .select, .deselect, .press, .navigate, .toggle_pencil_mode }) |tag| {
+    for ([_]command.CommandTag{ .deselect, .press, .navigate, .toggle_pencil_mode }) |tag| {
         try std.testing.expect(commandTraits(tag).triggers_autosave);
     }
 }
