@@ -73,3 +73,10 @@ for (const name of ["Settings", "About", "New-difficulty", "prompt with dismiss"
   root.listener({ target: tapTarget("[data-row][data-col]") });
   assert.equal(root.outside, 0, "a tap inside a dialog box or on a board cell is not an outside tap");
 }
+
+{
+  const root = wire();
+  const control = { matches: () => false, closest: (selector) => (selector.includes("button") ? {} : null) };
+  root.listener({ target: control });
+  assert.equal(root.outside, 0, "a tap on a control (pad button, menu item) is not an outside tap");
+}

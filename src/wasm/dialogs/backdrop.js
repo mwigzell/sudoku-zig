@@ -8,10 +8,13 @@ const OPEN_MODAL = '[aria-modal="true"]:not([hidden])';
 const BACK_BUTTON = "[data-back]";
 /** A board cell; a tap on one is a navigate to that cell, sent by the board. */
 const BOARD_CELL = "[data-row][data-col]";
+/** A control (pad button, menu item): its own handler runs the command, so the tap is not on empty space. */
+const CONTROL = 'button, a, input, select, [role="menu"], [role="menubar"]';
 
 /**
  * Wire the single outside-tap listener. A modal with no `data-back` button, or a disabled one, stays open.
- * A tap inside a dialog box or on a board cell does nothing here; any other tap, the modal backdrop included,
+ * A tap inside a dialog box, on a board cell or on a control does nothing here; any other tap on empty space,
+ * the modal backdrop included,
  * calls `onOutsideTap`.
  * @param {Document} root
  * @param {() => void} [onOutsideTap]
@@ -26,7 +29,8 @@ export function wireBackdrop(root, onOutsideTap = () => {}) {
       onOutsideTap();
       return;
     }
-    if (target.closest?.(OPEN_MODAL) || target.closest?.(BOARD_CELL)) return;
+    const inBox = target.closest?.(OPEN_MODAL) || target.closest?.(BOARD_CELL);
+    if (inBox || target.closest?.(CONTROL)) return;
     onOutsideTap();
   });
 }
