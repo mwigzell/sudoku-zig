@@ -94,6 +94,9 @@ const LoadStatusMode = enum {
 
 pub const GameEngine = struct {
     state: state_mod.State,
+    /// The Help entry for the command the player last used (Pencil, Hint, Save, ...); Help lists it first.
+    /// Not saved: a new session starts with none.
+    help_subject: ?[]const u8 = null,
     pending_status: event.EventMsg = .{},
     /// The player's Show Pencil Marks, given by whoever holds Config (`useConfig`).
     show_marks: bool = false,
@@ -434,6 +437,14 @@ pub const GameEngine = struct {
     /// clears it.
     pub fn expireHilight(self: *@This(), cmd: command.Command) void {
         if (cmd != .hilight_digit and cmd != .navigate and cmd != .help and cmd != .game_info) self.state.board.clearHilight();
+    }
+
+    /// Remember the Help entry of `cmd`, so Help opens on what the player last used. Help and Game Info
+    /// leave it as it was; a command with no entry of its own does too.
+    pub fn noteHelpSubject(self: *@This(), cmd: command.Command) void {
+        if (cmd == .help or cmd == .game_info) return;
+        const entry = command.helpEntryId(std.meta.activeTag(cmd)) orelse return;
+        self.help_subject = entry;
     }
 
     /// Whether the command just run changed the game; false after an `unchanged()` result.

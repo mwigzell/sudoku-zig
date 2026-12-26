@@ -638,8 +638,7 @@ async function runStep(run, world, ui, step) {
     world.copyFails = step.copy_fails === true;
     return menu.handleCopyPuzzle(game, session, steps);
   }
-  if (step.help) return helpViewerMod.runHelp(game, steps, null);
-  if (step.help_focus) return helpViewerMod.runHelp(game, steps, step.help_focus);
+  if (step.help) return helpViewerMod.runHelp(game, steps);
   if (step.game_info) return controls.gameInfo.click();
   if (step.open) {
     world.files.set(step.open.name, await savedGame(step.open));
@@ -784,6 +783,10 @@ function checkExpect(expect, events, world, run, final) {
     assert.equal(final.marks[fm.row * 9 + fm.col], fm.marks, `final marks ${fm.row},${fm.col}`);
   }
   const selected = run.session.state.selected ?? null;
+  if (expect.help_focus) {
+    const helpEvents = events.filter((e) => e.step === "show_help");
+    assert.equal(helpEvents.at(-1)?.text, expect.help_focus, "help focus");
+  }
   if (expect.selected) assert.deepEqual(selected, expect.selected, "selected cell");
   if (expect.nothing_selected) assert.equal(selected, null, "nothing selected");
   if (expect.is_pencil !== undefined) assert.equal(run.session.state.is_pencil, expect.is_pencil, "pencil mode");

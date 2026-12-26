@@ -166,14 +166,8 @@ export function wireSudokuApp({
   };
   syncPad();
 
-  // Menu → Help and F1 send core the Help command; core's `show_help` step opens this viewer. The control last
-  // focused names its Help entry (`data-help`), which the command carries.
-  /** @type {string | null} */
-  let lastFocusedHelp = null;
-  root.addEventListener("focusin", (event) => {
-    const id = /** @type {Element | null} */ (event.target)?.getAttribute?.(faces.HELP_ATTR);
-    if (id) lastFocusedHelp = id;
-  });
+  // Menu → Help and F1 send core the Help command; core's `show_help` step opens this viewer, listing first
+  // the entry core names for what the player last used.
   const viewer = helpViewer.wireHelpViewer({
     game,
     view: helpViewerFromDom(root),
@@ -182,7 +176,7 @@ export function wireSudokuApp({
     closeMenus: () => menuBar.closeAll?.(),
     doc: root,
     rootLabel: faces.commandFace(session.commandTable, "help")?.label,
-    onRoot: () => helpViewer.runHelp(game, steps, lastFocusedHelp),
+    onRoot: () => helpViewer.runHelp(game, steps),
   });
   const steps = platformSteps(game, session, {
     win,

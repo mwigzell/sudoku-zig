@@ -80,15 +80,13 @@ export function insertSectionRows(panel, before, sections, onOpen, doc) {
 }
 
 /**
- * Run the Help command: core opens the viewer through its `show_help` step, naming the entry of the control
- * the player last used when there is one.
+ * Run the Help command: core opens the viewer through its `show_help` step, naming the entry for what the
+ * player last used when there is one.
  * @param {import("../types").GameApi} game
  * @param {import("../types").FlowHandlers} steps
- * @param {string | null} focus the Help entry id of the control last used, or null
  */
-export function runHelp(game, steps, focus) {
-  const action = focus ? { action: /** @type {const} */ ("help"), focus } : { action: /** @type {const} */ ("help") };
-  return stepRunner.runCommand(game, action, steps);
+export function runHelp(game, steps) {
+  return stepRunner.runCommand(game, { action: /** @type {const} */ ("help") }, steps);
 }
 
 /**

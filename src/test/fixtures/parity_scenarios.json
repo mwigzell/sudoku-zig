@@ -804,13 +804,13 @@
       "expect": {"questions": 0, "written": [], "probes": []}
     },
     {
-      "name": "help_with_a_focus_carries_its_entry_id",
-      "summary": "Help opened for a control asks the viewer to list that control's entry first; the entry id travels in core's show_help step and nothing is written.",
+      "name": "help_opens_on_the_last_command_used",
+      "summary": "After the player used Pencil, Help lists Pencil's entry first: core names it, no front end does.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
-      "steps": [{"help_focus": "pencil"}],
-      "expect": {"questions": 0, "written": [], "probes": []}
+      "steps": [{"toggle_pencil_mode": true}, {"help": true}],
+      "expect": {"questions": 0, "help_focus": "pencil"}
     },
     {
       "name": "help_with_unsaved_changes_asks_nothing",

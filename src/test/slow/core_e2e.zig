@@ -12,6 +12,7 @@ const config_table = @import("../../core/config_table.zig");
 const game_engine = @import("../../core/engine/game_engine.zig");
 const hint_command = @import("../../core/engine/hint.zig");
 const game_info = @import("../../core/game_info.zig");
+const help_catalog = @import("../../core/help/catalog.zig");
 const event = @import("../../core/event.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const frame_mod = @import("../../core/frame.zig");
@@ -1388,4 +1389,25 @@ test "core_e2e: given_an_unsaved_game_when_quit_and_the_save_fails_then_the_ques
     // Save fails, the error is acknowledged, and the question comes back; Don't save then ends it.
     const asked = try quitDirtyGame(missing_dir, null, &.{ SAVE, ACK_ERROR, DONT_SAVE });
     try std.testing.expectEqual(@as(usize, 2), asked);
+}
+
+test "core_e2e: given_pencil_used_when_help_opened_then_the_contents_list_pencil_first" {
+    const cfg = config.Config.default();
+    // `pencil` is the last command used; Help is opened from the menu and backed out of.
+    const responses = [_][]const u8{ "pencil", "m", menuPick(.help, ""), "", "quit" };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku_instance = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku_instance.deinit();
+    try sudoku_instance.showGame();
+    while (true) if (try sudoku_instance.turn()) break;
+
+    const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
+    const entry = help_catalog.findEntry(.ascii, "pencil") orelse return error.TestFailed;
+    var want_buf: [64]u8 = undefined;
+    const want = try std.fmt.bufPrint(&want_buf, "Help:\n  1) {s}\n", .{entry.title});
+    try std.testing.expect(std.mem.indexOf(u8, contents, want) != null);
 }

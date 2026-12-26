@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import * as helpViewer from "./help_viewer.js";
+import * as stepRunner from "../flows/step_runner.js";
 import { asFake, loadGame, startNewGame } from "../test_support.mjs";
 
 const CONTENTS = {
@@ -251,7 +252,7 @@ const game = {
   assert.equal(asked.at(-1), null);
 }
 
-// ── runHelp: core's Help command ends in its show_help step carrying the named entry, then shows the board ──
+// ── runHelp: core's Help command ends in its show_help step carrying the entry for the last command used ──
 {
   const real = await loadGame();
   startNewGame(real);
@@ -261,9 +262,11 @@ const game = {
     showGame: () => {},
     persistConfig: () => ({ ok: true }),
   };
-  await helpViewer.runHelp(real, asFake(handlers), null);
-  await helpViewer.runHelp(real, asFake(handlers), "pencil");
-  assert.deepEqual(opened, [null, "pencil"]);
+  await helpViewer.runHelp(real, asFake(handlers));
+  await stepRunner.runCommand(real, { action: "toggle_pencil_mode" }, asFake(handlers));
+  await helpViewer.runHelp(real, asFake(handlers));
+  // The new game was the last command used, then Pencil.
+  assert.deepEqual(opened, ["menu_file", "pencil"]);
 }
 
 console.log("help_viewer.test.mjs OK");

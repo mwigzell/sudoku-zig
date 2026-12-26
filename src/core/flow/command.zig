@@ -130,6 +130,7 @@ pub const CommandFlow = struct {
             .start => {
                 if (input != .start) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
                 self.engine.expireHilight(self.cmd);
+                self.engine.noteHelpSubject(self.cmd);
                 if (!command.facts(self.cmd).discards_game) return self.gather();
                 return self.startGuard();
             },
@@ -287,9 +288,9 @@ pub const CommandFlow = struct {
             .copy => return self.startWrite(.{ .@"export" = ExportFlow.toClipboard() }),
             .set_config => |change| return self.setConfig(change),
             // Help and Game Info: the viewer opens, then the board shows again.
-            .help => |data| {
+            .help => {
                 self.phase = .viewing;
-                return .{ .show_help = data.focus };
+                return .{ .show_help = self.engine.help_subject };
             },
             .game_info => return self.gameInfo(),
             // Quit has nothing to draw or write: the guard's verdict was its whole flow, and the shell ends the loop.
@@ -591,7 +592,7 @@ test "Help leaves a lit hilight lit when the board shows again" {
     try testing.expect(lit.next(.start).show_game.hilighted);
     try testing.expect(lit.next(.ack) == .done);
 
-    var help = CommandFlow.init(&engine, &session, &cfg, .{ .help = .{ .focus = null } });
+    var help = CommandFlow.init(&engine, &session, &cfg, .{ .help = {} });
     try testing.expect(help.next(.start) == .show_help);
     const shown = help.next(.ack).show_game;
     try testing.expect(shown.frame.isHilighted(placed.row, placed.col));

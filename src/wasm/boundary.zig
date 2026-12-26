@@ -117,19 +117,12 @@ const JsonAction = struct {
     unit: ?[]const u8 = null,
     /// `open`: the file the host already holds (a file another app handed over); absent when core asks the player.
     path: ?[]const u8 = null,
-    /// `help`: the Help entry id of the control the player last used, when there is one.
-    focus: ?[]const u8 = null,
 };
 
 /// Longest file reference an `open` action may carry (a content URI).
 const OPEN_PATH_CAP = 1024;
 // An `open` path is read by the command flow after `parseAction` frees its JSON, so its text is kept here.
 var open_path_buf: [OPEN_PATH_CAP]u8 = undefined;
-
-/// Longest Help entry id a `help` action may carry.
-const HELP_FOCUS_CAP = 64;
-// A `help` focus is read by the command flow after `parseAction` frees its JSON, so its text is kept here.
-var help_focus_buf: [HELP_FOCUS_CAP]u8 = undefined;
 
 /// Longest field or choice name a `set_config` action may carry.
 const CHANGE_TEXT_CAP = 64;
@@ -232,10 +225,7 @@ pub fn parseAction(json_text: []const u8) !command.Command {
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "save")) return .{ .save = .{ .path = null } };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "save_as")) return .{ .save_as = .{ .path = null } };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "export")) return .{ .@"export" = .{ .path = null } };
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "help")) {
-        const focus = if (parsed.value.focus) |text| try keepText(&help_focus_buf, text) else null;
-        return .{ .help = .{ .focus = focus } };
-    }
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "help")) return .{ .help = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "game_info")) return .{ .game_info = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "hint")) {
         if ((row == null) != (col == null)) return error.MissingField;
@@ -607,7 +597,7 @@ var help_html: [HELP_HTML_CAP]u8 = undefined;
 const help_unknown_entry_json = "{\"ok\":false,\"error\":\"unknown_entry\"}";
 
 /// Help contents as JSON: `{"focus":null|{"id","title"},"sections":[{"id","title","entries":[{"id","title"}]}]}`.
-/// `focus` is the entry for the control the player named, which the contents list first; null when the
+/// `focus` is the entry for what the player last used, which the contents list first; null when the
 /// front end named none or the id is not an entry.
 fn writeHelpContentsJson(out: OutBuffer, front_end: FrontEnd, focus: ?[]const u8) !void {
     var mutable = out;

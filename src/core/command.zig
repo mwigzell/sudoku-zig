@@ -33,9 +33,6 @@ pub const NewData = struct { difficulty: ?config.Difficulty = null };
 pub const ImportData = struct { path: ?[]const u8 };
 pub const ExportData = struct { path: ?[]const u8 };
 pub const PasteData = struct { line: ?[]const u8 };
-/// Open Help. `focus` is the id of the Help entry for the control the player last used, when the front end has
-/// one; core puts that entry first in the contents. The terminal has no such control and sends null.
-pub const HelpData = struct { focus: ?[]const u8 = null };
 
 pub const CommandTag = enum {
     fill,
@@ -97,7 +94,7 @@ pub const Command = union(CommandTag) {
     toggle_pencil_mode: void,
     hilight_digit: SelectData,
     navigate: NavigateData,
-    help: HelpData,
+    help: void,
     game_info: void,
 };
 
@@ -337,6 +334,15 @@ pub fn facts(tag: CommandTag) Facts {
     for (MetaCommands) |entry|
         if (entry.tag == tag) return entry.facts;
     @panic("unreachable: unknown command tag");
+}
+
+/// The Help entry that explains command `tag`, or null when it has no face or its face names no entry.
+/// Core uses it to remember what the player last used, so every front end opens Help on the same entry.
+pub fn helpEntryId(tag: CommandTag) ?[]const u8 {
+    for (Commands ++ SessionCommands) |entry| {
+        if (entry.tag == tag) return entry.face.help;
+    }
+    return null;
 }
 
 /// The face of the command `tag`, from the comptime tables.

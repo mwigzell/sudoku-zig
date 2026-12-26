@@ -406,7 +406,7 @@ pub fn AsciiRenderer(StylerType: type) type {
                     try self.showAbout();
                     return try self.showMenu(cfg);
                 },
-                .help => return .{ .valid = .{ .help = .{} } },
+                .help => return .{ .valid = .{ .help = {} } },
                 .quit => return .{ .valid = _command.Command.quit },
                 .solve => {
                     if (!self.can_solve) return try self.showMenu(cfg);

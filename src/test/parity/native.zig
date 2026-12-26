@@ -95,7 +95,6 @@ const Step = struct {
     save_as: ?[]const u8 = null,
     copy: ?bool = null,
     help: ?bool = null,
-    help_focus: ?[]const u8 = null,
     game_info: ?bool = null,
     new: ?[]const u8 = null,
     @"export": ?bool = null,
@@ -146,6 +145,8 @@ const Expect = struct {
     final_marks: []const FinalMark = &.{},
     /// The cell drawn as selected after the steps.
     selected: ?CellAt = null,
+    /// The Help entry id the last `show_help` step carried; a literal golden, independent of the cross-arm diff.
+    help_focus: ?[]const u8 = null,
     /// Nothing is drawn as selected after the steps.
     nothing_selected: ?bool = null,
     /// The Pencil switch drawn after the steps.
@@ -317,6 +318,7 @@ const StepDescriber = struct {
 
     /// `show_help`: the entry id core asks the viewer to list first, when it names one.
     pub fn describeShowHelp(self: *StepDescriber, event: *TranscriptEvent, focus: ?[]const u8) Error!void {
+        self.recorder.last_help_focus = if (focus) |id| try self.recorder.text(id) else null;
         if (focus) |id| event.text = try self.recorder.text(id);
     }
 
@@ -384,6 +386,8 @@ const Recorder = struct {
     last_region: ?[]const usize = null,
     last_hilight: ?[]const usize = null,
     last_is_pencil: bool = false,
+    /// The entry id the last `show_help` step named, null when it named none.
+    last_help_focus: ?[]const u8 = null,
     recording: bool = true,
     /// What the player types when the shell asks for text: null cancels, as a `*_cancel` step does.
     text_reply: ?[]const u8 = null,
@@ -623,8 +627,7 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.save != null) return .{ .save = .{ .path = null } };
     if (step.save_as != null) return .{ .save_as = .{ .path = null } };
     if (step.copy != null) return .{ .copy = {} };
-    if (step.help != null) return .{ .help = .{} };
-    if (step.help_focus) |id| return .{ .help = .{ .focus = id } };
+    if (step.help != null) return .{ .help = {} };
     if (step.game_info != null) return .{ .game_info = {} };
     if (step.new) |name| return .{ .new = .{ .difficulty = std.meta.stringToEnum(config.Difficulty, name) orelse return error.UnknownDifficulty } };
     if (step.@"export" != null) return .{ .@"export" = .{ .path = null } };
@@ -950,6 +953,7 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
         const col: u4 = @intCast(fm.col);
         try std.testing.expectEqual(fm.marks, final.marks[@as(usize, row) * board.DIMENSION_SIZE + @as(usize, col)]);
     }
+    if (expect.help_focus) |want| try std.testing.expectEqualStrings(want, recorder.last_help_focus orelse return error.NoHelpFocus);
     if (expect.selected) |want| try std.testing.expectEqual(@as(?CellAt, want), recorder.last_selected);
     if (expect.nothing_selected != null) try std.testing.expectEqual(@as(?CellAt, null), recorder.last_selected);
     if (expect.is_pencil) |want| try std.testing.expectEqual(want, recorder.last_is_pencil);
