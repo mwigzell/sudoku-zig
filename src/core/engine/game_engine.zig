@@ -31,7 +31,6 @@ const quit_command = @import("quit.zig");
 const hint_command = @import("hint.zig");
 const pencil_command = @import("pencil.zig");
 const bookmark_command = @import("bookmark.zig");
-const hilight_command = @import("hilight.zig");
 const navigate_command = @import("navigate.zig");
 const solver = @import("../solver.zig");
 pub const MutationEntry = mutation_history.MutationEntry;
@@ -437,12 +436,12 @@ pub const GameEngine = struct {
         return self.finishOkEvent(self.state.board.asView(), false, null);
     }
 
-    /// A hilight lasts until the next command: any command but `hilight_digit`, `navigate`, `help` and `game_info` drops
+    /// A hilight lasts until the next command: any command but `navigate`, `help` and `game_info` drops
     /// it, on every front end; a navigate ends it itself, so it can tell whether it consumed it.
     /// The command flow calls this too, so a command that never reaches `exec` (settings) also
     /// clears it.
     pub fn expireHilight(self: *@This(), cmd: command.Command) void {
-        if (cmd != .hilight_digit and cmd != .navigate and cmd != .help and cmd != .game_info) self.state.board.clearHilight();
+        if (cmd != .navigate and cmd != .help and cmd != .game_info) self.state.board.clearHilight();
     }
 
     /// Remember the Help entry of `cmd`, so Help opens on what the player last used. Help and Game Info
@@ -517,7 +516,6 @@ pub const GameEngine = struct {
         var result: Event = switch (cmd) {
             .fill => |f| self.fillOrMark(f),
             .toggle_pencil_mode => pencil_command.toggleMode(self),
-            .hilight_digit => |h| hilight_command.execute(self, h),
             .navigate => |n| navigate_command.execute(self, n),
             .clear => |c| clear_command.execute(self, c),
             .quit => quit_command.execute(self),

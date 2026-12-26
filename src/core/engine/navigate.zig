@@ -154,10 +154,15 @@ test "navigate to a cell says what select says" {
     try std.testing.expectEqualStrings(expected, navigated.ok.status.text.?);
 }
 
+/// Light A1's digit directly on the board, without selecting: the state a lit hilight starts from.
+fn lightA1(engine: *game_engine.GameEngine) void {
+    _ = engine.state.board.hilightDigit(engine.eventBoard().get(0, 0));
+}
+
 test "navigate clears a lit hilight and selects" {
     var engine = try testEngine();
     defer engine.deinit();
-    _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
+    lightA1(&engine);
     try std.testing.expect(engine.state.board.hilight_bits != 0);
     _ = go(&engine, .down, .cell);
     try std.testing.expect(engine.state.board.hilight_bits == 0);
@@ -171,7 +176,7 @@ fn lit(engine: *const game_engine.GameEngine) bool {
 fn litEngineSelecting(row: u4, col: u4) !game_engine.GameEngine {
     var engine = try testEngine();
     _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = row, .col = col } } });
-    _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
+    lightA1(&engine);
     return engine;
 }
 
@@ -322,7 +327,7 @@ test "ending a hilight by none says which digit was dismissed; by a cell, the ce
     // C1 is empty: nothing new lights, so the status has no hilight sentence.
     const result = engine.exec(.{ .navigate = .{ .cell = .{ .row = 0, .col = 2 } } });
     try std.testing.expectEqualStrings(with_cell, result.ok.status.text.?);
-    _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
+    lightA1(&engine);
     const bare = engine.exec(.{ .navigate = .none });
     try std.testing.expectEqualStrings(expected, bare.ok.status.text.?);
 }
@@ -349,4 +354,27 @@ test "ending a hilight by a move says the digit and the cell moved to" {
     const expected = try std.fmt.bufPrint(&buf, game_engine.DISMISSED_SELECTED_FMT, .{ @backingInt(digit), "E6" });
     const result = go(&engine, .down, .cell);
     try std.testing.expectEqualStrings(expected, result.ok.status.text.?);
+}
+
+test "a puzzle replacement and a load clear the hilight" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    lightA1(&engine);
+    try engine.applyOneLinePuzzle(puzzle_gen.PuzzleGen.default(), .generated);
+    try std.testing.expect(!lit(&engine));
+
+    lightA1(&engine);
+    const saved = try engine.toSaveFormat(std.testing.allocator);
+    defer std.testing.allocator.free(saved);
+    try engine.fromSaveFormat(saved);
+    try std.testing.expect(!lit(&engine));
+}
+
+test "the next command of any kind but a navigate clears the hilight" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    lightA1(&engine);
+    try std.testing.expect(lit(&engine));
+    _ = engine.exec(.{ .fill = .{ .row = 0, .col = 2, .digit = .five } });
+    try std.testing.expect(!lit(&engine));
 }

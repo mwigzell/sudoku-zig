@@ -1196,11 +1196,11 @@ test "core_e2e: given_a_move_when_bookmarked_then_bookmark_is_set" {
     try std.testing.expectEqual(@as(?u16, 1), sudoku.engine.state.bookmark);
 }
 
-test "core_e2e: given_a_placed_digit_when_typed_digit_then_it_hilights_until_the_next_command" {
+test "core_e2e: given_a_digit_cell_when_navigated_to_then_it_hilights_until_the_next_command" {
     const cfg = config.Config.default();
 
-    // fill A3 7 → digit A3 hilights 7 → quit; typing the next command drops it.
-    const responses = [_][]const u8{ "fill A3 7", "digit A3", "quit" };
+    // fill A3 7, n e5, n a3 selects A3 and hilights 7 → quit; typing the next command drops it.
+    const responses = [_][]const u8{ "fill A3 7", "n e5", "n a3", "quit" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -1210,6 +1210,7 @@ test "core_e2e: given_a_placed_digit_when_typed_digit_then_it_hilights_until_the
     defer sudoku.deinit();
 
     try sudoku.showGame();
+    _ = try sudoku.turn();
     _ = try sudoku.turn();
     _ = try sudoku.turn();
     try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
@@ -1222,8 +1223,8 @@ test "core_e2e: given_typed_navigate_to_a_given_when_run_then_it_selects_and_hil
 
     // fill A3 7 puts a digit there; n e5 moves the selection to an empty cell. Then n a3 selects and lights
     // A3's digit, n a3 ends the hilight and deselects, n a3 selects and lights again, bare n ends the hilight
-    // and keeps the selection, n a3 deselects and lights, bare digit ends it.
-    const responses = [_][]const u8{ "fill A3 7", "n e5", "n a3", "n a3", "n a3", "n", "n a3", "digit", "quit" };
+    // and keeps the selection, n a3 deselects and lights, bare n ends it.
+    const responses = [_][]const u8{ "fill A3 7", "n e5", "n a3", "n a3", "n a3", "n", "n a3", "n", "quit" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -1285,8 +1286,8 @@ test "core_e2e: given_a_lit_hilight_when_n_other_cell_typed_then_it_ends_and_tha
 test "core_e2e: given_bare_n_when_run_then_it_ends_a_hilight_and_otherwise_does_nothing" {
     const cfg = config.Config.default();
 
-    // fill A3 7, n e5 selects, bare n does nothing, digit A3 lights, bare n ends it, selection stays.
-    const responses = [_][]const u8{ "fill A3 7", "n e5", "n", "digit A3", "n", "quit" };
+    // fill A3 7, n e5 selects, bare n does nothing, n a3 selects A3 and lights, bare n ends it, selection stays.
+    const responses = [_][]const u8{ "fill A3 7", "n e5", "n", "n a3", "n", "quit" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -1296,6 +1297,7 @@ test "core_e2e: given_bare_n_when_run_then_it_ends_a_hilight_and_otherwise_does_
     defer sudoku.deinit();
 
     const e5: ?event.CellCoord = .{ .row = 4, .col = 4 };
+    const a3: ?event.CellCoord = .{ .row = 2, .col = 0 };
     try sudoku.showGame();
     _ = try sudoku.turn();
     _ = try sudoku.turn();
@@ -1305,7 +1307,7 @@ test "core_e2e: given_bare_n_when_run_then_it_ends_a_hilight_and_otherwise_does_
     try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
     _ = try sudoku.turn();
     try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
-    try std.testing.expectEqual(e5, sudoku.engine.selected());
+    try std.testing.expectEqual(a3, sudoku.engine.selected());
 }
 
 test "core_e2e: given_a_bookmark_when_rewound_then_board_returns" {

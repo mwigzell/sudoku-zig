@@ -559,32 +559,33 @@ fn firstCell(engine: *game_engine.GameEngine, placed: bool) command.SelectData {
     unreachable;
 }
 
-test "a hilight shows the board with the digit's cells lit, writes nothing; on an empty cell none are" {
+test "a tap on a digit cell shows the board with the digit's cells lit; on an empty cell none are" {
     var cfg = config.Config.default();
-    cfg.auto_save = true;
+    cfg.auto_save = false;
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
     // The easy puzzle's cells: the first placed one lights, the first empty one does not.
     const placed = firstCell(&engine, true);
     const vacant = firstCell(&engine, false);
-    var lit = CommandFlow.init(&engine, &session, &cfg, .{ .hilight_digit = placed });
+    var lit = CommandFlow.init(&engine, &session, &cfg, .{ .navigate = .{ .cell = placed } });
     const shown = lit.next(.start).show_game;
     try testing.expect(shown.frame.isHilighted(placed.row, placed.col));
     try testing.expect(lit.next(.ack) == .done);
 
-    var empty = CommandFlow.init(&engine, &session, &cfg, .{ .hilight_digit = vacant });
+    var empty = CommandFlow.init(&engine, &session, &cfg, .{ .navigate = .{ .cell = vacant } });
     const none = empty.next(.start).show_game;
     try testing.expect(!none.frame.isHilighted(vacant.row, vacant.col));
 }
 
 test "Help leaves a lit hilight lit when the board shows again" {
     var cfg = config.Config.default();
+    cfg.auto_save = false;
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
     const placed = firstCell(&engine, true);
-    var lit = CommandFlow.init(&engine, &session, &cfg, .{ .hilight_digit = placed });
+    var lit = CommandFlow.init(&engine, &session, &cfg, .{ .navigate = .{ .cell = placed } });
     try testing.expect(lit.next(.start).show_game.frame.isHilighted(placed.row, placed.col));
     try testing.expect(lit.next(.ack) == .done);
 
@@ -596,11 +597,12 @@ test "Help leaves a lit hilight lit when the board shows again" {
 
 test "Game Info shows the facts, leaves the game alone and shows the board again" {
     var cfg = config.Config.default();
+    cfg.auto_save = false;
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
     const placed = firstCell(&engine, true);
-    var lit = CommandFlow.init(&engine, &session, &cfg, .{ .hilight_digit = placed });
+    var lit = CommandFlow.init(&engine, &session, &cfg, .{ .navigate = .{ .cell = placed } });
     try testing.expect(lit.next(.start).show_game.frame.isHilighted(placed.row, placed.col));
     try testing.expect(lit.next(.ack) == .done);
 

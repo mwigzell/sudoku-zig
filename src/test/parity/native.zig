@@ -110,7 +110,6 @@ const Step = struct {
     toggle_show_marks: ?bool = null,
     toggle_auto_pencil: ?bool = null,
     navigate_absolute: ?CellAt = null,
-    hilight: ?CellAt = null,
     navigate_relative: ?MoveAt = null,
     navigate_end: ?bool = null,
     relaunch: ?bool = null,
@@ -633,7 +632,6 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.@"export" != null) return .{ .@"export" = .{ .path = null } };
     if (step.toggle_pencil_mode != null) return .{ .toggle_pencil_mode = {} };
     if (step.navigate_absolute) |at| return .{ .navigate = cellTarget(at) };
-    if (step.hilight) |at| return .{ .hilight_digit = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
     if (step.navigate_relative) |m| return .{ .navigate = try navigateMove(m) };
     if (step.navigate_end != null) return .{ .navigate = .{ .none = {} } };
     if (step.open_cancel != null) return .{ .open = .{ .path = null } };

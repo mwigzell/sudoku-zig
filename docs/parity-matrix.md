@@ -81,8 +81,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `hint_leaves_marks` | A hint on a marked cell leaves its marks as they were. |
 | `select_deselect_writes_the_game` | Selecting and deselecting a cell runs through core and writes the game file each time, with Auto Save on, because the saved game holds the selection. |
 | `fill_selects_cell_and_shades_region` | A fill selects its cell; with Show Region on, its row, column and box are shaded. |
-| `hilight_digit_marks_every_cell_holding_it` | Hilight Digit on a placed digit marks every cell holding it and selects nothing; an empty cell hilights nothing. |
-| `hilight_digit_ends_on_any_navigate` | A lit hilight is ended by a navigate to a cell, which selects that cell, and by a navigate to nowhere. |
+| `navigate_end_ends_a_lit_hilight_and_keeps_the_selection` | A navigate to nowhere ends a lit hilight and leaves the selected cell selected. |
 | `navigate_moves_selection_and_clamps` | A direction starts at A1 when nothing is selected, then moves one cell and stays at the edge; a box move keeps the position in the neighbouring box; a move ends a lit hilight. |
 | `navigate_to_selected_cell_with_hilight_deselects` | With a cell selected and a hilight lit, a navigate to the selected cell ends the hilight and deselects the cell. |
 | `navigate_to_cell_with_hilight_ends_it_and_selects` | With a hilight on, a navigate to another empty cell ends the hilight and selects that cell; nothing is hilighted after. |

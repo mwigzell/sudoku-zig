@@ -116,7 +116,7 @@ test "the frame hilights every cell holding the hilighted digit, and no empty ce
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
     defer engine.deinit();
     const digit = engine.eventBoard().get(0, 0);
-    _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 0, .col = 0 } } });
     const frame = build(&engine, config.Config.default(), game_engine.Status.none);
     for (0..board.DIMENSION_SIZE) |r| {
         for (0..board.DIMENSION_SIZE) |c| {

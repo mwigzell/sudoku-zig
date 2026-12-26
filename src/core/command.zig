@@ -58,8 +58,6 @@ pub const CommandTag = enum {
     /// Android Back at the main screen: asks to save when the game is unsaved, then ends.
     save_guard,
     toggle_pencil_mode,
-    /// Hilight every cell holding the digit at (row, col); a transient view, never saved.
-    hilight_digit,
     /// Move the selection to a named cell or one move from the selected cell; core resolves the cell.
     navigate,
     /// Open the Help viewer on the contents.
@@ -92,7 +90,6 @@ pub const Command = union(CommandTag) {
     /// Android Back at the main screen; a meta command with no name, key or typed form.
     save_guard: void,
     toggle_pencil_mode: void,
-    hilight_digit: SelectData,
     navigate: NavigateData,
     help: void,
     game_info: void,
@@ -209,13 +206,6 @@ pub const Commands = &[_]CommandTableEntry{
         .tag = .rewind,
         .face = Face.init("Rewind to Bookmark", .{ .typed = "Rewind", .help = HELP_EDIT }),
         .facts = .{ .triggers_autosave = true, .help_term = "Rewind to Bookmark" },
-    },
-    // Typed `digit e5` (or `d e5`); bare `digit` is `navigate` to nowhere, which clears a hilight.
-    // The hilight is view state that is never saved, so it writes nothing.
-    .{
-        .tag = .hilight_digit,
-        .face = Face.init("Hilight Digit", .{ .typed = "Digit", .help = "hilight_digit" }),
-        .facts = .{ .help_term = "Hilight Digit" },
     },
     // Typed `N e5`, `N up`, `N box up` or bare `N`. The saved game holds the selected cell, so it is written at once.
     .{
@@ -378,9 +368,9 @@ pub const ExportFileResult = SaveFileResult;
 
 const std = @import("std");
 
-test "CommandTag enum has 24 variants" {
+test "CommandTag enum has 23 variants" {
     const info = @typeInfo(CommandTag).@"enum";
-    try std.testing.expectEqual(@as(usize, 24), info.field_names.len);
+    try std.testing.expectEqual(@as(usize, 23), info.field_names.len);
 }
 
 test "getName returns correct display name for each tag" {

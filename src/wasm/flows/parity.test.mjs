@@ -685,11 +685,6 @@ async function runStep(run, world, ui, step) {
   // A tap on a cell is `navigateToCell`; a tap on empty space is `navigateEnd`.
   if (step.navigate_absolute) return board.navigateToCell(game, step.navigate_absolute, { boardEl: ui.boardEl, createElement, steps });
   if (step.navigate_end) return board.navigateEnd(game, { boardEl: ui.boardEl, createElement, steps });
-  // Typed `Digit` is core's `hilight_digit`; the page has no control for it, so the runner sends the action.
-  if (step.hilight) {
-    const action = { action: "hilight_digit", row: step.hilight.row, col: step.hilight.col };
-    return board.runBoardCommand(game, action, { boardEl: ui.boardEl, createElement, steps });
-  }
   // An arrow key (Ctrl for a box) sends the direction; core picks the cell.
   if (step.navigate_relative) return board.navigateSelection(game, step.navigate_relative, { boardEl: ui.boardEl, createElement, steps });
   // The pad's Pencil button runs `togglePencilMode`.

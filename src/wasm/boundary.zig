@@ -206,11 +206,6 @@ pub fn parseAction(json_text: []const u8) !command.Command {
         const c = col orelse return error.MissingField;
         return .{ .clear = .{ .row = r, .col = c } };
     }
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "hilight_digit")) {
-        const r = row orelse return error.MissingField;
-        const c = col orelse return error.MissingField;
-        return .{ .hilight_digit = .{ .row = r, .col = c } };
-    }
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "navigate")) return .{ .navigate = try parseNavigate(parsed.value, row, col) };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "new")) {
         const difficulty = if (parsed.value.difficulty) |name| try parseDifficulty(name) else null;
@@ -1093,11 +1088,7 @@ test "writeEventJson ok embeds state snapshot" {
     try std.testing.expect(std.mem.indexOf(u8, json, "\"state\"") != null);
 }
 
-test "parseAction hilight_digit carries its cell; navigate carries a cell, a move or neither" {
-    const lit = (try parseAction("{\"action\":\"hilight_digit\",\"row\":2,\"col\":5}")).hilight_digit;
-    try std.testing.expectEqual(@as(u4, 2), lit.row);
-    try std.testing.expectEqual(@as(u4, 5), lit.col);
-    try std.testing.expectError(error.MissingField, parseAction("{\"action\":\"hilight_digit\",\"row\":2}"));
+test "parseAction navigate carries a cell, a move or neither" {
     const away = (try parseAction("{\"action\":\"navigate\"}")).navigate;
     try std.testing.expect(away == .none);
     const on = (try parseAction("{\"action\":\"navigate\",\"row\":1,\"col\":7}")).navigate;
