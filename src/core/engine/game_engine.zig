@@ -456,6 +456,7 @@ pub const GameEngine = struct {
     /// Finalize `.ok` after one cell edit, including conflict/solvability/win messages.
     pub fn finishOkAfterCellEdit(self: *@This(), row: u4, col: u4) Event {
         self.state.board.refreshConflictsForCell(row, col);
+        self.state.board.followEdit(self.state.board.getCellValue(row, col));
         const view = self.state.board.asView();
         if (view.isConflictingRowCol(row, col)) {
             self.appendPendingStatus(CONFLICT_MSG);

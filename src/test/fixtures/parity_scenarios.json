@@ -1342,6 +1342,17 @@
       "expect": {"errors": 0, "hilight": [2, 12, 68, 78], "selected": {"row": 0, "col": 2}}
     },
     {
+      "name": "entering_a_dismissed_hilights_digit_lights_it_again",
+      "summary": "After a hilight ends by selecting an empty cell, entering the same digit hilights every cell holding it, the new one too.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
+        {"navigate_absolute": {"row": 0, "col": 2}},
+        {"navigate_absolute": {"row": 3, "col": 1}},
+        {"fill": {"row": 3, "col": 1, "digit": 3}}
+      ],
+      "expect": {"errors": 0, "hilight": [2, 12, 28, 68, 78], "selected": {"row": 3, "col": 1}}
+    },
+    {
       "name": "navigate_to_empty_cell_selects_only",
       "summary": "A navigate to an unselected empty cell selects it and hilights nothing.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",

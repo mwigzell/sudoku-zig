@@ -87,6 +87,7 @@ pub const Board = struct {
     mark_bits: [DIMENSION_SIZE]CellMask, // plane markPlane(d): the cells marked with digit d
     auto_edits: AutoEdits, // the player's Auto Pencil strikes and additions
     hilight_bits: CellMask, // the cells Hilight Digit marks; transient, never saved
+    hilight_memory: CellValue, // the digit last hilighted, `.zero` when none; transient, never saved
 
     /// Read-only borrowed lens over Board flat storage.
     pub const BoardView = struct {
@@ -181,6 +182,7 @@ pub const Board = struct {
         @memset(&b.mark_bits, 0);
         b.auto_edits = .{};
         b.hilight_bits = 0;
+        b.hilight_memory = .zero;
         return b;
     }
 
@@ -232,6 +234,7 @@ pub const Board = struct {
     pub fn hilightDigit(self: *Board, digit: CellValue) bool {
         self.hilight_bits = 0;
         if (digit == .zero) return false;
+        self.hilight_memory = digit;
         for (self.cells, 0..) |c, idx| {
             if (c.value == digit) self.hilight_bits |= indexBit(idx);
         }
@@ -247,9 +250,22 @@ pub const Board = struct {
         return null;
     }
 
-    /// Drop the hilight.
+    /// Drop the hilight. The digit stays remembered (`hilight_memory`).
     pub fn clearHilight(self: *Board) void {
         self.hilight_bits = 0;
+    }
+
+    /// A cell now holds `digit` (`.zero` when emptied). Entering the remembered digit lights every
+    /// cell holding it again, the new one included; a lit hilight is recomputed so a cell that lost
+    /// its digit drops out; any other digit makes the board forget the remembered one.
+    pub fn followEdit(self: *Board, digit: CellValue) void {
+        if (digit != .zero and digit == self.hilight_memory) {
+            _ = self.hilightDigit(digit);
+        } else if (self.hilight_bits != 0) {
+            _ = self.hilightDigit(self.hilight_memory);
+        } else if (digit != .zero) {
+            self.hilight_memory = .zero;
+        }
     }
 
     /// Is this cell flagged in conflict with another cell?

@@ -261,6 +261,40 @@ test "none with a hilight lit leaves it and the selection alone" {
     try std.testing.expect(!engine.lastExecChanged());
 }
 
+test "entering the digit a dismissed hilight showed lights every cell holding it, the new one too" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    // B1 holds 7: tap it, then tap empty C1, which ends the hilight.
+    tap(&engine, 0, 1);
+    tap(&engine, 0, 2);
+    try std.testing.expect(!lit(&engine));
+    _ = engine.exec(.{ .fill = .{ .row = 0, .col = 2, .digit = .seven } });
+    try std.testing.expect(engine.state.board.isHilighted(0, 1));
+    try std.testing.expect(engine.state.board.isHilighted(0, 2));
+}
+
+test "entering another digit makes the board forget the dismissed hilight" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    tap(&engine, 0, 1);
+    tap(&engine, 0, 2);
+    _ = engine.exec(.{ .fill = .{ .row = 0, .col = 2, .digit = .five } });
+    try std.testing.expect(!lit(&engine));
+    _ = engine.exec(.{ .fill = .{ .row = 0, .col = 3, .digit = .seven } });
+    try std.testing.expect(!lit(&engine));
+}
+
+test "clearing a cell drops it from a lit hilight" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    tap(&engine, 0, 1);
+    tap(&engine, 0, 2);
+    _ = engine.exec(.{ .fill = .{ .row = 0, .col = 2, .digit = .seven } });
+    _ = engine.exec(.{ .clear = .{ .row = 0, .col = 2 } });
+    try std.testing.expect(engine.state.board.isHilighted(0, 1));
+    try std.testing.expect(!engine.state.board.isHilighted(0, 2));
+}
+
 test "none with nothing lit does nothing" {
     var engine = try testEngine();
     defer engine.deinit();
