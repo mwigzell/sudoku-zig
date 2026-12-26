@@ -1,7 +1,7 @@
 // prompt_dialog.js — the one dialog for core's `prompt_message` step on web and Android: the gator with
 // the type's badge, title, text and core's buttons; the answer is the index of the button pressed.
 
-/** @typedef {import("../types").PromptStep} PromptStep */
+/** @typedef {import("../types").PromptContent} PromptStep */
 /** @typedef {import("../types").PromptDialog} PromptDialog */
 /** @typedef {import("../types").PromptDialogElements} PromptDialogElements */
 

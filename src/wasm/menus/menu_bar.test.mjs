@@ -39,14 +39,14 @@ function makeFakeControls() {
     viewRegion: makeBtn(),
     viewMarks: makeBtn(),
     about: makeBtn(),
+    gameInfo: makeBtn(),
+    currentFile: makeBtn(),
   };
 }
 
 // ── Game Info and the file label (the same command) follow legend.game_info ──
 {
   const controls = makeControls();
-  controls.gameInfo = makeBtn();
-  controls.currentFile = makeBtn();
   menuBar.syncMenuBar({ game_info: false }, controls, { auto_save: false });
   assert.equal(controls.gameInfo.disabled, true);
   assert.equal(controls.currentFile.disabled, true);

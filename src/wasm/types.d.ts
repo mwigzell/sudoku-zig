@@ -22,7 +22,8 @@ export type ExecAction =
   | { action: "open"; path?: string }
   | { action: "import" | "paste" }
   | { action: "save" | "save_as" | "export" | "copy" }
-  | { action: "help"; focus?: string };
+  | { action: "help"; focus?: string }
+  | { action: "game_info" };
 
 /** A keyboard shortcut: the key, its modifiers, and the control it presses. */
 export type Shortcut = {
@@ -115,6 +116,9 @@ export type PromptStep = {
   default: number;
   dismiss: number | null;
 };
+
+/** What the prompt dialog shows: a prompt step without its tag, so Game Info (its own step) uses the same dialog. */
+export type PromptContent = Omit<PromptStep, "step">;
 /** Core's `generated_ready` step: the enabled buttons by label, and the answer index core takes for Cancel, Retry and Continue. */
 export type GeneratedReadyStep = {
   step: "generated_ready";
@@ -127,7 +131,7 @@ export type GeneratedReadyStep = {
 export type GeneratedChoice = "cancel" | "retry" | "continue";
 /** The shared prompt dialog; `show` resolves with the index of the button pressed. */
 export type PromptDialog = {
-  show: (step: PromptStep) => Promise<number>;
+  show: (step: PromptContent) => Promise<number>;
   dismiss: () => void;
 };
 export type PromptDialogElements = {
@@ -237,7 +241,7 @@ export type GameWrite = { target: SaveHandle; replace: boolean };
 export type FlowStep =
   | { step: "resolve_default_target" | "copy_puzzle" | "paste_puzzle" }
   | { step: "show_help"; focus: string | null }
-  | (Omit<PromptStep, "step"> & { step: "show_game_info" })
+  | (PromptContent & { step: "show_game_info" })
   | ({ step: "save" | "save_as" | "autosave" } & GameWrite)
   | { step: "export_puzzle"; name: string }
   | PromptStep

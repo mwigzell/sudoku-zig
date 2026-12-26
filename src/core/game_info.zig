@@ -13,6 +13,8 @@ const step_mod = @import("flow/step.zig");
 const save_defaults = @import("save_defaults.zig");
 const save_handle = @import("save_handle.zig");
 const state_mod = @import("engine/state.zig");
+const logger = @import("logger.zig");
+const log = logger.Logger(.sudoku);
 
 /// Longest text: the fixed sentences plus a file name and directory, which are parts of one locator.
 pub const MAX_TEXT_LEN = file_session.MAX_NAME_LEN + 1024;
@@ -37,7 +39,11 @@ const PERCENT_ESCAPE_LEN = 3;
 /// The byte a leading "%XX" escape stands for; null when `text` does not start with one.
 fn percentByte(text: []const u8) ?u8 {
     if (text.len < PERCENT_ESCAPE_LEN or text[0] != '%') return null;
-    return std.fmt.parseInt(u8, text[1..PERCENT_ESCAPE_LEN], 16) catch null;
+    return std.fmt.parseInt(u8, text[1..PERCENT_ESCAPE_LEN], 16) catch |err| {
+        // A "%" not followed by two hex digits is ordinary text in a Uri, so it is shown as it is.
+        log.info("expected: not a percent escape, shown as it is ({s})", .{@errorName(err)});
+        return null;
+    };
 }
 
 /// A game that belongs to no file has no folder.

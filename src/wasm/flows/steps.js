@@ -149,7 +149,7 @@ export function sharedSteps(ctx) {
   };
   /**
    * Show a message step in the prompt dialog; with no dialog (a headless run) the dismiss answer stands.
-   * @param {import("../types").PromptStep | Extract<import("../types").FlowStep, { step: "show_game_info" }>} step
+   * @param {import("../types").PromptContent} step
    */
   const showPrompt = (step) => (promptDialog ? promptDialog.show(step) : step.dismiss ?? step.default);
   return {
