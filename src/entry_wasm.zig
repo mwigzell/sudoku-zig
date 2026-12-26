@@ -413,6 +413,7 @@ const wasm_gen_progress_host = if (builtin.cpu.arch == .wasm32) struct {
     extern "env" fn sudoku_gen_progress(phase: u32, text_ptr: u32, text_len: u32) void;
 
     threadlocal var last_uniqueness_givens: u32 = 0;
+    threadlocal var last_uniqueness_nodes: u32 = 0;
     threadlocal var text_buf: [96]u8 = undefined;
 
     fn callback(event: puzzle_gen.GenProgressEvent, ctx: ?*anyopaque) void {
@@ -420,10 +421,12 @@ const wasm_gen_progress_host = if (builtin.cpu.arch == .wasm32) struct {
         const w = puzzle_gen.encodeProgressWire(event);
         // Dedupe hot uniqueness_check during dig-hole; keep other phases for the status bar.
         if (w.phase == 5) {
-            if (last_uniqueness_givens == w.a) return;
+            if (last_uniqueness_givens == w.a and last_uniqueness_nodes == w.b) return;
             last_uniqueness_givens = w.a;
+            last_uniqueness_nodes = w.b;
         } else if (w.phase == 0) {
             last_uniqueness_givens = 0;
+            last_uniqueness_nodes = 0;
         }
         const text = puzzle_gen.formatProgressEvent(event, &text_buf) orelse return;
         sudoku_gen_progress(w.phase, @intFromPtr(text.ptr), text.len);

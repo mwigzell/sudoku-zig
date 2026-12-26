@@ -262,7 +262,7 @@ pub const PuzzleGen = struct {
                     .step = step,
                 } });
                 try reportProgress(progress, progress_ctx, .{ .uniqueness_check = .{ .givens = givens_now } });
-                const solutions = try solver.countSolutions(puzzle, 2);
+                const solutions = try countWatched(puzzle, givens_now, progress, progress_ctx);
                 if (solutions != 1) {
                     puzzle.setCell(row, col, saved_val) catch unreachable;
                     puzzle.given_bits |= board.indexBit(idx_usize);
@@ -295,7 +295,8 @@ pub const GenProgressEvent = union(enum) {
     /// Dig-hole: givens while carving down toward `target`.
     carve: struct { givens: usize, target: usize, step: u8 },
     /// Imminent `countSolutions` — usually the slow stretch.
-    uniqueness_check: struct { givens: usize },
+    /// `nodes` is 0 when the check starts, then the search positions visited so far.
+    uniqueness_check: struct { givens: usize, nodes: u64 = 0 },
     /// Outcome of an attempt's final `countSolutions`: whether the puzzle has exactly one solution.
     uniqueness_result: struct { givens: usize, unique: bool },
 };
@@ -308,6 +309,40 @@ fn reportProgress(progress: ?GenProgressFn, ctx: ?*anyopaque, event: GenProgress
     if (PuzzleGen.checkPlayAbort()) return error.GenAborted;
 }
 
+/// Where a long solution count reports to: the generator's progress sink and the clue count it is for.
+const CountWatchCtx = struct {
+    progress: ?GenProgressFn,
+    progress_ctx: ?*anyopaque,
+    givens: usize,
+    /// Set when the player cancelled, so the caller can tell a stop from a solver error.
+    aborted: bool = false,
+};
+
+/// Solver hook: report the nodes searched so far; a cancel stops the search.
+fn countWatchTick(ctx: ?*anyopaque, nodes: u64) error{Stopped}!void {
+    const watch: *CountWatchCtx = @ptrCast(@alignCast(ctx.?));
+    const event: GenProgressEvent = .{ .uniqueness_check = .{ .givens = watch.givens, .nodes = nodes } };
+    reportProgress(watch.progress, watch.progress_ctx, event) catch {
+        watch.aborted = true;
+        return error.Stopped;
+    };
+}
+
+/// `countSolutions(puzzle, 2)` that keeps the dialog alive: it reports searched nodes and obeys Cancel.
+fn countWatched(
+    puzzle: board.Board,
+    givens: usize,
+    progress: ?GenProgressFn,
+    progress_ctx: ?*anyopaque,
+) !usize {
+    var watch = CountWatchCtx{ .progress = progress, .progress_ctx = progress_ctx, .givens = givens };
+    const hook = solver.Watch{ .ctx = &watch, .tick = countWatchTick };
+    return solver.countSolutionsWatched(puzzle, 2, hook) catch |err| switch (err) {
+        error.Stopped => error.GenAborted,
+        error.Conflict => error.Conflict,
+    };
+}
+
 /// An attempt's final uniqueness check: reports the check, counts solutions, reports the outcome.
 /// Returns whether `puzzle` has exactly one solution; the outcome stays on the dialog until the next attempt.
 fn checkUnique(
@@ -317,7 +352,7 @@ fn checkUnique(
     progress_ctx: ?*anyopaque,
 ) !bool {
     try reportProgress(progress, progress_ctx, .{ .uniqueness_check = .{ .givens = givens } });
-    const unique = try solver.countSolutions(puzzle, 2) == 1;
+    const unique = try countWatched(puzzle, givens, progress, progress_ctx) == 1;
     try reportProgress(progress, progress_ctx, .{ .uniqueness_result = .{ .givens = givens, .unique = unique } });
     return unique;
 }
@@ -330,7 +365,7 @@ pub fn encodeProgressWire(event: GenProgressEvent) struct { phase: u32, a: u32, 
         .attempt => |x| .{ .phase = 2, .a = x.n, .b = x.max },
         .strip => |s| .{ .phase = 3, .a = @intCast(s.givens), .b = @intCast(s.target) },
         .carve => |c| .{ .phase = 4, .a = @intCast(c.givens), .b = @intCast(c.target) },
-        .uniqueness_check => |u| .{ .phase = 5, .a = @intCast(u.givens), .b = 0 },
+        .uniqueness_check => |u| .{ .phase = 5, .a = @intCast(u.givens), .b = @truncate(u.nodes) },
         .uniqueness_result => |u| .{ .phase = 6, .a = @intCast(u.givens), .b = @intFromBool(u.unique) },
     };
 }
@@ -349,6 +384,15 @@ fn progressTextFailed(err: anyerror) ?[]const u8 {
     return null;
 }
 
+/// The uniqueness row: the plain sentence at the start, then the positions searched so far.
+fn uniquenessCheckText(givens: usize, nodes: u64, buf: []u8) ?[]const u8 {
+    if (nodes == 0) {
+        return std.fmt.bufPrint(buf, "Checking that the puzzle with {d} clues has only one solution.", .{givens}) catch |err| progressTextFailed(err);
+    }
+    const fmt = "Checking that the {d}-clue puzzle has one solution: {d} positions searched.";
+    return std.fmt.bufPrint(buf, fmt, .{ givens, nodes }) catch |err| progressTextFailed(err);
+}
+
 pub fn formatProgressEvent(event: GenProgressEvent, buf: []u8) ?[]const u8 {
     return switch (event) {
         .round => std.fmt.bufPrint(buf, "Starting a new attempt.", .{}) catch |err| progressTextFailed(err),
@@ -356,7 +400,7 @@ pub fn formatProgressEvent(event: GenProgressEvent, buf: []u8) ?[]const u8 {
         .attempt => |x| std.fmt.bufPrint(buf, "Trying puzzle {d} of {d}.", .{ x.n, x.max }) catch |err| progressTextFailed(err),
         .strip => |s| std.fmt.bufPrint(buf, "The puzzle has {d} clues; the target is {d} or fewer.", .{ s.givens, s.target }) catch |err| progressTextFailed(err),
         .carve => |c| std.fmt.bufPrint(buf, "Removing clues: {d} left, aiming for {d} or fewer.", .{ c.givens, c.target }) catch |err| progressTextFailed(err),
-        .uniqueness_check => |u| std.fmt.bufPrint(buf, "Checking that the puzzle with {d} clues has only one solution.", .{u.givens}) catch |err| progressTextFailed(err),
+        .uniqueness_check => |u| uniquenessCheckText(u.givens, u.nodes, buf),
         .uniqueness_result => |u| blk: {
             const verdict = if (u.unique) "exactly one solution" else "more than one solution";
             break :blk std.fmt.bufPrint(buf, "The puzzle with {d} clues has {s}.", .{ u.givens, verdict }) catch |err| progressTextFailed(err);
@@ -666,4 +710,11 @@ test "puzzle_gen: generateForPlay reports round and exits on cooperative abort" 
     try std.testing.expect(PuzzleGen.takePlayAborted());
     PuzzleGen.setPlayProgress(null, null);
     PuzzleGen.setPlayAbort(null, null);
+}
+
+test "puzzle_gen: the uniqueness row shows the positions searched once the count is running" {
+    var buf: [96]u8 = undefined;
+    const running = formatProgressEvent(.{ .uniqueness_check = .{ .givens = 24, .nodes = 3_200_000 } }, &buf).?;
+    try std.testing.expect(std.mem.indexOf(u8, running, "3200000") != null);
+    try std.testing.expectEqual(@as(u32, 3_200_000), encodeProgressWire(.{ .uniqueness_check = .{ .givens = 24, .nodes = 3_200_000 } }).b);
 }

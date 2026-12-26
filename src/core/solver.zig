@@ -22,18 +22,55 @@ pub fn solve(b: board.Board) SolveError!SolveResult {
 
 /// Count completions up to `limit` (use 2 to test unique-solution puzzles).
 pub fn countSolutions(b: board.Board, limit: usize) SolveError!usize {
+    return countSolutionsWatched(b, limit, null) catch |err| switch (err) {
+        error.Conflict => error.Conflict,
+        error.Stopped => unreachable, // no watch, nothing stops the search
+    };
+}
+
+/// Search nodes between two `Watch.tick` calls: a sparse puzzle can run for minutes, so the
+/// watcher hears about it about once a second on a phone.
+pub const WATCH_INTERVAL: u64 = 100_000;
+
+/// A long search's progress hook: `tick` gets the nodes visited so far every `WATCH_INTERVAL`
+/// nodes; returning `error.Stopped` abandons the search.
+pub const Watch = struct {
+    ctx: ?*anyopaque,
+    tick: *const fn (ctx: ?*anyopaque, nodes: u64) error{Stopped}!void,
+};
+
+pub const CountError = SolveError || error{Stopped};
+
+/// `countSolutions` that reports to `watch` while it searches and can be stopped by it.
+pub fn countSolutionsWatched(b: board.Board, limit: usize, watch: ?Watch) CountError!usize {
     var work = b;
     work.validate();
     if (work.conflict_bits != 0) return error.Conflict;
-    var count: usize = 0;
-    countSearch(&work, limit, &count);
-    return count;
+    var run = CountRun{ .limit = limit, .watch = watch };
+    try countSearch(&work, &run);
+    return run.count;
 }
 
-fn countSearch(work: *board.Board, limit: usize, count: *usize) void {
-    if (count.* >= limit) return;
+/// Mutable state of one counting search: solutions found, nodes visited, the optional watcher.
+const CountRun = struct {
+    limit: usize,
+    count: usize = 0,
+    nodes: u64 = 0,
+    watch: ?Watch,
+
+    /// Count one visited node and call the watcher every `WATCH_INTERVAL` nodes.
+    fn visit(self: *CountRun) error{Stopped}!void {
+        self.nodes += 1;
+        if (self.nodes % WATCH_INTERVAL != 0) return;
+        if (self.watch) |w| try w.tick(w.ctx, self.nodes);
+    }
+};
+
+fn countSearch(work: *board.Board, run: *CountRun) error{Stopped}!void {
+    if (run.count >= run.limit) return;
+    try run.visit();
     const slot = nextEmptyMRV(work) orelse {
-        count.* += 1;
+        run.count += 1;
         return;
     };
     var digit: u8 = 1;
@@ -46,10 +83,10 @@ fn countSearch(work: *board.Board, limit: usize, count: *usize) void {
             work.refreshConflictsForCell(slot.row, slot.col);
             continue;
         }
-        countSearch(work, limit, count);
+        try countSearch(work, run);
         work.setCell(slot.row, slot.col, .zero) catch unreachable;
         work.refreshConflictsForCell(slot.row, slot.col);
-        if (count.* >= limit) return;
+        if (run.count >= run.limit) return;
     }
 }
 
@@ -169,6 +206,24 @@ test "countSolutions stops at limit for ambiguous partials" {
     const b = try board.fromPuzzle(&line);
     const n = try countSolutions(b, 2);
     try std.testing.expect(n >= 2);
+}
+
+/// Test watcher: counts its ticks in `ctx` and stops the search at the second.
+fn stopAtSecondTick(ctx: ?*anyopaque, nodes: u64) error{Stopped}!void {
+    const ticks: *u64 = @ptrCast(@alignCast(ctx.?));
+    ticks.* += 1;
+    std.debug.assert(nodes == ticks.* * WATCH_INTERVAL); // ticks arrive exactly one interval apart
+    if (ticks.* == 2) return error.Stopped;
+}
+
+test "a watched count ticks every WATCH_INTERVAL nodes and a Stopped tick abandons the search" {
+    var line: [81]u8 = @splat('0');
+    line[0] = '1';
+    const b = try board.fromPuzzle(&line);
+    var ticks: u64 = 0;
+    const watch = Watch{ .ctx = &ticks, .tick = stopAtSecondTick };
+    try std.testing.expectError(error.Stopped, countSolutionsWatched(b, 1_000_000, watch));
+    try std.testing.expectEqual(@as(u64, 2), ticks);
 }
 
 test "solve completes the single empty cell of a known grid" {
