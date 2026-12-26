@@ -13,10 +13,10 @@ The terminal's `Facade.render(view, status, selection, marks_visible)` took one 
 ## Decision
 
 - **Core holds the selected cell** (`GameEngine.state.selected`, or none). It is saved with the game and restored on Restore and Open; New, Import and Paste clear it.
-- **What sets it:** a select from the front end (web and Android: a tap or an arrow key); a fill, clear or pencil mark on a cell; Undo or Redo of a single-cell change, which selects the cell it changed.
+- **What sets it:** a Navigate from the front end (web and Android: a tap or an arrow key); a fill, clear or pencil mark on a cell; Undo or Redo of a single-cell change, which selects the cell it changed.
 - **What leaves it alone:** Hint, a refused move, Solve and its Undo or Redo, and settings and file commands other than loading.
 - **What clears it:** a Navigate to the selected cell (tapping it again, `N e5`) and starting a fresh board (New, Import, Paste).
-- **`navigate` is the only selection command.** It keeps the status line and change no settings. The saved game holds the selected cell, so with Auto Save on each one is written at once, like any other change to the game; `toggle_pencil_mode` is written the same way, for the pencil flag. Nothing is left for a closing app to flush.
+- **`navigate` is the only selection command.** It keeps the status line and changes no settings. The saved game holds the selected cell, so with Auto Save on each one is written at once, like any other change to the game; `toggle_pencil_mode` is written the same way, for the pencil flag. Nothing is left for a closing app to flush.
 - **Hint carries its own target;** core never takes it from the selection. The terminal's bare `hint` and Menu → Hint are board-wide, `hint E5` is about E5. Web and Android send the selected cell, read from core's frame.
 - **The frame** (`src/core/frame.zig`) is one draw's state, from one builder, `frame.build(engine, status)`: the board, the status line, the selected cell, its region (`conflict.unitsMask` while Show Region is on), `marks_visible` and `is_pencil`.
   - **Terminal:** `Facade.render(frame)` takes it as its only drawing argument.

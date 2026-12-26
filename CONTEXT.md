@@ -207,6 +207,10 @@ A puzzle as 81 characters, one per cell, row by row: the digits 1 to 9 for fille
 **Current file**:
 The file the current game belongs to (`FileSession`), set by Open, Save and Save As, and written by autosave. It is the one source of truth: front ends read it through core and mirror it, never keep their own.
 
+**Game Source**:
+Where the current game's puzzle came from: `generated` (by `PuzzleGen`), `imported` (a puzzle file, the clipboard, or a pasted line) or unknown (a file saved before Game Source existed). It is the puzzle's origin, not how the game was loaded: Open and restore keep the value the file holds, so saving and reopening never changes it. Saved in the game file as its own optional section (ADR-0018) and shown in Game Info. Not the **Puzzle Repository** (a slot for where new puzzles are fetched from).
+_Avoid_: Source alone, PuzzleSource, "opened from a file" as a value
+
 **Default file / default folder**:
 `sudoku.sud` in the default folder (the data dir on native: `~/.local/share/Sudoku` or `~/Library/Application Support/Sudoku`; `Documents/Sudoku` on web; `Download/Sudoku` on Android). Autosave writes it when there is no current file. Core owns the file name and the **default folder name** `Sudoku` (`save_defaults.zig`); each platform chooses only the parent folder (Android reads both names through `JniHost`). Each platform decides whether a file it reports is its default file, in its own terms, and reports that as the handle's `is_default`; core only reads it.
 
