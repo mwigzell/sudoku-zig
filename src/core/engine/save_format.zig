@@ -829,6 +829,26 @@ test "a save with no Auto Pencil edit writes no auto section" {
     try std.testing.expectEqual(REQUIRED_SECTION_COUNT, std.mem.readInt(u16, buf[6..8], .little));
 }
 
+/// A real save written by the app before the Auto Pencil sections existed.
+const OLD_SAVE = @embedFile("../../test/fixtures/old_save_mark1.sud");
+
+test "a real save from before Auto Pencil opens with no auto edits and keeps its game" {
+    var loaded = try fromSaveFormat(std.testing.allocator, OLD_SAVE);
+    defer loaded.history.deinit();
+    const none = board.AutoEdits{};
+    try std.testing.expectEqual(none, loaded.board.auto_edits);
+    try std.testing.expect(loaded.history.entries.items.len > 0);
+    try std.testing.expect(loaded.board.given_bits != 0);
+    // Saving it again writes no auto section, so an older app reads the new file the same way.
+    const again = try toSaveFormat(&loaded, std.testing.allocator);
+    defer std.testing.allocator.free(again);
+    var reloaded = try fromSaveFormat(std.testing.allocator, again);
+    defer reloaded.history.deinit();
+    try std.testing.expectEqual(board.toFlat(loaded.board), board.toFlat(reloaded.board));
+    try std.testing.expectEqual(loaded.board.mark_bits, reloaded.board.mark_bits);
+    try std.testing.expectEqual(none, reloaded.board.auto_edits);
+}
+
 test "an entry longer than this reader knows is read up to what it knows" {
     var want = mutation_history.MutationHistory.init(std.testing.allocator);
     defer want.deinit();
