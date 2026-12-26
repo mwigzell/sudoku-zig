@@ -1600,7 +1600,8 @@ public final class FileBridgeTest {
         final int[] cell = firstEmptyCellCenter();
         device.click(cell[0], cell[1]);
         final UiObject2 pad = need(By.res("play-pad"), UI_WAIT_MS);
-        pad.findObject(By.text("Pencil")).click();
+        // UiAutomator sees no text or description on the pressed-state toggles; Pencil is the first on the pad (Region is the second).
+        pad.findObject(By.clazz("android.widget.ToggleButton")).click();
         for (int d = 1; d <= DIGIT_COUNT; d++) {
             need(By.res("play-pad"), UI_WAIT_MS).findObject(By.text(String.valueOf(d))).click();
         }
@@ -1810,7 +1811,7 @@ public final class FileBridgeTest {
         clear.click();
         device.waitForIdle();
         // Undo the clear: the board returns to solved, which fires the win dialog.
-        need(By.res("play-pad"), UI_WAIT_MS).findObject(By.text("Undo")).click();
+        need(By.res("play-pad"), UI_WAIT_MS).findObject(By.desc("Undo")).click();
     }
 
     /** UiAutomator's node cache can keep a stale copy of the page; it is cleared between short waits. */
