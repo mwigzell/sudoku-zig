@@ -100,8 +100,8 @@ fn ctx(S: type) type {
         }
 
         /// Forward Help from the facade to the concrete renderer.
-        pub fn showHelp(self: *@This()) facade.Error!void {
-            return self.renderer.showHelp();
+        pub fn showHelp(self: *@This(), focus: ?[]const u8) facade.Error!void {
+            return self.renderer.showHelp(focus);
         }
 
         /// Forward text questions from the facade to the concrete renderer.

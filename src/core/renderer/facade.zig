@@ -37,7 +37,7 @@ pub const Facade = struct {
 
     promptMessage_fn: *const fn (*anyopaque, flow_step.PromptMessage) Error!usize,
 
-    showHelp_fn: *const fn (*anyopaque) Error!void,
+    showHelp_fn: *const fn (*anyopaque, ?[]const u8) Error!void,
 
     askText_fn: *const fn (*anyopaque, []const u8) Error!?[]const u8,
 
@@ -68,9 +68,10 @@ pub const Facade = struct {
         return self.promptMessage_fn(self.context, prompt);
     }
 
-    /// Show Help: the contents, then the entry the player picks, until the player backs out (interactive).
-    pub fn showHelp(self: *const Facade) Error!void {
-        return self.showHelp_fn(self.context);
+    /// Show Help: the contents with the `focus` entry listed first when core names one, then the entry the
+    /// player picks, until the player backs out (interactive).
+    pub fn showHelp(self: *const Facade, focus: ?[]const u8) Error!void {
+        return self.showHelp_fn(self.context, focus);
     }
 
     /// Show `prompt` and read one line of text: the terminal's stand-in for a file picker. Null when
@@ -121,9 +122,9 @@ pub fn Make(comptime CT: type) type {
         }
 
         /// Forward `showHelp` through erased context to the concrete renderer.
-        pub fn showHelp_wrapper(ctx: *anyopaque) Error!void {
+        pub fn showHelp_wrapper(ctx: *anyopaque, focus: ?[]const u8) Error!void {
             const self: *CT = @ptrCast(@alignCast(@constCast(ctx)));
-            return self.showHelp() catch return error.System;
+            return self.showHelp(focus) catch return error.System;
         }
 
         /// Forward `askText` through erased context to the concrete renderer.

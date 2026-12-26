@@ -429,15 +429,17 @@ pub fn AsciiRenderer(StylerType: type) type {
             try self.acknowledge(text);
         }
 
-        /// Help: the contents list; a number opens that entry a page at a time, Enter goes back.
-        pub fn showHelp(self: *@This()) facade.Error!void {
+        /// Help: the contents list, the `focus` entry first when core names one; a number opens that entry a
+        /// page at a time, Enter goes back.
+        pub fn showHelp(self: *@This(), focus: ?[]const u8) facade.Error!void {
             const sections = help_catalog.sections(self.front_end);
+            const focus_entry = if (focus) |id| help_catalog.findEntry(self.front_end, id) else null;
             while (true) {
-                help_view.writeContents(self.writer, sections) catch return facade.Error.System;
+                help_view.writeContents(self.writer, focus_entry, sections) catch return facade.Error.System;
                 const pick = try self.readLine();
                 defer self.allocator.free(pick);
                 if (pick.len == 0) return;
-                const entry = help_view.entryAt(sections, pick) orelse {
+                const entry = help_view.entryAt(focus_entry, sections, pick) orelse {
                     try self.acknowledge("invalid help choice");
                     continue;
                 };
@@ -1663,7 +1665,7 @@ test "showHelp: a contents number shows the entry as plain text and Enter goes b
     };
     var renderer = AsciiRenderer(styler.PlainStyler).init(std.testing.allocator, &aw.writer, &s, source);
 
-    try renderer.showHelp();
+    try renderer.showHelp(null);
 
     const written = aw.writer.buffered();
     try std.testing.expect(std.mem.indexOf(u8, written, "Help:\n Rules\n  1) The Rules\n") != null);
@@ -1694,4 +1696,41 @@ test "showHelpEntry: a long entry waits after a page, and q goes back without re
     try std.testing.expect(std.mem.indexOf(u8, written, help_view.MORE_PROMPT) != null);
     try std.testing.expect(std.mem.indexOf(u8, written, "line 24") == null);
     try std.testing.expect(std.mem.indexOf(u8, written, PRESS_ENTER_PROMPT) == null);
+}
+
+test "showHelp: a focus entry is listed first and a contents number picks it" {
+    var aw = Io.Writer.Allocating.init(std.testing.allocator);
+    defer aw.deinit();
+
+    var s = styler.PlainStyler{};
+    const responses = [_][]const u8{ "1\n", "\n", "\n" };
+    const source: input_source.ReaderSource = .{
+        .mock = input_source.MockSource.init(std.testing.allocator, &responses),
+    };
+    var renderer = AsciiRenderer(styler.PlainStyler).init(std.testing.allocator, &aw.writer, &s, source);
+
+    try renderer.showHelp("pencil");
+
+    const written = aw.writer.buffered();
+    const entry = help_catalog.findEntry(renderer.front_end, "pencil").?;
+    var listed: [64]u8 = undefined;
+    const first = try std.fmt.bufPrint(&listed, "Help:\n  1) {s}\n Rules\n  2) The Rules\n", .{entry.title});
+    try std.testing.expect(std.mem.indexOf(u8, written, first) != null);
+    try std.testing.expect(std.mem.indexOf(u8, written, "Pencil is a switch") != null);
+}
+
+test "showHelp: a focus that is no entry leaves the contents as they are" {
+    var aw = Io.Writer.Allocating.init(std.testing.allocator);
+    defer aw.deinit();
+
+    var s = styler.PlainStyler{};
+    const responses = [_][]const u8{"\n"};
+    const source: input_source.ReaderSource = .{
+        .mock = input_source.MockSource.init(std.testing.allocator, &responses),
+    };
+    var renderer = AsciiRenderer(styler.PlainStyler).init(std.testing.allocator, &aw.writer, &s, source);
+
+    try renderer.showHelp("no_such_entry");
+
+    try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), "Help:\n Rules\n  1) The Rules\n") != null);
 }

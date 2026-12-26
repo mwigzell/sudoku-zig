@@ -95,6 +95,7 @@ const Step = struct {
     save_as: ?[]const u8 = null,
     copy: ?bool = null,
     help: ?bool = null,
+    help_focus: ?[]const u8 = null,
     game_info: ?bool = null,
     new: ?[]const u8 = null,
     @"export": ?bool = null,
@@ -314,8 +315,10 @@ const StepDescriber = struct {
     /// `copy_puzzle`: carries nothing the transcript compares.
     pub fn describeCopyPuzzle(_: *StepDescriber, _: *TranscriptEvent) Error!void {}
 
-    /// `show_help`: carries nothing the transcript compares.
-    pub fn describeShowHelp(_: *StepDescriber, _: *TranscriptEvent, _: ?[]const u8) Error!void {}
+    /// `show_help`: the entry id core asks the viewer to list first, when it names one.
+    pub fn describeShowHelp(self: *StepDescriber, event: *TranscriptEvent, focus: ?[]const u8) Error!void {
+        if (focus) |id| event.text = try self.recorder.text(id);
+    }
 
     /// `show_game_info`: the sentences as the player reads them.
     pub fn describeShowGameInfo(self: *StepDescriber, event: *TranscriptEvent, text: []const u8) Error!void {
@@ -449,7 +452,7 @@ const Recorder = struct {
     }
 
     /// Help has no transcript of its own: the `show_help` step is recorded, and the player reads nothing.
-    pub fn showHelp(_: *Recorder) !void {}
+    pub fn showHelp(_: *Recorder, _: ?[]const u8) !void {}
 
     /// The player's reply to a text question: the scenario's `text_reply`, null when it cancels.
     pub fn askText(self: *Recorder, _: []const u8) !?[]const u8 {
@@ -621,6 +624,7 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.save_as != null) return .{ .save_as = .{ .path = null } };
     if (step.copy != null) return .{ .copy = {} };
     if (step.help != null) return .{ .help = .{} };
+    if (step.help_focus) |id| return .{ .help = .{ .focus = id } };
     if (step.game_info != null) return .{ .game_info = {} };
     if (step.new) |name| return .{ .new = .{ .difficulty = std.meta.stringToEnum(config.Difficulty, name) orelse return error.UnknownDifficulty } };
     if (step.@"export" != null) return .{ .@"export" = .{ .path = null } };

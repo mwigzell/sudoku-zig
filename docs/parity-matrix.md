@@ -105,6 +105,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `import_invalid_keeps_board` | Importing a file that is not a puzzle shows one error and leaves the board and its history alone. |
 | `save_names_default_then_continues` | With Auto Save off, the first Save names the default file and writes it without asking; the next Save continues that file. |
 | `help_opens_and_shows_the_board_again` | Help asks the front end to show its viewer, then core shows the board again with nothing written. |
+| `help_with_a_focus_carries_its_entry_id` | Help opened for a control asks the viewer to list that control's entry first; the entry id travels in core's `show_help` step and nothing is written. |
 | `help_with_unsaved_changes_asks_nothing` | With Auto Save off and an unsaved move, Help opens without the unsaved-changes question and writes nothing; the move stays. |
 | `game_info_shows_the_facts_and_changes_nothing` | Game Info after a move and its undo shows core's sentences for the unsaved game, then the board again with nothing written; the undone move stays undone. |
 | `copy_reports_and_writes_nothing` | Copy hands the puzzle over, reports it, and writes no file even with Auto Save on. |

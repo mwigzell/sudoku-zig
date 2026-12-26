@@ -15,10 +15,15 @@ pub const PAGE_LINES: usize = 20;
 /// Printed after a page when more text follows.
 pub const MORE_PROMPT = "-- Enter for more, q to go back -- ";
 
-/// The Help contents: each section as a heading, its entries numbered from 1 across the whole list.
-pub fn writeContents(w: *Writer, sections: []const catalog.Section) Writer.Error!void {
+/// The Help contents: the `focus` entry first when there is one, then each section as a heading, its
+/// entries numbered from 1 across the whole list.
+pub fn writeContents(w: *Writer, focus: ?catalog.Entry, sections: []const catalog.Section) Writer.Error!void {
     try w.writeAll("\nHelp:\n");
     var number: usize = 1;
+    if (focus) |entry| {
+        try w.print("  {d}) {s}\n", .{ number, entry.title });
+        number += 1;
+    }
     for (sections) |section| {
         try w.print(" {s}\n", .{section.title});
         for (section.entries) |entry| {
@@ -29,13 +34,18 @@ pub fn writeContents(w: *Writer, sections: []const catalog.Section) Writer.Error
     try w.writeAll("Enter to go back\n> ");
 }
 
-/// The entry a typed contents number picks; null for text that is not a listed number.
-pub fn entryAt(sections: []const catalog.Section, pick: []const u8) ?catalog.Entry {
+/// The entry a typed contents number picks, counting `focus` first as `writeContents` does; null for text
+/// that is not a listed number.
+pub fn entryAt(focus: ?catalog.Entry, sections: []const catalog.Section, pick: []const u8) ?catalog.Entry {
     const wanted = std.fmt.parseInt(usize, pick, 10) catch |err| {
         log.info("expected: help answer '{s}' is not a number ({s})", .{ pick, @errorName(err) });
         return null;
     };
     var number: usize = 1;
+    if (focus) |entry| {
+        if (wanted == number) return entry;
+        number += 1;
+    }
     for (sections) |section| {
         for (section.entries) |entry| {
             if (number == wanted) return entry;
@@ -80,7 +90,7 @@ pub const Pager = struct {
 test "writeContents numbers entries across sections and shows section headings" {
     var aw = Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
-    try writeContents(&aw.writer, catalog.sections(.ascii));
+    try writeContents(&aw.writer, null, catalog.sections(.ascii));
     const text = aw.written();
     try std.testing.expect(std.mem.indexOf(u8, text, " Rules\n  1) The Rules\n") != null);
     try std.testing.expect(std.mem.indexOf(u8, text, " Menu\n  2) File\n") != null);
@@ -89,10 +99,10 @@ test "writeContents numbers entries across sections and shows section headings" 
 
 test "entryAt finds an entry by its contents number and rejects other text" {
     const sections = catalog.sections(.ascii);
-    try std.testing.expectEqualStrings("rules", entryAt(sections, "1").?.id);
-    try std.testing.expectEqualStrings("menu_file", entryAt(sections, "2").?.id);
+    try std.testing.expectEqualStrings("rules", entryAt(null, sections, "1").?.id);
+    try std.testing.expectEqualStrings("menu_file", entryAt(null, sections, "2").?.id);
     for ([_][]const u8{ "", "0", "x", "99", "-1" }) |bad| {
-        try std.testing.expect(entryAt(sections, bad) == null);
+        try std.testing.expect(entryAt(null, sections, bad) == null);
     }
 }
 

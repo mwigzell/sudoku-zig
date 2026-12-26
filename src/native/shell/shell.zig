@@ -174,9 +174,9 @@ pub const Sudoku = struct {
             try self.shell.showStep(game);
         }
 
-        /// `show_help`: the terminal shows the contents; it has no control to focus, so core's focus is not used.
-        pub fn showHelp(self: *NativeSteps, _: ?[]const u8) StepError!void {
-            try self.shell.renderer.showHelp();
+        /// `show_help`: the terminal shows the contents, listing the entry core names first.
+        pub fn showHelp(self: *NativeSteps, focus: ?[]const u8) StepError!void {
+            try self.shell.renderer.showHelp(focus);
         }
 
         /// `show_game_info`: core's sentences as an information prompt; its one button returns to the board.
@@ -472,7 +472,7 @@ const DeterministicFacade = struct {
     }
 
     /// Records that Help was shown; the scripted player reads nothing there.
-    pub fn showHelp(self: *@This()) !void {
+    pub fn showHelp(self: *@This(), _: ?[]const u8) !void {
         self.help_shown += 1;
     }
 

@@ -144,7 +144,7 @@ const STEP_DESCRIBERS = {
   describeForgetLocator: (event, step) => Object.assign(event, { delete: step.delete }),
   describePersistConfig: () => {},
   describeCopyPuzzle: () => {},
-  describeShowHelp: () => {},
+  describeShowHelp: (event, step) => Object.assign(event, { text: step.focus ?? undefined }),
   describeShowGameInfo: (event, step) => Object.assign(event, { text: step.text }),
   describeShowStatus: (event, step) => Object.assign(event, { text: baseNamesIn(step.text) }),
   describeDone: () => {},
@@ -639,6 +639,7 @@ async function runStep(run, world, ui, step) {
     return menu.handleCopyPuzzle(game, session, steps);
   }
   if (step.help) return helpViewerMod.runHelp(game, steps, null);
+  if (step.help_focus) return helpViewerMod.runHelp(game, steps, step.help_focus);
   if (step.game_info) return controls.gameInfo.click();
   if (step.open) {
     world.files.set(step.open.name, await savedGame(step.open));
