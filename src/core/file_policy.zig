@@ -98,36 +98,6 @@ pub fn nextWriteContext(current: WriteContext, event: WriteContextEvent) WriteCo
     };
 }
 
-/// What a command does to the saved game and the settings; every front end reads it from `commandTraits`, so a
-/// new `CommandTag` is classified once, in one place.
-pub const CommandTraits = struct {
-    /// The command changes what the saved game holds, so autosave writes it afterwards.
-    triggers_autosave: bool = false,
-    /// The command throws the current game away (a load, a new game, or exit; Android's Back is
-    /// `save_guard`), so every front end's guard asks before running it while the game holds unsaved changes.
-    discards_game: bool = false,
-    /// The command's change belongs in `config.json`.
-    persists_config: bool = false,
-};
-
-/// The traits of `tag`: the one table that classifies every command.
-pub fn commandTraits(tag: command.CommandTag) CommandTraits {
-    return switch (tag) {
-        .fill, .clear, .undo, .redo, .hint, .solve_for_me => .{ .triggers_autosave = true },
-        // A bookmark is saved data too, so pinning or rewinding writes what the game now holds.
-        .bookmark, .rewind => .{ .triggers_autosave = true },
-        // The saved game holds the selected cell and the pencil flag, so changing them is written
-        // at once: nothing is left for a closing app to flush.
-        .navigate, .toggle_pencil_mode => .{ .triggers_autosave = true },
-        // A load writes nothing: the loaded bytes are the game; autosave runs after the player's next change.
-        .open, .import, .paste => .{ .discards_game = true },
-        .new, .quit, .save_guard => .{ .discards_game = true },
-        .set_config => .{ .persists_config = true },
-        // The hilight is view state that is never saved, so it writes nothing.
-        .save, .@"export", .copy, .save_as, .hilight_digit => .{},
-    };
-}
-
 test "overwrite policy requires confirm for every intent when target exists" {
     const intents = [_]WriteIntent{ .save, .save_as, .auto_save };
     for (intents) |intent| {
@@ -205,17 +175,17 @@ test "nextWriteContext maps new/import/paste/idle events to detached" {
 }
 
 test "game-changing commands trigger autosave; saves and settings do not" {
-    for ([_]command.CommandTag{ .fill, .undo, .hint, .solve_for_me }) |tag| {
-        try std.testing.expect(commandTraits(tag).triggers_autosave);
+    for ([_]command.CommandTag{ .fill, .undo, .hint, .solve }) |tag| {
+        try std.testing.expect(command.facts(tag).triggers_autosave);
     }
     for ([_]command.CommandTag{ .open, .import, .paste, .save, .save_as, .@"export", .set_config }) |tag| {
-        try std.testing.expect(!commandTraits(tag).triggers_autosave);
+        try std.testing.expect(!command.facts(tag).triggers_autosave);
     }
 }
 
 test "selecting a cell and the pencil flag trigger autosave: the saved game holds both" {
     for ([_]command.CommandTag{ .navigate, .toggle_pencil_mode }) |tag| {
-        try std.testing.expect(commandTraits(tag).triggers_autosave);
+        try std.testing.expect(command.facts(tag).triggers_autosave);
     }
 }
 
@@ -263,10 +233,10 @@ test "SavePolicy reads both save settings from the config" {
     try std.testing.expect(policy.always_replace);
 }
 
-test "commandTraits.discards_game names New, Open, Import, Paste, Quit and save_guard, and no other command" {
+test "facts.discards_game names New, Open, Import, Paste, Quit and save_guard, and no other command" {
     const discarding = [_]command.CommandTag{ .new, .open, .import, .paste, .quit, .save_guard };
     for (std.enums.values(command.CommandTag)) |tag| {
         const expected = std.mem.indexOfScalar(command.CommandTag, &discarding, tag) != null;
-        try std.testing.expectEqual(expected, commandTraits(tag).discards_game);
+        try std.testing.expectEqual(expected, command.facts(tag).discards_game);
     }
 }

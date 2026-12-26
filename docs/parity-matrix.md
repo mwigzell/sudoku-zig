@@ -104,6 +104,8 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `paste_over_restored_file_unbinds_it` | With Auto Save on, pasting a puzzle over a restored game leaves that file alone and writes the pasted game to the default file. |
 | `import_invalid_keeps_board` | Importing a file that is not a puzzle shows one error and leaves the board and its history alone. |
 | `save_names_default_then_continues` | With Auto Save off, the first Save names the default file and writes it without asking; the next Save continues that file. |
+| `help_opens_and_shows_the_board_again` | Help asks the front end to show its viewer, then core shows the board again with nothing written. |
+| `help_with_unsaved_changes_asks_nothing` | With Auto Save off and an unsaved move, Help opens without the unsaved-changes question and writes nothing; the move stays. |
 | `copy_reports_and_writes_nothing` | Copy hands the puzzle over, reports it, and writes no file even with Auto Save on. |
 | `export_names_default_and_reports` | Export writes the puzzle text to the default export file and reports it; the game file is only written by autosave. |
 | `startup_idle` | With nothing to restore and Auto New off, startup shows the empty board and its idle status. |

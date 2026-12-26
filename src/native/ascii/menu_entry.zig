@@ -3,51 +3,85 @@
 //! typed pick and the tests all read one table.
 
 const std = @import("std");
+const command = @import("../../core/command.zig");
 const config_table = @import("../../core/config_table.zig");
 
-/// One row of the terminal Menu. Declaration order is display order; numbers start at 1.
+/// The titles the Menu's rows are grouped under: core's menu labels, the same words the web menu bar shows.
+pub const Menu = enum {
+    file,
+    edit,
+    view,
+    help,
+
+    /// Core's label for this menu.
+    pub fn title(self: Menu) []const u8 {
+        return switch (self) {
+            .file => comptime command.menuOnlyFace("menu_file").label,
+            .edit => comptime command.menuOnlyFace("menu_edit").label,
+            .view => comptime command.menuOnlyFace("menu_view").label,
+            .help => comptime command.menuOnlyFace("menu_help").label,
+        };
+    }
+};
+
+/// One row of the terminal Menu. Declaration order is display order, grouped under core's menu titles;
+/// numbers start at 1.
 pub const MenuEntry = enum {
+    // File
     save,
     open,
     import,
     @"export",
     new,
     save_as,
-    show_region,
-    hint,
-    about,
-    help,
+    settings,
     quit,
+    // Edit
+    hint,
     solve,
     copy_puzzle,
     paste_puzzle,
-    settings,
+    // View
+    show_region,
     pencil_marks,
+    // Help
+    about,
+    help,
+
+    /// The menu this entry sits under.
+    pub fn menu(self: MenuEntry) Menu {
+        return switch (self) {
+            .save, .open, .import, .@"export", .new, .save_as, .settings, .quit => .file,
+            .hint, .solve, .copy_puzzle, .paste_puzzle => .edit,
+            .show_region, .pencil_marks => .view,
+            .about, .help => .help,
+        };
+    }
 
     /// The number the player types to choose this entry.
     pub fn number(self: MenuEntry) usize {
         return @as(usize, @backingInt(self)) + 1;
     }
 
-    /// The row's text before any state detail; the config-backed rows borrow the table's label.
+    /// The row's text before any state detail: core's label for the command, setting or menu entry behind it.
     pub fn label(self: MenuEntry) []const u8 {
         return switch (self) {
-            .save => "Save",
-            .open => "Open",
-            .import => "Import",
-            .@"export" => "Export",
-            .new => "New",
-            .save_as => "Save As",
-            .show_region => comptime config_table.row("show_region").label,
-            .hint => "Hint",
-            .about => "About",
-            .help => "Help",
-            .quit => "Quit",
-            .solve => "Solve",
-            .copy_puzzle => "Copy puzzle",
-            .paste_puzzle => "Paste puzzle",
-            .settings => "Settings",
-            .pencil_marks => comptime config_table.row("show_marks").label,
+            .save => comptime command.face(.save).label,
+            .open => comptime command.face(.open).label,
+            .import => comptime command.face(.import).label,
+            .@"export" => comptime command.face(.@"export").label,
+            .new => comptime command.face(.new).label,
+            .save_as => comptime command.face(.save_as).label,
+            .show_region => comptime config_table.row("show_region").label(),
+            .hint => comptime command.face(.hint).label,
+            .about => comptime command.menuOnlyFace("about").label,
+            .help => comptime command.face(.help).label,
+            .quit => comptime command.face(.quit).label,
+            .solve => comptime command.face(.solve).label,
+            .copy_puzzle => comptime command.face(.copy).label,
+            .paste_puzzle => comptime command.face(.paste).label,
+            .settings => comptime command.menuOnlyFace("settings").label,
+            .pencil_marks => comptime config_table.row("show_marks").label(),
         };
     }
 
@@ -73,7 +107,21 @@ pub fn menuPick(comptime entry: MenuEntry, comptime ending: []const u8) []const 
 
 test "MenuEntry: numbers follow the declaration order from 1" {
     try std.testing.expectEqual(@as(usize, 1), MenuEntry.save.number());
-    try std.testing.expectEqual(@as(usize, std.enums.values(MenuEntry).len), MenuEntry.pencil_marks.number());
+    try std.testing.expectEqual(@as(usize, std.enums.values(MenuEntry).len), MenuEntry.help.number());
+}
+
+test "MenuEntry.menu: each menu's entries are adjacent, in the order of the Menu enum" {
+    var expected: usize = 0;
+    for (std.enums.values(MenuEntry)) |entry| {
+        const index: usize = @backingInt(entry.menu());
+        try std.testing.expect(index == expected or index == expected + 1);
+        expected = index;
+    }
+    try std.testing.expectEqual(@as(usize, std.enums.values(Menu).len - 1), expected);
+}
+
+test "Menu.title: every menu has a title from core" {
+    for (std.enums.values(Menu)) |menu| try std.testing.expect(menu.title().len > 0);
 }
 
 test "MenuEntry.fromPick: every entry round-trips through its own number" {

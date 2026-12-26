@@ -43,10 +43,17 @@ export function stepContext(game, session, options = {}) {
     clipboard: options.clipboard ?? win.navigator?.clipboard,
     exportText: options.exportText ?? missingExportText,
     readCurrent: options.readCurrent,
+    // No browser default: the page's Help viewer is the hook, and a platform that forgets it fails loudly.
+    showHelp: options.showHelp ?? missingShowHelp,
     // No browser default: a platform that forgets this hook fails loudly instead of running browser code.
     readFile: options.readFile ?? missingReadFile,
     store: options.store ?? missingStore,
   };
+}
+
+/** The `showHelp` hook of a platform that supplied none. */
+function missingShowHelp() {
+  throw new Error("no showHelp hook for this platform");
 }
 
 /** The `store` hook of a platform that supplied none: every use fails loudly. */
@@ -157,6 +164,8 @@ export function sharedSteps(ctx) {
     open: (path) => readFile("open", path),
     importPuzzle: () => readFile("import"),
     copyPuzzle: () => clipboardMod.startCopyPuzzleOnClick(game, { clipboard, doc }),
+    // Core opens Help; the page draws the viewer.
+    showHelp: (step) => ctx.showHelp(step.focus),
     pastePuzzle: async () => {
       const read = await clipboardMod.readClipboardText({ clipboard });
       if (read.ok !== true) return read;

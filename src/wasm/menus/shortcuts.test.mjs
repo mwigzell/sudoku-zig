@@ -137,4 +137,10 @@ function makeRoot(controls) {
   assert.equal(session.state.is_pencil, false, "Caps Lock P turns it off again");
 }
 
+// ── F1 presses the Help menu's first row, the one that opens the contents ──
+{
+  assert.equal(shortcuts.matchShortcut({ key: "F1" }, false)?.target, "#help-root");
+  assert.equal(shortcuts.shortcutLabel(byTarget("#help-root"), false), "F1");
+}
+
 console.log("shortcuts.test.mjs OK");

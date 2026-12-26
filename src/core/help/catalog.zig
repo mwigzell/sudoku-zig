@@ -132,38 +132,10 @@ test "every config field has a Settings help line" {
     inline for (config_table.rows) |row| {
         // The test-only row is not a setting a player has.
         if (comptime !std.mem.eql(u8, row.field, "test_probe")) {
-            const needle = "**" ++ row.label ++ ":**";
+            const needle = "**" ++ comptime row.label() ++ ":**";
             try std.testing.expect(std.mem.indexOf(u8, body, needle) != null);
         }
     }
-}
-
-/// The words Menu or Play controls must contain for `tag`; null when the command is not a table entry
-/// or belongs to a front end's own Game Controls (`quit` is native-only). The switch has
-/// no `else`, so a new `CommandTag` fails to compile until it is classified here.
-fn helpTerm(tag: command.CommandTag) ?[]const u8 {
-    return switch (tag) {
-        .fill => "digits",
-        .clear => "Clear",
-        .hint => "Hint",
-        .undo => "Undo",
-        .redo => "Redo",
-        .toggle_pencil_mode => "Pencil",
-        .bookmark => "Set Bookmark",
-        .rewind => "Rewind to Bookmark",
-        .hilight_digit => "Hilight Digit",
-        .save => "**Save**",
-        .open => "**Open**",
-        .import => "**Import**",
-        .@"export" => "**Export**",
-        .copy => "**Copy**",
-        .paste => "**Paste**",
-        .new => "**New**",
-        .save_as => "**Save As**",
-        .solve_for_me => "**Solve**",
-        .quit => null,
-        .set_config, .save_guard, .navigate => null,
-    };
 }
 
 fn sectionHasText(section: Section, term: []const u8) bool {
@@ -178,9 +150,19 @@ test "every Commands and SessionCommands entry has a help line in Menu or Play c
     const menu = found[1];
     const play = found[3];
     for (command.Commands ++ command.SessionCommands) |entry| {
-        const tag = entry.tag orelse continue;
-        const term = helpTerm(tag) orelse continue;
+        const term = entry.facts.help_term orelse continue;
         try std.testing.expect(sectionHasText(menu, term) or sectionHasText(play, term));
+    }
+}
+
+test "every row's Help link names an entry in the catalog" {
+    for (command.Commands ++ command.SessionCommands) |entry| {
+        const id = entry.face.help orelse continue;
+        try std.testing.expect(findEntry(.web, id) != null);
+    }
+    for (config_table.rows) |row| {
+        const id = row.face.help orelse continue;
+        try std.testing.expect(findEntry(.web, id) != null);
     }
 }
 

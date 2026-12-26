@@ -359,15 +359,15 @@ const clipboardWith = (text) => ({ readText: async () => text });
 
 // ── Edit menu lists Set Bookmark always, Rewind to Bookmark behind core's flag ──
 {
-  const editMenu = menuBar.MENU_BAR_MENUS.find((entry) => entry.label === "Edit");
+  const editMenu = menuBar.MENU_BAR_MENUS.find((entry) => entry.name === "edit");
   const ids = editMenu.items.map((item) => item.id);
   // History controls sit together, in core's legend order: Undo, Redo, Bookmark, Rewind.
   assert.deepEqual(ids.slice(0, 4), ["undo", "redo", "bookmark", "rewind"]);
   const bookmarkItem = editMenu.items.find((item) => item.id === "bookmark");
   const rewindItem = editMenu.items.find((item) => item.id === "rewind");
-  assert.equal(bookmarkItem.label, "Set Bookmark");
+  assert.equal(bookmarkItem.tag, "bookmark");
   assert.equal(bookmarkItem.legendKey, undefined, "Bookmark is always enabled");
-  assert.equal(rewindItem.label, "Rewind to Bookmark");
+  assert.equal(rewindItem.tag, "rewind");
   assert.equal(rewindItem.legendKey, "rewind");
 
   /** @type {HTMLButtonElement} */

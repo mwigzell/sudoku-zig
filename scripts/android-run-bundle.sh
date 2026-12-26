@@ -39,6 +39,9 @@ if [[ "$(echo "$DEVICES" | grep -c .)" -ne 1 ]]; then
   exit 1
 fi
 export ANDROID_SERIAL="$DEVICES"
+# An emulator is used only once its boot animation has stopped, however it was started.
+source "$ROOT/scripts/android-emulator-ready.sh"
+wait_emulator_ready "$ADB" "$DEVICES"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"

@@ -32,7 +32,7 @@ rewrites the file. Flaky by construction. So:
 - Run another `zig build` while a gate or android-test run is in progress (`zig-out` is shared).
 
 ## Device notes
-- Emulator: `scripts/android-emulator-start.sh` (`emulator-5556`); name it with `ANDROID_SERIAL` when the phone is attached.
+- Emulator: `scripts/android-emulator-start.sh` (`emulator-5556`); name it with `ANDROID_SERIAL` when the phone is attached. It is the only way to start one. Ready means the boot animation has stopped, and every start (also a reused emulator) resets to a defined state: accessibility off, font scale `FONT_SCALE` (default 1.0), the app's data cleared. It never wipes userdata, which holds the WebView install. All scripts share `scripts/android-emulator-ready.sh`.
 - If install fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the wrong device was targeted.
 - Failures: `zig-out/android-test/failure/<test>.png|.xml`, log `zig-out/android-test/instrument.txt`.
 - Full suite ~20 min.

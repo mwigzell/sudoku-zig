@@ -4,6 +4,8 @@ const std = @import("std");
 const builtin = @import("builtin");
 const config = @import("config.zig");
 const logger = @import("logger.zig");
+const Face = @import("face.zig").Face;
+const icons = @import("icons.zig");
 
 const Config = config.Config;
 
@@ -25,10 +27,15 @@ pub const Kind = union(enum) {
 pub const Row = struct {
     /// The Config field's name, as saved.
     field: []const u8,
-    /// The field's label on every front end.
-    label: []const u8,
+    /// How the field looks on every front end: its label and, where it has them, icon and Help link.
+    face: Face,
     /// The values the field accepts.
     kind: Kind,
+
+    /// The field's label on every front end.
+    pub fn label(self: Row) []const u8 {
+        return self.face.label;
+    }
 
     /// Label of the choice named `name`; null when the row has no such choice.
     pub fn choiceLabel(self: Row, name: []const u8) ?[]const u8 {
@@ -80,40 +87,40 @@ pub const rows = app_rows ++ test_rows;
 
 /// The test build's extra row, for `Config.test_probe`.
 const test_rows = if (builtin.is_test) [_]Row{
-    .{ .field = "test_probe", .label = "Test Probe", .kind = .on_off },
+    .{ .field = "test_probe", .face = Face.init("Test Probe", .{}), .kind = .on_off },
 } else [_]Row{};
 
 const app_rows = [_]Row{
-    .{ .field = "warn_solvability", .label = "Solvability Warnings", .kind = .on_off },
-    .{ .field = "difficulty", .label = "Default Difficulty", .kind = .{ .choices = &.{
+    .{ .field = "warn_solvability", .face = Face.init("Solvability Warnings", .{}), .kind = .on_off },
+    .{ .field = "difficulty", .face = Face.init("Default Difficulty", .{}), .kind = .{ .choices = &.{
         .{ .name = "easy", .label = "Easy" },
         .{ .name = "medium", .label = "Medium" },
         .{ .name = "hard", .label = "Hard" },
     } } },
-    .{ .field = "log_level", .label = "Log Level", .kind = .{ .choices = &.{
+    .{ .field = "log_level", .face = Face.init("Log Level", .{}), .kind = .{ .choices = &.{
         .{ .name = "debug", .label = "Debug" },
         .{ .name = "info", .label = "Info" },
         .{ .name = "warn", .label = "Warn" },
         .{ .name = "err", .label = "Error" },
         .{ .name = "fatal", .label = "Fatal" },
     } } },
-    .{ .field = "theme", .label = "Theme", .kind = .{ .choices = &.{
+    .{ .field = "theme", .face = Face.init("Theme", .{}), .kind = .{ .choices = &.{
         .{ .name = "system", .label = "System" },
         .{ .name = "light", .label = "Light" },
         .{ .name = "dark", .label = "Dark" },
     } } },
-    .{ .field = "handedness", .label = "Handedness", .kind = .{ .choices = &.{
+    .{ .field = "handedness", .face = Face.init("Handedness", .{}), .kind = .{ .choices = &.{
         .{ .name = "right", .label = "Right-handed" },
         .{ .name = "left", .label = "Left-handed" },
     } } },
-    .{ .field = "auto_restore", .label = "Auto Restore", .kind = .on_off },
-    .{ .field = "auto_new", .label = "Auto New", .kind = .on_off },
-    .{ .field = "auto_save", .label = "Auto Save", .kind = .on_off },
-    .{ .field = "always_replace", .label = "Always Replace Default File", .kind = .on_off },
-    .{ .field = "auto_pencil", .label = "Auto Pencil", .kind = .on_off },
-    .{ .field = "show_region", .label = "Show Region", .kind = .on_off },
-    .{ .field = "show_marks", .label = "Pencil Marks", .kind = .on_off },
-    .{ .field = "color_blind", .label = "Color-blind palette", .kind = .on_off },
+    .{ .field = "auto_restore", .face = Face.init("Auto Restore", .{}), .kind = .on_off },
+    .{ .field = "auto_new", .face = Face.init("Auto New", .{}), .kind = .on_off },
+    .{ .field = "auto_save", .face = Face.init("Auto Save", .{}), .kind = .on_off },
+    .{ .field = "always_replace", .face = Face.init("Always Replace Default File", .{}), .kind = .on_off },
+    .{ .field = "auto_pencil", .face = Face.init("Auto Pencil", .{}), .kind = .on_off },
+    .{ .field = "show_region", .face = Face.init("Show Region", .{ .icon = icons.region, .help = "menu_view" }), .kind = .on_off },
+    .{ .field = "show_marks", .face = Face.init("Pencil Marks", .{}), .kind = .on_off },
+    .{ .field = "color_blind", .face = Face.init("Color-blind palette", .{}), .kind = .on_off },
 };
 
 /// Comptime string comparisons over the rows and Config's fields need more than the default branch budget.
@@ -234,7 +241,7 @@ test "apply sets an on/off field and a choice field by name" {
 
 test "the auto pencil row toggles the setting" {
     const r = comptime row("auto_pencil");
-    try testing.expectEqualStrings("Auto Pencil", r.label);
+    try testing.expectEqualStrings("Auto Pencil", r.label());
     try testing.expect(r.kind == .on_off);
     const cfg = Config.default();
     try testing.expect(get(cfg, r).on);
@@ -245,7 +252,7 @@ test "the auto pencil row toggles the setting" {
 
 test "the always replace row toggles the setting" {
     const r = comptime row("always_replace");
-    try testing.expectEqualStrings("Always Replace Default File", r.label);
+    try testing.expectEqualStrings("Always Replace Default File", r.label());
     try testing.expect(r.kind == .on_off);
     const cfg = Config.default();
     try testing.expect(get(cfg, r).on);
@@ -265,6 +272,12 @@ test "apply refuses an unknown field, a value of the wrong kind and a choice not
     try testing.expectEqual(before, cfg);
 }
 
+test "Show Region carries its icon and Help entry" {
+    const face = row("show_region").face;
+    try testing.expectEqualStrings("region", face.icon.?.id);
+    try testing.expectEqualStrings("menu_view", face.help.?);
+}
+
 test "get reads every row's value back, and the labels show it" {
     var cfg = Config.default();
     cfg.theme = .dark;
@@ -276,7 +289,7 @@ test "get reads every row's value back, and the labels show it" {
 
 test "the handedness row offers both values and refuses others" {
     const r = comptime row("handedness");
-    try testing.expectEqualStrings("Handedness", r.label);
+    try testing.expectEqualStrings("Handedness", r.label());
     var cfg = Config.default();
     try testing.expectEqualStrings("Right-handed", r.valueLabel(get(cfg, r)));
     try apply(&cfg, .{ .field = "handedness", .value = .{ .choice = "left" } });

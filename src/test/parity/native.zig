@@ -94,6 +94,7 @@ const Step = struct {
     save: ?bool = null,
     save_as: ?[]const u8 = null,
     copy: ?bool = null,
+    help: ?bool = null,
     new: ?[]const u8 = null,
     @"export": ?bool = null,
     toggle_auto_save: ?bool = null,
@@ -312,6 +313,9 @@ const StepDescriber = struct {
     /// `copy_puzzle`: carries nothing the transcript compares.
     pub fn describeCopyPuzzle(_: *StepDescriber, _: *TranscriptEvent) Error!void {}
 
+    /// `show_help`: carries nothing the transcript compares.
+    pub fn describeShowHelp(_: *StepDescriber, _: *TranscriptEvent, _: ?[]const u8) Error!void {}
+
     /// `show_status`: the sentence as the player reads it.
     pub fn describeShowStatus(self: *StepDescriber, event: *TranscriptEvent, status: []const u8) Error!void {
         event.text = try self.recorder.text(status);
@@ -437,6 +441,9 @@ const Recorder = struct {
         }
         return prompt.defaultAnswer();
     }
+
+    /// Help has no transcript of its own: the `show_help` step is recorded, and the player reads nothing.
+    pub fn showHelp(_: *Recorder) !void {}
 
     /// The player's reply to a text question: the scenario's `text_reply`, null when it cancels.
     pub fn askText(self: *Recorder, _: []const u8) !?[]const u8 {
@@ -600,13 +607,14 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.rewind != null) return .{ .rewind = {} };
     if (step.hint != null) return .{ .hint = .{} };
     if (step.hint_at) |at| return .{ .hint = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
-    if (step.solve != null) return .{ .solve_for_me = {} };
+    if (step.solve != null) return .{ .solve = {} };
     if (step.paste != null) return .{ .paste = .{ .line = null } };
     if (step.open) |file| return .{ .open = .{ .path = file.name } };
     if (step.import != null) return .{ .import = .{ .path = IMPORT_NAME } };
     if (step.save != null) return .{ .save = .{ .path = null } };
     if (step.save_as != null) return .{ .save_as = .{ .path = null } };
     if (step.copy != null) return .{ .copy = {} };
+    if (step.help != null) return .{ .help = .{} };
     if (step.new) |name| return .{ .new = .{ .difficulty = std.meta.stringToEnum(config.Difficulty, name) orelse return error.UnknownDifficulty } };
     if (step.@"export" != null) return .{ .@"export" = .{ .path = null } };
     if (step.toggle_pencil_mode != null) return .{ .toggle_pencil_mode = {} };

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Start the agent's own headless emulator for `zig build android-test`, and wait until it has booted.
+# Start the agent's own headless emulator for `zig build android-test`, and wait until it is ready.
+# The one way to start an emulator; readiness is `scripts/android-emulator-ready.sh`, shared by every script.
+# Every run begins from the same defined state (`reset_emulator_state`); set `FONT_SCALE` for a run that needs one.
 # It uses a clone of the developer's AVD on its own port, so a device open in Android Studio is never touched.
 set -euo pipefail
 
@@ -7,6 +9,7 @@ AVD="${1:-Agent_API_30}"
 PORT="${2:-5556}"
 SERIAL="emulator-$PORT"
 BOOT_TIMEOUT_S="${BOOT_TIMEOUT_S:-300}"
+APP_PACKAGE="com.wigzell.sudoku_zig"
 
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [[ -z "$SDK_ROOT" ]]; then
@@ -22,9 +25,12 @@ for tool in "$EMULATOR" "$ADB"; do
   fi
 done
 
+source "$(dirname "$0")/android-emulator-ready.sh"
+
 # An emulator already up on the target serial is reused: no second launch, no port clash.
-if "$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -q '^1$'; then
+if "$ADB" devices | grep -q "^$SERIAL[[:space:]]*device" && emulator_ready "$ADB" "$SERIAL"; then
   echo "$SERIAL already up — reusing it"
+  reset_emulator_state "$ADB" "$SERIAL" "$APP_PACKAGE"
   exit 0
 fi
 
@@ -35,21 +41,11 @@ fi
 
 echo "starting $AVD on $SERIAL (headless, software GPU)"
 nohup "$EMULATOR" -avd "$AVD" -port "$PORT" \
-  -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot \
+  -no-window -no-audio -gpu swiftshader_indirect -no-snapshot \
   >"/tmp/android-emulator-$PORT.log" 2>&1 &
 
-waited=0
-while :; do
-  if [[ "$("$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; then
-    break
-  fi
-  if (( waited >= BOOT_TIMEOUT_S )); then
-    echo "error: $SERIAL did not boot within ${BOOT_TIMEOUT_S}s; log: /tmp/android-emulator-$PORT.log" >&2
-    exit 1
-  fi
-  sleep 3
-  waited=$(( waited + 3 ))
-done
-
-echo "$SERIAL ready after ${waited}s — log: /tmp/android-emulator-$PORT.log"
-echo "note: the device is still busy for a minute after boot; runs started immediately take far longer"
+if ! wait_emulator_ready "$ADB" "$SERIAL" "$BOOT_TIMEOUT_S"; then
+  echo "log: /tmp/android-emulator-$PORT.log" >&2
+  exit 1
+fi
+reset_emulator_state "$ADB" "$SERIAL" "$APP_PACKAGE"

@@ -63,6 +63,7 @@ export async function initializeWebSession(game, { fetchFn } = {}) {
     legend: game.getLegend(),
     config: game.getConfig(),
     config_table: game.getConfigTable(),
+    command_table: game.getCommandTable(),
     msg: boot.msg ?? null,
     startup_save_path: hostCfg.startup_save_path ?? null,
     startup_target: hostCfg.startup_target ?? null,

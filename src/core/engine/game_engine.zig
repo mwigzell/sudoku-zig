@@ -325,7 +325,7 @@ pub const GameEngine = struct {
         self.pending_status.appendFmt(fmt, args);
     }
 
-    /// Optional solvability check for warning paths — not used by solve_for_me or redo solve_batch.
+    /// Optional solvability check for warning paths — not used by solve or redo solve_batch.
     fn probeSolvability(self: *@This()) ?solver.SolveResult {
         if (!self.warn_solvability) return null;
         return solver.solve(self.state.board) catch |err| {
@@ -423,12 +423,12 @@ pub const GameEngine = struct {
         return self.finishOkEvent(self.state.board.asView(), false, null);
     }
 
-    /// A hilight lasts until the next command: any command but `hilight_digit` and `navigate` drops
+    /// A hilight lasts until the next command: any command but `hilight_digit`, `navigate` and `help` drops
     /// it, on every front end; a navigate ends it itself, so it can tell whether it consumed it.
     /// The command flow calls this too, so a command that never reaches `exec` (settings) also
     /// clears it.
     pub fn expireHilight(self: *@This(), cmd: command.Command) void {
-        if (cmd != .hilight_digit and cmd != .navigate) self.state.board.clearHilight();
+        if (cmd != .hilight_digit and cmd != .navigate and cmd != .help) self.state.board.clearHilight();
     }
 
     /// Whether the command just run changed the game; false after an `unchanged()` result.
@@ -503,17 +503,20 @@ pub const GameEngine = struct {
             .redo => redo_command.execute(self),
             .bookmark => bookmark_command.set(self),
             .rewind => bookmark_command.rewind(self),
-            .solve_for_me => self.solveForMe(),
+            .solve => self.solveForMe(),
             .hint => |h| hint_command.execute(self, h),
-            .set_config => @panic("config commands run in the core command flow"),
-            .save_guard => @panic("save_guard runs in the core command flow"),
-            .save, .open, .import, .@"export", .copy, .paste, .new, .save_as => @panic("load and write commands run in the core command flow"),
+            // The command table names the commands the core command flow carries out instead; any other
+            // command without an arm above does not compile.
+            inline else => |_, tag| if (comptime command.facts(tag).runs_in_flow)
+                @panic("this command runs in the core command flow")
+            else
+                @compileError("the engine has no arm for " ++ @tagName(tag)),
         };
         // Stamp the win transition on the result so the flow can reward it without re-deriving
         // board state; every command that completes the board (fill, undo, redo, paste) lands here.
         // Solve is excluded: it is a "show me the answer" action, so the player studies the solved
         // board without the win dialog or status interrupting (both are suppressed on this path).
-        if (!was_solved and self.state.board.isSolved() and cmd != .solve_for_me) {
+        if (!was_solved and self.state.board.isSolved() and cmd != .solve) {
             switch (result) {
                 .ok => |*ok| ok.just_won = true,
                 .error_msg => {},
@@ -653,12 +656,12 @@ test "GameEngine init takes puzzle string only — no FileTransport" {
     try std.testing.expectEqual(@as(usize, 0), engine.state.history.count());
 }
 
-test "exec solve_for_me fills a known partial as one solve batch" {
+test "exec solve fills a known partial as one solve batch" {
     const solution = "483921657967345821251876493548132976729564138136798245372689514814253769695417382";
     var engine = try GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer engine.deinit();
 
-    const ev = execTest(&engine, .{ .solve_for_me = {} });
+    const ev = execTest(&engine, .{ .solve = {} });
     _ = try expectOk(ev);
     var expected: [81]u8 = undefined;
     for (solution, 0..) |ch, i| expected[i] = ch - '0';
@@ -675,7 +678,7 @@ test "exec solve_for_me fills a known partial as one solve batch" {
     try std.testing.expect(!engine.getLegend(false).solve);
 }
 
-test "exec solve_for_me returns ok and leaves an unsolvable board unchanged" {
+test "exec solve returns ok and leaves an unsolvable board unchanged" {
     var line: [81]u8 = @splat('0');
     for (0..8) |c| line[c] = '1' + @as(u8, @intCast(c));
     line[1 * 9 + 8] = '9';
@@ -683,7 +686,7 @@ test "exec solve_for_me returns ok and leaves an unsolvable board unchanged" {
     defer engine.deinit();
     const before = board.toFlat(engine.state.board);
 
-    const ev = execTest(&engine, .{ .solve_for_me = {} });
+    const ev = execTest(&engine, .{ .solve = {} });
     _ = try expectOk(ev);
     try std.testing.expectEqualStrings(hint_command.no_solution_msg, ev.ok.status.text.?);
     try std.testing.expectEqualStrings(hint_command.no_solution_msg, engine.durableStatus().?);
@@ -691,14 +694,14 @@ test "exec solve_for_me returns ok and leaves an unsolvable board unchanged" {
     try std.testing.expectEqual(@as(usize, 0), engine.state.history.count());
 }
 
-test "exec solve_for_me errors when the board has a conflict" {
+test "exec solve errors when the board has a conflict" {
     var engine = try GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
     defer engine.deinit();
     try engine.state.board.setCell(0, 1, .three);
     engine.state.board.validate();
     const before = board.toFlat(engine.state.board);
 
-    const ev = execTest(&engine, .{ .solve_for_me = {} });
+    const ev = execTest(&engine, .{ .solve = {} });
     try expectErrorResult(ev);
     try std.testing.expectEqual(before, board.toFlat(engine.state.board));
     try std.testing.expectEqual(@as(usize, 0), engine.state.history.count());
@@ -1030,7 +1033,7 @@ test "Hint, Solve and a refused move leave the selection; loading a game restore
     try expectSelected(&engine, 0, 0);
     try expectErrorResult(execTest(&engine, .{ .fill = .{ .row = 0, .col = 2, .digit = .nine } }));
     try expectSelected(&engine, 0, 0);
-    _ = try expectOk(execTest(&engine, .{ .solve_for_me = {} }));
+    _ = try expectOk(execTest(&engine, .{ .solve = {} }));
     try expectSelected(&engine, 0, 0);
 
     const saved = try engine.toSaveFormat(std.testing.allocator);

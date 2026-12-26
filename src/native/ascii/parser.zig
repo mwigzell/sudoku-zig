@@ -51,7 +51,7 @@ var ambiguity_buf: [256]u8 = undefined;
 pub fn parse(input_line: []const u8) ParseCommandResult {
     var cmds_buf: [Commands.len][]const u8 = undefined;
     for (Commands, 0..) |entry, i| {
-        cmds_buf[i] = entry.name;
+        cmds_buf[i] = entry.typed();
     }
     return parseWithCommands(input_line, &cmds_buf);
 }
@@ -99,7 +99,7 @@ fn dispatchToParser(cmd_name: []const u8, it: anytype) ParseCommandResult {
     if (std.ascii.eqlIgnoreCase(cmd_name, "SaveAs")) return .{ .valid = Command{ .save_as = SaveData{ .path = null } } };
     if (std.ascii.eqlIgnoreCase(cmd_name, "new")) return .{ .valid = Command{ .new = NewData{} } };
     if (std.ascii.eqlIgnoreCase(cmd_name, "Hint")) return parseHint(it);
-    if (std.ascii.eqlIgnoreCase(cmd_name, "Solve")) return .{ .valid = Command.solve_for_me };
+    if (std.ascii.eqlIgnoreCase(cmd_name, "Solve")) return .{ .valid = Command.solve };
 
     return .{ .error_msg = UNKNOWN_COMMAND_MSG };
 }
@@ -536,21 +536,21 @@ test "parseWithCommands: hint targeted coordinate" {
 
 test "Commands table: tag-name mapping" {
     const entries = Commands;
-    try std.testing.expectEqualStrings("Fill", entries[0].name);
+    try std.testing.expectEqualStrings("Fill", entries[0].typed());
     try std.testing.expect(entries[0].tag == .fill);
-    try std.testing.expectEqualStrings("Clear", entries[1].name);
+    try std.testing.expectEqualStrings("Clear", entries[1].typed());
     try std.testing.expect(entries[1].tag == .clear);
-    try std.testing.expectEqualStrings("Hint", entries[2].name);
+    try std.testing.expectEqualStrings("Hint", entries[2].typed());
     try std.testing.expect(entries[2].tag == .hint);
-    try std.testing.expectEqualStrings("Quit", entries[3].name);
+    try std.testing.expectEqualStrings("Quit", entries[3].typed());
     try std.testing.expect(entries[3].tag == .quit);
-    try std.testing.expectEqualStrings("Undo", entries[4].name);
+    try std.testing.expectEqualStrings("Undo", entries[4].typed());
     try std.testing.expect(entries[4].tag == .undo);
-    try std.testing.expectEqualStrings("Redo", entries[5].name);
+    try std.testing.expectEqualStrings("Redo", entries[5].typed());
     try std.testing.expect(entries[5].tag == .redo);
-    try std.testing.expectEqualStrings("Menu", entries[6].name);
+    try std.testing.expectEqualStrings("Menu", entries[6].typed());
     try std.testing.expect(entries[6].tag == null);
-    try std.testing.expectEqualStrings("Pencil", entries[7].name);
+    try std.testing.expectEqualStrings("Pencil", entries[7].typed());
     try std.testing.expect(entries[7].tag == .toggle_pencil_mode);
 }
 

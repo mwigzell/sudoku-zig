@@ -113,6 +113,9 @@ else
 fi
 # adb itself targets this serial, so every call below reaches the device the evidence names.
 export ANDROID_SERIAL="$SERIAL"
+# An emulator is used only once its boot animation has stopped, however it was started.
+source "$ROOT/scripts/android-emulator-ready.sh"
+wait_emulator_ready "$ADB" "$SERIAL"
 
 # The user's default save file (and renamed copies) move aside, not delete-and-push: a move keeps their MediaStore rows.
 HOLD_DIR="/sdcard/Download/sudoku-test-hold"

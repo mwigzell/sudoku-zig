@@ -258,6 +258,13 @@ export fn getConfigTable() callconv(.c) u32 {
     return returnJson(out);
 }
 
+/// Core's command table as JSON: each command's typed word, label, icon id, aria name and Help link.
+export fn getCommandTable() callconv(.c) u32 {
+    const out = outBuffer();
+    boundary.writeCommandTableJson(out) catch |err| return exportWriteFailed(out, err);
+    return returnJson(out);
+}
+
 /// Core's step table as JSON: the steps the handler interface covers, which the page's handlers must implement.
 export fn getStepTable() callconv(.c) u32 {
     const out = outBuffer();

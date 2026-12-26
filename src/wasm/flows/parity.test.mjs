@@ -14,6 +14,7 @@ import * as stepTableMod from "./step_table.js";
 import * as webStepsMod from "./web_steps.js";
 import * as boardMod from "../board.js";
 import * as fileMenuMod from "../menus/file_menu.js";
+import * as helpViewerMod from "../menus/help_viewer.js";
 import * as marksModule from "../menus/marks.js";
 import * as menuMod from "../menus/menu.js";
 import * as regionMod from "../menus/region.js";
@@ -143,6 +144,7 @@ const STEP_DESCRIBERS = {
   describeForgetLocator: (event, step) => Object.assign(event, { delete: step.delete }),
   describePersistConfig: () => {},
   describeCopyPuzzle: () => {},
+  describeShowHelp: () => {},
   describeShowStatus: (event, step) => Object.assign(event, { text: baseNamesIn(step.text) }),
   describeDone: () => {},
 };
@@ -533,6 +535,7 @@ async function launch(platform, cfg, world, ui) {
     legend: game.getLegend(),
     config: game.getConfig(),
     config_table: game.getConfigTable(),
+    command_table: game.getCommandTable(),
     startup_save_path: world.current ? CURRENT_FILE : null,
     startup_target: world.current ? saveHandle.init(world.current, false, world.bound === world.current ? mediaUri(world.current) : null) : null,
   };
@@ -561,6 +564,8 @@ async function launch(platform, cfg, world, ui) {
     win,
     doc,
     clipboard,
+    // The scenario draws no viewer: core's `show_help` step is carried out and recorded.
+    showHelp: () => {},
   };
   const steps = platform === WEB ? webSteps.webSteps(game, session, options) : androidSteps.androidSteps(game, session, androidBridge(world), options);
   await startupMod.runStartupFlow(game, boot, steps);
@@ -631,6 +636,7 @@ async function runStep(run, world, ui, step) {
     world.copyFails = step.copy_fails === true;
     return menu.handleCopyPuzzle(game, session, steps);
   }
+  if (step.help) return helpViewerMod.runHelp(game, steps, null);
   if (step.open) {
     world.files.set(step.open.name, await savedGame(step.open));
     world.nextPick = step.open.name;

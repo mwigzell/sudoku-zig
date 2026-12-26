@@ -1,11 +1,25 @@
 // play_pad.js — the always-shown play pad: digits and Clear for the selected cell, plus Undo, Redo, Pencil, Hint and Region.
 
+import * as faces from "./faces.js";
+
 /** `data-pad-command` values on the pad's command row. */
 export const PAD_UNDO = "undo";
 export const PAD_REDO = "redo";
 export const PAD_PENCIL = "pencil";
 export const PAD_HINT = "hint";
 export const PAD_REGION = "region";
+
+/** The command each pad key sends, by control name: the tag in core's command table. */
+const PAD_COMMAND_TAGS = {
+  clear: "clear",
+  undo: "undo",
+  redo: "redo",
+  pencil: "toggle_pencil_mode",
+  hint: "hint",
+};
+
+/** The setting the Region key flips: its field in core's config table. */
+const PAD_REGION_FIELD = "show_region";
 
 /** `data-play-key` of the Clear button; the other cell keys are digits. */
 const CLEAR_KEY = "0";
@@ -44,6 +58,22 @@ export function collectPlayPadControls(padEl) {
     hint: command(PAD_HINT),
     region: command(PAD_REGION),
   };
+}
+
+/**
+ * Give each command key core's label, accessible name and icon. The page chooses the keys; core owns the words.
+ * @param {PlayPadControls} controls
+ * @param {import("./types").CommandTable} commandTable
+ * @param {import("./types").ConfigTable} configTable
+ */
+export function dressPlayPad(controls, commandTable, configTable) {
+  for (const [name, tag] of Object.entries(PAD_COMMAND_TAGS)) {
+    const key = controls[/** @type {keyof typeof PAD_COMMAND_TAGS} */ (name)];
+    const face = faces.commandFace(commandTable, tag);
+    if (key && face) faces.dress(key, face);
+  }
+  const regionFace = faces.settingFace(configTable, PAD_REGION_FIELD);
+  if (controls.region && regionFace) faces.dress(controls.region, regionFace);
 }
 
 /**

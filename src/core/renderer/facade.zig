@@ -37,6 +37,8 @@ pub const Facade = struct {
 
     promptMessage_fn: *const fn (*anyopaque, flow_step.PromptMessage) Error!usize,
 
+    showHelp_fn: *const fn (*anyopaque) Error!void,
+
     askText_fn: *const fn (*anyopaque, []const u8) Error!?[]const u8,
 
     getCommandInput_fn: *const fn (
@@ -64,6 +66,11 @@ pub const Facade = struct {
     /// the index of the button they pressed (interactive). Status lines ride render's status_msg slot.
     pub fn promptMessage(self: *const Facade, prompt: flow_step.PromptMessage) Error!usize {
         return self.promptMessage_fn(self.context, prompt);
+    }
+
+    /// Show Help: the contents, then the entry the player picks, until the player backs out (interactive).
+    pub fn showHelp(self: *const Facade) Error!void {
+        return self.showHelp_fn(self.context);
     }
 
     /// Show `prompt` and read one line of text: the terminal's stand-in for a file picker. Null when
@@ -113,6 +120,12 @@ pub fn Make(comptime CT: type) type {
             return self.promptMessage(prompt) catch return error.System;
         }
 
+        /// Forward `showHelp` through erased context to the concrete renderer.
+        pub fn showHelp_wrapper(ctx: *anyopaque) Error!void {
+            const self: *CT = @ptrCast(@alignCast(@constCast(ctx)));
+            return self.showHelp() catch return error.System;
+        }
+
         /// Forward `askText` through erased context to the concrete renderer.
         pub fn askText_wrapper(ctx: *anyopaque, prompt: []const u8) Error!?[]const u8 {
             const self: *CT = @ptrCast(@alignCast(@constCast(ctx)));
@@ -148,6 +161,7 @@ pub fn Make(comptime CT: type) type {
                 .render_fn = render_wrapper,
                 .showLegend_fn = showLegend_wrapper,
                 .promptMessage_fn = promptMessage_wrapper,
+                .showHelp_fn = showHelp_wrapper,
                 .askText_fn = askText_wrapper,
                 .getCommandInput_fn = getCommandInput_wrapper,
                 .report_gen_progress_fn = reportGenProgress_wrapper,

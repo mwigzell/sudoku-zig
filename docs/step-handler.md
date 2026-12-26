@@ -35,7 +35,7 @@ Example: `{ .step = "save_as", .name = "saveAs", .arg = .game_write, .answer = .
 | `file_name` | the file name | `export_puzzle` |
 | `path` | the path | `restore` |
 | `optional_path` | the path, or null when the player chooses | `open`, `import_puzzle` |
-| `step` | the step's payload (the page: the step object) | `prompt_message`, `generated_ready`, `show_game` |
+| `step` | the step's payload (the page: the step object) | `prompt_message`, `generated_ready`, `show_game`, `show_help` |
 | `difficulty` | the difficulty | `generate_game` |
 | `forget` | the file to forget and whether to delete it | `forget_locator` |
 | `config` | the Config | `persist_config` |
@@ -51,7 +51,7 @@ In Zig every kind except `game_write`, `file_name`, `path`, `optional_path` and 
 | `wrote` | `Wrote` | `Input.wrote` | `save`, `save_as`, `autosave`, `export_puzzle` |
 | `read` | `Read` | `Input.read` | `restore`, `open`, `import_puzzle`, `paste_puzzle` |
 | `pressed` | `usize`, the button index | `Input.pressed` | `prompt_message`, `generated_ready` |
-| `ack` | nothing | `Input.ack` | `show_game` |
+| `ack` | nothing | `Input.ack` | `show_game`, `show_help` |
 | `default_target` | `SaveHandle` | `Input.default_target` | `resolve_default_target` |
 | `generated` | `Generated` | `Input.generated` | `generate_game` |
 | `forgot` | `Forgot` | `Input.forgot` | `forget_locator` |

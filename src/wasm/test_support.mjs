@@ -30,6 +30,9 @@ export function boardCells(state) {
 /** Core's config table, read from the real artifact. */
 export const configTable = textGame.getConfigTable();
 
+/** Core's command table, read from the real artifact. */
+export const commandTable = textGame.getCommandTable();
+
 /** Fill a core `*_FMT` text's `{s}`/`{c}`/`{d}` placeholders in order. */
 export function fillText(fmt, ...args) {
   let i = 0;
@@ -77,6 +80,7 @@ export async function withCoreFlow(game, { opened = null, openedUri = null, newG
   game.getCurrentTarget = () => core.getCurrentTarget();
   game.getCoreText = () => core.getCoreText();
   game.getStepTable = () => core.getStepTable();
+  game.getCommandTable = () => core.getCommandTable();
   return game;
 }
 

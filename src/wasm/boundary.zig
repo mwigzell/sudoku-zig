@@ -5,6 +5,8 @@ const cell = @import("../core/board/cell.zig");
 const command = @import("../core/command.zig");
 const config = @import("../core/config.zig");
 const config_table = @import("../core/config_table.zig");
+const Face = @import("../core/face.zig").Face;
+const Icon = @import("../core/icons.zig").Icon;
 const logger = @import("../core/logger.zig");
 const log = logger.Logger(.wasm);
 const event_mod = @import("../core/event.zig");
@@ -113,12 +115,19 @@ const JsonAction = struct {
     unit: ?[]const u8 = null,
     /// `open`: the file the host already holds (a file another app handed over); absent when core asks the player.
     path: ?[]const u8 = null,
+    /// `help`: the Help entry id of the control the player last used, when there is one.
+    focus: ?[]const u8 = null,
 };
 
 /// Longest file reference an `open` action may carry (a content URI).
 const OPEN_PATH_CAP = 1024;
 // An `open` path is read by the command flow after `parseAction` frees its JSON, so its text is kept here.
 var open_path_buf: [OPEN_PATH_CAP]u8 = undefined;
+
+/// Longest Help entry id a `help` action may carry.
+const HELP_FOCUS_CAP = 64;
+// A `help` focus is read by the command flow after `parseAction` frees its JSON, so its text is kept here.
+var help_focus_buf: [HELP_FOCUS_CAP]u8 = undefined;
 
 /// Longest field or choice name a `set_config` action may carry.
 const CHANGE_TEXT_CAP = 64;
@@ -159,13 +168,23 @@ fn parseNavigate(action: JsonAction, row: ?u4, col: ?u4) !command.NavigateData {
     return .{ .cell = .{ .row = r, .col = c } };
 }
 
+/// The command a payload-less action names: every `void` command in `Command` answers to its own tag name,
+/// so a new one needs no arm here. Null when `action` names a command that carries data, or none.
+fn payloadless(action: []const u8) ?command.Command {
+    inline for (@typeInfo(command.CommandTag).@"enum".field_names) |name| {
+        const is_bare = @FieldType(command.Command, name) == void;
+        if (is_bare and std.ascii.eqlIgnoreCase(action, name)) return @unionInit(command.Command, name, {});
+    }
+    return null;
+}
+
 /// Load actions carry no line: core asks the page for the clipboard text. `open` carries a path only when the
 /// host already holds the file; otherwise core asks the page for the file.
 pub fn parseAction(json_text: []const u8) !command.Command {
     const parsed = try std.json.parseFromSlice(JsonAction, std.heap.page_allocator, json_text, .{});
     defer parsed.deinit();
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "set_config")) return .{ .set_config = try parseChange(parsed.value) };
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "save_guard")) return .{ .save_guard = {} };
+    if (payloadless(parsed.value.action)) |cmd| return cmd;
 
     const row: ?u4 = if (parsed.value.row) |r| blk: {
         if (r > 8) return error.InvalidCoordinate;
@@ -187,7 +206,6 @@ pub fn parseAction(json_text: []const u8) !command.Command {
             .digit = cell.rawToCellValue(d),
         } };
     }
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "toggle_pencil_mode")) return .{ .toggle_pencil_mode = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "clear")) {
         const r = row orelse return error.MissingField;
         const c = col orelse return error.MissingField;
@@ -199,11 +217,6 @@ pub fn parseAction(json_text: []const u8) !command.Command {
         return .{ .hilight_digit = .{ .row = r, .col = c } };
     }
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "navigate")) return .{ .navigate = try parseNavigate(parsed.value, row, col) };
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "undo")) return .{ .undo = {} };
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "redo")) return .{ .redo = {} };
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "bookmark")) return .{ .bookmark = {} };
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "rewind")) return .{ .rewind = {} };
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "quit")) return .{ .quit = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "new")) {
         const difficulty = if (parsed.value.difficulty) |name| try parseDifficulty(name) else null;
         return .{ .new = .{ .difficulty = difficulty } };
@@ -217,8 +230,10 @@ pub fn parseAction(json_text: []const u8) !command.Command {
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "save")) return .{ .save = .{ .path = null } };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "save_as")) return .{ .save_as = .{ .path = null } };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "export")) return .{ .@"export" = .{ .path = null } };
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "copy")) return .{ .copy = {} };
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "solve")) return .{ .solve_for_me = {} };
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "help")) {
+        const focus = if (parsed.value.focus) |text| try keepText(&help_focus_buf, text) else null;
+        return .{ .help = .{ .focus = focus } };
+    }
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "hint")) {
         if ((row == null) != (col == null)) return error.MissingField;
         return .{ .hint = .{ .row = row, .col = col } };
@@ -467,6 +482,10 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try std.Io.Writer.writeAll(w, ",\"name\":");
             try writeJsonString(w, name);
         },
+        .show_help => |focus| {
+            try std.Io.Writer.writeAll(w, ",\"focus\":");
+            try writeOptionalJsonString(w, focus);
+        },
         .show_status => |text| {
             try std.Io.Writer.writeAll(w, ",\"text\":");
             try writeJsonString(w, text);
@@ -580,14 +599,18 @@ var help_html: [HELP_HTML_CAP]u8 = undefined;
 
 const help_unknown_entry_json = "{\"ok\":false,\"error\":\"unknown_entry\"}";
 
-/// Help contents as JSON: `{"sections":[{"id","title","entries":[{"id","title"}]}]}`.
-fn writeHelpContentsJson(out: OutBuffer, front_end: FrontEnd) !void {
+/// Help contents as JSON: `{"focus":null|{"id","title"},"sections":[{"id","title","entries":[{"id","title"}]}]}`.
+/// `focus` is the entry for the control the player named, which the contents list first; null when the
+/// front end named none or the id is not an entry.
+fn writeHelpContentsJson(out: OutBuffer, front_end: FrontEnd, focus: ?[]const u8) !void {
     var mutable = out;
     mutable.reset();
     var jw: JsonWriter = undefined;
     JsonWriter.init(&mutable, &jw);
     const w = &jw.writer;
-    try std.Io.Writer.writeAll(w, "{\"sections\":[");
+    try std.Io.Writer.writeAll(w, "{\"focus\":");
+    try writeHelpFocus(w, front_end, focus);
+    try std.Io.Writer.writeAll(w, ",\"sections\":[");
     for (help_catalog.sections(front_end), 0..) |section, i| {
         if (i > 0) try std.Io.Writer.writeAll(w, ",");
         try writeHelpSection(w, section);
@@ -596,10 +619,23 @@ fn writeHelpContentsJson(out: OutBuffer, front_end: FrontEnd) !void {
     try std.Io.Writer.flush(w);
 }
 
+/// Writes the focus entry as `{"id","title"}`, or null when there is none.
+fn writeHelpFocus(w: *std.Io.Writer, front_end: FrontEnd, focus: ?[]const u8) !void {
+    const id = focus orelse return std.Io.Writer.writeAll(w, "null");
+    const entry = help_catalog.findEntry(front_end, id) orelse return std.Io.Writer.writeAll(w, "null");
+    try std.Io.Writer.writeAll(w, "{\"id\":");
+    try writeJsonString(w, entry.id);
+    try std.Io.Writer.writeAll(w, ",\"title\":");
+    try writeJsonString(w, entry.title);
+    try std.Io.Writer.writeAll(w, "}");
+}
+
 /// The Help questions the shell can ask; one wasm export carries them all.
 const HelpQuery = struct {
     query: []const u8,
     id: []const u8 = "",
+    /// `contents`: the entry id to list first, when the front end names a control.
+    focus: ?[]const u8 = null,
 };
 
 const HELP_QUERY_CONTENTS = "contents";
@@ -617,7 +653,7 @@ pub fn writeHelpQueryJson(out: OutBuffer, front_end: FrontEnd, json_text: []cons
         mutable.reset();
         return appendChunk(&mutable, help_bad_query_json);
     };
-    if (std.mem.eql(u8, parsed.query, HELP_QUERY_CONTENTS)) return writeHelpContentsJson(out, front_end);
+    if (std.mem.eql(u8, parsed.query, HELP_QUERY_CONTENTS)) return writeHelpContentsJson(out, front_end, parsed.focus);
     if (std.mem.eql(u8, parsed.query, HELP_QUERY_ENTRY)) return writeHelpEntryJson(out, front_end, parsed.id);
     log.warn("help query unknown: {s}", .{parsed.query});
     var mutable = out;
@@ -827,8 +863,64 @@ pub fn writeStepTableJson(out: OutBuffer) !void {
     try std.Io.Writer.flush(&jw.writer);
 }
 
+/// Writes `icon` as `{id, shapes}`, or null when the row has none.
+fn writeIcon(s: *std.json.Stringify, icon: ?Icon) !void {
+    const drawn = icon orelse return s.write(null);
+    try s.beginObject();
+    try s.objectField("id");
+    try s.write(drawn.id);
+    try s.objectField("shapes");
+    try s.write(drawn.shapes);
+    try s.endObject();
+}
+
+/// Writes a face's fields into the open object `s`: `label`, `icon`, `aria`, `help` (null when the face has none).
+fn writeFaceFields(s: *std.json.Stringify, face: Face) !void {
+    try s.objectField("label");
+    try s.write(face.label);
+    try s.objectField("icon");
+    try writeIcon(s, face.icon);
+    try s.objectField("aria");
+    try s.write(face.aria);
+    try s.objectField("help");
+    try s.write(face.help);
+}
+
+/// One row of the command table JSON: `key` names the row, `typed` is null for a row nobody types.
+fn writeCommandRow(s: *std.json.Stringify, key: []const u8, typed: ?[]const u8, face: Face) !void {
+    try s.beginObject();
+    try s.objectField("tag");
+    try s.write(key);
+    try s.objectField("typed");
+    try s.write(typed);
+    try writeFaceFields(s, face);
+    try s.endObject();
+}
+
+/// Core's command table as JSON (`getCommandTable`): `{rows}`, one `{tag, typed, label, icon, aria, help}`
+/// per command row, then per menu-only entry (`typed` null); `tag` is `menu` for the terminal's tagless Menu word.
+pub fn writeCommandTableJson(out: OutBuffer) !void {
+    var mutable = out;
+    out.reset();
+    var jw: JsonWriter = undefined;
+    JsonWriter.init(&mutable, &jw);
+    var s: std.json.Stringify = .{ .writer = &jw.writer };
+    try s.beginObject();
+    try s.objectField("rows");
+    try s.beginArray();
+    for (command.Commands ++ command.SessionCommands) |entry| {
+        const key = if (entry.tag) |tag| @tagName(tag) else "menu";
+        try writeCommandRow(&s, key, entry.typed(), entry.face);
+    }
+    for (command.MenuOnly) |entry| try writeCommandRow(&s, entry.key, null, entry.face);
+    try s.endArray();
+    try s.endObject();
+    try std.Io.Writer.flush(&jw.writer);
+}
+
 /// Core's config table as JSON (`getConfigTable`): `{on, off, rows}` — the words for an on/off value,
-/// then one row per saved field in Settings order, `{field, label, choices}` (`choices` null for on/off).
+/// then one row per saved field in Settings order, `{field, label, icon, aria, help, choices}`
+/// (`choices` null for on/off).
 pub fn writeConfigTableJson(out: OutBuffer) !void {
     var mutable = out;
     out.reset();
@@ -846,8 +938,7 @@ pub fn writeConfigTableJson(out: OutBuffer) !void {
         try s.beginObject();
         try s.objectField("field");
         try s.write(row.field);
-        try s.objectField("label");
-        try s.write(row.label);
+        try writeFaceFields(&s, row.face);
         try s.objectField("choices");
         switch (row.kind) {
             .on_off => try s.write(null),
@@ -951,9 +1042,9 @@ test "parseAction loads carry no line; new takes an optional difficulty" {
     try std.testing.expectError(error.InvalidDifficulty, parseAction("{\"action\":\"new\",\"difficulty\":\"wild\"}"));
 }
 
-test "parseAction solve maps to solve_for_me" {
+test "parseAction solve maps to solve" {
     const cmd = try parseAction("{\"action\":\"solve\"}");
-    try std.testing.expect(cmd == .solve_for_me);
+    try std.testing.expect(cmd == .solve);
 }
 
 test "parseAction bookmark and rewind carry no fields" {
@@ -1066,13 +1157,35 @@ test "the config table JSON lists every row with its label and choices" {
     try std.testing.expectEqual(config_table.rows.len, rows.len);
     for (config_table.rows, rows) |want, got| {
         try std.testing.expectEqualStrings(want.field, got.object.get("field").?.string);
-        try std.testing.expectEqualStrings(want.label, got.object.get("label").?.string);
+        try std.testing.expectEqualStrings(want.label(), got.object.get("label").?.string);
         const choices = got.object.get("choices").?;
         switch (want.kind) {
             .on_off => try std.testing.expect(choices == .null),
             .choices => |c| try std.testing.expectEqualStrings(c[0].name, choices.array.items[0].object.get("name").?.string),
         }
     }
+}
+
+test "the command table JSON lists every command row with its typed word, label and icon" {
+    var buf: [16384]u8 = undefined;
+    var len: u32 = 0;
+    const out: OutBuffer = .{ .buf = &buf, .len = &len };
+    try writeCommandTableJson(out);
+    const parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, out.finishJson(), .{});
+    defer parsed.deinit();
+    const rows = parsed.value.object.get("rows").?.array.items;
+    try std.testing.expectEqual(command.Commands.len + command.SessionCommands.len + command.MenuOnly.len, rows.len);
+    var saw_clear = false;
+    for (rows) |row| {
+        if (!std.mem.eql(u8, row.object.get("tag").?.string, "clear")) continue;
+        saw_clear = true;
+        try std.testing.expectEqualStrings("Clear", row.object.get("label").?.string);
+        const icon = row.object.get("icon").?.object;
+        try std.testing.expectEqualStrings("eraser", icon.get("id").?.string);
+        try std.testing.expect(icon.get("shapes").?.string.len > 0);
+        try std.testing.expectEqualStrings("Clear selected cell", row.object.get("aria").?.string);
+    }
+    try std.testing.expect(saw_clear);
 }
 
 test "the test-only Config field crosses the wire: in the table, set by set_config, written and read back" {
@@ -1501,6 +1614,7 @@ test "parseAction reads save_guard as the meta command" {
 }
 
 const HelpContentsWire = struct {
+    focus: ?struct { id: []const u8, title: []const u8 } = null,
     sections: []const struct {
         id: []const u8,
         title: []const u8,
@@ -1512,16 +1626,34 @@ test "writeHelpContentsJson lists every section and entry of the catalog" {
     var buf: [4096]u8 = undefined;
     var len: u32 = 0;
     const out: OutBuffer = .{ .buf = &buf, .len = &len };
-    try writeHelpContentsJson(out, .web);
+    try writeHelpContentsJson(out, .web, null);
 
     const parsed = try std.json.parseFromSlice(HelpContentsWire, std.testing.allocator, out.finishJson(), .{});
     defer parsed.deinit();
+    try std.testing.expect(parsed.value.focus == null);
     const expected = help_catalog.sections(.web);
     try std.testing.expectEqual(expected.len, parsed.value.sections.len);
     for (expected, parsed.value.sections) |section, wire_section| {
         try std.testing.expectEqualStrings(section.title, wire_section.title);
         try std.testing.expectEqual(section.entries.len, wire_section.entries.len);
     }
+}
+
+test "writeHelpContentsJson lists the named control's entry first, and none for an unknown id" {
+    var buf: [4096]u8 = undefined;
+    var len: u32 = 0;
+    const out: OutBuffer = .{ .buf = &buf, .len = &len };
+    try writeHelpContentsJson(out, .web, "pencil");
+    const known = try std.json.parseFromSlice(HelpContentsWire, std.testing.allocator, out.finishJson(), .{});
+    defer known.deinit();
+    const expected = help_catalog.findEntry(.web, "pencil").?;
+    try std.testing.expectEqualStrings(expected.id, known.value.focus.?.id);
+    try std.testing.expectEqualStrings(expected.title, known.value.focus.?.title);
+
+    try writeHelpContentsJson(out, .web, "no_such_entry");
+    const unknown = try std.json.parseFromSlice(HelpContentsWire, std.testing.allocator, out.finishJson(), .{});
+    defer unknown.deinit();
+    try std.testing.expect(unknown.value.focus == null);
 }
 
 const HelpEntryWire = struct { ok: bool, @"error": []const u8 = "", id: []const u8 = "", title: []const u8 = "", html: []const u8 = "" };
@@ -1556,7 +1688,7 @@ test "writeHelpQueryJson answers contents and entry queries and rejects others" 
     const out: OutBuffer = .{ .buf = &buf, .len = &len };
 
     try writeHelpQueryJson(out, .web, "{\"query\":\"contents\"}");
-    try std.testing.expect(std.mem.startsWith(u8, out.finishJson(), "{\"sections\":"));
+    try std.testing.expect(std.mem.startsWith(u8, out.finishJson(), "{\"focus\":null,\"sections\":"));
 
     try writeHelpQueryJson(out, .web, "{\"query\":\"entry\",\"id\":\"menu_edit\"}");
     try std.testing.expect(std.mem.indexOf(u8, out.finishJson(), "\"ok\":true") != null);

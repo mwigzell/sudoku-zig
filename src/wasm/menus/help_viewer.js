@@ -1,8 +1,12 @@
 // help_viewer.js — the Help viewer: a page-filling overlay showing core's contents, then one entry at a time.
 // Core supplies the contents tree and each entry's HTML; this module only draws and routes them.
 
+import * as stepRunner from "../flows/step_runner.js";
+
 const SECTION_ROW_ID_PREFIX = "help-section-";
 const BACK_ATTR = "data-back";
+/** The Help menu's first row: it opens the contents. The F1 shortcut presses it. */
+export const HELP_ROOT_ID = "help-root";
 
 /**
  * Point Android's Back (and the Escape-style dismiss) at one of the viewer's two buttons: the Contents
@@ -28,6 +32,15 @@ function setBackTarget(view, target) {
 function renderContents(view, contents, onPick, doc) {
   const sectionEls = new Map();
   view.tocEl.textContent = "";
+  // Core lists first the entry for the control the player named, when there is one.
+  if (contents.focus) {
+    const focusId = contents.focus.id;
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.textContent = contents.focus.title;
+    button.addEventListener("click", () => onPick(focusId));
+    view.tocEl.append(button);
+  }
   for (const section of contents.sections) {
     const sectionEl = doc.createElement("section");
     const heading = doc.createElement("h3");
@@ -67,7 +80,19 @@ export function insertSectionRows(panel, before, sections, onOpen, doc) {
 }
 
 /**
- * Wire Help: section rows in the menu, and the viewer they open.
+ * Run the Help command: core opens the viewer through its `show_help` step, naming the entry of the control
+ * the player last used when there is one.
+ * @param {import("../types").GameApi} game
+ * @param {import("../types").FlowHandlers} steps
+ * @param {string | null} focus the Help entry id of the control last used, or null
+ */
+export function runHelp(game, steps, focus) {
+  const action = focus ? { action: /** @type {const} */ ("help"), focus } : { action: /** @type {const} */ ("help") };
+  return stepRunner.runCommand(game, action, steps);
+}
+
+/**
+ * Wire Help: section rows in the menu, and the viewer core's `show_help` step opens.
  * @param {{
  *   game: import("../types").GameApi,
  *   view: import("../types").HelpViewer,
@@ -75,10 +100,14 @@ export function insertSectionRows(panel, before, sections, onOpen, doc) {
  *   before: HTMLElement | null,
  *   closeMenus: () => void,
  *   doc: Document,
- * }} parts
+ *   rootLabel?: string,
+ *   onRoot?: () => void,
+ * }} parts `rootLabel` (core's label for Help) adds the Help row; `onRoot` runs when it is pressed, and sends core
+ * the Help command.
+ * @returns {{ open: (focus: string | null) => void }} `open` shows the contents, with `focus`'s entry first
  */
-export function wireHelpViewer({ game, view, panel, before, closeMenus, doc }) {
-  const contents = game.getHelpContents();
+export function wireHelpViewer({ game, view, panel, before, closeMenus, doc, rootLabel, onRoot = () => {} }) {
+  const sections = game.getHelpContents().sections;
   const contentsTitle = view.titleEl.textContent ?? "";
 
   /** @returns {boolean} whether the entry was shown */
@@ -95,9 +124,11 @@ export function wireHelpViewer({ game, view, panel, before, closeMenus, doc }) {
     return true;
   };
 
-  const sectionEls = renderContents(view, contents, showEntry, doc);
-
+  // The entry core listed first for the Help command that opened the viewer; kept so Back to the contents lists it again.
+  /** @type {string | null} */
+  let focus = null;
   const showContents = (/** @type {string | undefined} */ sectionId) => {
+    const sectionEls = renderContents(view, game.getHelpContents(focus), showEntry, doc);
     view.titleEl.textContent = contentsTitle;
     view.bodyEl.hidden = true;
     view.tocEl.hidden = false;
@@ -112,12 +143,33 @@ export function wireHelpViewer({ game, view, panel, before, closeMenus, doc }) {
   });
 
   // A section of one entry opens that entry; a longer one opens the contents at its place.
-  const open = (/** @type {string} */ sectionId) => {
+  const openSection = (/** @type {string} */ sectionId) => {
     closeMenus();
-    const section = contents.sections.find((candidate) => candidate.id === sectionId);
+    focus = null;
+    const section = sections.find((candidate) => candidate.id === sectionId);
     const only = section?.entries.length === 1 ? section.entries[0] : undefined;
     if (!only || !showEntry(only.id)) showContents(sectionId);
     view.el.hidden = false;
   };
-  insertSectionRows(panel, before, contents.sections, open, doc);
+  if (rootLabel) {
+    const root = doc.createElement("button");
+    root.type = "button";
+    root.setAttribute("role", "menuitem");
+    root.id = HELP_ROOT_ID;
+    root.textContent = rootLabel;
+    root.addEventListener("click", () => {
+      closeMenus();
+      onRoot();
+    });
+    panel.insertBefore(root, panel.children[0] ?? before);
+  }
+  insertSectionRows(panel, before, sections, openSection, doc);
+  return {
+    open: (named) => {
+      closeMenus();
+      focus = named;
+      showContents(undefined);
+      view.el.hidden = false;
+    },
+  };
 }

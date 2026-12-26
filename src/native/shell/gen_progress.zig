@@ -27,6 +27,7 @@ const ProgressRecorder = struct {
     fn promptMessage(_: *anyopaque, prompt: flow_step.PromptMessage) facade_mod.Error!usize {
         return prompt.defaultAnswer();
     }
+    fn showHelp(_: *anyopaque) facade_mod.Error!void {}
     fn askText(_: *anyopaque, _: []const u8) facade_mod.Error!?[]const u8 {
         return null;
     }
@@ -51,6 +52,7 @@ fn makeFacade(rec: *ProgressRecorder) facade_mod.Facade {
         .render_fn = ProgressRecorder.render,
         .showLegend_fn = ProgressRecorder.showLegend,
         .promptMessage_fn = ProgressRecorder.promptMessage,
+        .showHelp_fn = ProgressRecorder.showHelp,
         .askText_fn = ProgressRecorder.askText,
         .getCommandInput_fn = ProgressRecorder.getCommandInput,
         .report_gen_progress_fn = ProgressRecorder.reportGenProgress,

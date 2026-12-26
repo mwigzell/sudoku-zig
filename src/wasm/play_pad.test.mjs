@@ -9,7 +9,7 @@ import * as settings from "./menus/settings.js";
 import * as region from "./menus/region.js";
 import * as marks from "./menus/marks.js";
 import * as webSteps from "./flows/web_steps.js";
-import { asFake, configTable, fakeSettingsDialog, FILL_MOVE, loadGame, promptDialogStub, settleFlow, startNewGame } from "./test_support.mjs";
+import { asFake, commandTable, configTable, fakeSettingsDialog, FILL_MOVE, loadGame, promptDialogStub, settleFlow, startNewGame } from "./test_support.mjs";
 
 // The pad takes stub buttons and partial states; the module is called untyped like the fakes.
 /** @type {any} */
@@ -45,6 +45,35 @@ function makePadControls() {
     hint: makeBtn(),
     region: makeBtn(),
   };
+}
+
+// ── dress: each command key shows core's icon, with core's label as tooltip and its aria name as the accessible name ──
+{
+  const pad = makePadControls();
+  for (const key of [pad.clear, pad.undo, pad.redo, pad.pencil, pad.hint, pad.region]) {
+    key.attrs = {};
+    key.setAttribute = function (name, value) {
+      this.attrs[name] = value;
+    };
+  }
+  playPad.dressPlayPad(pad, commandTable, configTable);
+  /** @param {string} tag */
+  const row = (tag) => commandTable.rows.find((r) => r.tag === tag);
+  const cases = [
+    [pad.clear, row("clear")],
+    [pad.undo, row("undo")],
+    [pad.redo, row("redo")],
+    [pad.pencil, row("toggle_pencil_mode")],
+    [pad.hint, row("hint")],
+    [pad.region, configTable.rows.find((r) => r.field === "show_region")],
+  ];
+  for (const [key, face] of cases) {
+    assert.equal(key.attrs.title, face.label, `${face.label}: the tooltip is core's label`);
+    assert.equal(key.attrs["aria-label"], face.aria ?? face.label, `${face.label}: the accessible name is core's`);
+    assert.match(key.innerHTML, /^<svg /, `${face.label}: the key shows an icon, not text`);
+  }
+  assert.equal(pad.clear.attrs["aria-label"], "Clear selected cell", "Clear keeps its longer accessible name");
+  assert.equal(pad.pencil.attrs["data-help"], "pencil", "a key carries its Help entry id");
 }
 
 // ── sync: digits follow core's `fillable`, Clear core's `clearable`, commands the legend, Region config ──

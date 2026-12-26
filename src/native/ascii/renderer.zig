@@ -323,7 +323,7 @@ pub fn AsciiRenderer(StylerType: type) type {
         /// Ask which of `r`'s choices to take; asks again until the answer is one of them.
         /// Ends with the Menu's `Enter) Back` row; null means the player left the menu.
         fn pickChoice(self: *@This(), r: config_table.Row, choices: []const config_table.Choice) facade.Error!?[]const u8 {
-            self.writer.print("{s}:\n", .{r.label}) catch return facade.Error.System;
+            self.writer.print("{s}:\n", .{r.label()}) catch return facade.Error.System;
             for (choices, 1..) |choice, i| {
                 self.writer.print("  {d}) {s}\n", .{ i, choice.label }) catch return facade.Error.System;
             }
@@ -342,7 +342,7 @@ pub fn AsciiRenderer(StylerType: type) type {
         fn showSettingsMenu(self: *@This(), cfg: config.Config) facade.Error!?_command.ParseCommandResult {
             self.writer.writeAll("\nSettings:\n") catch return facade.Error.System;
             for (config_table.rows, 1..) |r, i| {
-                self.writer.print("  {d}) {s} ({s})\n", .{ i, r.label, r.valueLabel(config_table.get(cfg, r)) }) catch return facade.Error.System;
+                self.writer.print("  {d}) {s} ({s})\n", .{ i, r.label(), r.valueLabel(config_table.get(cfg, r)) }) catch return facade.Error.System;
             }
             self.writer.writeAll(MENU_BACK_ROW ++ "> ") catch return facade.Error.System;
             const pick = self.readLine() catch return facade.Error.System;
@@ -381,10 +381,15 @@ pub fn AsciiRenderer(StylerType: type) type {
             return try self.runMenuEntry(entry, cfg);
         }
 
-        /// Writes the Menu: one numbered row per `MenuEntry`, then the Back row and the prompt.
+        /// Writes the Menu: one numbered row per `MenuEntry` under its menu's title, then the Back row and the prompt.
         fn drawMenu(self: *@This(), cfg: config.Config) Io.Writer.Error!void {
             try self.writer.writeAll("\nMenu:\n");
+            var title: ?menu_entry.Menu = null;
             for (std.enums.values(MenuEntry)) |entry| {
+                if (title != entry.menu()) {
+                    title = entry.menu();
+                    try self.writer.print(" {s}\n", .{entry.menu().title()});
+                }
                 try self.writer.print("  {d}) {s}", .{ entry.number(), entry.label() });
                 try self.writeMenuDetail(entry, cfg);
                 try self.writer.writeAll("\n");
@@ -432,14 +437,11 @@ pub fn AsciiRenderer(StylerType: type) type {
                     try self.showAbout();
                     return try self.showMenu(cfg);
                 },
-                .help => {
-                    try self.showHelp();
-                    return try self.showMenu(cfg);
-                },
+                .help => return .{ .valid = .{ .help = .{} } },
                 .quit => return .{ .valid = _command.Command.quit },
                 .solve => {
                     if (!self.can_solve) return try self.showMenu(cfg);
-                    return .{ .valid = _command.Command{ .solve_for_me = {} } };
+                    return .{ .valid = _command.Command{ .solve = {} } };
                 },
                 .copy_puzzle => return .{ .valid = _command.Command{ .copy = {} } },
                 .paste_puzzle => return .{ .valid = _command.Command{ .paste = .{ .line = null } } },
@@ -1175,6 +1177,26 @@ test "showMenu: copy pick returns copy command" {
     try std.testing.expectEqualStrings(@tagName(try parse_support.expectValid(result)), "copy");
 }
 
+test "showMenu: help pick returns the help command for core to open" {
+    var aw = Io.Writer.Allocating.init(std.testing.allocator);
+    defer aw.deinit();
+
+    var s = styler.PlainStyler{};
+    const responses = [_][]const u8{menuPick(.help, "\n")};
+    const source: input_source.ReaderSource = .{
+        .mock = input_source.MockSource.init(std.testing.allocator, &responses),
+    };
+    var renderer = AsciiRenderer(styler.PlainStyler).init(
+        std.testing.allocator,
+        &aw.writer,
+        &s,
+        source,
+    );
+
+    const result = (try renderer.showMenu(test_cfg)).?;
+    try std.testing.expectEqualStrings(@tagName(try parse_support.expectValid(result)), "help");
+}
+
 test "showMenu: import pick returns import command with null path" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
@@ -1237,7 +1259,7 @@ test "showMenu: solve pick returns solve when available" {
     renderer.can_solve = true;
 
     const result = (try renderer.showMenu(test_cfg)).?;
-    try std.testing.expectEqualStrings(@tagName(try parse_support.expectValid(result)), "solve_for_me");
+    try std.testing.expectEqualStrings(@tagName(try parse_support.expectValid(result)), "solve");
 }
 
 test "showMenu: q pick returns quit command" {
@@ -1352,7 +1374,7 @@ test "showMenu: Settings lists every config table row; an on/off row flips its f
     try std.testing.expectEqualStrings("warn_solvability", cmd.set_config.field);
     try std.testing.expect(cmd.set_config.value.on);
     const written = aw.writer.buffered();
-    for (config_table.rows) |r| try std.testing.expect(std.mem.indexOf(u8, written, r.label) != null);
+    for (config_table.rows) |r| try std.testing.expect(std.mem.indexOf(u8, written, r.label()) != null);
 }
 
 test "showMenu: the test-only Config field is listed in Settings and set like any other" {
@@ -1367,7 +1389,7 @@ test "showMenu: the test-only Config field is listed in Settings and set like an
     const result = (try renderer.showMenu(test_cfg)).?;
     try std.testing.expectEqualStrings("test_probe", result.valid.set_config.field);
     try std.testing.expect(result.valid.set_config.value.on);
-    try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), config_table.row("test_probe").label) != null);
+    try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), config_table.row("test_probe").label()) != null);
 }
 
 test "showMenu: Settings offers a choice row's choices and sends the picked name" {
@@ -1383,7 +1405,7 @@ test "showMenu: Settings offers a choice row's choices and sends the picked name
     const dark = theme.choiceLabel("dark").?;
     const written = aw.writer.buffered();
     var buf: [64]u8 = undefined;
-    try std.testing.expect(std.mem.indexOf(u8, written, try std.fmt.bufPrint(&buf, "{s}) {s} ({s})", .{ settingsPick("theme", ""), theme.label, dark })) != null);
+    try std.testing.expect(std.mem.indexOf(u8, written, try std.fmt.bufPrint(&buf, "{s}) {s} ({s})", .{ settingsPick("theme", ""), theme.label(), dark })) != null);
     try std.testing.expect(std.mem.indexOf(u8, written, try std.fmt.bufPrint(&buf, "{s}) {s}", .{ choicePick("theme", "dark", ""), dark })) != null);
 }
 
@@ -1476,7 +1498,7 @@ test "showMenu: Show Pencil Marks shows its state and toggles the setting" {
     try std.testing.expectEqualStrings("show_marks", result.valid.set_config.field);
     try std.testing.expect(!result.valid.set_config.value.on);
     var buf: [64]u8 = undefined;
-    const marks_row = try std.fmt.bufPrint(&buf, "{d}) {s} ({s})", .{ MenuEntry.pencil_marks.number(), config_table.row("show_marks").label, config_table.ON_LABEL });
+    const marks_row = try std.fmt.bufPrint(&buf, "{d}) {s} ({s})", .{ MenuEntry.pencil_marks.number(), config_table.row("show_marks").label(), config_table.ON_LABEL });
     try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), marks_row) != null);
 }
 
@@ -1502,7 +1524,7 @@ test "showMenu: Show Pencil Marks reads unavailable and its pick is ignored whil
     const result = (try renderer.showMenu(cfg)).?;
     try std.testing.expectEqualStrings(@tagName(try parse_support.expectValid(result)), "quit");
     var buf: [64]u8 = undefined;
-    const marks_row = try std.fmt.bufPrint(&buf, "{d}) {s} (unavailable)", .{ MenuEntry.pencil_marks.number(), config_table.row("show_marks").label });
+    const marks_row = try std.fmt.bufPrint(&buf, "{d}) {s} (unavailable)", .{ MenuEntry.pencil_marks.number(), config_table.row("show_marks").label() });
     const written = aw.writer.buffered();
     try std.testing.expect(std.mem.indexOf(u8, written, marks_row) != null);
     try std.testing.expect(std.mem.indexOf(u8, written, "invalid menu choice") == null);
@@ -1608,23 +1630,41 @@ test "showMenu: every row reads as pinned in every state" {
             menuRow(.@"export", "Export"),
             menuRow(.new, "New"),
             menuRow(.save_as, "Save As"),
-            menuRow(.show_region, "Show Region (Off)"),
+            menuRow(.settings, "Settings"),
+            menuRow(.quit, "Quit"),
             menuRow(.hint, "Hint"),
+            menuRow(.solve, solve_text),
+            menuRow(.copy_puzzle, "Copy"),
+            menuRow(.paste_puzzle, "Paste"),
+            menuRow(.show_region, "Show Region (Off)"),
+            menuRow(.pencil_marks, marks_text),
             menuRow(.about, "About"),
             menuRow(.help, "Help"),
-            menuRow(.quit, "Quit"),
-            menuRow(.solve, solve_text),
-            menuRow(.copy_puzzle, "Copy puzzle"),
-            menuRow(.paste_puzzle, "Paste puzzle"),
-            menuRow(.settings, "Settings"),
-            menuRow(.pencil_marks, marks_text),
         };
         const written = aw.writer.buffered();
         try std.testing.expect(std.mem.startsWith(u8, written, "\nMenu:\n"));
         try std.testing.expect(std.mem.endsWith(u8, written, MENU_BACK_ROW ++ "> "));
         // A row in the wrong order or state would not sit on a line of its own.
         for (expected_rows) |row| try std.testing.expect(std.mem.indexOf(u8, written, row) != null);
+        try expectMenuTitlesAbove(written);
     };
+}
+
+/// Each menu's title is on a line of its own, directly above the menu's first row.
+fn expectMenuTitlesAbove(written: []const u8) !void {
+    inline for (std.enums.values(menu_entry.Menu)) |menu| {
+        const first = comptime firstEntryOf(menu);
+        const heading = std.fmt.comptimePrint(" {s}\n  {d}) ", .{ comptime menu.title(), comptime first.number() });
+        try std.testing.expect(std.mem.indexOf(u8, written, heading) != null);
+    }
+}
+
+/// The first Menu entry that sits under `menu`.
+fn firstEntryOf(comptime menu: menu_entry.Menu) MenuEntry {
+    for (std.enums.values(MenuEntry)) |entry| {
+        if (entry.menu() == menu) return entry;
+    }
+    @compileError("a menu with no entries");
 }
 
 test "showHelp: a contents number shows the entry as plain text and Enter goes back" {

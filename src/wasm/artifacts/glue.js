@@ -183,9 +183,12 @@ export async function loadArtifact(wasmBytes) {
       exports.setFrontEnd(SCRATCH, bytes.length);
     },
 
-    /** @returns {import("../types").HelpContents} core's Help sections and entry titles */
-    getHelpContents() {
-      return callJsonPayload(exports.helpQuery, { query: "contents" });
+    /**
+     * @param {string | null} [focus] Help entry id of the control the player named; core lists its entry first
+     * @returns {import("../types").HelpContents} core's Help sections and entry titles
+     */
+    getHelpContents(focus = null) {
+      return callJsonPayload(exports.helpQuery, { query: "contents", focus });
     },
 
     /**
@@ -214,6 +217,11 @@ export async function loadArtifact(wasmBytes) {
     /** @returns {import("../types").ConfigTable} */
     getConfigTable() {
       return readJson(exports.getConfigTable());
+    },
+
+    /** @returns {import("../types").CommandTable} each command's typed word, label, icon, aria name and Help link */
+    getCommandTable() {
+      return readJson(exports.getCommandTable());
     },
 
     /** @returns {import("../types").StepTable} the steps core's handler interface covers */

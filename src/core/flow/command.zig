@@ -113,7 +113,7 @@ pub const CommandFlow = struct {
     /// The generated puzzle on offer in the Generating dialog.
     offer: step_mod.GeneratedOffer = .{},
 
-    const Phase = enum { start, guarding, gathering, writing, showing, won_showing, won, generating_after_win, offering, resolving_new, writing_new, persisting, autosaving, clearing, finished };
+    const Phase = enum { start, guarding, gathering, writing, showing, won_showing, won, generating_after_win, offering, helping, resolving_new, writing_new, persisting, autosaving, clearing, finished };
     const Write = union(enum) { save: SaveFlow, @"export": ExportFlow };
 
     /// Run `cmd` on `engine` under `cfg`; `session` is the file the follow-up autosave writes.
@@ -127,10 +127,14 @@ pub const CommandFlow = struct {
             .start => {
                 if (input != .start) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
                 self.engine.expireHilight(self.cmd);
-                if (!file_policy.commandTraits(self.cmd).discards_game) return self.gather();
+                if (!command.facts(self.cmd).discards_game) return self.gather();
                 return self.startGuard();
             },
             .guarding => return self.continueGuard(input),
+            .helping => {
+                if (input != .ack) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
+                return self.show(self.engine.unchanged());
+            },
             .gathering => return self.gathered(input),
             .writing => return self.continueWrite(input),
             .showing => {
@@ -270,6 +274,11 @@ pub const CommandFlow = struct {
             .@"export" => |data| return self.startWrite(.{ .@"export" = ExportFlow.toFile(data.path) }),
             .copy => return self.startWrite(.{ .@"export" = ExportFlow.toClipboard() }),
             .set_config => |change| return self.setConfig(change),
+            // Help: the viewer opens, then the board shows again.
+            .help => |data| {
+                self.phase = .helping;
+                return .{ .show_help = data.focus };
+            },
             // Quit has nothing to draw or write: the guard's verdict was its whole flow, and the shell ends the loop.
             .quit => return self.finish(.done),
             // Android Back: the guard's verdict is the whole flow, and the page goes back.
@@ -557,6 +566,22 @@ test "a hilight shows the board with the reply flag, writes nothing; on an empty
     const none = empty.next(.start).show_game;
     try testing.expect(!none.hilighted);
     try testing.expect(!none.frame.isHilighted(vacant.row, vacant.col));
+}
+
+test "Help leaves a lit hilight lit when the board shows again" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    const placed = firstCell(&engine, true);
+    var lit = CommandFlow.init(&engine, &session, &cfg, .{ .hilight_digit = placed });
+    try testing.expect(lit.next(.start).show_game.hilighted);
+    try testing.expect(lit.next(.ack) == .done);
+
+    var help = CommandFlow.init(&engine, &session, &cfg, .{ .help = .{ .focus = null } });
+    try testing.expect(help.next(.start) == .show_help);
+    const shown = help.next(.ack).show_game;
+    try testing.expect(shown.frame.isHilighted(placed.row, placed.col));
 }
 
 test "a rewind that cannot act changes nothing and does not autosave" {

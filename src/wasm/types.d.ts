@@ -21,7 +21,8 @@ export type ExecAction =
   | { action: "new"; difficulty?: string }
   | { action: "open"; path?: string }
   | { action: "import" | "paste" }
-  | { action: "save" | "save_as" | "export" | "copy" };
+  | { action: "save" | "save_as" | "export" | "copy" }
+  | { action: "help"; focus?: string };
 
 /** A keyboard shortcut: the key, its modifiers, and the control it presses. */
 export type Shortcut = {
@@ -78,6 +79,8 @@ export type StepsOptions = {
   readFile?: (kind: ReadFileKind, path?: string | null) => Promise<PickResult>;
   /** Read the file the platform holds as current; null when it has none, so Restore uses the host's copy. */
   readCurrent?: () => Promise<PickResult | null>;
+  /** Show the Help viewer on its contents, with this Help entry listed first when there is one. */
+  showHelp?: (focus: string | null) => void;
 };
 /** Which write a store sees: a Save or an autosave. */
 export type SaveKind = "save" | "autosave";
@@ -185,8 +188,20 @@ export type Config = Record<string, boolean | string>;
 /** One choice of a config table row: the name `config.json` stores and the label the player sees. */
 export type ConfigChoice = { name: string; label: string };
 
-/** One saved Config field: its name, its label, and its choices (null for an on/off field). */
-export type ConfigRow = { field: string; label: string; choices: ConfigChoice[] | null };
+/** What core says a row looks like: label (also the tooltip), icon, accessible name and Help entry id; null when absent. */
+/** An icon from core: id, and its shapes as SVG elements for a 24x24 viewBox. */
+export type Icon = { id: string; shapes: string };
+export type Face = { label: string; icon: Icon | null; aria: string | null; help: string | null };
+
+/** One saved Config field: its name, its face, and its choices (null for an on/off field). */
+export type ConfigRow = Face & { field: string; choices: ConfigChoice[] | null };
+
+/** One command row: its tag (`menu` for the terminal's Menu word; the key of a menu-only entry), the word typed for
+ * it (null when nobody types it), and its face. */
+export type CommandRow = Face & { tag: string; typed: string | null };
+
+/** Core's command table (`getCommandTable`): one row per command. */
+export type CommandTable = { rows: CommandRow[] };
 
 /** One step in core's handler interface: the step on the wire, the handler method that carries it out, what the method
  * receives (`arg`) and the input its result answers with (`answer`). */
@@ -221,6 +236,7 @@ export type GameWrite = { target: SaveHandle; replace: boolean };
 /** One core step (wasm `flowStart` / `flowNext` result). */
 export type FlowStep =
   | { step: "resolve_default_target" | "copy_puzzle" | "paste_puzzle" }
+  | { step: "show_help"; focus: string | null }
   | ({ step: "save" | "save_as" | "autosave" } & GameWrite)
   | { step: "export_puzzle"; name: string }
   | PromptStep
@@ -321,6 +337,7 @@ export type FlowHandlers = {
   generatedReady: (step: GeneratedReadyStep) => number | Promise<number>;
   forgetLocator: (forget: { path: string; delete: boolean }) => PointerWriteResult | void | Promise<PointerWriteResult | void>;
   persistConfig: (config: Config) => PersistResult | Promise<PersistResult>;
+  showHelp: (step: Extract<FlowStep, { step: "show_help" }>) => void;
   showStatus: (text: string) => void;
 };
 
@@ -449,7 +466,7 @@ export type HelpEntryRef = { id: string; title: string };
 export type HelpSection = { id: string; title: string; entries: HelpEntryRef[] };
 
 /** Core's Help contents: the sections the Help menu lists. */
-export type HelpContents = { sections: HelpSection[] };
+export type HelpContents = { focus: HelpEntryRef | null; sections: HelpSection[] };
 
 /** One Help entry (`getHelpEntry`): core's rendered HTML, or `ok: false` for an unknown id. */
 export type HelpEntry = { ok: boolean; id?: string; title?: string; html?: string; error?: string };

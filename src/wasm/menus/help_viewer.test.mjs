@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import * as helpViewer from "./help_viewer.js";
-import { asFake } from "../test_support.mjs";
+import { asFake, loadGame, startNewGame } from "../test_support.mjs";
 
 const CONTENTS = {
   sections: [
@@ -25,7 +25,15 @@ function makeEl(tag = "div") {
     listeners: {},
     children: [],
     hidden: false,
-    textContent: "",
+    _text: "",
+    // Setting the text replaces the content, so it empties the children as the DOM does.
+    get textContent() {
+      return this._text;
+    },
+    set textContent(value) {
+      this._text = value;
+      this.children.length = 0;
+    },
     innerHTML: "",
     scrollTop: 5,
     scrolled: false,
@@ -38,13 +46,21 @@ function makeEl(tag = "div") {
     addEventListener(type, fn) {
       this.listeners[type] = fn;
     },
+    parent: null,
     append(...els) {
+      for (const el of els) el.parent = this;
       this.children.push(...els);
     },
     insertBefore(el, ref) {
+      el.parent = this;
       const at = ref ? this.children.indexOf(ref) : -1;
       if (at < 0) this.children.push(el);
       else this.children.splice(at, 0, el);
+    },
+    remove() {
+      const siblings = this.parent?.children ?? [];
+      const at = siblings.indexOf(this);
+      if (at >= 0) siblings.splice(at, 1);
     },
     scrollIntoView() {
       this.scrolled = true;
@@ -74,7 +90,7 @@ function wire(game) {
   const panel = makeEl();
   panel.append(about);
   let menusClosed = 0;
-  helpViewer.wireHelpViewer({
+  const viewer = helpViewer.wireHelpViewer({
     game: asFake(game),
     view: asFake(view),
     panel: asFake(panel),
@@ -82,7 +98,7 @@ function wire(game) {
     closeMenus: () => (menusClosed += 1),
     doc: asFake({ createElement: makeEl }),
   });
-  return { view, panel, about, closed: () => menusClosed };
+  return { view, panel, about, viewer, closed: () => menusClosed };
 }
 
 const game = {
@@ -133,7 +149,8 @@ const game = {
 
 // ── the contents list every section with its entries by title ──
 {
-  const { view } = wire(game);
+  const { view, viewer } = wire(game);
+  viewer.open(null);
   const [, features] = view.tocEl.children;
   const [heading, ...buttons] = features.children;
   assert.equal(heading.textContent, "Features");
@@ -185,6 +202,68 @@ const game = {
   view.tocEl.children[0].children[1].listeners.click();
   assert.equal(view.tocEl.hidden, false);
   assert.equal(view.bodyEl.hidden, true, "a refused entry falls back to the contents");
+}
+
+// ── the Help row sends core the Help command; core's show_help step opens the viewer with the entry first ──
+{
+  let pressed = 0;
+  const asked = [];
+  const view = makeView();
+  const about = makeEl("button");
+  const panel = makeEl();
+  panel.append(about);
+  const withFocus = {
+    ...game,
+    getHelpContents: (focus = null) => ({ ...CONTENTS, focus: focus ? { id: focus, title: `Title ${focus}` } : null }),
+  };
+  const viewer = helpViewer.wireHelpViewer({
+    game: asFake({ ...withFocus, getHelpContents: (focus) => (asked.push(focus), withFocus.getHelpContents(focus)) }),
+    view: asFake(view),
+    panel: asFake(panel),
+    before: asFake(about),
+    closeMenus: () => {},
+    doc: asFake({ createElement: makeEl }),
+    rootLabel: "Help label from core",
+    onRoot: () => (pressed += 1),
+  });
+  const root = panel.children[0];
+  assert.equal(root.textContent, "Help label from core");
+  assert.equal(root.id, helpViewer.HELP_ROOT_ID);
+  root.listeners.click();
+  assert.equal(pressed, 1, "the row runs the Help command");
+  assert.equal(view.el.hidden, true, "the row opens nothing itself: core's step does");
+
+  viewer.open(null);
+  assert.equal(view.el.hidden, false);
+  assert.equal(view.tocEl.children.length, 2, "no entry named: the sections only");
+
+  viewer.open("pencil");
+  assert.equal(view.tocEl.children.length, 3);
+  const top = view.tocEl.children[0];
+  assert.equal(top.textContent, "Title pencil", "the entry core names is first");
+  top.listeners.click();
+  assert.equal(view.bodyEl.innerHTML, "<p>body pencil</p>");
+  view.contentsBtn.listeners.click();
+  assert.equal(view.tocEl.children.length, 3, "Back to the contents lists it again");
+
+  panel.children[2].listeners.click();
+  assert.equal(view.tocEl.children.length, 2, "a section row opens the contents without it");
+  assert.equal(asked.at(-1), null);
+}
+
+// ── runHelp: core's Help command ends in its show_help step carrying the named entry, then shows the board ──
+{
+  const real = await loadGame();
+  startNewGame(real);
+  const opened = [];
+  const handlers = {
+    showHelp: (step) => opened.push(step.focus),
+    showGame: () => {},
+    persistConfig: () => ({ ok: true }),
+  };
+  await helpViewer.runHelp(real, asFake(handlers), null);
+  await helpViewer.runHelp(real, asFake(handlers), "pencil");
+  assert.deepEqual(opened, [null, "pencil"]);
 }
 
 console.log("help_viewer.test.mjs OK");

@@ -192,7 +192,7 @@ test "Solve clears every mark as player fills would; Undo restores them and Redo
     const before = engine.state.board.mark_bits;
     const no_marks: [board.DIMENSION_SIZE]board.CellMask = @splat(0);
 
-    try std.testing.expect(engine.exec(.{ .solve_for_me = {} }) == .ok);
+    try std.testing.expect(engine.exec(.{ .solve = {} }) == .ok);
     try std.testing.expectEqual(no_marks, engine.state.board.mark_bits);
     _ = engine.exec(.{ .undo = {} });
     try std.testing.expectEqual(before, engine.state.board.mark_bits);

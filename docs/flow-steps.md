@@ -15,6 +15,7 @@ The operations a core flow asks a platform to do. The rules for steps are ADR-00
 | `restore` | startup: reads the saved game to restore |
 | `open` | lets the player choose a saved game (native: reads the typed path) |
 | `import_puzzle` | lets the player choose a puzzle file (native: reads the typed path) |
+| `show_help` | opens the Help viewer on its contents; carries the Help entry id of the control the player named, if any; answered with `ack` |
 | `show_game` | draws the game with a status line |
 | `generate_game` | generates a puzzle at the given difficulty |
 | `forget_locator` | stops restoring the file at startup, deleting it when told; core clears the pointer before it deletes; answered with `forgot` |

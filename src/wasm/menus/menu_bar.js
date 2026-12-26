@@ -2,6 +2,7 @@
 
 import * as settings from "./settings.js";
 import * as menuKeys from "./menu_keys.js";
+import * as faces from "../faces.js";
 
 /** @typedef {import("../types").Config} Config */
 /** @typedef {import("../types").ConfigTable} ConfigTable */
@@ -15,48 +16,49 @@ export const LEGEND_WIRE_SAVE_AS = "save_as";
 export const LEGEND_WIRE_COPY = "copy";
 export const LEGEND_WIRE_PASTE = "paste";
 
-/** Web menu skeleton — no Quit (legend.quit ignored on web). */
+/**
+ * Web menu skeleton — no Quit (legend.quit ignored on web). The words come from core: a menu's `key` names its
+ * title in the command table (`labelMenuTitles`), an item's `tag` its row (`labelCommandItems`); the View items and Auto Save take theirs from the config table.
+ */
 export const MENU_BAR_MENUS = [
   {
-    label: "File",
+    name: "file",
+    key: "menu_file",
     items: [
-      { id: "new", label: "New", legendKey: "new" },
-      { id: "open", label: "Open", legendKey: LEGEND_WIRE_OPEN },
-      { id: "import", label: "Import", legendKey: LEGEND_WIRE_IMPORT },
-      { id: "export", label: "Export", legendKey: LEGEND_WIRE_EXPORT },
-      { id: "save", label: "Save", legendKey: LEGEND_WIRE_SAVE },
-      { id: "saveAs", label: "Save As", legendKey: LEGEND_WIRE_SAVE_AS },
-      { id: "autoSave", label: "Auto Save" },
-      { id: "settings", label: "Settings" },
+      { id: "new", tag: "new", legendKey: "new" },
+      { id: "open", tag: "open", legendKey: LEGEND_WIRE_OPEN },
+      { id: "import", tag: "import", legendKey: LEGEND_WIRE_IMPORT },
+      { id: "export", tag: "export", legendKey: LEGEND_WIRE_EXPORT },
+      { id: "save", tag: "save", legendKey: LEGEND_WIRE_SAVE },
+      { id: "saveAs", tag: "save_as", legendKey: LEGEND_WIRE_SAVE_AS },
+      { id: "autoSave" },
+      { id: "settings", tag: "settings" },
     ],
   },
   {
-    label: "Edit",
+    name: "edit",
+    key: "menu_edit",
     items: [
-      { id: "undo", label: "Undo", legendKey: "undo" },
-      { id: "redo", label: "Redo", legendKey: "redo" },
+      { id: "undo", tag: "undo", legendKey: "undo" },
+      { id: "redo", tag: "redo", legendKey: "redo" },
       // Pinning is always possible; Rewind greys through core's legend flag.
-      { id: "bookmark", label: "Set Bookmark" },
-      { id: "rewind", label: "Rewind to Bookmark", legendKey: "rewind" },
-      { id: "copy", label: "Copy", legendKey: LEGEND_WIRE_COPY },
-      { id: "paste", label: "Paste", legendKey: LEGEND_WIRE_PASTE },
-      { id: "solve", label: "Solve", legendKey: "solve" },
-      { id: "hint", label: "Hint", legendKey: "hint" },
+      { id: "bookmark", tag: "bookmark" },
+      { id: "rewind", tag: "rewind", legendKey: "rewind" },
+      { id: "copy", tag: "copy", legendKey: LEGEND_WIRE_COPY },
+      { id: "paste", tag: "paste", legendKey: LEGEND_WIRE_PASTE },
+      { id: "solve", tag: "solve", legendKey: "solve" },
+      { id: "hint", tag: "hint", legendKey: "hint" },
     ],
   },
-    {
-      label: "View",
-      items: [
-        { id: "viewSystem", label: "System" },
-        { id: "viewLight", label: "Light" },
-        { id: "viewDark", label: "Dark" },
-        { id: "viewRegion", label: "Show Region" },
-        { id: "viewMarks", label: "Pencil Marks" },
-      ],
-    },
   {
-    label: "Help",
-    items: [{ id: "about", label: "About" }],
+    name: "view",
+    key: "menu_view",
+    items: [{ id: "viewSystem" }, { id: "viewLight" }, { id: "viewDark" }, { id: "viewRegion" }, { id: "viewMarks" }],
+  },
+  {
+    name: "help",
+    key: "menu_help",
+    items: [{ id: "about", tag: "about" }],
   },
 ];
 
@@ -131,6 +133,55 @@ export function syncAutoSave(controls, config, table) {
   controls.autoSave.disabled = false;
   controls.autoSave.setAttribute("aria-checked", on ? "true" : "false");
   controls.autoSave.textContent = `${settings.configRow(table, settings.AUTO_SAVE_FIELD).label} (${settings.onOffLabel(table, on)})`;
+}
+
+/**
+ * Every menu item that runs a command (or opens Settings or About) shows core's label for it.
+ * @param {Record<string, HTMLButtonElement | null | undefined>} controls
+ * @param {import("../types").CommandTable} table core's command table
+ */
+export function labelCommandItems(controls, table) {
+  for (const menu of MENU_BAR_MENUS) {
+    for (const item of menu.items) {
+      if (!item.tag) continue;
+      const control = controls[item.id];
+      const face = faces.commandFace(table, item.tag);
+      if (control && face) control.textContent = face.label;
+    }
+  }
+}
+
+/**
+ * Each menu's title button shows core's label for the menu: `name` is the page's `data-menu`, `key` its entry
+ * in the command table.
+ * @param {ParentNode} root
+ * @param {import("../types").CommandTable} table core's command table
+ */
+export function labelMenuTitles(root, table) {
+  for (const { name, key } of MENU_BAR_MENUS) {
+    const trigger = root.querySelector(`[data-menu="${name}"] .menu-trigger`);
+    const face = faces.commandFace(table, key);
+    if (trigger && face) trigger.textContent = face.label;
+  }
+}
+
+/** The menubar's two icon buttons and the command-table row each one is named from. */
+const MENU_ICON_ROWS = [
+  { selector: "#menu-toggle", tag: "menu" },
+  { selector: "#settings-gear", tag: "settings" },
+];
+
+/**
+ * The hamburger and gear keep their pictures; core's label is their tooltip and accessible name.
+ * @param {ParentNode} root
+ * @param {import("../types").CommandTable} table core's command table
+ */
+export function nameMenuIcons(root, table) {
+  for (const { selector, tag } of MENU_ICON_ROWS) {
+    const control = /** @type {HTMLElement | null} */ (root.querySelector(selector));
+    const face = faces.commandFace(table, tag);
+    if (control && face) faces.name(control, face);
+  }
 }
 
 /**
@@ -356,6 +407,9 @@ export function wireMenuBar(controls, session, root, win = globalThis) {
   const helpPanel = root?.querySelector("#menu-help-panel");
   if (root && helpPanel) appendPlatformRows(helpPanel, platformMenuRows(win), root);
   labelConfigItems(controls, session.configTable);
+  labelCommandItems(controls, session.commandTable);
+  if (root) nameMenuIcons(root, session.commandTable);
+  if (root) labelMenuTitles(root, session.commandTable);
   const sync = () => {
     syncMenuBar(session.legend, controls, session.config);
     syncAutoSave(controls, session.config, session.configTable);

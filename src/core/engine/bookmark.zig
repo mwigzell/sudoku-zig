@@ -177,7 +177,7 @@ test "a bookmark before a solve rewinds the whole solve in one step" {
     defer engine.deinit();
     _ = engine.exec(.{ .fill = .{ .row = 0, .col = 0, .digit = .four } });
     _ = set(&engine);
-    _ = engine.exec(.{ .solve_for_me = {} });
+    _ = engine.exec(.{ .solve = {} });
     try std.testing.expect(engine.state.board.isSolved());
 
     _ = try expectOk(rewind(&engine));

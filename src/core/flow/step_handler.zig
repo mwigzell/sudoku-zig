@@ -96,6 +96,7 @@ pub const METHODS = [_]StepMethod{
     .{ .step = "forget_locator", .name = "forgetLocator", .arg = .forget, .answer = .forgot },
     .{ .step = "persist_config", .name = "persistConfig", .arg = .config, .answer = .persisted },
     .{ .step = "copy_puzzle", .name = "copyPuzzle", .arg = .none, .answer = .copied },
+    .{ .step = "show_help", .name = "showHelp", .arg = .step, .answer = .ack },
     .{ .step = "show_status", .name = "showStatus", .arg = .text, .answer = .end },
     .{ .step = "done", .name = "done", .arg = .none, .answer = .end },
 };
@@ -323,6 +324,11 @@ const RecordingHandler = struct {
         return .ok;
     }
 
+    /// Records `showHelp`.
+    pub fn showHelp(self: *RecordingHandler, _: ?[]const u8) Error!void {
+        self.called = "showHelp";
+    }
+
     /// Records `copyPuzzle`.
     pub fn copyPuzzle(self: *RecordingHandler) Error!Outcome {
         self.called = "copyPuzzle";
@@ -358,6 +364,7 @@ test "dispatch routes each step to its method and wraps the answer as its input"
         .{ .step = .{ .forget_locator = .{ .path = "p", .delete = false } }, .method = "forgetLocator", .input = .forgot },
         .{ .step = .{ .persist_config = undefined }, .method = "persistConfig", .input = .persisted },
         .{ .step = .copy_puzzle, .method = "copyPuzzle", .input = .copied },
+        .{ .step = .{ .show_help = null }, .method = "showHelp", .input = .ack },
     };
     for (cases) |case| {
         const input = try dispatch(RecordingHandler, &handler, case.step);
@@ -446,6 +453,11 @@ const RecordingDescriber = struct {
         event.called = "describePersistConfig";
     }
 
+    /// Records `describeShowHelp`.
+    pub fn describeShowHelp(_: *RecordingDescriber, event: *Event, _: ?[]const u8) Error!void {
+        event.called = "describeShowHelp";
+    }
+
     /// Records `describeCopyPuzzle`.
     pub fn describeCopyPuzzle(_: *RecordingDescriber, event: *Event) Error!void {
         event.called = "describeCopyPuzzle";
@@ -482,6 +494,7 @@ test "describe routes each step to its describer method" {
         .{ .step = .{ .forget_locator = .{ .path = "p", .delete = false } }, .method = "describeForgetLocator" },
         .{ .step = .{ .persist_config = undefined }, .method = "describePersistConfig" },
         .{ .step = .copy_puzzle, .method = "describeCopyPuzzle" },
+        .{ .step = .{ .show_help = null }, .method = "describeShowHelp" },
         .{ .step = .{ .show_status = "s" }, .method = "describeShowStatus" },
         .{ .step = .done, .method = "describeDone" },
     };

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as menuBar from "./menu_bar.js";
 import * as settings from "./settings.js";
-import { asFake, configTable } from "../test_support.mjs";
+import { asFake, commandTable, configTable } from "../test_support.mjs";
 
 const rowLabel = (field) => settings.configRow(configTable, field).label;
 const choiceLabel = (field, name) => settings.choiceLabel(configTable, field, name);
@@ -140,13 +140,51 @@ function makeFakeControls() {
   assert.equal(controls.about.disabled, false);
 }
 
-// ── no Quit on web ──
+// ── every item that runs a command shows core's label for it; no Quit on web ──
 {
-  const labels = menuBar.MENU_BAR_MENUS.flatMap((menu) => menu.items.map((item) => item.label));
-  assert.ok(!labels.some((label) => /quit/i.test(label)));
-  assert.ok(!labels.includes("Deselect Cell"));
-  assert.ok(labels.includes("Set Bookmark"));
-  assert.ok(labels.includes("Rewind to Bookmark"));
+  const controls = makeControls();
+  menuBar.labelCommandItems(controls, commandTable);
+  /** @param {string} tag */
+  const label = (tag) => commandTable.rows.find((row) => row.tag === tag).label;
+  const items = menuBar.MENU_BAR_MENUS.flatMap((menu) => menu.items).filter((item) => item.tag);
+  for (const item of items) {
+    if (controls[item.id]) assert.equal(controls[item.id].textContent, label(item.tag), `${item.id} shows core's label`);
+  }
+  assert.equal(controls.saveAs.textContent, label("save_as"));
+  const tags = items.map((item) => item.tag);
+  assert.ok(!tags.includes("quit"));
+  assert.ok(tags.includes("bookmark"));
+  assert.ok(tags.includes("rewind"));
+}
+
+// ── the hamburger and gear keep their pictures and take core's label as tooltip and accessible name ──
+{
+  /** @param {string} name */
+  const makeIcon = (name) => ({ name, attrs: {}, setAttribute(key, value) { this.attrs[key] = value; } });
+  const hamburger = makeIcon("menu");
+  const gear = makeIcon("settings");
+  const root = { querySelector: (sel) => ({ "#menu-toggle": hamburger, "#settings-gear": gear })[sel] ?? null };
+  menuBar.nameMenuIcons(asFake(root), commandTable);
+  assert.equal(hamburger.attrs.title, "Menu");
+  assert.equal(hamburger.attrs["aria-label"], "Menu");
+  assert.equal(gear.attrs.title, "Settings");
+  assert.equal(gear.attrs["aria-label"], "Settings");
+}
+
+// ── each menu's title shows core's label for the menu, and the page carries no title text of its own ──
+{
+  /** @type {Record<string, { textContent: string }>} */
+  const triggers = {};
+  for (const { name } of menuBar.MENU_BAR_MENUS) triggers[`[data-menu="${name}"] .menu-trigger`] = { textContent: "" };
+  const root = { querySelector: (sel) => triggers[sel] ?? null };
+  menuBar.labelMenuTitles(asFake(root), commandTable);
+  for (const { name, key } of menuBar.MENU_BAR_MENUS) {
+    const row = commandTable.rows.find((r) => r.tag === key);
+    assert.ok(row.label.length > 0, `${key} has a label in core's table`);
+    assert.equal(triggers[`[data-menu="${name}"] .menu-trigger`].textContent, row.label);
+  }
+  const page = readFileSync(new URL("../artifacts/page.html", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /class="menu-trigger"[^>]*>[^<]+</, "no menu title text in page.html");
 }
 
 // ── wireMenuBar syncs from session legend on init ──
@@ -156,6 +194,7 @@ function makeFakeControls() {
     legend: { new: true, open: true, save: true, save_as: true, undo: false, redo: false },
     config: { auto_save: true },
     configTable,
+    commandTable,
   };
   menuBar.wireMenuBar(asFake(controls), asFake(session));
   assert.equal(controls.autoSave.textContent, `${rowLabel("auto_save")} (${configTable.on})`);
@@ -637,7 +676,7 @@ function makeFakeControls() {
       querySelector: (sel) => (sel === "#menu-help-panel" ? helpPanel : null),
       addEventListener() {},
     };
-    const session = { legend: {}, config: { auto_save: false }, configTable };
+    const session = { legend: {}, config: { auto_save: false }, configTable, commandTable };
     menuBar.wireMenuBar(asFake(makeFakeControls()), asFake(session), asFake(root), asFake(win));
     return helpPanel;
   };

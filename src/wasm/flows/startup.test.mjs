@@ -7,7 +7,7 @@ import * as startupMod from "./startup.js";
 import * as webStepsMod from "./web_steps.js";
 import * as board from "../board.js";
 import * as support from "../test_support.mjs";
-import { asFake, flushDialogPaint, generatingModalStub, hostFetch, loadGame, noPromptDialog, postedCurrentFile, startNewGame, coreText, configTable, fillText } from "../test_support.mjs";
+import { asFake, flushDialogPaint, generatingModalStub, hostFetch, loadGame, noPromptDialog, postedCurrentFile, startNewGame, coreText, configTable, commandTable, fillText } from "../test_support.mjs";
 
 /** A Config in `config.json`'s shape, as the host serves it. */
 const PLAYER_CONFIG = {
@@ -48,6 +48,7 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
     getLegend: () => ({ new: true }),
     getConfig: () => config,
     getConfigTable: () => configTable,
+    getCommandTable: () => commandTable,
   };
 }
 
@@ -69,6 +70,7 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
   assert.deepEqual(buildInfoCalls, [{ debug_build: true }], "host build facts reach wasm apart from config");
   assert.equal(out.config.difficulty, "medium");
   assert.equal(out.config_table, configTable);
+  assert.equal(out.command_table, commandTable);
   assert.equal(out.startup_save_path, "/current-file");
   assert.deepEqual(out.startup_target, stored, "the stored target reaches the boot payload");
 }
@@ -130,6 +132,7 @@ async function runStartupScenario({ config = {}, currentFile = null, answers = [
     legend: game.getLegend(),
     config: game.getConfig(),
     config_table: game.getConfigTable(),
+    command_table: game.getCommandTable(),
     startup_save_path: currentFile ? HOST_CURRENT_FILE : null,
     startup_target: currentFile ? saveHandle.init(currentFile.name, false) : null,
   };

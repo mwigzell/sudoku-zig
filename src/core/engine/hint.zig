@@ -358,7 +358,7 @@ test "hint: targeted on dead board returns no-solution not blocker" {
 test "hint: engine-pick on complete puzzle reports complete" {
     var engine = try game_engine.GameEngine.init(@import("../puzzle_gen/mod.zig").PuzzleGen.easy(), @import("../config.zig").Config.default());
     defer engine.deinit();
-    const solved = engine.exec(command.Command{ .solve_for_me = {} });
+    const solved = engine.exec(command.Command{ .solve = {} });
     try std.testing.expect(solved == .ok);
 
     const ev = engine.exec(command.Command{ .hint = .{} });

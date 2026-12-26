@@ -104,6 +104,8 @@ pub const Step = union(enum) {
     forget_locator: ForgetLocator,
     /// Store this Config in `config.json`.
     persist_config: config.Config,
+    /// Open the Help viewer on its contents; the payload is the Help entry id the front end named, if any. Answered with `ack`.
+    show_help: ?[]const u8,
     show_status: []const u8,
     done,
 };

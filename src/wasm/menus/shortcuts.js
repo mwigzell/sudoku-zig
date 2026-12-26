@@ -4,6 +4,7 @@
 
 /** @type {Shortcut[]} */
 export const SHORTCUTS = [
+  { key: "f1", target: "#help-root" },
   { key: "p", target: '#play-pad [data-pad-command="pencil"]' },
   { key: "h", target: "#edit-hint" },
   { key: "r", target: "#view-region" },

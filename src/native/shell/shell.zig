@@ -173,6 +173,11 @@ pub const Sudoku = struct {
             try self.shell.showStep(game);
         }
 
+        /// `show_help`: the terminal shows the contents; it has no control to focus, so core's focus is not used.
+        pub fn showHelp(self: *NativeSteps, _: ?[]const u8) StepError!void {
+            try self.shell.renderer.showHelp();
+        }
+
         /// `resolve_default_target`: the default file the terminal writes to.
         pub fn resolveDefaultTarget(self: *NativeSteps) StepError!SaveHandle {
             return self.shell.storage.resolveDefaultTarget(self.scratch);
@@ -411,6 +416,7 @@ const DeterministicFacade = struct {
     render_calls: usize = 0,
     legend_calls: usize = 0,
     error_calls: usize = 0,
+    help_shown: usize = 0,
     replace_prompts: usize = 0,
     last_render_msg: ?[]const u8 = null,
     last_marks_visible: bool = false,
@@ -457,6 +463,11 @@ const DeterministicFacade = struct {
             self.replace_idx += 1;
         }
         return if (yes) prompt.defaultAnswer() else prompt.dismissAnswer() orelse 0;
+    }
+
+    /// Records that Help was shown; the scripted player reads nothing there.
+    pub fn showHelp(self: *@This()) !void {
+        self.help_shown += 1;
     }
 
     /// Records the prompt and answers from the scripted text answers (nothing once they run out).

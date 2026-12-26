@@ -593,6 +593,19 @@
       opacity: 0.45;
     }
 
+    /* A pad key's icon: drawn from core's icon id, one text line tall so a key keeps the height its label had. */
+    .pad-icon {
+      display: block;
+      margin: 0 auto;
+      width: 1.2em;
+      height: 1.2em;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+
     /* Pressed look: background only, so a mode-on key keeps its border and weight. */
     .play-pad-btn:active:not(:disabled) {
       background: var(--key-pressed-bg);
@@ -1435,38 +1448,38 @@
   </div>
   <main id="app">
     <nav id="menu-bar" role="menubar" aria-label="Application menu">
-      <button type="button" id="menu-toggle" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button type="button" id="menu-toggle" aria-haspopup="true" aria-expanded="false"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
       <div id="menu-titles">
       <div class="menu" data-menu="file">
-        <button type="button" class="menu-trigger" role="menuitem" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-file-panel">File</button>
+        <button type="button" class="menu-trigger" role="menuitem" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-file-panel"></button>
         <div class="menu-panel" id="menu-file-panel" role="menu" hidden>
-          <button type="button" role="menuitem" id="file-new">New</button>
-          <button type="button" role="menuitem" id="file-open">Open</button>
-          <button type="button" role="menuitem" id="file-save">Save</button>
-          <button type="button" role="menuitem" id="file-save-as">Save As</button>
+          <button type="button" role="menuitem" id="file-new"></button>
+          <button type="button" role="menuitem" id="file-open"></button>
+          <button type="button" role="menuitem" id="file-save"></button>
+          <button type="button" role="menuitem" id="file-save-as"></button>
           <button type="button" role="menuitemcheckbox" id="file-auto-save" aria-checked="false">Auto Save (Off)</button>
           <div class="menu-separator" role="separator"></div>
-          <button type="button" role="menuitem" id="file-import">Import</button>
-          <button type="button" role="menuitem" id="file-export">Export</button>
+          <button type="button" role="menuitem" id="file-import"></button>
+          <button type="button" role="menuitem" id="file-export"></button>
           <div class="menu-separator" role="separator"></div>
-          <button type="button" role="menuitem" id="file-settings">Settings</button>
+          <button type="button" role="menuitem" id="file-settings"></button>
         </div>
       </div>
       <div class="menu" data-menu="edit">
-        <button type="button" class="menu-trigger" role="menuitem" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-edit-panel">Edit</button>
+        <button type="button" class="menu-trigger" role="menuitem" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-edit-panel"></button>
         <div class="menu-panel" id="menu-edit-panel" role="menu" hidden>
-          <button type="button" role="menuitem" id="edit-undo" disabled>Undo</button>
-          <button type="button" role="menuitem" id="edit-redo" disabled>Redo</button>
-          <button type="button" role="menuitem" id="edit-bookmark">Set Bookmark</button>
-          <button type="button" role="menuitem" id="edit-rewind" disabled>Rewind to Bookmark</button>
-          <button type="button" role="menuitem" id="edit-copy" disabled>Copy</button>
-          <button type="button" role="menuitem" id="edit-paste" disabled>Paste</button>
-          <button type="button" role="menuitem" id="edit-solve" disabled>Solve</button>
-          <button type="button" role="menuitem" id="edit-hint">Hint</button>
+          <button type="button" role="menuitem" id="edit-undo" disabled></button>
+          <button type="button" role="menuitem" id="edit-redo" disabled></button>
+          <button type="button" role="menuitem" id="edit-bookmark"></button>
+          <button type="button" role="menuitem" id="edit-rewind" disabled></button>
+          <button type="button" role="menuitem" id="edit-copy" disabled></button>
+          <button type="button" role="menuitem" id="edit-paste" disabled></button>
+          <button type="button" role="menuitem" id="edit-solve" disabled></button>
+          <button type="button" role="menuitem" id="edit-hint"></button>
         </div>
       </div>
       <div class="menu" data-menu="view">
-        <button type="button" class="menu-trigger" role="menuitem" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-view-panel">View</button>
+        <button type="button" class="menu-trigger" role="menuitem" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-view-panel"></button>
         <div class="menu-panel" id="menu-view-panel" role="menu" hidden>
           <button type="button" role="menuitemradio" id="view-system" aria-checked="true">System</button>
           <button type="button" role="menuitemradio" id="view-light" aria-checked="false">Light</button>
@@ -1476,14 +1489,14 @@
         </div>
       </div>
       <div class="menu" data-menu="help">
-        <button type="button" class="menu-trigger" role="menuitem" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-help-panel">Help</button>
+        <button type="button" class="menu-trigger" role="menuitem" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-help-panel"></button>
         <div class="menu-panel" id="menu-help-panel" role="menu" hidden>
-          <button type="button" role="menuitem" id="help-about">About</button>
+          <button type="button" role="menuitem" id="help-about"></button>
         </div>
       </div>
       </div>
       <span id="current-file-desktop" aria-live="polite"></span>
-      <button type="button" id="settings-gear" aria-label="Settings"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.53 4.81L9.94 1.40L14.06 1.40L14.47 4.81L16.99 6.26L20.15 4.91L22.21 8.48L19.46 10.55L19.46 13.45L22.21 15.52L20.15 19.09L16.99 17.74L14.47 19.19L14.06 22.60L9.94 22.60L9.53 19.19L7.01 17.74L3.85 19.09L1.79 15.52L4.54 13.45L4.54 10.55L1.79 8.48L3.85 4.91L7.01 6.26Z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
+      <button type="button" id="settings-gear"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.53 4.81L9.94 1.40L14.06 1.40L14.47 4.81L16.99 6.26L20.15 4.91L22.21 8.48L19.46 10.55L19.46 13.45L22.21 15.52L20.15 19.09L16.99 17.74L14.47 19.19L14.06 22.60L9.94 22.60L9.53 19.19L7.01 17.74L3.85 19.09L1.79 15.52L4.54 13.45L4.54 10.55L1.79 8.48L3.85 4.91L7.01 6.26Z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
     </nav>
     <div id="game-shell">
       <div id="play-area">
@@ -1498,12 +1511,12 @@
           <button type="button" class="play-pad-btn" data-play-key="7" disabled>7</button>
           <button type="button" class="play-pad-btn" data-play-key="8" disabled>8</button>
           <button type="button" class="play-pad-btn" data-play-key="9" disabled>9</button>
-          <button type="button" class="play-pad-btn" data-play-key="0" aria-label="Clear selected cell" disabled>Clear</button>
-          <button type="button" class="play-pad-btn" data-pad-command="undo" disabled>Undo</button>
-          <button type="button" class="play-pad-btn" data-pad-command="redo" disabled>Redo</button>
-          <button type="button" class="play-pad-btn" data-pad-command="pencil" aria-label="Pencil switch" aria-pressed="false">Pencil</button>
-          <button type="button" class="play-pad-btn" data-pad-command="hint" disabled>Hint</button>
-          <button type="button" class="play-pad-btn" data-pad-command="region" aria-label="Show Region" aria-pressed="false">Region</button>
+          <button type="button" class="play-pad-btn" data-play-key="0" disabled></button>
+          <button type="button" class="play-pad-btn" data-pad-command="undo" disabled></button>
+          <button type="button" class="play-pad-btn" data-pad-command="redo" disabled></button>
+          <button type="button" class="play-pad-btn" data-pad-command="pencil" aria-pressed="false"></button>
+          <button type="button" class="play-pad-btn" data-pad-command="hint" disabled></button>
+          <button type="button" class="play-pad-btn" data-pad-command="region" aria-pressed="false"></button>
         </div>
         <!-- After the pad in the DOM so Tab reaches it last; `order` keeps it between board and pad on screen. -->
         <div id="status-bar" role="status" aria-live="polite" tabindex="0"></div>
@@ -1838,6 +1851,9 @@
       window.addEventListener("resize", queueFit);
       // Handedness moves the columns without resizing the box, so the attribute's change is its own trigger.
       new MutationObserver(queueFit).observe(document.documentElement, { attributes: true, attributeFilter: ["data-handedness"] });
+      // The titles take core's words after boot, which changes the row's width without resizing anything observed.
+      const menuTitles = document.getElementById("menu-titles");
+      if (menuTitles) new MutationObserver(queueFit).observe(menuTitles, { childList: true, subtree: true });
     }
 
     await appBoot.bootSudokuWebApp(document);

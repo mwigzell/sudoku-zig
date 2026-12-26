@@ -3,7 +3,6 @@
 const std = @import("std");
 const config = @import("../config.zig");
 const command = @import("../command.zig");
-const file_policy = @import("../file_policy.zig");
 const step_mod = @import("step.zig");
 const logger = @import("../logger.zig");
 
@@ -32,7 +31,7 @@ pub const ConfigFlow = struct {
         switch (self.phase) {
             .start => {
                 if (input != .start) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
-                if (!file_policy.commandTraits(self.command).persists_config) return self.finish(.done);
+                if (!command.facts(self.command).persists_config) return self.finish(.done);
                 self.phase = .persisting;
                 return .{ .persist_config = self.cfg };
             },
@@ -62,7 +61,7 @@ test "every config command asks the platform to persist the current Config once"
     var cfg = config.Config.default();
     cfg.theme = .light;
     for (std.enums.values(command.CommandTag)) |tag| {
-        if (!file_policy.commandTraits(tag).persists_config) continue;
+        if (!command.facts(tag).persists_config) continue;
         var flow = ConfigFlow.afterCommand(cfg, tag);
         const step = flow.next(.start);
         try testing.expectEqual(config.ViewTheme.light, step.persist_config.theme);

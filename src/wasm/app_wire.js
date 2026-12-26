@@ -8,6 +8,7 @@ import * as sessionMod from "./flows/session.js";
 import * as statusBarMod from "./status_bar.js";
 import * as board from "./board.js";
 import * as playPad from "./play_pad.js";
+import * as faces from "./faces.js";
 import * as menu from "./menus/menu.js";
 import * as menuBarMod from "./menus/menu_bar.js";
 import * as theme from "./menus/theme.js";
@@ -131,6 +132,7 @@ export function wireSudokuApp({
   const boardEl = requireElement(root, "board");
   const playPadEl = requireElement(root, "play-pad");
   const padControls = playPad.collectPlayPadControls(playPadEl);
+  playPad.dressPlayPad(padControls, session.commandTable, session.configTable);
   const menuControls = menuBarMod.collectMenuBarControls(root);
   // Android keeps its flat Open and Save As: they bind the file through the bridge.
   if (!win.AndroidFileBridge) webFileMenu.groupFileItems(menuControls, (tag) => root.createElement(tag));
@@ -164,7 +166,32 @@ export function wireSudokuApp({
   };
   syncPad();
 
-  const steps = platformSteps(game, session, { win, statusEl: statusBar, promptDialog, generatingModal, genWorker });
+  // Menu → Help and F1 send core the Help command; core's `show_help` step opens this viewer. The control last
+  // focused names its Help entry (`data-help`), which the command carries.
+  /** @type {string | null} */
+  let lastFocusedHelp = null;
+  root.addEventListener("focusin", (event) => {
+    const id = /** @type {Element | null} */ (event.target)?.getAttribute?.(faces.HELP_ATTR);
+    if (id) lastFocusedHelp = id;
+  });
+  const viewer = helpViewer.wireHelpViewer({
+    game,
+    view: helpViewerFromDom(root),
+    panel: requireElement(root, "menu-help-panel"),
+    before: menuControls.about,
+    closeMenus: () => menuBar.closeAll?.(),
+    doc: root,
+    rootLabel: faces.commandFace(session.commandTable, "help")?.label,
+    onRoot: () => helpViewer.runHelp(game, steps, lastFocusedHelp),
+  });
+  const steps = platformSteps(game, session, {
+    win,
+    statusEl: statusBar,
+    promptDialog,
+    generatingModal,
+    genWorker,
+    showHelp: viewer.open,
+  });
 
   const themeMenu = theme.wireThemeMenu(menuControls, game, session, {
     root,
@@ -236,14 +263,6 @@ export function wireSudokuApp({
     steps,
   });
   help.wireHelpAbout(menuControls.about, game, aboutModal);
-  helpViewer.wireHelpViewer({
-    game,
-    view: helpViewerFromDom(root),
-    panel: requireElement(root, "menu-help-panel"),
-    before: menuControls.about,
-    closeMenus: () => menuBar.closeAll?.(),
-    doc: root,
-  });
   settings.wireSettingsMenu(menuControls.settings, game, session, settingsModal, {
     closeMenus: () => menuBar.closeAll?.(),
     onChange: syncViews,

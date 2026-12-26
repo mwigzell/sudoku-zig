@@ -148,7 +148,7 @@ test "command.undo.execute of a solve batch says what it undid" {
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.easy(), @import("../config.zig").Config.default());
     defer engine.deinit();
 
-    _ = engine.exec(command.Command{ .solve_for_me = {} });
+    _ = engine.exec(command.Command{ .solve = {} });
     // Solve is a "show me the answer" action: it leaves no win status on the line.
     try std.testing.expect(engine.durableStatus() == null);
 
