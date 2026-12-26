@@ -43,10 +43,12 @@ pub const bulb = Icon{
         "<path d=\"M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z\"/>",
 };
 
-/// Show Region: a cross in a square.
+/// Show Region: the region of the centre cell E5 on a 9-cell scale of 2 units a cell: its 3x3 box, and the
+/// row and column running out of it as arms of 3 cells (6 units) each.
 pub const region = Icon{
     .id = "region",
-    .shapes = "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M12 3v18M3 12h18\"/>",
+    .shapes = "<rect x=\"9\" y=\"9\" width=\"6\" height=\"6\"/>" ++
+        "<path d=\"M3 12h6M15 12h6M12 3v6M12 15v6\"/>",
 };
 
 test "every icon has an id and drawable shapes" {
