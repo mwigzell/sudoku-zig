@@ -69,7 +69,6 @@ function runInWindow(win) {
     targetFileExists: (text) => text === heldText,
     defaultFileExists: (name) => name === "sudoku.sud",
     notifyWebBootReady: () => calls.push(["ready"]),
-    hapticLongPress: () => calls.push(["haptic"]),
   };
   const win = runInWindow({ __SudokuAndroidBridge: native });
   const bridge = win.AndroidFileBridge;
@@ -91,7 +90,6 @@ function runInWindow(win) {
   assert.equal(bridge.targetFileExists(null), false);
   assert.equal(bridge.defaultFileExists("sudoku.sud"), true);
   assert.equal(bridge.defaultFileExists(undefined), false);
-  bridge.hapticLongPress();
   bridge.notifyWebBootReady();
   assert.deepEqual(calls, [
     ["save", "QQ==", "a.sud", heldText],
@@ -101,7 +99,6 @@ function runInWindow(win) {
     ["open", heldText],
     ["exportPuzzle", "QQ==", "sudoku.txt", undefined],
     ["readCurrentFile", heldText],
-    ["haptic"],
     ["ready"],
   ]);
 }

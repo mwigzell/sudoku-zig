@@ -408,9 +408,7 @@ pub const CommandFlow = struct {
                     return step_mod.showGame(self.engine, self.cfg.*, ok.status, self.session.saveHandle());
                 }
                 self.phase = .showing;
-                var shown = step_mod.showGame(self.engine, self.cfg.*, ok.status, self.session.saveHandle());
-                shown.show_game.hilighted = ok.hilighted;
-                return shown;
+                return step_mod.showGame(self.engine, self.cfg.*, ok.status, self.session.saveHandle());
             },
         }
     }
@@ -561,7 +559,7 @@ fn firstCell(engine: *game_engine.GameEngine, placed: bool) command.SelectData {
     unreachable;
 }
 
-test "a hilight shows the board with the reply flag, writes nothing; on an empty cell the flag is off" {
+test "a hilight shows the board with the digit's cells lit, writes nothing; on an empty cell none are" {
     var cfg = config.Config.default();
     cfg.auto_save = true;
     var engine = try testEngine(cfg);
@@ -572,13 +570,11 @@ test "a hilight shows the board with the reply flag, writes nothing; on an empty
     const vacant = firstCell(&engine, false);
     var lit = CommandFlow.init(&engine, &session, &cfg, .{ .hilight_digit = placed });
     const shown = lit.next(.start).show_game;
-    try testing.expect(shown.hilighted);
     try testing.expect(shown.frame.isHilighted(placed.row, placed.col));
     try testing.expect(lit.next(.ack) == .done);
 
     var empty = CommandFlow.init(&engine, &session, &cfg, .{ .hilight_digit = vacant });
     const none = empty.next(.start).show_game;
-    try testing.expect(!none.hilighted);
     try testing.expect(!none.frame.isHilighted(vacant.row, vacant.col));
 }
 
@@ -589,7 +585,7 @@ test "Help leaves a lit hilight lit when the board shows again" {
     var session = FileSession{};
     const placed = firstCell(&engine, true);
     var lit = CommandFlow.init(&engine, &session, &cfg, .{ .hilight_digit = placed });
-    try testing.expect(lit.next(.start).show_game.hilighted);
+    try testing.expect(lit.next(.start).show_game.frame.isHilighted(placed.row, placed.col));
     try testing.expect(lit.next(.ack) == .done);
 
     var help = CommandFlow.init(&engine, &session, &cfg, .{ .help = {} });
@@ -605,7 +601,7 @@ test "Game Info shows the facts, leaves the game alone and shows the board again
     var session = FileSession{};
     const placed = firstCell(&engine, true);
     var lit = CommandFlow.init(&engine, &session, &cfg, .{ .hilight_digit = placed });
-    try testing.expect(lit.next(.start).show_game.hilighted);
+    try testing.expect(lit.next(.start).show_game.frame.isHilighted(placed.row, placed.col));
     try testing.expect(lit.next(.ack) == .done);
 
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .game_info = {} });

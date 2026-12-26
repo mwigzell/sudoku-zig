@@ -16,14 +16,18 @@ const BOX_SIDE: i16 = 3;
 /// The cell a direction starts from when nothing is selected.
 const START: event_mod.CellCoord = .{ .row = 0, .col = 0 };
 
-/// Execute `navigate`. A lit hilight is modal: a cell or `none` only ends it, a move ends it and
-/// moves. With none lit, a cell selects it (or deselects it when already selected), a move goes
-/// from the selection (A1 when none) and `none` does nothing. A move past the edge stays put.
+/// Execute `navigate`. A cell is a tap: it selects the cell and lights its digit (an empty cell lights
+/// nothing), replacing any lit hilight. Tapping the selected cell deselects it, and with a hilight lit it
+/// only ends the hilight. A move ends a lit hilight and moves from the selection (A1 when none); `none`
+/// only ends a lit hilight. A move past the edge stays put.
 pub fn execute(engine: *game_engine.GameEngine, data: command.NavigateData) game_engine.Event {
     const lit_digit = engine.state.board.hilightedDigit();
     engine.state.board.clearHilight();
     return switch (data) {
-        .cell => |c| if (lit_digit) |d| dismissed(engine, d) else toggled(engine, c),
+        .cell => |c| {
+            toggleHilight(engine, c, lit_digit);
+            return toggleSelect(engine, c, lit_digit);
+        },
         .move => |m| {
             const target = if (engine.selected()) |from| moved(from, m) else START;
             return engine.selectionEvent(target, lit_digit);
@@ -39,12 +43,29 @@ fn dismissed(engine: *game_engine.GameEngine, digit: cell.CellValue) game_engine
     return engine.finishOkEvent(engine.eventBoard(), false, null);
 }
 
-/// Select the cell, or deselect it when it is the selected one.
-fn toggled(engine: *game_engine.GameEngine, c: command.SelectData) game_engine.Event {
+/// Hilight half of a tap on `c`: light the digit placed there (an empty cell lights nothing), replacing
+/// the hilight `execute` cleared. The one exception is a tap on the selected cell with a hilight lit,
+/// which only ends it.
+fn toggleHilight(engine: *game_engine.GameEngine, c: command.SelectData, lit_digit: ?cell.CellValue) void {
+    if (lit_digit != null and isSelected(engine, c)) return;
+    _ = engine.state.board.hilightDigit(engine.eventBoard().get(c.row, c.col));
+}
+
+/// Is `c` the selected cell?
+fn isSelected(engine: *const game_engine.GameEngine, c: command.SelectData) bool {
+    const selected = engine.selected() orelse return false;
+    return selected.row == c.row and selected.col == c.col;
+}
+
+/// Select the cell, or deselect it when it is the selected one. `ended` is the digit of a
+/// hilight this tap ended.
+fn toggleSelect(
+    engine: *game_engine.GameEngine,
+    c: command.SelectData,
+    ended: ?cell.CellValue,
+) game_engine.Event {
     const target: event_mod.CellCoord = .{ .row = c.row, .col = c.col };
-    const selected = engine.selected();
-    const already = selected != null and selected.?.row == c.row and selected.?.col == c.col;
-    return engine.selectionEvent(if (already) null else target, null);
+    return engine.selectionEvent(if (isSelected(engine, c)) null else target, ended);
 }
 
 /// The cell one move from `from`, or `from` itself when the move would leave the board.
@@ -102,7 +123,9 @@ test "each direction moves one cell" {
 test "a move at the edge stays on the edge and still says the cell" {
     var engine = try testEngine();
     defer engine.deinit();
-    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 0, .col = 8 } } });
+    tap(&engine, 0, 8);
+    // The tap hilighted I1's digit; end it so the move's status is the plain select line.
+    _ = engine.exec(.{ .navigate = .{ .none = {} } });
     const result = go(&engine, .up, .cell);
     try expectSelected(&engine, 0, 8);
     var buf: [32]u8 = undefined;
@@ -161,20 +184,62 @@ test "a cell with nothing lit selects it, and deselects it when already selected
     try std.testing.expectEqual(@as(?event_mod.CellCoord, null), engine.selected());
 }
 
-test "a cell with a hilight lit only ends the hilight" {
-    var engine = try litEngineSelecting(2, 2);
-    defer engine.deinit();
-    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });
-    try std.testing.expect(!lit(&engine));
-    try expectSelected(&engine, 2, 2);
+fn tap(engine: *game_engine.GameEngine, row: u4, col: u4) void {
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = row, .col = col } } });
 }
 
-test "the selected cell with a hilight lit keeps the selection" {
+test "R1: a tap on an unselected digit cell selects it and hilights its digit" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    tap(&engine, 0, 0);
+    try expectSelected(&engine, 0, 0);
+    try std.testing.expect(engine.state.board.isHilighted(0, 0));
+}
+
+test "R2: a tap on an unselected empty cell selects it and hilights nothing" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    tap(&engine, 0, 2);
+    try expectSelected(&engine, 0, 2);
+    try std.testing.expect(!lit(&engine));
+}
+
+test "R3: a tap on the selected digit cell deselects it and hilights its digit" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    tap(&engine, 0, 0);
+    _ = engine.exec(.{ .navigate = .{ .none = {} } });
+    try std.testing.expect(!lit(&engine));
+    tap(&engine, 0, 0);
+    try std.testing.expectEqual(@as(?event_mod.CellCoord, null), engine.selected());
+    try std.testing.expect(engine.state.board.isHilighted(0, 0));
+}
+
+test "R4: a tap on another digit cell with a hilight lit moves the hilight to its digit and selects it" {
+    var engine = try litEngineSelecting(2, 2);
+    defer engine.deinit();
+    // A1 holds 6 and B1 holds 7 in the default puzzle; the hilight starts on A1's digit.
+    try std.testing.expect(engine.state.board.isHilighted(0, 0));
+    tap(&engine, 0, 1);
+    try std.testing.expect(!engine.state.board.isHilighted(0, 0));
+    try std.testing.expect(engine.state.board.isHilighted(0, 1));
+    try expectSelected(&engine, 0, 1);
+}
+
+test "R4: a tap on an unselected empty cell with a hilight lit ends it and selects the cell" {
+    var engine = try litEngineSelecting(2, 2);
+    defer engine.deinit();
+    tap(&engine, 0, 2);
+    try std.testing.expect(!lit(&engine));
+    try expectSelected(&engine, 0, 2);
+}
+
+test "R5: a tap on the selected cell with a hilight lit ends it and deselects the cell" {
     var engine = try litEngineSelecting(4, 4);
     defer engine.deinit();
-    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 4, .col = 4 } } });
+    tap(&engine, 4, 4);
     try std.testing.expect(!lit(&engine));
-    try expectSelected(&engine, 4, 4);
+    try std.testing.expectEqual(@as(?event_mod.CellCoord, null), engine.selected());
 }
 
 test "a move with a hilight lit ends it and moves" {
@@ -246,14 +311,16 @@ test "a move lands on a given, moves through it and on to an empty cell" {
     try std.testing.expect(!engine.eventBoard().isGiven(0, 2));
 }
 
-test "ending a hilight by cell or none says which digit was dismissed" {
+test "ending a hilight by none says which digit was dismissed; by a cell, the cell too" {
     var engine = try litEngineSelecting(4, 4);
     defer engine.deinit();
     const digit = engine.eventBoard().get(0, 0);
     var buf: [64]u8 = undefined;
     const expected = try std.fmt.bufPrint(&buf, game_engine.DISMISSED_FMT, .{@backingInt(digit)});
+    var cell_buf: [64]u8 = undefined;
+    const with_cell = try std.fmt.bufPrint(&cell_buf, game_engine.DISMISSED_SELECTED_FMT, .{ @backingInt(digit), "C3" });
     const result = engine.exec(.{ .navigate = .{ .cell = .{ .row = 2, .col = 2 } } });
-    try std.testing.expectEqualStrings(expected, result.ok.status.text.?);
+    try std.testing.expectEqualStrings(with_cell, result.ok.status.text.?);
     _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
     const bare = engine.exec(.{ .navigate = .none });
     try std.testing.expectEqualStrings(expected, bare.ok.status.text.?);

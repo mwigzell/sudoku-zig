@@ -1,7 +1,6 @@
 // board.js — DOM board shell: render GameSnapshot (with core's selection and region), select input, play loop.
 
 import * as stepRunner from "./flows/step_runner.js";
-import * as longPress from "./long_press.js";
 
 /** @typedef {import("./types").GameApi} GameApi */
 /** @typedef {import("./types").FlowHandlers} FlowHandlers */
@@ -293,16 +292,6 @@ export function navigateSelection(game, move, options) {
   return runBoardCommand(game, { action: "navigate", ...move }, options);
 }
 
-/**
- * Ask core to hilight the digit at `at`; the board redraws from core's frame.
- * @param {GameApi} game
- * @param {{ row: number, col: number }} at
- * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
- */
-export function hilightCell(game, at, options) {
-  return runBoardCommand(game, { action: "hilight_digit", row: at.row, col: at.col }, options);
-}
-
 /** The direction each arrow key names; core resolves it to a cell. */
 const ARROW_DIRECTIONS = /** @type {Record<string, "up" | "down" | "left" | "right">} */ ({
   ArrowUp: "up",
@@ -316,8 +305,8 @@ const ARROW_OWNERS = "input, textarea, select, [contenteditable=true], #menu-bar
 const SELECT_KEYS = new Set(["Enter", " "]);
 
 /**
- * Ask core to navigate to the cell `at`: it selects it, deselects it when already selected, and only
- * ends a lit hilight; the board redraws from core's frame.
+ * Ask core to navigate to the cell `at` (a tap): it selects the cell, or deselects it when already
+ * selected, and toggles the hilight of its digit; the board redraws from core's frame.
  * @param {GameApi} game
  * @param {{ row: number, col: number }} at
  * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
@@ -339,9 +328,9 @@ export function navigateEnd(game, options) {
 /**
  * Taps, arrow keys and focused-cell keys all send navigate; the selection is core's, read from the session.
  * @param {HTMLElement} frameEl
- * @param {{ game: GameApi, session: import("./types").WebSession, steps: FlowHandlers, createElement?: (tag: string) => HTMLElement, onSelect?: () => void, onHilighted?: () => void }} options
+ * @param {{ game: GameApi, session: import("./types").WebSession, steps: FlowHandlers, createElement?: (tag: string) => HTMLElement, onSelect?: () => void }} options
  */
-export function wireSelection(frameEl, { game, session, steps, createElement, onSelect, onHilighted }) {
+export function wireSelection(frameEl, { game, session, steps, createElement, onSelect }) {
   const playEl = resolvePlayGrid(frameEl);
   /** @returns {{ row: number, col: number } | null} */
   const current = () => session.state?.selected ?? null;
@@ -371,22 +360,8 @@ export function wireSelection(frameEl, { game, session, steps, createElement, on
   };
 
   const doc = playEl.ownerDocument ?? globalThis.document;
-  // A long press asks core to hilight the cell's digit; core's reply says whether one lit, and only then the
-  // platform buzzes. The release that follows the press is not a tap.
-  const press = longPress.wireLongPress(playEl, {
-    cellFromElement,
-    onLongPress: (cell) =>
-      void hilightCell(game, cell, {
-        boardEl: frameEl,
-        createElement,
-        steps,
-        onShown: (step) => {
-          if (step.hilighted) onHilighted?.();
-        },
-      }),
-  });
+  // A tap or click is `navigate {cell}`; core decides select and hilight.
   playEl.addEventListener("click", (event) => {
-    if (press.consumeFired()) return;
     const cell = cellFromEvent(event);
     if (!cell) return;
     void goTo(cell);

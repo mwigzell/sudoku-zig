@@ -12,20 +12,14 @@ const config = @import("../config.zig");
 pub const HILIGHTED_FMT = "Hilight {d}.";
 
 /// Execute `hilight_digit`: hilight the digit at the target cell and say which. An empty cell
-/// hilights nothing and only clears an earlier hilight. The reply says whether a digit is now hilighted.
+/// hilights nothing and only clears an earlier hilight.
 pub fn execute(engine: *game_engine.GameEngine, data: command.SelectData) game_engine.Event {
     const digit = engine.eventBoard().get(data.row, data.col);
     const marked = engine.state.board.hilightDigit(digit);
-    var result = engine.unchanged();
-    if (marked) {
-        engine.appendPendingStatusFmt(HILIGHTED_FMT, .{@backingInt(digit)});
-        result = engine.finishOkEvent(engine.eventBoard(), false, null);
-        engine.last_exec_changed = false;
-    }
-    switch (result) {
-        .ok => |*ok| ok.hilighted = marked,
-        .error_msg => {},
-    }
+    if (!marked) return engine.unchanged();
+    engine.appendPendingStatusFmt(HILIGHTED_FMT, .{@backingInt(digit)});
+    const result = engine.finishOkEvent(engine.eventBoard(), false, null);
+    engine.last_exec_changed = false;
     return result;
 }
 
@@ -38,11 +32,10 @@ fn testEngine() !game_engine.GameEngine {
     return game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
 }
 
-test "hilight_digit on a given marks its cell and the reply says so" {
+test "hilight_digit on a given marks its cell" {
     var engine = try testEngine();
     defer engine.deinit();
-    const result = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
-    try std.testing.expect(result.ok.hilighted);
+    _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
     try std.testing.expect(engine.state.board.isHilighted(0, 0));
     try std.testing.expect(!engine.lastExecChanged());
 }
@@ -62,7 +55,7 @@ test "hilight_digit on an empty cell hilights nothing and clears an earlier hili
     defer engine.deinit();
     _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
     const result = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 2 } });
-    try std.testing.expect(!result.ok.hilighted);
+    try std.testing.expect(result == .ok);
     try std.testing.expect(!anyLit(&engine));
 }
 

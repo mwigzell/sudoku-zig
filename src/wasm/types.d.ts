@@ -258,8 +258,6 @@ export type FlowStep =
       loaded?: true;
       /** Present when `text` is the durable line core left standing: the page keeps the bar as it is. */
       status_life?: "preserve";
-      /** Core's reply to `hilight_digit`: a digit is now hilighted; Android buzzes on it. */
-      hilighted?: true;
     }
   | { step: "generate_game"; difficulty: string }
   | GeneratedReadyStep
@@ -385,8 +383,6 @@ export type AndroidFileBridge = {
   setSystemBars: (themeName: string) => void;
   /** Hide or show the status and navigation bars; the player can still swipe them in briefly. */
   setSystemBarsHidden: (hidden: boolean) => void;
-  /** Buzz the long-press haptic; the page calls it when core's reply says a digit was hilighted. */
-  hapticLongPress: () => void;
   notifyWebBootReady: () => void;
   /** The app's boot failure sentence; the page shows it instead of the browser's. */
   bootFailedText: () => string;

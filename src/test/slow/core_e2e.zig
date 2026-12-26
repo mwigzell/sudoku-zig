@@ -1217,12 +1217,13 @@ test "core_e2e: given_a_placed_digit_when_typed_digit_then_it_hilights_until_the
     try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
 }
 
-test "core_e2e: given_typed_navigate_and_bare_digit_when_run_then_a_lit_hilight_is_modal" {
+test "core_e2e: given_typed_navigate_to_a_given_when_run_then_it_selects_and_hilights_and_toggles_both" {
     const cfg = config.Config.default();
 
-    // fill A3 7, then: n e5 selects, digit A3 lights, n e5 only ends the hilight, n e5 deselects,
-    // digit A3 lights, bare digit ends it.
-    const responses = [_][]const u8{ "fill A3 7", "n e5", "digit A3", "n e5", "n e5", "digit A3", "digit", "quit" };
+    // fill A3 7 puts a digit there; n e5 moves the selection to an empty cell. Then n a3 selects and lights
+    // A3's digit, n a3 ends the hilight and deselects, n a3 selects and lights again, bare n ends the hilight
+    // and keeps the selection, n a3 deselects and lights, bare digit ends it.
+    const responses = [_][]const u8{ "fill A3 7", "n e5", "n a3", "n a3", "n a3", "n", "n a3", "digit", "quit" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -1231,21 +1232,53 @@ test "core_e2e: given_typed_navigate_and_bare_digit_when_run_then_a_lit_hilight_
     var sudoku = try Sudoku.init(cfg, facade, transport, host.writer(), null);
     defer sudoku.deinit();
 
-    const e5: ?event.CellCoord = .{ .row = 4, .col = 4 };
+    const a3: ?event.CellCoord = .{ .row = 2, .col = 0 };
+    const none: ?event.CellCoord = null;
     try sudoku.showGame();
     _ = try sudoku.turn();
     _ = try sudoku.turn();
-    try std.testing.expectEqual(e5, sudoku.engine.selected());
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
     _ = try sudoku.turn();
+    try std.testing.expectEqual(a3, sudoku.engine.selected());
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
+    _ = try sudoku.turn();
+    try std.testing.expectEqual(none, sudoku.engine.selected());
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
+    _ = try sudoku.turn();
+    try std.testing.expectEqual(a3, sudoku.engine.selected());
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
+    _ = try sudoku.turn();
+    try std.testing.expectEqual(a3, sudoku.engine.selected());
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
+    _ = try sudoku.turn();
+    try std.testing.expectEqual(none, sudoku.engine.selected());
     try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
     _ = try sudoku.turn();
     try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
-    try std.testing.expectEqual(e5, sudoku.engine.selected());
+}
+
+test "core_e2e: given_a_lit_hilight_when_n_other_cell_typed_then_it_ends_and_that_cell_is_selected" {
+    const cfg = config.Config.default();
+
+    // fill A3 7, n e5 selects an empty cell, n a3 selects A3 and lights its digit; n e5 with it lit ends it
+    // and selects E5.
+    const responses = [_][]const u8{ "fill A3 7", "n e5", "n a3", "n e5", "quit" };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku.deinit();
+
+    try sudoku.showGame();
     _ = try sudoku.turn();
-    try std.testing.expectEqual(@as(?event.CellCoord, null), sudoku.engine.selected());
+    _ = try sudoku.turn();
     _ = try sudoku.turn();
     try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
     _ = try sudoku.turn();
+    const e5: ?event.CellCoord = .{ .row = 4, .col = 4 };
+    try std.testing.expectEqual(e5, sudoku.engine.selected());
     try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
 }
 

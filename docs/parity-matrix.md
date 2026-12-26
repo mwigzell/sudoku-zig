@@ -82,10 +82,13 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `select_deselect_writes_the_game` | Selecting and deselecting a cell runs through core and writes the game file each time, with Auto Save on, because the saved game holds the selection. |
 | `fill_selects_cell_and_shades_region` | A fill selects its cell; with Show Region on, its row, column and box are shaded. |
 | `hilight_digit_marks_every_cell_holding_it` | Hilight Digit on a placed digit marks every cell holding it and selects nothing; an empty cell hilights nothing. |
-| `hilight_digit_ends_on_any_navigate` | A lit hilight is ended by a navigate to a cell, which selects nothing, and by a navigate to nowhere. |
+| `hilight_digit_ends_on_any_navigate` | A lit hilight is ended by a navigate to a cell, which selects that cell, and by a navigate to nowhere. |
 | `navigate_moves_selection_and_clamps` | A direction starts at A1 when nothing is selected, then moves one cell and stays at the edge; a box move keeps the position in the neighbouring box; a move ends a lit hilight. |
-| `navigate_to_selected_cell_with_hilight_keeps_selection` | With a cell selected and a hilight lit, a navigate to the selected cell only ends the hilight; the cell stays selected. |
-| `navigate_to_cell_ends_hilight_before_it_selects` | With a hilight on, a navigate to a cell only ends the hilight and selects nothing; the next navigate to that cell selects it, and a navigate to the selected cell deselects it. |
+| `navigate_to_selected_cell_with_hilight_deselects` | With a cell selected and a hilight lit, a navigate to the selected cell ends the hilight and deselects the cell. |
+| `navigate_to_cell_with_hilight_ends_it_and_selects` | With a hilight on, a navigate to another empty cell ends the hilight and selects that cell; nothing is hilighted after. |
+| `navigate_to_other_digit_cell_moves_the_hilight` | With a hilight lit, a navigate to another unselected cell holding a digit moves the hilight to that digit and selects the cell. |
+| `navigate_to_digit_cell_selects_and_hilights` | A navigate to an unselected cell holding a digit selects it and hilights every cell holding that digit. |
+| `navigate_to_empty_cell_selects_only` | A navigate to an unselected empty cell selects it and hilights nothing. |
 | `mark_selects_cell` | In Pencil mode a digit selects the cell it marks. |
 | `undo_redo_select_cell_they_change` | Undo and Redo of a move select the cell they change, wherever the selection was. |
 | `hint_leaves_selection` | A board-wide hint leaves the selected cell selected. |

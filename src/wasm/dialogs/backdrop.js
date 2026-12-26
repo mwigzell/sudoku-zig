@@ -20,6 +20,8 @@ const CONTROL = 'button, a, input, select, [role="menu"], [role="menubar"]';
  * @param {() => void} [onOutsideTap]
  */
 export function wireBackdrop(root, onOutsideTap = () => {}) {
+  // Capture phase: the board redraws on a cell tap, which detaches the tapped node before the click bubbles up
+  // here, and a detached node is in no cell, so a bubbling listener would take the tap for empty space.
   root.addEventListener("click", (/** @type {MouseEvent} */ event) => {
     const target = /** @type {Element | null} */ (event.target);
     if (typeof target?.matches !== "function") return;
@@ -32,5 +34,5 @@ export function wireBackdrop(root, onOutsideTap = () => {}) {
     const inBox = target.closest?.(OPEN_MODAL) || target.closest?.(BOARD_CELL);
     if (inBox || target.closest?.(CONTROL)) return;
     onOutsideTap();
-  });
+  }, true);
 }

@@ -1273,7 +1273,7 @@
     },
     {
       "name": "hilight_digit_ends_on_any_navigate",
-      "summary": "A lit hilight is ended by a navigate to a cell, which selects nothing, and by a navigate to nowhere.",
+      "summary": "A lit hilight is ended by a navigate to a cell, which selects that cell, and by a navigate to nowhere.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"navigate_absolute": {"row": 4, "col": 4}},
@@ -1282,7 +1282,7 @@
         {"hilight": {"row": 0, "col": 2}},
         {"navigate_end": true}
       ],
-      "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 4, "col": 4}}
+      "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 1, "col": 1}}
     },
     {
       "name": "navigate_moves_selection_and_clamps",
@@ -1301,27 +1301,53 @@
       "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 0, "col": 4}}
     },
     {
-      "name": "navigate_to_selected_cell_with_hilight_keeps_selection",
-      "summary": "With a cell selected and a hilight lit, a navigate to the selected cell only ends the hilight; the cell stays selected.",
+      "name": "navigate_to_selected_cell_with_hilight_deselects",
+      "summary": "With a cell selected and a hilight lit, a navigate to the selected cell ends the hilight and deselects the cell.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"navigate_absolute": {"row": 4, "col": 4}},
+        {"hilight": {"row": 0, "col": 2}},
+        {"navigate_absolute": {"row": 4, "col": 4}}
+      ],
+      "expect": {"errors": 0, "nothing_hilighted": true, "nothing_selected": true}
+    },
+    {
+      "name": "navigate_to_cell_with_hilight_ends_it_and_selects",
+      "summary": "With a hilight on, a navigate to another cell ends the hilight and selects that cell; nothing is hilighted after.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
         {"hilight": {"row": 0, "col": 2}},
         {"navigate_absolute": {"row": 4, "col": 4}}
       ],
       "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 4, "col": 4}}
     },
     {
-      "name": "navigate_to_cell_ends_hilight_before_it_selects",
-      "summary": "With a hilight on, a navigate to a cell only ends the hilight and selects nothing; the next navigate to that cell selects it, and a navigate to the selected cell deselects it.",
+      "name": "navigate_to_other_digit_cell_moves_the_hilight",
+      "summary": "With a hilight lit, a navigate to another unselected cell holding a digit moves the hilight to that digit and selects the cell.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"hilight": {"row": 0, "col": 2}},
-        {"navigate_absolute": {"row": 4, "col": 4}},
-        {"navigate_absolute": {"row": 4, "col": 4}},
+        {"navigate_absolute": {"row": 0, "col": 4}}
+      ],
+      "expect": {"errors": 0, "hilight": [4, 32, 51, 56, 66], "selected": {"row": 0, "col": 4}}
+    },
+    {
+      "name": "navigate_to_digit_cell_selects_and_hilights",
+      "summary": "A navigate to an unselected cell holding a digit selects it and hilights every cell holding that digit.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
+        {"navigate_absolute": {"row": 0, "col": 2}}
+      ],
+      "expect": {"errors": 0, "hilight": [2, 12, 68, 78], "selected": {"row": 0, "col": 2}}
+    },
+    {
+      "name": "navigate_to_empty_cell_selects_only",
+      "summary": "A navigate to an unselected empty cell selects it and hilights nothing.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
         {"navigate_absolute": {"row": 4, "col": 4}}
       ],
-      "expect": {"errors": 0, "nothing_hilighted": true, "nothing_selected": true}
+      "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 4, "col": 4}}
     }
   ]
 }

@@ -203,8 +203,6 @@ export function wireSudokuApp({
       syncPad();
       editMenu?.sync();
     },
-    // Android only: the page asks the host to buzz when core says a digit was hilighted.
-    onHilighted: () => win.AndroidFileBridge?.hapticLongPress(),
   });
   syncPad();
 

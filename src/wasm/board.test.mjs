@@ -3,7 +3,6 @@
 import assert from "node:assert/strict";
 import * as boardModule from "./board.js";
 import * as webSteps from "./flows/web_steps.js";
-import * as longPressMod from "./long_press.js";
 import { gridCells, asFake, hostFetch, loadGame, postedCurrentFile, promptDialogStub, settleFlow, startNewGame, coreText, fillText } from "./test_support.mjs";
 
 // The board is drawn into stub elements from partial snapshots, so the module is called untyped.
@@ -355,7 +354,7 @@ function makeMockBoard() {
         return this._set.has(name);
       },
     },
-    // Several modules listen to one event type (selection and long press share pointerdown), so handlers chain.
+    // Several modules may listen to one event type, so handlers chain.
     addEventListener(type, fn) {
       const earlier = this._listeners[type];
       this._listeners[type] = earlier
@@ -478,27 +477,25 @@ function cellsWith(board, name) {
 }
 
 {
-  // A long press on a placed digit asks core to hilight it; the release is not a tap and the selection stays put.
+  // A tap on a placed digit's cell asks core to navigate there: core selects it and hilights the digit; a second
+  // tap ends the hilight and deselects.
   const { game, session } = await playGame();
   const board = makeMockBoard();
   const createElement = makeRenderElement();
   boardMod.renderBoard(board, session.state, createElement);
   const steps = webSteps.webSteps(game, session, { statusEl: asFake({ textContent: "", className: "" }) });
-  let buzzes = 0;
-  const controller = boardMod.wireSelection(board, { game, session, steps, createElement, onHilighted: () => (buzzes += 1) });
+  const controller = boardMod.wireSelection(board, { game, session, steps, createElement });
   const given = session.state.cells.findIndex((c) => c.given);
   const [row, col] = [Math.floor(given / 9), given % 9];
   const target = { closest: () => cellAt(board, row, col) };
-  board.play._listeners.pointerdown({ target });
-  await new Promise((resolve) => setTimeout(resolve, longPressMod.LONG_PRESS_MS + 100));
-  await settleFlow();
-  assert.ok(cellsWith(board, "hilight").length >= 1, "core hilights the digit's cells");
-  assert.equal(buzzes, 1, "core's reply says a digit was hilighted, so the platform buzzes");
-  board.play._listeners.pointerup({});
   board.play._listeners.click({ target });
   await settleFlow();
-  assert.equal(controller.getSelection(), null, "the release after a long press selects nothing");
-  assert.ok(cellsWith(board, "hilight").length >= 1, "and does not clear the hilight");
+  assert.deepEqual(controller.getSelection(), { row, col }, "the tap selects the cell");
+  assert.ok(cellsWith(board, "hilight").length >= 1, "and core hilights the digit's cells");
+  board.play._listeners.click({ target });
+  await settleFlow();
+  assert.equal(controller.getSelection(), null, "a tap on the selected cell with a hilight lit deselects it");
+  assert.equal(cellsWith(board, "hilight").length, 0, "and ends the hilight");
 }
 
 {

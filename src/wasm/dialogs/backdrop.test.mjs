@@ -17,7 +17,16 @@ function modal({ back = true, disabled = false } = {}) {
 
 /** A root that keeps the click listener the module wires; `outside` counts the outside taps reported. */
 function wire() {
-  const root = { listener: null, outside: 0, addEventListener(type, fn) { if (type === "click") this.listener = fn; } };
+  const root = {
+    listener: null,
+    capture: false,
+    outside: 0,
+    addEventListener(type, fn, capture) {
+      if (type !== "click") return;
+      this.listener = fn;
+      this.capture = capture === true;
+    },
+  };
   backdrop.wireBackdrop(asFake(root), () => { root.outside++; });
   return root;
 }
@@ -25,6 +34,11 @@ function wire() {
 /** A tap target that is not a modal; `inside` names the container it sits in, if any. */
 function tapTarget(inside = null) {
   return { matches: () => false, closest: (selector) => (selector === inside ? {} : null) };
+}
+
+{
+  // A cell tap redraws the board before the click bubbles, so the listener must see the tap in the capture phase.
+  assert.equal(wire().capture, true, "the outside-tap listener runs in the capture phase");
 }
 
 for (const name of ["Settings", "About", "New-difficulty", "prompt with dismiss", "Help viewer"]) {

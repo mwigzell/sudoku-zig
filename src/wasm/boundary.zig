@@ -293,7 +293,7 @@ pub fn writeEventJson(out: OutBuffer, ev: event_mod.Event, engine: *game_engine.
         .ok => |data| {
             const frame = frame_mod.build(engine, cfg, data.status);
             try std.Io.Writer.writeAll(&jw.writer, "{\"ok\":true,\"is_quit\":");
-            try std.Io.Writer.print(&jw.writer, "{any},\"hilighted\":{any},\"msg\":", .{ data.is_quit, data.hilighted });
+            try std.Io.Writer.print(&jw.writer, "{any},\"msg\":", .{data.is_quit});
             if (frame.status.text) |m| {
                 try writeJsonString(&jw.writer, m);
                 try std.Io.Writer.writeAll(&jw.writer, ",");
@@ -524,7 +524,6 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try std.Io.Writer.writeAll(w, ",\"config\":");
             try config_store.writeConfigJson(w, g.config);
             if (g.loaded) try std.Io.Writer.writeAll(w, ",\"loaded\":true");
-            if (g.hilighted) try std.Io.Writer.writeAll(w, ",\"hilighted\":true");
             if (g.frame.status.life == .preserve) {
                 try std.Io.Writer.writeAll(w, ",\"status_life\":\"preserve\"");
             }
@@ -1106,20 +1105,6 @@ test "parseAction hilight_digit carries its cell; navigate carries a cell, a mov
     try std.testing.expectError(error.MissingField, parseAction("{\"action\":\"navigate\",\"row\":1}"));
 }
 
-test "writeEventJson says whether the command hilighted a digit" {
-    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
-    defer engine.deinit();
-    var buf: [16384]u8 = undefined;
-    var len: u32 = 0;
-    const out: OutBuffer = .{ .buf = &buf, .len = &len };
-    const lit = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
-    try writeEventJson(out, lit, &engine, config.Config.default());
-    try std.testing.expect(std.mem.indexOf(u8, out.finishJson(), "\"hilighted\":true") != null);
-    const cleared = engine.exec(.{ .navigate = .{ .none = {} } });
-    try writeEventJson(out, cleared, &engine, config.Config.default());
-    try std.testing.expect(std.mem.indexOf(u8, out.finishJson(), "\"hilighted\":false") != null);
-}
-
 test "parseAction set_config carries the field and a bool or a choice name" {
     const region = (try parseAction("{\"action\":\"set_config\",\"field\":\"show_region\",\"value\":true}")).set_config;
     try std.testing.expectEqualStrings("show_region", region.field);
@@ -1555,9 +1540,6 @@ test "step JSON carries the tag and its payload" {
     shown.show_game.loaded = true;
     try writeStepJson(out, shown);
     try std.testing.expect(std.mem.endsWith(u8, out.finishJson(), ",\"loaded\":true}"));
-    shown.show_game.hilighted = true;
-    try writeStepJson(out, shown);
-    try std.testing.expect(std.mem.endsWith(u8, out.finishJson(), ",\"hilighted\":true}"));
     shown.show_game.frame.status.life = .preserve;
     try writeStepJson(out, shown);
     try std.testing.expect(std.mem.endsWith(u8, out.finishJson(), ",\"status_life\":\"preserve\"}"));
