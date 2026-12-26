@@ -17,16 +17,18 @@ pub const NO_SOLUTION_AT_FMT = "{s} has no solution from here. Try Undo.";
 pub const CONSISTENT_FMT = "The {c} in {s} is right.";
 /// Hint for a cell whose digit is wrong: cell, solution digit, played digit.
 pub const BLOCKER_FMT = "{s} should be {c}, not {c}.";
+/// Ends every reasoned hint: the technique's Help entry is what Help lists first next.
+const SEE_HELP = " See Help.";
 /// Hint for an empty cell no logical step explains: cell, solution digit.
 pub const SOLVE_FMT = "{s} takes {c}: by solve.";
 /// Hint for a cell with one candidate: cell, digit.
-pub const NAKED_SINGLE_FMT = "{s} takes {c}: the only candidate in that cell.";
+pub const NAKED_SINGLE_FMT = "{s} takes {c}: the only candidate in that cell." ++ SEE_HELP;
 /// Hint for the only cell in its row that takes the digit: cell, digit, digit, the row number as the cell label writes it.
-pub const HIDDEN_ROW_FMT = "{s} takes {c}: the only place for {c} in row {c}.";
+pub const HIDDEN_ROW_FMT = "{s} takes {c}: the only place for {c} in row {c}." ++ SEE_HELP;
 /// Hint for the only cell in its column that takes the digit: cell, digit, digit, the column letter as the cell label writes it.
-pub const HIDDEN_COL_FMT = "{s} takes {c}: the only place for {c} in column {c}.";
+pub const HIDDEN_COL_FMT = "{s} takes {c}: the only place for {c} in column {c}." ++ SEE_HELP;
 /// Hint for the only cell in its box that takes the digit: cell, digit, digit.
-pub const HIDDEN_BOX_FMT = "{s} takes {c}: the only place for {c} in that box.";
+pub const HIDDEN_BOX_FMT = "{s} takes {c}: the only place for {c} in that box." ++ SEE_HELP;
 
 /// Append a no-solution sentence after a probe finds no completion (`.ok.status` fragment).
 pub fn appendNoSolutionMsg(engine: *game_engine.GameEngine, sentence: []const u8) void {
@@ -67,6 +69,8 @@ fn appendLogicalMsg(engine: *game_engine.GameEngine, step: hint_logic.LogicalSte
     var label: [2]u8 = undefined;
     const coord = board.formatCellLabel(&label, step.row, step.col);
     const digit = cell.displayChar(step.digit);
+    // The sentence points at the technique's page: Help lists it first until another command replaces it.
+    engine.help_subject = step.reason.helpEntryId();
     // The row number and column letter come from the label, so the sentence names them as the board does.
     switch (step.reason) {
         .naked_single => engine.appendPendingStatusFmt(NAKED_SINGLE_FMT, .{ coord, digit }),
@@ -487,4 +491,32 @@ test "hint: a targeted empty cell no single explains says the digit came from th
     // Row 0, column 3 (D1) is empty and has no logical step.
     const expected = try std.fmt.bufPrint(&want, SOLVE_FMT, .{ "D1", flatDigitDisplay(solution[3]) });
     try std.testing.expectEqualStrings(expected, try hintMsg(&engine, .{ .row = 0, .col = 3 }, &buf));
+}
+
+test "hint: each reason sets the Help subject to its technique's entry" {
+    var buf: [HINT_MSG_CAP]u8 = undefined;
+    const box_line = "023000000" ++ "456000000" ++ "780000000" ++ "000000000" ++ "000000000" ++ "001000000" ++ "000000000" ++ "000000000" ++ "000000000";
+    var box_engine = try game_engine.GameEngine.init(box_line, @import("../config.zig").Config.default());
+    defer box_engine.deinit();
+    _ = try hintMsg(&box_engine, .{ .row = 0, .col = 0 }, &buf);
+    try std.testing.expectEqualStrings("hidden_single_box", box_engine.help_subject.?);
+
+    var engine = try defaultEngine();
+    defer engine.deinit();
+    _ = try hintMsg(&engine, .{}, &buf);
+    try std.testing.expectEqualStrings("naked_single", engine.help_subject.?);
+    _ = try hintMsg(&engine, .{ .row = 0, .col = 2 }, &buf);
+    try std.testing.expectEqualStrings("hidden_single_row", engine.help_subject.?);
+    _ = try hintMsg(&engine, .{ .row = 1, .col = 4 }, &buf);
+    try std.testing.expectEqualStrings("hidden_single_col", engine.help_subject.?);
+}
+
+test "hint: a hint with no logical reason leaves the Help subject as it was" {
+    var engine = try defaultEngine();
+    defer engine.deinit();
+    engine.help_subject = "play_pad";
+    var buf: [HINT_MSG_CAP]u8 = undefined;
+    // D1 has no logical step: the sentence comes from the solve.
+    _ = try hintMsg(&engine, .{ .row = 0, .col = 3 }, &buf);
+    try std.testing.expectEqualStrings("play_pad", engine.help_subject.?);
 }

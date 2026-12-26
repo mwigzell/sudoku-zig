@@ -813,6 +813,15 @@
       "expect": {"questions": 0, "help_focus": "pencil"}
     },
     {
+      "name": "hint_then_help_opens_the_technique",
+      "summary": "A hint that gives a logical reason (E6 is a naked single) makes Help list that technique's entry first: core names it, no front end does.",
+      "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": [],
+      "steps": [{"hint": true}, {"help": true}],
+      "expect": {"questions": 0, "help_focus": "naked_single"}
+    },
+    {
       "name": "help_with_unsaved_changes_asks_nothing",
       "summary": "With Auto Save off and an unsaved move, Help opens without the unsaved-changes question and writes nothing; the move stays.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},

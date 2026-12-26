@@ -1101,6 +1101,30 @@ test "core_e2e: given_an_empty_cell_when_hinted_then_a_placement_is_reported" {
     try std.testing.expect(std.mem.indexOf(u8, contents, want) != null);
 }
 
+test "core_e2e: given_a_naked_single_hinted_when_help_opened_then_the_contents_list_its_technique_first" {
+    const cfg = config.Config.default();
+    // Row A holds 1-8, so A9 has one candidate; the hint finds it, then Help is opened and backed out of.
+    const responses = [_][]const u8{
+        "fill A1 1", "fill A2 2", "fill A3 3",         "fill A4 4", "fill A5 5", "fill A6 6", "fill A7 7", "fill A8 8",
+        "hint",      "m",         menuPick(.help, ""), "",          "quit",
+    };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku_instance = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku_instance.deinit();
+    try sudoku_instance.showGame();
+    while (true) if (try sudoku_instance.turn()) break;
+
+    const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
+    const entry = help_catalog.findEntry(.ascii, "naked_single") orelse return error.TestFailed;
+    var want_buf: [64]u8 = undefined;
+    const want = try std.fmt.bufPrint(&want_buf, "Help:\n  1) {s}\n", .{entry.title});
+    try std.testing.expect(std.mem.indexOf(u8, contents, want) != null);
+}
+
 test "core_e2e: given_typed_navigate_lines_when_run_then_core_selects_the_resolved_cell" {
     const cfg = config.Config.default();
 

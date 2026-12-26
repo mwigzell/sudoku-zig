@@ -411,8 +411,8 @@ console.log("glue.test.mjs OK");
   const titles = () => help.getHelpContents().sections.map((section) => section.title);
   assert.deepEqual(
     titles(),
-    ["Rules", "Menu", "Settings", "Play controls", "Game Generator", "Game Controls"],
-    "web Help lists six sections",
+    ["Rules", "Menu", "Settings", "Play controls", "Techniques", "Game Generator", "Game Controls"],
+    "web Help lists seven sections",
   );
   const entry = help.getHelpEntry("pencil");
   assert.equal(entry.ok, true);

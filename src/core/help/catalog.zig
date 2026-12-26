@@ -43,6 +43,13 @@ const play_entries = [_]Entry{
     .{ .id = "select", .title = "Selecting a cell", .body = @embedFile("play/select.md") },
 };
 
+const technique_entries = [_]Entry{
+    .{ .id = "naked_single", .title = "Naked single", .body = @embedFile("technique/naked_single.md") },
+    .{ .id = "hidden_single_row", .title = "Hidden single in a row", .body = @embedFile("technique/hidden_single_row.md") },
+    .{ .id = "hidden_single_col", .title = "Hidden single in a column", .body = @embedFile("technique/hidden_single_col.md") },
+    .{ .id = "hidden_single_box", .title = "Hidden single in a box", .body = @embedFile("technique/hidden_single_box.md") },
+};
+
 const generator_entries = [_]Entry{
     .{ .id = "generator", .title = "Game Generator", .body = @embedFile("generator.md") },
 };
@@ -51,10 +58,11 @@ const rules_section: Section = .{ .id = "rules", .title = "Rules", .entries = &r
 const menu_section: Section = .{ .id = "menu", .title = "Menu", .entries = &menu_entries };
 const settings_section: Section = .{ .id = "settings", .title = "Settings", .entries = &settings_entries };
 const play_section: Section = .{ .id = "play_controls", .title = "Play controls", .entries = &play_entries };
+const technique_section: Section = .{ .id = "techniques", .title = "Techniques", .entries = &technique_entries };
 const generator_section: Section = .{ .id = "generator", .title = "Game Generator", .entries = &generator_entries };
 
 /// The sections every front end shows, in menu order; Game Controls follows them.
-const shared_sections = [_]Section{ rules_section, menu_section, settings_section, play_section, generator_section };
+const shared_sections = [_]Section{ rules_section, menu_section, settings_section, play_section, technique_section, generator_section };
 
 /// The Game Controls section for `front_end`, or null when it has no `help_controls` row.
 fn gameControls(comptime front_end: FrontEnd) ?Section {
@@ -110,7 +118,7 @@ pub fn findEntry(front_end: FrontEnd, id: []const u8) ?Entry {
 
 test "web Help lists its sections in order, Game Controls last" {
     const found = sections(.web);
-    const titles = [_][]const u8{ "Rules", "Menu", "Settings", "Play controls", "Game Generator", "Game Controls" };
+    const titles = [_][]const u8{ "Rules", "Menu", "Settings", "Play controls", "Techniques", "Game Generator", "Game Controls" };
     try std.testing.expectEqual(titles.len, found.len);
     for (titles, found) |title, section| try std.testing.expectEqualStrings(title, section.title);
 }
@@ -120,6 +128,18 @@ test "every front end's Help lists Hilight Digit" {
         const front_end = @field(FrontEnd, name);
         const entry = findEntry(front_end, "hilight_digit").?;
         try std.testing.expectEqualStrings("Hilight Digit", entry.title);
+    }
+}
+
+const hint_logic = @import("../engine/hint_logic.zig");
+
+test "every hint Reason maps to a Help entry in every front end" {
+    inline for (@typeInfo(FrontEnd).@"enum".field_names) |name| {
+        inline for (@typeInfo(hint_logic.Reason).@"enum".field_names) |reason_name| {
+            const reason = @field(hint_logic.Reason, reason_name);
+            const entry = findEntry(@field(FrontEnd, name), reason.helpEntryId()).?;
+            try std.testing.expect(entry.body.len > 0);
+        }
     }
 }
 

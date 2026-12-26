@@ -15,6 +15,16 @@ pub const Reason = enum {
     hidden_single_col,
     /// No other empty cell in the box can take the digit.
     hidden_single_box,
+
+    /// The id of this technique's Help entry; exhaustive, so a new reason needs an entry.
+    pub fn helpEntryId(self: Reason) []const u8 {
+        return switch (self) {
+            .naked_single => "naked_single",
+            .hidden_single_row => "hidden_single_row",
+            .hidden_single_col => "hidden_single_col",
+            .hidden_single_box => "hidden_single_box",
+        };
+    }
 };
 
 /// One move the board's digits force.
