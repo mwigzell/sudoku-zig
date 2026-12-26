@@ -37,6 +37,7 @@ pub const SectionTag = enum(u8) {
     marks = 5,
     bookmark = 6,
     selection = 7,
+    source = 8,
     _,
 };
 
@@ -74,14 +75,23 @@ comptime {
 const NIBBLE_BITS: u3 = 4;
 const NIBBLE_MASK: u8 = 0x0F;
 const MAX_CELL_VALUE: u8 = 9;
-/// Most sections one file can hold: board, givens, history, status, marks and selection always,
-/// plus the bookmark when the player has pinned one. A file without a bookmark holds one fewer
-/// (see `sectionCount`), so this is the cap, not every file's count.
-const MAX_SECTION_COUNT: u16 = 7;
+/// Source section: one byte, the `GameSource` value.
+const SOURCE_SIZE: usize = 1;
+/// Sections every file holds: board, givens, history, status, marks and selection.
+const REQUIRED_SECTION_COUNT: u16 = 6;
 
-/// Sections this state's file holds: a game with no bookmark omits that section.
+/// Whether the file holds a source section: a game whose source is unknown omits it.
+fn hasSource(self: *const state_mod.State) bool {
+    return self.source != .unknown;
+}
+
+/// Sections this state's file holds: the six every file has, plus the bookmark when the player pinned one
+/// and the source when it is known.
 fn sectionCount(self: *const state_mod.State) u16 {
-    return if (self.bookmark == null) MAX_SECTION_COUNT - 1 else MAX_SECTION_COUNT;
+    var count = REQUIRED_SECTION_COUNT;
+    if (self.bookmark != null) count += 1;
+    if (hasSource(self)) count += 1;
+    return count;
 }
 
 // ---------------------------------------------------------------------------
@@ -146,7 +156,8 @@ pub fn toSaveFormat(self: *const state_mod.State, gpa: std.mem.Allocator) ![]u8 
         SECTION_PREFIX_SIZE + status.len +
         SECTION_PREFIX_SIZE + MARKS_SIZE +
         SECTION_PREFIX_SIZE + SELECTION_SIZE +
-        if (self.bookmark == null) 0 else SECTION_PREFIX_SIZE + POINTER_SIZE;
+        (if (self.bookmark == null) 0 else SECTION_PREFIX_SIZE + POINTER_SIZE) +
+        (if (hasSource(self)) SECTION_PREFIX_SIZE + SOURCE_SIZE else 0);
     const buf = try gpa.alloc(u8, total);
     var w = ByteWriter{ .buf = buf };
 
@@ -178,6 +189,11 @@ pub fn toSaveFormat(self: *const state_mod.State, gpa: std.mem.Allocator) ![]u8 
     if (self.bookmark) |bookmark| {
         w.sectionPrefix(.bookmark, POINTER_SIZE);
         w.int(u16, bookmark);
+    }
+
+    if (hasSource(self)) {
+        w.sectionPrefix(.source, SOURCE_SIZE);
+        w.int(u8, @backingInt(self.source));
     }
 
     std.debug.assert(w.pos == total);
@@ -253,6 +269,8 @@ const ReadSections = struct {
     /// The selected cell and pencil flag; defaults when the section is absent (old files).
     selected: ?event.CellCoord = null,
     is_pencil: bool = false,
+    /// Where the puzzle came from; unknown when the section is absent (old files) or holds a value this app lacks.
+    source: state_mod.GameSource = .unknown,
 };
 
 /// Deserialize a SUD0 buffer into a fresh State; the caller owns its history.
@@ -284,6 +302,7 @@ pub fn fromSaveFormat(gpa: std.mem.Allocator, buf: []const u8) Error!state_mod.S
     if (found.status.len > 0) state.status.append(found.status[0..@min(found.status.len, MAX_STATUS_BYTES)]);
     state.selected = found.selected;
     state.is_pencil = found.is_pencil;
+    state.source = found.source;
     return state;
 }
 
@@ -320,6 +339,11 @@ fn readSection(r: *ByteReader, found: *ReadSections) Error!void {
                 found.selected = .{ .row = row, .col = col };
             }
             found.is_pencil = payload[1] != 0;
+        },
+        .source => {
+            if (payload.len != SOURCE_SIZE) return error.InvalidSaveFile;
+            // A value a newer app wrote reads as unknown rather than refusing the game.
+            found.source = std.enums.fromInt(state_mod.GameSource, payload[0]) orelse .unknown;
         },
         // Written by a newer app: skip it so the rest of the game still opens.
         _ => {},
@@ -494,7 +518,7 @@ test "header is magic, version 1 and the section count" {
 
     try std.testing.expectEqualStrings("SUD0", buf[0..4]);
     try std.testing.expectEqual(@as(u16, 1), std.mem.readInt(u16, buf[4..6], .little));
-    try std.testing.expectEqual(MAX_SECTION_COUNT, std.mem.readInt(u16, buf[6..8], .little));
+    try std.testing.expectEqual(REQUIRED_SECTION_COUNT + 1, std.mem.readInt(u16, buf[6..8], .little));
 }
 
 test "status is stored at its own length, not padded" {
@@ -773,7 +797,7 @@ test "a save with no bookmark writes no bookmark section" {
     const buf = try toSaveFormat(&st, std.testing.allocator);
     defer std.testing.allocator.free(buf);
 
-    try std.testing.expectEqual(MAX_SECTION_COUNT - 1, std.mem.readInt(u16, buf[6..8], .little));
+    try std.testing.expectEqual(REQUIRED_SECTION_COUNT, std.mem.readInt(u16, buf[6..8], .little));
     var loaded = try fromSaveFormat(std.testing.allocator, buf);
     defer loaded.history.deinit();
     try std.testing.expectEqual(@as(?u16, null), loaded.bookmark);
@@ -851,4 +875,56 @@ test "a bookmark at move 0 is kept and one past the file's history is dropped" {
     var unplaced = try fromSaveFormat(std.testing.allocator, dropped.items);
     defer unplaced.history.deinit();
     try std.testing.expectEqual(@as(?u16, null), unplaced.bookmark);
+}
+
+/// Bytes of a source section carrying `value`, appended to `file`.
+fn appendSourceSection(file: *std.ArrayList(u8), value: u8) !void {
+    try appendSection(file, @backingInt(SectionTag.source), &.{value});
+}
+
+test "save round-trip keeps the game source" {
+    var hist = mutation_history.MutationHistory.init(std.testing.allocator);
+    defer hist.deinit();
+    for ([_]state_mod.GameSource{ .generated, .imported }) |source| {
+        const st = state_mod.State{
+            .board = try board.fromPuzzle(_puzzle_gen.PuzzleGen.easy()),
+            .history = hist,
+            .source = source,
+        };
+        const buf = try toSaveFormat(&st, std.testing.allocator);
+        defer std.testing.allocator.free(buf);
+        try std.testing.expectEqual(REQUIRED_SECTION_COUNT + 1, std.mem.readInt(u16, buf[6..8], .little));
+        var loaded = try fromSaveFormat(std.testing.allocator, buf);
+        defer loaded.history.deinit();
+        try std.testing.expectEqual(source, loaded.source);
+    }
+}
+
+test "an unknown source writes no section and a file with none reads as unknown" {
+    var hist = mutation_history.MutationHistory.init(std.testing.allocator);
+    defer hist.deinit();
+    const st = state_mod.State{ .board = try board.fromPuzzle(_puzzle_gen.PuzzleGen.easy()), .history = hist };
+    const buf = try toSaveFormat(&st, std.testing.allocator);
+    defer std.testing.allocator.free(buf);
+    try std.testing.expectEqual(REQUIRED_SECTION_COUNT, std.mem.readInt(u16, buf[6..8], .little));
+    var loaded = try fromSaveFormat(std.testing.allocator, buf);
+    defer loaded.history.deinit();
+    try std.testing.expectEqual(state_mod.GameSource.unknown, loaded.source);
+}
+
+test "a source value this app lacks reads as unknown and the game still opens" {
+    const b = try board.fromPuzzle(_puzzle_gen.PuzzleGen.easy());
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(std.testing.allocator);
+    try file.appendSlice(std.testing.allocator, &SaveFileMagic);
+    try file.appendSlice(std.testing.allocator, &.{ 1, 0, 3, 0 });
+    try appendSection(&file, @backingInt(SectionTag.board), &board.toFlat(b));
+    var givens: [GIVENS_SIZE]u8 = undefined;
+    std.mem.writeInt(u128, &givens, b.given_bits, .little);
+    try appendSection(&file, @backingInt(SectionTag.givens), &givens);
+    try appendSourceSection(&file, 200);
+
+    var loaded = try fromSaveFormat(std.testing.allocator, file.items);
+    defer loaded.history.deinit();
+    try std.testing.expectEqual(state_mod.GameSource.unknown, loaded.source);
 }

@@ -599,6 +599,22 @@ public final class FileBridgeTest {
         need(By.res(MENU_TOGGLE), UI_WAIT_MS);
     }
 
+    /** Game Info opens core's prompt dialog with the facts; Back answers its OK and stays in the app. */
+    @Test
+    public void backClosesTheGameInfoDialogAndStaysInTheApp() throws IOException {
+        launchApp();
+        startKnownGame();
+        openMenu("View");
+        need(By.text("Game Info"), UI_WAIT_MS).click();
+        need(By.res(ASK_TEXT), UI_WAIT_MS);
+        need(By.textContains("Givens: " + KNOWN_GIVENS), UI_WAIT_MS);
+
+        device.pressBack();
+        assertTrue("Back closed Game Info", device.wait(Until.gone(By.res(ASK_TEXT)), UI_WAIT_MS));
+        assertEquals("Back stayed in the app", APP, device.getCurrentPackageName());
+        need(By.res(MENU_TOGGLE), UI_WAIT_MS);
+    }
+
     @Test
     public void backClosesAnOpenSettingsDialogAndStaysInTheApp() throws IOException {
         launchApp();

@@ -817,6 +817,19 @@
       }
     },
     {
+      "name": "game_info_shows_the_facts_and_changes_nothing",
+      "summary": "Game Info after a move and its undo shows core's sentences for the unsaved game, then the board again with nothing written; the undone move stays undone.",
+      "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": [],
+      "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"undo": true}, {"game_info": true}],
+      "expect": {
+        "questions": 0,
+        "written": [],
+        "probes": [{"row": 0, "col": 0, "value": 0, "given": false}]
+      }
+    },
+    {
       "name": "copy_reports_and_writes_nothing",
       "summary": "Copy hands the puzzle over, reports it, and writes no file even with Auto Save on.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},

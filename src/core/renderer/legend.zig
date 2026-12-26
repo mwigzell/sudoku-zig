@@ -34,6 +34,8 @@ pub const Legend = struct {
     solve: bool = false,
     /// Terminal line: the Pencil switch (web and Android show it as the Pencil button).
     pencil: bool = false,
+    /// Game Info: on while a game is loaded, so there are facts to show.
+    game_info: bool = false,
 
     /// Fill `names` with main-line terminal commands (play loop + menu entry).
     pub fn getNames(self: Legend, names: *[command.Commands.len][]const u8) usize {

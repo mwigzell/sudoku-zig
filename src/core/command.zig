@@ -67,6 +67,8 @@ pub const CommandTag = enum {
     navigate,
     /// Open the Help viewer on the contents.
     help,
+    /// Show the facts about the game being played.
+    game_info,
 };
 
 /// Command a player can issue to the game.
@@ -96,6 +98,7 @@ pub const Command = union(CommandTag) {
     hilight_digit: SelectData,
     navigate: NavigateData,
     help: HelpData,
+    game_info: void,
 };
 
 pub const ParseResultTag = enum { valid, error_msg, menu };
@@ -278,6 +281,11 @@ pub const SessionCommands = &[_]CommandTableEntry{
         .face = Face.init("Help", .{ .typed = "Help" }),
         .facts = .{ .runs_in_flow = true },
     },
+    .{
+        .tag = .game_info,
+        .face = Face.init("Game Info", .{ .typed = "Info", .help = HELP_FILE }),
+        .facts = .{ .runs_in_flow = true, .help_term = "**Game Info**" },
+    },
 };
 
 /// A command with no face: the wire's own meta commands, which no player types or sees in a menu.
@@ -364,9 +372,9 @@ pub const ExportFileResult = SaveFileResult;
 
 const std = @import("std");
 
-test "CommandTag enum has 23 variants" {
+test "CommandTag enum has 24 variants" {
     const info = @typeInfo(CommandTag).@"enum";
-    try std.testing.expectEqual(@as(usize, 23), info.field_names.len);
+    try std.testing.expectEqual(@as(usize, 24), info.field_names.len);
 }
 
 test "getName returns correct display name for each tag" {

@@ -3,6 +3,17 @@ const board_mod = @import("../board/board.zig");
 const mutation_history = @import("mutation_history.zig");
 const event = @import("../event.zig");
 
+/// Where the puzzle came from (CONTEXT.md, Game Source); saved with the game. Opening or restoring a file
+/// keeps the value the file stored, so saving and reopening never changes it.
+pub const GameSource = enum(u8) {
+    /// A file saved before the source was recorded.
+    unknown = 0,
+    /// Made by the generator.
+    generated = 1,
+    /// Read from a file, the clipboard or a paste.
+    imported = 2,
+};
+
 pub const State = struct {
     board: board_mod.Board,
     history: mutation_history.MutationHistory,
@@ -18,6 +29,8 @@ pub const State = struct {
     /// The Pencil switch, saved with the game and restored on Restore/Open; New, Import and
     /// Paste clear it.
     is_pencil: bool = false,
+    /// Where the puzzle came from; set by New, Import and Paste, read back from a saved file.
+    source: GameSource = .unknown,
 };
 
 // Io-free codec round-trip over State (seam: save_format takes/returns State)

@@ -9,6 +9,7 @@ const file_transport = @import("file_transport.zig");
 const config = @import("../../core/config.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const command = @import("../../core/command.zig");
+const game_info = @import("../../core/game_info.zig");
 const startup_policy = @import("../../core/startup/policy.zig");
 const startup_engine = @import("../../core/startup/engine.zig");
 const startup_config = @import("../../core/startup/config.zig");
@@ -176,6 +177,11 @@ pub const Sudoku = struct {
         /// `show_help`: the terminal shows the contents; it has no control to focus, so core's focus is not used.
         pub fn showHelp(self: *NativeSteps, _: ?[]const u8) StepError!void {
             try self.shell.renderer.showHelp();
+        }
+
+        /// `show_game_info`: core's sentences as an information prompt; its one button returns to the board.
+        pub fn showGameInfo(self: *NativeSteps, text: []const u8) StepError!void {
+            _ = try self.shell.renderer.promptMessage(game_info.prompt(text));
         }
 
         /// `resolve_default_target`: the default file the terminal writes to.

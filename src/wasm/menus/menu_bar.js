@@ -15,6 +15,7 @@ export const LEGEND_WIRE_SAVE = "save";
 export const LEGEND_WIRE_SAVE_AS = "save_as";
 export const LEGEND_WIRE_COPY = "copy";
 export const LEGEND_WIRE_PASTE = "paste";
+export const LEGEND_WIRE_GAME_INFO = "game_info";
 
 /**
  * Web menu skeleton — no Quit (legend.quit ignored on web). The words come from core: a menu's `key` names its
@@ -31,6 +32,7 @@ export const MENU_BAR_MENUS = [
       { id: "export", tag: "export", legendKey: LEGEND_WIRE_EXPORT },
       { id: "save", tag: "save", legendKey: LEGEND_WIRE_SAVE },
       { id: "saveAs", tag: "save_as", legendKey: LEGEND_WIRE_SAVE_AS },
+      { id: "gameInfo", tag: "game_info", legendKey: LEGEND_WIRE_GAME_INFO },
       { id: "autoSave" },
       { id: "settings", tag: "settings" },
     ],
@@ -112,6 +114,8 @@ export function syncMenuBar(legend, controls, config) {
       if (control) control.disabled = !legend[item.legendKey];
     }
   }
+  // The file label is the same command as View → Game Info, so it greys with it.
+  if (controls.currentFile) controls.currentFile.disabled = !legend[LEGEND_WIRE_GAME_INFO];
   if (controls.viewSystem) controls.viewSystem.disabled = false;
   if (controls.viewLight) controls.viewLight.disabled = false;
   if (controls.viewDark) controls.viewDark.disabled = false;
@@ -223,7 +227,9 @@ export function collectMenuBarControls(root) {
     save: byId("file-save"),
     saveAs: byId("file-save-as"),
     autoSave: byId("file-auto-save"),
+    gameInfo: byId("view-game-info"),
     settings: byId("file-settings"),
+    currentFile: byId("current-file-desktop"),
     undo: byId("edit-undo"),
     redo: byId("edit-redo"),
     bookmark: byId("edit-bookmark"),

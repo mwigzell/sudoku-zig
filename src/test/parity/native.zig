@@ -95,6 +95,7 @@ const Step = struct {
     save_as: ?[]const u8 = null,
     copy: ?bool = null,
     help: ?bool = null,
+    game_info: ?bool = null,
     new: ?[]const u8 = null,
     @"export": ?bool = null,
     toggle_auto_save: ?bool = null,
@@ -315,6 +316,11 @@ const StepDescriber = struct {
 
     /// `show_help`: carries nothing the transcript compares.
     pub fn describeShowHelp(_: *StepDescriber, _: *TranscriptEvent, _: ?[]const u8) Error!void {}
+
+    /// `show_game_info`: the sentences as the player reads them.
+    pub fn describeShowGameInfo(self: *StepDescriber, event: *TranscriptEvent, text: []const u8) Error!void {
+        event.text = try self.recorder.text(text);
+    }
 
     /// `show_status`: the sentence as the player reads it.
     pub fn describeShowStatus(self: *StepDescriber, event: *TranscriptEvent, status: []const u8) Error!void {
@@ -615,6 +621,7 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.save_as != null) return .{ .save_as = .{ .path = null } };
     if (step.copy != null) return .{ .copy = {} };
     if (step.help != null) return .{ .help = .{} };
+    if (step.game_info != null) return .{ .game_info = {} };
     if (step.new) |name| return .{ .new = .{ .difficulty = std.meta.stringToEnum(config.Difficulty, name) orelse return error.UnknownDifficulty } };
     if (step.@"export" != null) return .{ .@"export" = .{ .path = null } };
     if (step.toggle_pencil_mode != null) return .{ .toggle_pencil_mode = {} };

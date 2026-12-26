@@ -28,6 +28,8 @@ Core owns the words the player sees for a command or a setting, and an optional 
 
 Help is a core command (`help`, in `SessionCommands`) with an optional `focus`: the Help entry id of the control the player last used. Core's flow answers with the `show_help` step carrying that id, and then shows the board again. Every front end carries the step out: the terminal shows its contents list (`Facade.showHelp`), web and Android open the viewer. The terminal Menu's Help pick and the web Help row both send the command; F1 on web presses that row. `getHelpContents(focus)` is core's contents: when `focus` names an entry, `contents.focus` is that entry and the viewer lists it first; unknown or absent, it is null. The web page only remembers which control was last focused (`data-help`) and passes the id.
 
+Game Info is a core command (`game_info`, in `SessionCommands`, typed `Info`). Core builds the facts and sentences (`src/core/game_info.zig`) and its flow answers with the `show_game_info` step carrying the text, then shows the board again. The terminal prints the text with its prompt (no box); web and Android open the prompt dialog, and the current-file label is a button that sends the same command. Greyed by `legend.game_info` when there is no game.
+
 ## Icons
 
 Inline SVG, 24×24 viewBox, stroke only (`fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round`), the style of the menubar's `menu-icon`. Digits stay text. The hamburger and gear are the existing menubar SVGs.

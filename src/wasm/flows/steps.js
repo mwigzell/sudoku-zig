@@ -147,10 +147,17 @@ export function sharedSteps(ctx) {
     const writeUserFile = userFile ? (/** @type {Uint8Array} */ bytes) => userFile(kind, bytes, write) : null;
     return writeGame(ctx, writeUserFile, write.target.locator, { folder: store.folder });
   };
+  /**
+   * Show a message step in the prompt dialog; with no dialog (a headless run) the dismiss answer stands.
+   * @param {import("../types").PromptStep | Extract<import("../types").FlowStep, { step: "show_game_info" }>} step
+   */
+  const showPrompt = (step) => (promptDialog ? promptDialog.show(step) : step.dismiss ?? step.default);
   return {
     // The default file's name is core's constant, never the current file's name.
     resolveDefaultTarget: () => saveHandle.init(game.getCoreText().DEFAULT_SAVE_FILE, true),
-    promptMessage: (step) => (promptDialog ? promptDialog.show(step) : step.dismiss ?? step.default),
+    promptMessage: showPrompt,
+    // Core words Game Info as an information message; the prompt dialog shows it and answers on OK or dismiss.
+    showGameInfo: showPrompt,
     exportPuzzle: async (name) => {
       const exported = game.toPuzzle();
       if (!exported.ok) return exported;

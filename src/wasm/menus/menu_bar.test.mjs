@@ -42,6 +42,19 @@ function makeFakeControls() {
   };
 }
 
+// ── Game Info and the file label (the same command) follow legend.game_info ──
+{
+  const controls = makeControls();
+  controls.gameInfo = makeBtn();
+  controls.currentFile = makeBtn();
+  menuBar.syncMenuBar({ game_info: false }, controls, { auto_save: false });
+  assert.equal(controls.gameInfo.disabled, true);
+  assert.equal(controls.currentFile.disabled, true);
+  menuBar.syncMenuBar({ game_info: true }, controls, { auto_save: false });
+  assert.equal(controls.gameInfo.disabled, false);
+  assert.equal(controls.currentFile.disabled, false);
+}
+
 // ── File + Edit items follow legend flags ──
 {
   const controls = makeControls();

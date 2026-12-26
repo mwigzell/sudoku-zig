@@ -145,6 +145,7 @@ const STEP_DESCRIBERS = {
   describePersistConfig: () => {},
   describeCopyPuzzle: () => {},
   describeShowHelp: () => {},
+  describeShowGameInfo: (event, step) => Object.assign(event, { text: step.text }),
   describeShowStatus: (event, step) => Object.assign(event, { text: baseNamesIn(step.text) }),
   describeDone: () => {},
 };
@@ -578,6 +579,7 @@ async function launch(platform, cfg, world, ui) {
     saveAs: makeBtn(),
     export: makeBtn(),
     autoSave: makeBtn(),
+    gameInfo: makeBtn(),
     viewRegion: makeMenuItem(),
     viewMarks: makeMenuItem(),
     viewLight: makeMenuItem(),
@@ -637,6 +639,7 @@ async function runStep(run, world, ui, step) {
     return menu.handleCopyPuzzle(game, session, steps);
   }
   if (step.help) return helpViewerMod.runHelp(game, steps, null);
+  if (step.game_info) return controls.gameInfo.click();
   if (step.open) {
     world.files.set(step.open.name, await savedGame(step.open));
     world.nextPick = step.open.name;

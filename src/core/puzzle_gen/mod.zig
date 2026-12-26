@@ -364,13 +364,39 @@ pub fn formatProgressEvent(event: GenProgressEvent, buf: []u8) ?[]const u8 {
     };
 }
 
-fn givensRange(diff: Difficulty) struct { min: usize, max: usize } {
+/// The inclusive range of givens a puzzle of one difficulty has.
+pub const GivensRange = struct { min: usize, max: usize };
+
+/// The generator's givens band for `diff`; `.default` has no band of its own.
+/// The one definition `difficultyOf` inverts.
+pub fn givensRange(diff: Difficulty) GivensRange {
     return switch (diff) {
         .easy => .{ .min = 36, .max = 45 },
         .medium => .{ .min = 28, .max = 35 },
         .hard => .{ .min = 20, .max = 27 },
         .default => unreachable,
     };
+}
+
+/// The difficulty whose band holds `givens`; null when no band does.
+pub fn difficultyOf(givens: usize) ?Difficulty {
+    const graded = [_]Difficulty{ .easy, .medium, .hard };
+    for (graded) |diff| {
+        const range = givensRange(diff);
+        if (givens >= range.min and givens <= range.max) return diff;
+    }
+    return null;
+}
+
+test "difficultyOf inverts givensRange at every band edge and is null outside them" {
+    const graded = [_]Difficulty{ .easy, .medium, .hard };
+    for (graded) |diff| {
+        const range = givensRange(diff);
+        try std.testing.expectEqual(@as(?Difficulty, diff), difficultyOf(range.min));
+        try std.testing.expectEqual(@as(?Difficulty, diff), difficultyOf(range.max));
+    }
+    try std.testing.expectEqual(@as(?Difficulty, null), difficultyOf(givensRange(.hard).min - 1));
+    try std.testing.expectEqual(@as(?Difficulty, null), difficultyOf(givensRange(.easy).max + 1));
 }
 
 fn allGivensMask() board.CellMask {

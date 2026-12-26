@@ -44,6 +44,11 @@ pub fn makeErrorPrompt(text: []const u8) PromptMessage {
     return .{ .type = .@"error", .title = ERROR_TITLE, .text = text, .buttons = &.{OK_LABEL} };
 }
 
+/// A message that only informs: `title`, the text, one OK button.
+pub fn makeInfoPrompt(title: []const u8, text: []const u8) PromptMessage {
+    return .{ .type = .information, .title = title, .text = text, .buttons = &.{OK_LABEL} };
+}
+
 /// The step that shows an error; the flow ends once the player acknowledges it.
 pub fn promptError(text: []const u8) Step {
     return .{ .prompt_message = makeErrorPrompt(text) };
@@ -106,6 +111,8 @@ pub const Step = union(enum) {
     persist_config: config.Config,
     /// Open the Help viewer on its contents; the payload is the Help entry id the front end named, if any. Answered with `ack`.
     show_help: ?[]const u8,
+    /// Show the Game Info sentences (one per line) in a modal or as plain text. Answered with `ack`.
+    show_game_info: []const u8,
     show_status: []const u8,
     done,
 };

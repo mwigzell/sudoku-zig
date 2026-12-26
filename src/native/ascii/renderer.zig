@@ -1,6 +1,5 @@
 const about = @import("../../core/about.zig");
 const build_info = @import("../../build_info.zig");
-const display_width = @import("display_width.zig");
 const about_format = @import("about_format.zig");
 const board = @import("../../core/board/board.zig");
 const cell = @import("../../core/board/cell.zig");
@@ -85,10 +84,6 @@ const LARGE_MID_BORDER = " ├" ++ LARGE_BOX_RULE ++ "┼" ++ LARGE_BOX_RULE ++ 
 const LARGE_BOTTOM_BORDER = " ╰" ++ LARGE_BOX_RULE ++ "┴" ++ LARGE_BOX_RULE ++ "┴" ++ LARGE_BOX_RULE ++ "╯\n";
 /// Bytes for one styled large-board line: nine cells of codes, marks and reset, plus borders.
 const LARGE_LINE_BUF = 512;
-
-/// Minimum visible width (columns) for status/error message boxes. Message
-/// lines and the legend can push it wider — never narrower than this.
-const box_min_width: usize = 80;
 const PRESS_ENTER_PROMPT = "Press Enter to continue... ";
 /// The Menu's last row: a bare Enter closes it.
 const MENU_BACK_ROW = "  Enter) Back\n";
@@ -135,10 +130,11 @@ pub fn AsciiRenderer(StylerType: type) type {
         inputSource: input_source.ReaderSource,
         // The line the last askText returned; owned here until the next ask or deinit.
         ask_line: ?[]u8 = null,
-        legend_line_width: usize = 0,
         can_solve: bool = false,
         /// Whether the legend offers Save: off while Auto Save is on, as on the other front ends.
         can_save: bool = false,
+        /// Whether the legend offers Game Info: on while a game is loaded.
+        can_game_info: bool = false,
         /// The Pencil switch as of the last frame; the legend lights its entry while on.
         pencil_on: bool = false,
         /// Which front end this renderer is; selects its Help content. The factory sets it.
@@ -155,13 +151,13 @@ pub fn AsciiRenderer(StylerType: type) type {
         }
 
         /// Draw core's frame: column header, borders, styled rows via formatRow,
-        /// with box-drawing borders between 3x3 boxes. A non-null status is drawn in a
-        /// box below the grid — non-blocking, no input read. With marks_visible the
+        /// with box-drawing borders between 3x3 boxes. A non-null status is drawn as plain lines
+        /// below the grid — non-blocking, no input read. With marks_visible the
         /// board is the large one, holding each cell's marks.
         pub fn render(self: *@This(), frame: facade.Frame) anyerror!void {
             self.pencil_on = frame.is_pencil;
             if (frame.marks_visible) try self.drawLargeBoard(frame) else try self.drawBoard(frame);
-            if (frame.status.text) |msg| try self.drawBox(msg);
+            if (frame.status.text) |msg| try self.drawText(msg);
         }
 
         /// The one-character-per-cell board.
@@ -193,33 +189,10 @@ pub fn AsciiRenderer(StylerType: type) type {
             try self.writer.writeAll(LARGE_BOTTOM_BORDER);
         }
 
-        /// Shared box frame for status and error messages. Width = max(box_min_width,
-        /// legend line width, longest message line + 4) — content never hides.
-        /// One framed line per message line. Pure output — never reads input.
-        fn drawBox(self: *@This(), msg: []const u8) anyerror!void {
-            var width: usize = box_min_width;
-            if (self.legend_line_width > width) width = self.legend_line_width;
-            var probe = std.mem.splitScalar(u8, msg, '\n');
-            while (probe.next()) |ln| {
-                const cols = display_width.columns(ln);
-                if (cols + 4 > width) width = cols + 4;
-            }
-            const inner = width - 2;
-            const dash = "─";
-            try self.writer.writeAll("┌");
-            for (0..inner) |_| try self.writer.writeAll(dash);
-            try self.writer.writeAll("┐\n");
-            var lines = std.mem.splitScalar(u8, msg, '\n');
-            while (lines.next()) |ln| {
-                const padded = try display_width.padColumns(self.allocator, ln, inner);
-                defer self.allocator.free(padded);
-                try self.writer.writeAll("│");
-                try self.writer.writeAll(padded);
-                try self.writer.writeAll("│\n");
-            }
-            try self.writer.writeAll("└");
-            for (0..inner) |_| try self.writer.writeAll(dash);
-            try self.writer.writeAll("┘\n");
+        /// A status or error message as plain lines. Pure output — never reads input.
+        fn drawText(self: *@This(), msg: []const u8) facade.Error!void {
+            self.writer.writeAll(msg) catch return facade.Error.System;
+            self.writer.writeAll("\n") catch return facade.Error.System;
         }
 
         /// Implement Facade showLegend_fn. Build command legend from Legend,
@@ -232,14 +205,12 @@ pub fn AsciiRenderer(StylerType: type) type {
             defer arena.deinit();
 
             const entries = try disambiguate.getMinimumPrefixes(arena.allocator(), names[0..count]);
-            const plain_str = try legend_line.formatLegend(arena.allocator(), entries);
             const shade = self.toggleShade();
             const str = try legend_line.formatLegendShading(arena.allocator(), entries, shade);
             _ = try self.writer.print("  Command: {s}\n", .{str});
-            // Width counts the visible text; the shade's escapes take no columns.
-            self.legend_line_width = 11 + plain_str.len;
             self.can_solve = commands.solve;
             self.can_save = commands.save;
+            self.can_game_info = commands.game_info;
         }
 
         /// The legend shade for the toggles that are on; none while Pencil is off.
@@ -266,27 +237,20 @@ pub fn AsciiRenderer(StylerType: type) type {
             return self.inputSource.readline() catch return facade.Error.System;
         }
 
-        /// Draw this renderer's own message (an invalid pick, About) in the shared box frame and wait for Enter.
+        /// Print this renderer's own message (an invalid pick, About) and wait for Enter.
         fn acknowledge(self: *@This(), msg: []const u8) facade.Error!void {
-            try self.drawOwnedBox(msg);
+            try self.drawText(msg);
             self.writer.writeAll(PRESS_ENTER_PROMPT) catch return facade.Error.System;
             const line = try self.readLine();
             defer self.allocator.free(line);
         }
 
-        /// Draw `msg` in the box frame from a copy, so the frame never reads a buffer the caller reuses.
-        fn drawOwnedBox(self: *@This(), msg: []const u8) facade.Error!void {
-            const owned = self.allocator.dupe(u8, msg) catch return facade.Error.System;
-            defer self.allocator.free(owned);
-            self.drawBox(owned) catch return facade.Error.System;
-        }
-
-        /// Implement Facade promptMessage_fn: the type's symbol and the title, the text in the box frame,
+        /// Implement Facade promptMessage_fn: the type's symbol and the title, the text as plain lines,
         /// then the buttons numbered left to right. A number picks that button, a bare Enter the rightmost;
         /// anything else asks again. There is no dismiss.
         pub fn promptMessage(self: *@This(), prompt: flow_step.PromptMessage) facade.Error!usize {
             self.writer.print("{s} {s}\n", .{ typeSymbol(prompt.type), prompt.title }) catch return facade.Error.System;
-            try self.drawOwnedBox(prompt.text);
+            try self.drawText(prompt.text);
             if (prompt.buttons.len > 1) {
                 for (prompt.buttons, 1..) |label, n| self.writer.print("  {d}) {s}\n", .{ n, label }) catch return facade.Error.System;
             }
@@ -401,6 +365,7 @@ pub fn AsciiRenderer(StylerType: type) type {
         fn writeMenuDetail(self: *@This(), entry: MenuEntry, cfg: config.Config) Io.Writer.Error!void {
             switch (entry) {
                 .save => if (!self.can_save) try self.writer.writeAll(MENU_UNAVAILABLE),
+                .game_info => if (!self.can_game_info) try self.writer.writeAll(MENU_UNAVAILABLE),
                 .show_region => {
                     const region = comptime config_table.row("show_region");
                     try self.writer.print(" ({s})", .{region.valueLabel(config_table.get(cfg, region))});
@@ -431,6 +396,10 @@ pub fn AsciiRenderer(StylerType: type) type {
                 .@"export" => return .{ .valid = _command.Command{ .@"export" = .{ .path = null } } },
                 .new => return .{ .valid = _command.Command{ .new = .{} } },
                 .save_as => return .{ .valid = _command.Command{ .save_as = .{ .path = null } } },
+                .game_info => {
+                    if (!self.can_game_info) return try self.showMenu(cfg);
+                    return .{ .valid = .{ .game_info = {} } };
+                },
                 .show_region => return .{ .valid = .{ .set_config = config_table.toggle(cfg, region) } },
                 .hint => return .{ .valid = .{ .hint = .{} } },
                 .about => {
@@ -1605,6 +1574,20 @@ fn menuRow(comptime entry: MenuEntry, comptime text: []const u8) []const u8 {
     return std.fmt.comptimePrint("  {d}) {s}\n", .{ comptime entry.number(), text });
 }
 
+test "showMenu: Game Info is greyed while the legend does not offer it, and picks the command when it does" {
+    var aw = Io.Writer.Allocating.init(std.testing.allocator);
+    defer aw.deinit();
+    var s = styler.PlainStyler{};
+    var renderer = scriptedRenderer(&aw, &s, &.{ menuPick(.game_info, "\n"), "\n", menuPick(.game_info, "\n") });
+    try std.testing.expect((try renderer.showMenu(test_cfg)) == null);
+    const greyed = menuRow(.game_info, "Game Info (unavailable)");
+    try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), greyed) != null);
+
+    renderer.can_game_info = true;
+    const picked = (try renderer.showMenu(test_cfg)).?;
+    try std.testing.expect(picked.valid == .game_info);
+}
+
 test "showMenu: every row reads as pinned in every state" {
     inline for (.{ false, true }) |auto_save| inline for (.{ false, true }) |solve| inline for (.{ false, true }) |auto_pencil| {
         var aw = Io.Writer.Allocating.init(std.testing.allocator);
@@ -1614,6 +1597,7 @@ test "showMenu: every row reads as pinned in every state" {
         renderer.can_solve = solve;
         // The legend greys Save while Auto Save is on; the Menu follows it.
         renderer.can_save = !auto_save;
+        renderer.can_game_info = true;
         var cfg = test_cfg;
         cfg.auto_save = auto_save;
         cfg.auto_pencil = auto_pencil;
@@ -1630,6 +1614,7 @@ test "showMenu: every row reads as pinned in every state" {
             menuRow(.@"export", "Export"),
             menuRow(.new, "New"),
             menuRow(.save_as, "Save As"),
+            menuRow(.game_info, "Game Info"),
             menuRow(.settings, "Settings"),
             menuRow(.quit, "Quit"),
             menuRow(.hint, "Hint"),

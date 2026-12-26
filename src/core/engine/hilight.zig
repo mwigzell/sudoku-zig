@@ -78,7 +78,7 @@ test "a puzzle replacement and a load clear the hilight" {
     var engine = try testEngine();
     defer engine.deinit();
     _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
-    try engine.applyOneLinePuzzle(puzzle_gen.PuzzleGen.default());
+    try engine.applyOneLinePuzzle(puzzle_gen.PuzzleGen.default(), .generated);
     try std.testing.expect(!anyLit(&engine));
 
     _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });

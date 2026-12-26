@@ -117,6 +117,27 @@ function easyDialog() {
 }
 
 {
+  // Game Info (menu row or the file label) runs core's command; core's sentences show in the prompt dialog.
+  const game = await loadGame();
+  startNewGame(game);
+  const session = { legend: { game_info: true }, state: { cells: [] } };
+  const dialog = promptDialogStub();
+  const controls = { gameInfo: makeBtn(), currentFile: makeBtn() };
+  wireFile(controls, game, session, { promptDialog: dialog });
+  await controls.currentFile.click();
+  assert.equal(dialog.shown.length, 1, "the label presses the Game Info row");
+  const shown = dialog.shown[0];
+  assert.equal(shown.type, "information");
+  assert.deepEqual(shown.buttons, [coreText.OK_LABEL]);
+  assert.ok(shown.text.includes(coreText.GAME_INFO_UNSAVED_TEXT), "core words the facts");
+  await controls.gameInfo.click();
+  assert.equal(dialog.shown.length, 2);
+  session.legend.game_info = false;
+  await controls.gameInfo.click();
+  assert.equal(dialog.shown.length, 2, "a greyed row sends nothing");
+}
+
+{
   // Save As writes the player's file once and never the host's, and binds nothing.
   const game = await loadGame();
   const session = { legend: { save_as: true }, state: { cells: [] } };

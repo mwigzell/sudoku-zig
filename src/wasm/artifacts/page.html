@@ -291,6 +291,16 @@
       font-size: 0.8125rem;
       opacity: 0.85;
       white-space: nowrap;
+      /* The label is a button (it opens Game Info) that reads as plain text. */
+      background: none;
+      border: 0;
+      color: inherit;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    #current-file-desktop:disabled {
+      cursor: default;
     }
 
     /* The menubar's two icon buttons. The hamburger keeps the menu titles hidden until it is pressed; the gear sits at
@@ -971,6 +981,10 @@
     #prompt-dialog-text {
       margin: 0 0 1rem;
       line-height: 1.45;
+      /* Core's messages may hold line breaks (Game Info's sentences, one per line). */
+      white-space: pre-line;
+      /* A long Uri or path has no spaces: break it at the dialog edge rather than overflow. */
+      overflow-wrap: anywhere;
     }
     #prompt-dialog-buttons {
       display: flex;
@@ -1486,6 +1500,8 @@
           <button type="button" role="menuitemradio" id="view-dark" aria-checked="false">Dark</button>
           <button type="button" role="menuitemcheckbox" id="view-region" aria-checked="false">Show Region</button>
           <button type="button" role="menuitemcheckbox" id="view-marks" aria-checked="true">Pencil Marks</button>
+          <div class="menu-separator" role="separator"></div>
+          <button type="button" role="menuitem" id="view-game-info" disabled></button>
         </div>
       </div>
       <div class="menu" data-menu="help">
@@ -1495,7 +1511,7 @@
         </div>
       </div>
       </div>
-      <span id="current-file-desktop" aria-live="polite"></span>
+      <button type="button" id="current-file-desktop" aria-live="polite" disabled></button>
       <button type="button" id="settings-gear"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.53 4.81L9.94 1.40L14.06 1.40L14.47 4.81L16.99 6.26L20.15 4.91L22.21 8.48L19.46 10.55L19.46 13.45L22.21 15.52L20.15 19.09L16.99 17.74L14.47 19.19L14.06 22.60L9.94 22.60L9.53 19.19L7.01 17.74L3.85 19.09L1.79 15.52L4.54 13.45L4.54 10.55L1.79 8.48L3.85 4.91L7.01 6.26Z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
     </nav>
     <div id="game-shell">

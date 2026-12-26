@@ -10,6 +10,7 @@ const config = @import("../../core/config.zig");
 const config_store = @import("../../core/config_store.zig");
 const config_table = @import("../../core/config_table.zig");
 const game_engine = @import("../../core/engine/game_engine.zig");
+const game_info = @import("../../core/game_info.zig");
 const event = @import("../../core/event.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const frame_mod = @import("../../core/frame.zig");
@@ -215,6 +216,31 @@ test "core_e2e: given_save_as_when_the_name_is_empty_then_it_cancels_and_no_file
     try std.testing.expect(sudoku_instance.file_session.saveHandle() == null);
     const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
     try std.testing.expect(std.mem.indexOf(u8, contents, flow_mod.save.SAVE_FAILED_MSG) == null);
+}
+
+test "core_e2e: given_the_menu_when_game_info_is_picked_then_core_words_are_shown_and_enter_returns" {
+    const cfg: config.Config = .{
+        .difficulty = .hard,
+        .renderers = .{ .preferred = .ansi, .fallback = .ansi },
+        .log_level = .info,
+        .auto_save = false,
+    };
+    const responses = [_][]const u8{ "m", menuPick(.game_info, ""), "", "quit" };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku_instance = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku_instance.deinit();
+    try sudoku_instance.showGame();
+    while (true) if (try sudoku_instance.turn()) break;
+
+    const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
+    try std.testing.expect(std.mem.indexOf(u8, contents, game_info.UNSAVED_TEXT) != null);
+    try std.testing.expect(std.mem.indexOf(u8, contents, game_info.FOLDER_NONE_TEXT) != null);
+    // The acknowledgement is not a command: the next line, quit, ends the loop.
+    try std.testing.expect(std.mem.indexOf(u8, contents, "Press Enter to continue") != null);
 }
 
 /// Runs Save As onto a file already holding OLD, the player answering the replace question with `answer`;
@@ -654,19 +680,16 @@ test "core_e2e: given_open_when_ok_status_then_non_blocking_next_line_is_command
     try std.testing.expect(std.mem.indexOf(u8, contents, opened_status) != null);
     // 2. ... without the interactive ack prompt ...
     try std.testing.expect(std.mem.indexOf(u8, contents, "Press Enter to continue...") == null);
-    // 3. ... inside a line-graphics frame (side border, or a top edge on the line above).
+    // 3. ... as a plain line, with no frame around it.
     var lines = std.mem.splitScalar(u8, contents, '\n');
-    var prev: ?[]const u8 = null;
-    var framed = false;
+    var found = false;
     while (lines.next()) |line| {
-        if (std.mem.indexOf(u8, line, opened_status) != null) {
-            framed = std.mem.indexOf(u8, line, "│") != null or
-                (prev != null and std.mem.indexOf(u8, prev.?, "┌") != null);
-            break;
-        }
-        prev = line;
+        if (std.mem.indexOf(u8, line, opened_status) == null) continue;
+        found = true;
+        try std.testing.expect(std.mem.indexOf(u8, line, "│") == null);
+        break;
     }
-    try std.testing.expect(framed);
+    try std.testing.expect(found);
     // 4. The line after the status is read as the next command: the fill lands.
     try std.testing.expectEqual(cell.CellValue.seven, sudoku.engine.state.board.getCellValue(pick.r, pick.c));
 }

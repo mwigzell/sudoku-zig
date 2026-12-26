@@ -14,6 +14,7 @@ const game_engine = @import("../core/engine/game_engine.zig");
 const frame_mod = @import("../core/frame.zig");
 const puzzle_gen = @import("../core/puzzle_gen/mod.zig");
 const about = @import("../core/about.zig");
+const game_info = @import("../core/game_info.zig");
 const help_catalog = @import("../core/help/catalog.zig");
 const FrontEnd = @import("../core/front_end.zig").FrontEnd;
 const help_markdown = @import("../core/help/markdown.zig");
@@ -234,6 +235,7 @@ pub fn parseAction(json_text: []const u8) !command.Command {
         const focus = if (parsed.value.focus) |text| try keepText(&help_focus_buf, text) else null;
         return .{ .help = .{ .focus = focus } };
     }
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "game_info")) return .{ .game_info = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "hint")) {
         if ((row == null) != (col == null)) return error.MissingField;
         return .{ .hint = .{ .row = row, .col = col } };
@@ -462,6 +464,24 @@ fn parseOutcome(v: JsonFlowInput) !flow.step.Outcome {
     return .{ .failed = v.@"error" orelse return error.MissingField };
 }
 
+/// The members of a message step: type, title, text, buttons, and core's rules for which button
+/// Enter (`default`) and dismissing (`dismiss`) answer.
+fn writePromptFields(w: *std.Io.Writer, p: flow.PromptMessage) !void {
+    try std.Io.Writer.writeAll(w, ",\"type\":");
+    try writeJsonString(w, @tagName(p.type));
+    try std.Io.Writer.writeAll(w, ",\"title\":");
+    try writeJsonString(w, p.title);
+    try std.Io.Writer.writeAll(w, ",\"text\":");
+    try writeJsonString(w, p.text);
+    try std.Io.Writer.writeAll(w, ",\"buttons\":[");
+    for (p.buttons, 0..) |label, i| {
+        if (i > 0) try std.Io.Writer.writeAll(w, ",");
+        try writeJsonString(w, label);
+    }
+    try std.Io.Writer.print(w, "],\"default\":{d},\"dismiss\":", .{p.defaultAnswer()});
+    if (p.dismissAnswer()) |d| try std.Io.Writer.print(w, "{d}", .{d}) else try std.Io.Writer.writeAll(w, "null");
+}
+
 /// Step JSON: `{"step": <tag>, ...payload}`.
 pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
     var mutable = out;
@@ -486,26 +506,12 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try std.Io.Writer.writeAll(w, ",\"focus\":");
             try writeOptionalJsonString(w, focus);
         },
+        .show_game_info => |text| try writePromptFields(w, game_info.prompt(text)),
         .show_status => |text| {
             try std.Io.Writer.writeAll(w, ",\"text\":");
             try writeJsonString(w, text);
         },
-        // `default` and `dismiss` are core's rules for which button Enter and dismissing answer.
-        .prompt_message => |p| {
-            try std.Io.Writer.writeAll(w, ",\"type\":");
-            try writeJsonString(w, @tagName(p.type));
-            try std.Io.Writer.writeAll(w, ",\"title\":");
-            try writeJsonString(w, p.title);
-            try std.Io.Writer.writeAll(w, ",\"text\":");
-            try writeJsonString(w, p.text);
-            try std.Io.Writer.writeAll(w, ",\"buttons\":[");
-            for (p.buttons, 0..) |label, i| {
-                if (i > 0) try std.Io.Writer.writeAll(w, ",");
-                try writeJsonString(w, label);
-            }
-            try std.Io.Writer.print(w, "],\"default\":{d},\"dismiss\":", .{p.defaultAnswer()});
-            if (p.dismissAnswer()) |d| try std.Io.Writer.print(w, "{d}", .{d}) else try std.Io.Writer.writeAll(w, "null");
-        },
+        .prompt_message => |p| try writePromptFields(w, p),
         .restore => |path| {
             try std.Io.Writer.writeAll(w, ",\"path\":");
             try writeJsonString(w, path);
@@ -734,6 +740,7 @@ pub fn writeCoreTextJson(out: OutBuffer) !void {
     try writeTextTableJson(out, &.{
         .{ .key = "DEFAULT_SAVE_FILE", .text = save_defaults.DEFAULT_SAVE_FILE },
         .{ .key = "UNSAVED_FILE_LABEL", .text = save_defaults.UNSAVED_FILE_LABEL },
+        .{ .key = "GAME_INFO_UNSAVED_TEXT", .text = game_info.UNSAVED_TEXT },
         .{ .key = "ERROR_TITLE", .text = flow.step.ERROR_TITLE },
         .{ .key = "OK_LABEL", .text = flow.step.OK_LABEL },
         .{ .key = "SAVED_TO_FMT", .text = file_policy.SAVED_TO_FMT },
@@ -803,7 +810,7 @@ pub fn writeLegendJson(out: OutBuffer, legend: legend_mod.Legend) !void {
 fn writeLegendTo(w: *std.Io.Writer, legend: legend_mod.Legend) !void {
     try std.Io.Writer.print(
         w,
-        "{{\"fill\":{any},\"clear\":{any},\"hint\":{any},\"quit\":{any},\"undo\":{any},\"redo\":{any},\"rewind\":{any},\"save\":{any},\"open\":{any},\"new\":{any},\"import\":{any},\"export\":{any},\"copy\":{any},\"paste\":{any},\"save_as\":{any},\"solve\":{any}}}",
+        "{{\"fill\":{any},\"clear\":{any},\"hint\":{any},\"quit\":{any},\"undo\":{any},\"redo\":{any},\"rewind\":{any},\"save\":{any},\"open\":{any},\"new\":{any},\"import\":{any},\"export\":{any},\"copy\":{any},\"paste\":{any},\"save_as\":{any},\"solve\":{any},\"game_info\":{any}}}",
         .{
             legend.fill,
             legend.clear,
@@ -821,6 +828,7 @@ fn writeLegendTo(w: *std.Io.Writer, legend: legend_mod.Legend) !void {
             legend.paste,
             legend.save_as,
             legend.solve,
+            legend.game_info,
         },
     );
 }

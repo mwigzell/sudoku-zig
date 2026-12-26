@@ -19,6 +19,7 @@ const IMPORT_COMMAND = "import";
 const SAVE_COMMAND = "save";
 const SAVE_AS_COMMAND = "save_as";
 const EXPORT_COMMAND = "export";
+const GAME_INFO_COMMAND = "game_info";
 
 /** @typedef {{ label: string, difficulty: string, el: HTMLElement }} DifficultyButton */
 /** @typedef {{ el: HTMLElement, buttons: DifficultyButton[], cancelBtn?: HTMLElement | null }} DifficultyDialog */
@@ -181,6 +182,21 @@ function wireExport(button, wiring) {
 }
 
 /**
+ * Game Info runs through core, which words the facts; the current-file label presses the same row.
+ * @param {HTMLElement | null | undefined} button
+ * @param {HTMLElement | null | undefined} label the menu bar's current-file button
+ * @param {FileMenuWiring} wiring
+ */
+function wireGameInfo(button, label, wiring) {
+  button?.addEventListener("click", async () => {
+    if (!wiring.session.legend[menuBarMod.LEGEND_WIRE_GAME_INFO]) return;
+    wiring.menuBar.closeAll?.();
+    await runFileCommand(wiring, { action: GAME_INFO_COMMAND });
+  });
+  label?.addEventListener("click", () => button?.click());
+}
+
+/**
  * Wire every File item present in `controls`.
  * @param {FileMenuControls} controls
  * @param {GameApi} game
@@ -209,5 +225,6 @@ export function wireFileMenu(
   wireSave(controls.saveAs, wiring, menuBarMod.LEGEND_WIRE_SAVE_AS, SAVE_AS_COMMAND);
   wireAutoSave(controls.autoSave, wiring);
   wireExport(controls.export, wiring);
+  wireGameInfo(controls.gameInfo, controls.currentFile, wiring);
 
 }

@@ -171,6 +171,8 @@ pub const GameEngine = struct {
             .paste = true,
             .save_as = true,
             .solve = self.canSolve(),
+            // An engine always holds a game, so there are always facts to show.
+            .game_info = true,
         };
     }
 
@@ -230,6 +232,8 @@ pub const GameEngine = struct {
         self.state.board = loaded.board;
         self.state.history = loaded.history;
         self.state.status = loaded.status;
+        // Open and restore keep the file's own value; saving then reopening never changes it.
+        self.state.source = loaded.source;
         self.setSelected(loaded.selected);
         self.setPencil(loaded.is_pencil);
         // A bookmark from the file replaces the live one; one that lands past the loaded
@@ -261,13 +265,14 @@ pub const GameEngine = struct {
 
     /// Replace board and clear history from a puzzle in Simple Line Format, untrimmed.
     /// Failure leaves board and history untouched.
-    pub fn applyOneLinePuzzle(self: *@This(), line: []const u8) board.Error!void {
+    pub fn applyOneLinePuzzle(self: *@This(), line: []const u8, source: state_mod.GameSource) board.Error!void {
         const imported = try board.fromPuzzle(line);
         self.state.history.deinit();
         self.state.history = MutationHistory.init(std.heap.page_allocator);
         // A new history has nothing for a bookmark to point into.
         self.state.bookmark = null;
         self.state.board = imported;
+        self.state.source = source;
         self.setSelected(null);
         self.setPencil(false);
     }
@@ -279,16 +284,16 @@ pub const GameEngine = struct {
 
     /// Import a one-line puzzle (81 digits/blanks) from a file.
     pub fn fromPuzzle(self: *@This(), line: []const u8) Event {
-        return self.loadOneLine(line, IMPORTED_MSG);
+        return self.loadOneLine(line, IMPORTED_MSG, .imported);
     }
 
     /// Paste a one-line puzzle (81 digits/blanks) from the clipboard or a prompt.
     pub fn pasteFromLine(self: *@This(), line: []const u8) Event {
-        return self.loadOneLine(line, PASTED_MSG);
+        return self.loadOneLine(line, PASTED_MSG, .imported);
     }
 
-    fn loadOneLine(self: *@This(), line: []const u8, loaded_msg: []const u8) Event {
-        self.applyOneLinePuzzle(line) catch |err| switch (err) {
+    fn loadOneLine(self: *@This(), line: []const u8, loaded_msg: []const u8, source: state_mod.GameSource) Event {
+        self.applyOneLinePuzzle(line, source) catch |err| switch (err) {
             board.Error.WrongLength => return self.errorEvent(PUZZLE_LENGTH_MSG),
             else => return self.errorEvent(PUZZLE_CHARACTER_MSG),
         };
@@ -300,7 +305,7 @@ pub const GameEngine = struct {
     /// New game from a one-line puzzle string (generate dialog or fallback fixture). The board is
     /// replaced; the selection and Pencil mode are cleared, as every fresh board starts with none.
     pub fn newFromOneLinePuzzle(self: *@This(), line: []const u8) Event {
-        self.applyOneLinePuzzle(line) catch {
+        self.applyOneLinePuzzle(line, .generated) catch {
             return self.errorEvent(NEW_GAME_FAILED_MSG);
         };
         self.beginPendingStatus();
@@ -423,12 +428,12 @@ pub const GameEngine = struct {
         return self.finishOkEvent(self.state.board.asView(), false, null);
     }
 
-    /// A hilight lasts until the next command: any command but `hilight_digit`, `navigate` and `help` drops
+    /// A hilight lasts until the next command: any command but `hilight_digit`, `navigate`, `help` and `game_info` drops
     /// it, on every front end; a navigate ends it itself, so it can tell whether it consumed it.
     /// The command flow calls this too, so a command that never reaches `exec` (settings) also
     /// clears it.
     pub fn expireHilight(self: *@This(), cmd: command.Command) void {
-        if (cmd != .hilight_digit and cmd != .navigate and cmd != .help) self.state.board.clearHilight();
+        if (cmd != .hilight_digit and cmd != .navigate and cmd != .help and cmd != .game_info) self.state.board.clearHilight();
     }
 
     /// Whether the command just run changed the game; false after an `unchanged()` result.
@@ -828,7 +833,7 @@ test "applyOneLinePuzzle rejects short line without mutating state" {
     try engine.state.history.pushCell(.{ .row = 0, .col = 3, .old_value = .zero, .new_value = .seven });
     const before = board.toFlat(engine.state.board);
 
-    try std.testing.expectError(board.Error.WrongLength, engine.applyOneLinePuzzle("short"));
+    try std.testing.expectError(board.Error.WrongLength, engine.applyOneLinePuzzle("short", .generated));
     try std.testing.expectEqual(before, board.toFlat(engine.state.board));
     try std.testing.expectEqual(@as(usize, 1), engine.state.history.pointer);
 }
@@ -1042,7 +1047,7 @@ test "Hint, Solve and a refused move leave the selection; loading a game restore
     try expectSelected(&engine, 0, 0);
 
     _ = try expectOk(execTest(&engine, .{ .clear = .{ .row = 0, .col = 0 } }));
-    try engine.applyOneLinePuzzle(puzzle_gen.PuzzleGen.easy());
+    try engine.applyOneLinePuzzle(puzzle_gen.PuzzleGen.easy(), .generated);
     try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
 }
 
@@ -1941,7 +1946,7 @@ test "a new puzzle drops the bookmark with the history it pointed into" {
     _ = try expectOk(execTest(&engine, .{ .fill = .{ .row = 0, .col = 0, .digit = .four } }));
     _ = try expectOk(execTest(&engine, .{ .bookmark = {} }));
 
-    try engine.applyOneLinePuzzle(puzzle_gen.PuzzleGen.hard());
+    try engine.applyOneLinePuzzle(puzzle_gen.PuzzleGen.hard(), .generated);
     try std.testing.expectEqual(@as(?u16, null), engine.state.bookmark);
 }
 

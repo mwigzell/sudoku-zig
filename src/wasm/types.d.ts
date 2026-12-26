@@ -44,7 +44,7 @@ export type MenuBar = ReturnType<typeof import("./menus/menu_bar.js").wireMenuBa
 export type BoardSelection = ReturnType<typeof import("./board.js").wireSelection>;
 /** File menu items `wireFileMenu` wires; a missing item is skipped. */
 export type FileMenuControls = Partial<
-  Pick<MenuBarControls, "new" | "open" | "import" | "export" | "save" | "saveAs" | "autoSave">
+  Pick<MenuBarControls, "new" | "open" | "import" | "export" | "save" | "saveAs" | "autoSave" | "gameInfo" | "currentFile">
 >;
 /** What each File item's wiring needs: the game and session, the views it refreshes, and the platform's step handlers. */
 export type FileMenuWiring = {
@@ -237,6 +237,7 @@ export type GameWrite = { target: SaveHandle; replace: boolean };
 export type FlowStep =
   | { step: "resolve_default_target" | "copy_puzzle" | "paste_puzzle" }
   | { step: "show_help"; focus: string | null }
+  | (Omit<PromptStep, "step"> & { step: "show_game_info" })
   | ({ step: "save" | "save_as" | "autosave" } & GameWrite)
   | { step: "export_puzzle"; name: string }
   | PromptStep
@@ -338,6 +339,7 @@ export type FlowHandlers = {
   forgetLocator: (forget: { path: string; delete: boolean }) => PointerWriteResult | void | Promise<PointerWriteResult | void>;
   persistConfig: (config: Config) => PersistResult | Promise<PersistResult>;
   showHelp: (step: Extract<FlowStep, { step: "show_help" }>) => void;
+  showGameInfo: (step: Extract<FlowStep, { step: "show_game_info" }>) => number | Promise<number>;
   showStatus: (text: string) => void;
 };
 

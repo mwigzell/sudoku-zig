@@ -60,6 +60,20 @@ pub const MutationHistory = struct {
         return self.pointer;
     }
 
+    /// Number of committed pencil-mark toggles: the share of `count` that is not a cell edit or a solve.
+    pub fn markCount(self: *const @This()) usize {
+        var marks: usize = 0;
+        for (self.entries.items[0..self.pointer]) |entry| {
+            if (entry == .mark) marks += 1;
+        }
+        return marks;
+    }
+
+    /// Number of undone mutations a Redo can still replay.
+    pub fn redoCount(self: *const @This()) usize {
+        return self.entries.items.len - self.pointer;
+    }
+
     /// Append a cell mutation, advancing pointer past it.
     pub fn pushCell(self: *@This(), m: CellMutation) !void {
         try self.entries.append(self.gpa, .{ .cell = m });
@@ -93,6 +107,29 @@ pub const MutationHistory = struct {
 };
 
 // ────────────────────── co-located tests ──────────────────────
+
+test "MutationHistory: redoCount is the entries ahead of the pointer" {
+    var h = MutationHistory.init(std.testing.allocator);
+    defer h.deinit();
+
+    _ = h.pushCell(.{ .row = 0, .col = 0, .old_value = .zero, .new_value = .one }) catch unreachable;
+    _ = h.pushCell(.{ .row = 0, .col = 1, .old_value = .zero, .new_value = .two }) catch unreachable;
+    try std.testing.expectEqual(@as(usize, 0), h.redoCount());
+    h.pointer -= 1;
+    try std.testing.expectEqual(@as(usize, 1), h.redoCount());
+}
+
+test "MutationHistory: markCount is the committed pencil-mark toggles" {
+    var h = MutationHistory.init(std.testing.allocator);
+    defer h.deinit();
+
+    _ = h.pushCell(.{ .row = 0, .col = 0, .old_value = .zero, .new_value = .one }) catch unreachable;
+    _ = h.pushMark(.{ .row = 0, .col = 1, .digit = .two, .old_value = .zero }) catch unreachable;
+    _ = h.pushMark(.{ .row = 0, .col = 1, .digit = .three, .old_value = .zero }) catch unreachable;
+    try std.testing.expectEqual(@as(usize, 2), h.markCount());
+    h.pointer -= 1;
+    try std.testing.expectEqual(@as(usize, 1), h.markCount());
+}
 
 test "MutationHistory: initially empty" {
     var h = MutationHistory.init(std.testing.allocator);

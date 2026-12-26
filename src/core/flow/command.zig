@@ -6,6 +6,7 @@ const command = @import("../command.zig");
 const config = @import("../config.zig");
 const config_table = @import("../config_table.zig");
 const game_engine = @import("../engine/game_engine.zig");
+const game_info = @import("../game_info.zig");
 const hint_command = @import("../engine/hint.zig");
 const board = @import("../board/board.zig");
 const step_mod = @import("step.zig");
@@ -112,8 +113,10 @@ pub const CommandFlow = struct {
     opened_unfiled: bool = false,
     /// The generated puzzle on offer in the Generating dialog.
     offer: step_mod.GeneratedOffer = .{},
+    /// The Game Info sentences the `show_game_info` step carries, held until the player answers it.
+    info_text: [game_info.MAX_TEXT_LEN]u8 = undefined,
 
-    const Phase = enum { start, guarding, gathering, writing, showing, won_showing, won, generating_after_win, offering, helping, resolving_new, writing_new, persisting, autosaving, clearing, finished };
+    const Phase = enum { start, guarding, gathering, writing, showing, won_showing, won, generating_after_win, offering, viewing, resolving_new, writing_new, persisting, autosaving, clearing, finished };
     const Write = union(enum) { save: SaveFlow, @"export": ExportFlow };
 
     /// Run `cmd` on `engine` under `cfg`; `session` is the file the follow-up autosave writes.
@@ -131,7 +134,7 @@ pub const CommandFlow = struct {
                 return self.startGuard();
             },
             .guarding => return self.continueGuard(input),
-            .helping => {
+            .viewing => {
                 if (input != .ack) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
                 return self.show(self.engine.unchanged());
             },
@@ -254,6 +257,15 @@ pub const CommandFlow = struct {
         return self.continueGuard(.start);
     }
 
+    /// Game Info: the facts as sentences, shown by the front end, then the board again.
+    fn gameInfo(self: *CommandFlow) Step {
+        const facts = game_info.GameInfo.of(self.engine, self.session);
+        // MAX_TEXT_LEN holds the longest text a session's file can make, so the write cannot run out.
+        const text = facts.text(&self.info_text) catch unreachable;
+        self.phase = .viewing;
+        return .{ .show_game_info = text };
+    }
+
     /// Carry the guard's verdict: show its step, or run the command once the game is saved or discarded.
     fn continueGuard(self: *CommandFlow, input: Input) Step {
         return switch (self.guard.next(input)) {
@@ -274,11 +286,12 @@ pub const CommandFlow = struct {
             .@"export" => |data| return self.startWrite(.{ .@"export" = ExportFlow.toFile(data.path) }),
             .copy => return self.startWrite(.{ .@"export" = ExportFlow.toClipboard() }),
             .set_config => |change| return self.setConfig(change),
-            // Help: the viewer opens, then the board shows again.
+            // Help and Game Info: the viewer opens, then the board shows again.
             .help => |data| {
-                self.phase = .helping;
+                self.phase = .viewing;
                 return .{ .show_help = data.focus };
             },
+            .game_info => return self.gameInfo(),
             // Quit has nothing to draw or write: the guard's verdict was its whole flow, and the shell ends the loop.
             .quit => return self.finish(.done),
             // Android Back: the guard's verdict is the whole flow, and the page goes back.
@@ -582,6 +595,25 @@ test "Help leaves a lit hilight lit when the board shows again" {
     try testing.expect(help.next(.start) == .show_help);
     const shown = help.next(.ack).show_game;
     try testing.expect(shown.frame.isHilighted(placed.row, placed.col));
+}
+
+test "Game Info shows the facts, leaves the game alone and shows the board again" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    const placed = firstCell(&engine, true);
+    var lit = CommandFlow.init(&engine, &session, &cfg, .{ .hilight_digit = placed });
+    try testing.expect(lit.next(.start).show_game.hilighted);
+    try testing.expect(lit.next(.ack) == .done);
+
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .game_info = {} });
+    const step = flow.next(.start);
+    try testing.expect(step == .show_game_info);
+    try testing.expect(std.mem.indexOf(u8, step.show_game_info, game_info.UNSAVED_TEXT) != null);
+    const shown = flow.next(.ack).show_game;
+    try testing.expect(shown.frame.isHilighted(placed.row, placed.col));
+    try testing.expect(flow.next(.ack) == .done);
 }
 
 test "a rewind that cannot act changes nothing and does not autosave" {
