@@ -8,8 +8,7 @@ const event_mod = @import("../event.zig");
 const puzzle_gen = @import("../puzzle_gen/mod.zig");
 const config = @import("../config.zig");
 
-/// Status line after a hilight; the digit is the one now hilighted.
-pub const HILIGHTED_FMT = "Hilight {d}.";
+const HILIGHTED_FMT = game_engine.HILIGHTED_FMT;
 
 /// Execute `hilight_digit`: hilight the digit at the target cell and say which. An empty cell
 /// hilights nothing and only clears an earlier hilight.

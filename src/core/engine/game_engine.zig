@@ -43,6 +43,8 @@ pub const IMPORTED_MSG = "The puzzle was imported.";
 pub const PASTED_MSG = "The puzzle was pasted.";
 pub const CONFLICT_MSG = "That digit clashes with another in the same row, column or box.";
 pub const WIN_STATUS_MSG = "You win!";
+/// Status line after a hilight; `{d}` is the digit now hilighted.
+pub const HILIGHTED_FMT = "Hilight {d}.";
 /// Status line for a cell filled; `{s}` is the cell label (e.g. E5), `{d}` the digit.
 pub const FILLED_FMT = "Filled {s} with {d}.";
 /// Status line for a cell selected; `{s}` is the cell label (e.g. C2).
@@ -416,7 +418,8 @@ pub const GameEngine = struct {
     }
 
     /// Make `coord` the selected cell (null: none) and show the game as it now is. `dismissed` is
-    /// the digit of a hilight this selection ended, so the status says so.
+    /// the digit of a hilight this selection ended, so the status says so; a digit hilighted now
+    /// is named after the selection.
     pub fn selectionEvent(self: *@This(), coord: ?event.CellCoord, dismissed: ?cell.CellValue) Event {
         self.setSelected(coord);
         if (coord) |c| {
@@ -427,6 +430,9 @@ pub const GameEngine = struct {
             } else {
                 self.appendPendingStatusFmt(SELECTED_FMT, .{label});
             }
+        }
+        if (self.state.board.hilightedDigit()) |lit| {
+            self.appendPendingStatusFmt(HILIGHTED_FMT, .{@backingInt(lit)});
         }
         return self.finishOkEvent(self.state.board.asView(), false, null);
     }

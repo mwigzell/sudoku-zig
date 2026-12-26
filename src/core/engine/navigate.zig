@@ -318,12 +318,27 @@ test "ending a hilight by none says which digit was dismissed; by a cell, the ce
     var buf: [64]u8 = undefined;
     const expected = try std.fmt.bufPrint(&buf, game_engine.DISMISSED_FMT, .{@backingInt(digit)});
     var cell_buf: [64]u8 = undefined;
-    const with_cell = try std.fmt.bufPrint(&cell_buf, game_engine.DISMISSED_SELECTED_FMT, .{ @backingInt(digit), "C3" });
-    const result = engine.exec(.{ .navigate = .{ .cell = .{ .row = 2, .col = 2 } } });
+    const with_cell = try std.fmt.bufPrint(&cell_buf, game_engine.DISMISSED_SELECTED_FMT, .{ @backingInt(digit), "C1" });
+    // C1 is empty: nothing new lights, so the status has no hilight sentence.
+    const result = engine.exec(.{ .navigate = .{ .cell = .{ .row = 0, .col = 2 } } });
     try std.testing.expectEqualStrings(with_cell, result.ok.status.text.?);
     _ = engine.exec(.{ .hilight_digit = .{ .row = 0, .col = 0 } });
     const bare = engine.exec(.{ .navigate = .none });
     try std.testing.expectEqualStrings(expected, bare.ok.status.text.?);
+}
+
+test "a tap that lights a digit ends its status with that hilight" {
+    var engine = try testEngine();
+    defer engine.deinit();
+    // A1 holds 6 and B1 holds 7 in the default puzzle.
+    var buf: [96]u8 = undefined;
+    const first = engine.exec(.{ .navigate = .{ .cell = .{ .row = 0, .col = 0 } } });
+    const selected = try std.fmt.bufPrint(&buf, game_engine.SELECTED_FMT ++ " " ++ game_engine.HILIGHTED_FMT, .{ "A1", 6 });
+    try std.testing.expectEqualStrings(selected, first.ok.status.text.?);
+    const second = engine.exec(.{ .navigate = .{ .cell = .{ .row = 0, .col = 1 } } });
+    const moved_lit = game_engine.DISMISSED_SELECTED_FMT ++ " " ++ game_engine.HILIGHTED_FMT;
+    const expected = try std.fmt.bufPrint(&buf, moved_lit, .{ 6, "B1", 7 });
+    try std.testing.expectEqualStrings(expected, second.ok.status.text.?);
 }
 
 test "ending a hilight by a move says the digit and the cell moved to" {
