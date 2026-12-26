@@ -117,7 +117,7 @@ pub fn formatHostStartupJsonWithCurrentFile(
 
 fn expectStartupConfigOnEngine(engine: anytype, startup: config.Config) !void {
     try std.testing.expectEqual(startup.warn_solvability, engine.warn_solvability);
-    try std.testing.expectEqual(startup.show_marks, engine.show_marks);
+    try std.testing.expectEqual(startup.auto_pencil, engine.auto_pencil);
 }
 
 /// Startup's only failure: the settings read was refused. The store logs the reason on its
@@ -263,7 +263,7 @@ test "host startup JSON reflects Config loaded from config.json on disk" {
     var buf: [1024]u8 = undefined;
     const json = try formatHostStartupJson(loaded, &buf);
     try std.testing.expectEqualStrings(
-        "{\"config\":{\"difficulty\":\"medium\",\"log_level\":\"debug\",\"theme\":\"light\",\"handedness\":\"right\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":true,\"auto_pencil\":true,\"show_marks\":true,\"color_blind\":false,\"test_probe\":false},\"startup_save_path\":null,\"startup_target\":null}",
+        "{\"config\":{\"difficulty\":\"medium\",\"log_level\":\"debug\",\"theme\":\"light\",\"handedness\":\"right\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":true,\"auto_pencil\":true,\"color_blind\":false,\"test_probe\":false},\"startup_save_path\":null,\"startup_target\":null}",
         json,
     );
 }
@@ -297,7 +297,7 @@ test "host startup JSON's config reads back into the engine's fields (web host a
     const startup_engine = @import("engine.zig");
     var sent = config.Config.default();
     sent.warn_solvability = true;
-    sent.show_marks = false;
+    sent.auto_pencil = false;
     var buf: [1024]u8 = undefined;
     const json = try formatHostStartupJson(sent, &buf);
     const parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, json, .{});
@@ -311,7 +311,7 @@ test "host startup JSON's config reads back into the engine's fields (web host a
     var engine = try startup_engine.initEngineFromStartup(startup);
     defer engine.deinit();
     try expectStartupConfigOnEngine(&engine, startup);
-    try std.testing.expect(!engine.show_marks);
+    try std.testing.expect(!engine.auto_pencil);
 }
 
 test "startup with no data directory names the platform's reason and applies the overrides" {

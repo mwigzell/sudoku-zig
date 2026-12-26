@@ -36,7 +36,7 @@ test "initEngineFromStartup seeds an empty board, gives the engine its Config fi
     try std.testing.expectEqual(startup.log_level, logger.min_level);
 
     try std.testing.expectEqual(startup.warn_solvability, engine.warn_solvability);
-    try std.testing.expectEqual(startup.show_marks, engine.show_marks);
+    try std.testing.expectEqual(startup.auto_pencil, engine.auto_pencil);
 
     const board = engine.eventBoard();
     var row: u4 = 0;

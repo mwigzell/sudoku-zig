@@ -55,7 +55,7 @@ export const MENU_BAR_MENUS = [
   {
     name: "view",
     key: "menu_view",
-    items: [{ id: "viewSystem" }, { id: "viewLight" }, { id: "viewDark" }, { id: "viewRegion" }, { id: "viewMarks" }],
+    items: [{ id: "viewSystem" }, { id: "viewLight" }, { id: "viewDark" }],
   },
   {
     name: "help",
@@ -99,14 +99,11 @@ export function appendPlatformRows(panel, rows, doc) {
 }
 
 /**
- * Mirror wasm Legend flags onto File + Edit controls. View/Help stay enabled, except View →
- * Show Pencil Marks while Auto Pencil is on: core draws its candidates there, so the player's
- * setting has no pick to make.
+ * Mirror wasm Legend flags onto File + Edit controls. View/Help stay enabled.
  * @param {Record<string, boolean>} legend
  * @param {Record<string, HTMLButtonElement | null | undefined>} controls
- * @param {import("../types").Config} [config]
  */
-export function syncMenuBar(legend, controls, config) {
+export function syncMenuBar(legend, controls) {
   for (const menu of MENU_BAR_MENUS) {
     for (const item of menu.items) {
       if (!item.legendKey) continue;
@@ -119,8 +116,6 @@ export function syncMenuBar(legend, controls, config) {
   if (controls.viewSystem) controls.viewSystem.disabled = false;
   if (controls.viewLight) controls.viewLight.disabled = false;
   if (controls.viewDark) controls.viewDark.disabled = false;
-  if (controls.viewRegion) controls.viewRegion.disabled = false;
-  if (controls.viewMarks) controls.viewMarks.disabled = config?.auto_pencil === true;
   if (controls.about) controls.about.disabled = false;
   if (controls.settings) controls.settings.disabled = false;
 }
@@ -190,7 +185,7 @@ export function nameMenuIcons(root, table) {
 
 /**
  * View items that set a Config field carry the table's words: the theme choices and the on/off rows.
- * @param {{ viewSystem?: HTMLButtonElement | null, viewLight?: HTMLButtonElement | null, viewDark?: HTMLButtonElement | null, viewRegion?: HTMLButtonElement | null, viewMarks?: HTMLButtonElement | null }} controls
+ * @param {{ viewSystem?: HTMLButtonElement | null, viewLight?: HTMLButtonElement | null, viewDark?: HTMLButtonElement | null }} controls
  * @param {ConfigTable} table
  */
 export function labelConfigItems(controls, table) {
@@ -198,8 +193,6 @@ export function labelConfigItems(controls, table) {
   for (const [name, el] of Object.entries(themeItems)) {
     if (el) el.textContent = settings.choiceLabel(table, settings.THEME_FIELD, name);
   }
-  if (controls.viewRegion) controls.viewRegion.textContent = settings.configRow(table, settings.SHOW_REGION_FIELD).label;
-  if (controls.viewMarks) controls.viewMarks.textContent = settings.configRow(table, settings.SHOW_MARKS_FIELD).label;
 }
 
 /**
@@ -241,8 +234,6 @@ export function collectMenuBarControls(root) {
     viewSystem: byId("view-system"),
     viewLight: byId("view-light"),
     viewDark: byId("view-dark"),
-    viewRegion: byId("view-region"),
-    viewMarks: byId("view-marks"),
     about: byId("help-about"),
   };
 }
@@ -417,7 +408,7 @@ export function wireMenuBar(controls, session, root, win = globalThis) {
   if (root) nameMenuIcons(root, session.commandTable);
   if (root) labelMenuTitles(root, session.commandTable);
   const sync = () => {
-    syncMenuBar(session.legend, controls, session.config);
+    syncMenuBar(session.legend, controls);
     syncAutoSave(controls, session.config, session.configTable);
   };
   sync();

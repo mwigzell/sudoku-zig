@@ -212,11 +212,11 @@
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
-      "steps": [{"toggle_region": true}, {"set_theme": "light"}, {"toggle_show_marks": true}],
+      "steps": [{"toggle_region": true}, {"set_theme": "light"}, {"toggle_auto_pencil": true}],
       "expect": {
         "questions": 0,
         "written": [],
-        "settings": {"auto_save": true, "show_region": true, "theme": "light", "show_marks": false},
+        "settings": {"auto_save": true, "show_region": true, "theme": "light", "auto_pencil": false},
         "probes": []
       }
     },
@@ -250,11 +250,11 @@
     },
     {
       "name": "auto_pencil_draws_candidates",
-      "summary": "With Auto Pencil and Pencil on, a fill draws the board's candidates for the cell's peers and none for the filled cell itself.",
+      "summary": "With Auto Pencil on, a fill draws the board's candidates for the cell's peers and none for the filled cell itself.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false, "auto_pencil": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
-      "steps": [{"toggle_auto_pencil": true}, {"toggle_pencil_mode": true}, {"fill": {"row": 0, "col": 1, "digit": 8}}],
+      "steps": [{"toggle_auto_pencil": true}, {"fill": {"row": 0, "col": 1, "digit": 8}}],
       "expect": {
         "questions": 0,
         "written": [],
@@ -272,12 +272,27 @@
       }
     },
     {
+      "name": "auto_pencil_pencil_strikes_a_candidate",
+      "summary": "With Auto Pencil and Pencil on, a digit strikes that candidate from the cell's drawn marks instead of filling it.",
+      "config": {"auto_restore": false, "auto_new": false, "auto_save": false, "auto_pencil": false},
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": [],
+      "steps": [{"toggle_auto_pencil": true}, {"toggle_pencil_mode": true}, {"fill": {"row": 1, "col": 1, "digit": 2}}],
+      "expect": {
+        "questions": 0,
+        "written": [],
+        "probes": [
+          {"row": 1, "col": 1, "value": 0, "given": false, "marks": 232}
+        ]
+      }
+    },
+    {
       "name": "auto_pencil_undo_and_off_clear_marks",
       "summary": "Undoing the fill and turning Auto Pencil off leaves no drawn marks; the steps walked are proven by the transcript.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false, "auto_pencil": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
-      "steps": [{"toggle_auto_pencil": true}, {"toggle_pencil_mode": true}, {"fill": {"row": 0, "col": 1, "digit": 8}}, {"undo": true}, {"toggle_auto_pencil": true}],
+      "steps": [{"toggle_auto_pencil": true}, {"fill": {"row": 0, "col": 1, "digit": 8}}, {"undo": true}, {"toggle_auto_pencil": true}],
       "expect": {
         "questions": 0,
         "written": [],
@@ -605,8 +620,8 @@
       "steps": [
         {"toggle_region": true},
         {"toggle_auto_pencil": true},
-        {"toggle_pencil_mode": true},
         {"fill": {"row": 0, "col": 0, "digit": 4}},
+        {"toggle_pencil_mode": true},
         {"relaunch": true}
       ],
       "expect": {

@@ -42,8 +42,6 @@ pub const MenuEntry = enum {
     copy_puzzle,
     paste_puzzle,
     // View
-    show_region,
-    pencil_marks,
     game_info,
     // Help
     about,
@@ -54,7 +52,7 @@ pub const MenuEntry = enum {
         return switch (self) {
             .save, .open, .import, .@"export", .new, .save_as, .settings, .quit => .file,
             .hint, .solve, .copy_puzzle, .paste_puzzle => .edit,
-            .show_region, .pencil_marks, .game_info => .view,
+            .game_info => .view,
             .about, .help => .help,
         };
     }
@@ -74,7 +72,6 @@ pub const MenuEntry = enum {
             .new => comptime command.face(.new).label,
             .save_as => comptime command.face(.save_as).label,
             .game_info => comptime command.face(.game_info).label,
-            .show_region => comptime config_table.row("show_region").label(),
             .hint => comptime command.face(.hint).label,
             .about => comptime command.menuOnlyFace("about").label,
             .help => comptime command.face(.help).label,
@@ -83,7 +80,6 @@ pub const MenuEntry = enum {
             .copy_puzzle => comptime command.face(.copy).label,
             .paste_puzzle => comptime command.face(.paste).label,
             .settings => comptime command.menuOnlyFace("settings").label,
-            .pencil_marks => comptime config_table.row("show_marks").label(),
         };
     }
 

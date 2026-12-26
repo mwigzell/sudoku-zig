@@ -61,7 +61,7 @@ Interface for presenting Board state in the terminal. AsciiRenderer (ANSI or pla
 _Avoid_: View (conflicts with RowView/ColView), UI, TUI (TUI = an ncurses front-end, not the current AsciiRenderer); parallel `Sudoku.out` / domain stdout for progress
 
 **Frame** (`core/frame.zig`):
-One draw's state, built by core from one builder (`frame.build(engine, status)`): the board, the status line, the selected cell, its region (`conflict.unitsMask` while Show Region is on, else none), `marks_visible`, `is_pencil` and `auto_pencil`. The terminal's `render` takes it as its only drawing argument; the wasm snapshot is serialized from it (`GameSnapshot.fromFrame`). New drawing state is a frame field (ADR-0019). Which marks a cell shows comes from one function, `Frame.drawnMarks()` — the whole board in one pass, so no front end derives the rule.
+One draw's state, built by core from one builder (`frame.build(engine, status)`): the board, the status line, the selected cell, its region (`conflict.unitsMask` while Show Region is on, else none), `is_pencil` and `auto_pencil`. The terminal's `render` takes it as its only drawing argument; the wasm snapshot is serialized from it (`GameSnapshot.fromFrame`). New drawing state is a frame field (ADR-0019). Which marks a cell shows comes from one function, `Frame.drawnMarks()` — the whole board in one pass, so no front end derives the rule.
 _Avoid_: front ends working out the region or the selection; a new `render` argument per piece of state
 
 **Selected cell** (`GameEngine.selected`):
@@ -143,10 +143,9 @@ _Avoid_: a front-end-held switch flag; reading "mode" as the Auto Pencil setting
 Placing a digit (player fill or Solve) replaces the cell's marks and removes that digit's mark from every cell in its row, column and box — one mask operation per plane (`clearPeerMarks`). Undo restores both. Hint never writes, so it leaves marks alone; Clear on a marked empty cell removes all its marks (`clearable`).
 _Avoid_: having a front end remove marks itself
 
-**Show Pencil Marks** (`show_marks`), **`marks_visible`** and **`drawnMarks`**:
-`show_marks` is a saved setting (on by default) edited from View on web and Android and the Menu in the terminal; hiding never removes marks. While Auto Pencil is on it is greyed everywhere and its pick does nothing — the terminal's Menu draws `15) Pencil Marks (unavailable)` and ignores the number, as Solve does, and the page disables View → Pencil Marks — and its saved value is left alone, so turning Auto Pencil off gives the item its pick back. `marks_visible` = `show_marks` or Pencil or the last command set/removed a mark (incl. its Undo/Redo): it is the board's size, so nobody enters a mark they cannot see, and the terminal draws its large board (3×5 cells; the styled renderers draw marks in their own colour, unlike a player's digit or a dim given, and leave an unset mark blank; plain `ascii` shows `·`). Which marks each cell shows is core's `Frame.drawnMarks()`: Auto Pencil on draws the board's candidates wherever Pencil is on, Auto Pencil off draws the player's marks wherever Pencil or Show Pencil Marks asks for them, and a cell holding a digit draws none. Front ends draw what it hands them; the page does not gate on `marks_visible`.
-The greyed item is the one place a front end reads the setting for itself: whether a pick it owns can act is a property of that pick, and the words stay core's (the terminal's row label and `(unavailable)` come from the config table and the renderer's menu, the page's from the config row it already draws).
-_Avoid_: front ends deciding visibility from `show_marks` alone; a page that draws `marks_visible` itself
+**`drawnMarks`**:
+Every empty cell always draws its marks; there is no Show Pencil Marks setting and no `marks_visible`. Core's `Frame.drawnMarks()` says which: Auto Pencil on draws the board's candidates less the player's strikes plus the player's additions (`Board.autoMarksAt`); Auto Pencil off draws the player's own marks; a cell holding a digit draws none. Pencil only decides what a digit does (edit a mark instead of filling) and never what is drawn. The terminal always draws its large board (3×5 cells; the styled renderers draw marks in their own colour, unlike a player's digit or a dim given, and leave an unset mark blank; plain `ascii` shows `·`). Front ends draw what core hands them.
+_Avoid_: front ends deciding which marks to draw; a page that draws marks itself
 
 ### Undo history
 
@@ -298,7 +297,7 @@ _Avoid_: "settings" or "prefs" for Config or its fields; folding Config into Leg
 The landscape arrangement of the game box, a Config choice (`right` default, `left`). Right-handed: board right, controls (play pad, menubar) left; left-handed: the reverse. Portrait ignores it; a front end with no landscape arrangement does not use it.
 
 **Settings**:
-The menu where the player edits Config (terminal Menu → Settings, web File → Settings). It shows every Config field; other menus may repeat a field as an extra (View → Show Region, File → Auto Save). Terminal: it ends with the Menu's `Enter) Back` row and a bare Enter leaves the menu, as does a bare Enter in a setting's choice list (which changes nothing); the web dialog is a DOM dialog with its own close control.
+The menu where the player edits Config (terminal Menu → Settings, web File → Settings). It shows every Config field; other places may repeat a field as an extra (the pad's Auto Pencil key, File → Auto Save). Terminal: it ends with the Menu's `Enter) Back` row and a bare Enter leaves the menu, as does a bare Enter in a setting's choice list (which changes nothing); the web dialog is a DOM dialog with its own close control.
 `always_replace` ("Always Replace Default File", on by default): a write that would ask "Replace file?" goes straight through when the file the player sees is the app's own default file (`DEFAULT_SAVE_FILE` in the default folder; on web, a file with that name). Any other file, and Save As, still ask; off asks as before.
 _Avoid_: Settings as a name for the data
 
@@ -317,7 +316,7 @@ The Config on the wire, in the same shape as `config.json`'s `config` object: bo
 _Avoid_: passing puzzle bytes across the boundary; numeric choice values; per-field wire structs
 
 **GameSnapshot**:
-JSON-serializable display twin of the **Frame** (`GameSnapshot.fromFrame`) — per-cell `value`, `given`, `conflict`, `clearable`, `fillable`, `marks`; `is_pencil`, `marks_visible`, `selected` (`{row, col}` or null) and `region` (cell indices or null). A cell's `marks` are the ones `Frame.drawnMarks()` draws there, already 0 for a cell that draws none. Returned by `getState()` and embedded in successful `exec` responses. DOM shell renders from this shape.
+JSON-serializable display twin of the **Frame** (`GameSnapshot.fromFrame`) — per-cell `value`, `given`, `conflict`, `clearable`, `fillable`, `marks`; `is_pencil`, `selected` (`{row, col}` or null) and `region` (cell indices or null). A cell's `marks` are the ones `Frame.drawnMarks()` draws there, already 0 for a cell that draws none. Returned by `getState()` and embedded in successful `exec` responses. DOM shell renders from this shape.
 _Avoid_: duplicating SaveFormat fields in JS; a page that re-derives which cells show marks
 
 **entry_wasm**:

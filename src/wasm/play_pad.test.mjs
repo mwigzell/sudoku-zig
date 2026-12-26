@@ -6,8 +6,7 @@ import * as board from "./board.js";
 import * as menu from "./menus/menu.js";
 import * as menuBar from "./menus/menu_bar.js";
 import * as settings from "./menus/settings.js";
-import * as region from "./menus/region.js";
-import * as marks from "./menus/marks.js";
+import * as pencilMod from "./menus/pencil.js";
 import * as webSteps from "./flows/web_steps.js";
 import { asFake, commandTable, configTable, fakeSettingsDialog, FILL_MOVE, loadGame, promptDialogStub, settleFlow, startNewGame } from "./test_support.mjs";
 
@@ -42,15 +41,15 @@ function makePadControls() {
     undo: makeBtn(),
     redo: makeBtn(),
     pencil: makeBtn(),
+    autoPencil: makeBtn(),
     hint: makeBtn(),
-    region: makeBtn(),
   };
 }
 
 // ── dress: each command key shows core's icon, with core's label as tooltip and its aria name as the accessible name ──
 {
   const pad = makePadControls();
-  for (const key of [pad.clear, pad.undo, pad.redo, pad.pencil, pad.hint, pad.region]) {
+  for (const key of [pad.clear, pad.undo, pad.redo, pad.pencil, pad.autoPencil, pad.hint]) {
     key.attrs = {};
     key.setAttribute = function (name, value) {
       this.attrs[name] = value;
@@ -64,8 +63,8 @@ function makePadControls() {
     [pad.undo, row("undo")],
     [pad.redo, row("redo")],
     [pad.pencil, row("toggle_pencil_mode")],
+    [pad.autoPencil, configTable.rows.find((r) => r.field === "auto_pencil")],
     [pad.hint, row("hint")],
-    [pad.region, configTable.rows.find((r) => r.field === "show_region")],
   ];
   for (const [key, face] of cases) {
     assert.equal(key.attrs.title, face.label, `${face.label}: the tooltip is core's label`);
@@ -79,27 +78,27 @@ function makePadControls() {
 // ── sync: digits follow core's `fillable`, Clear core's `clearable`, commands the legend, Region config ──
 {
   const pad = makePadControls();
-  playPad.syncPlayPad(pad, { undo: true, redo: false, hint: true }, { show_region: true }, null);
+  playPad.syncPlayPad(pad, { undo: true, redo: false, hint: true }, { auto_pencil: true }, null);
   assert.ok(pad.digits.every((key) => key.disabled), "digits are disabled without a selection");
   assert.equal(pad.clear.disabled, true, "Clear is disabled without a selection");
   assert.equal(pad.undo.disabled, false);
   assert.equal(pad.redo.disabled, true);
   assert.equal(pad.hint.disabled, false);
-  assert.equal(pad.region.attrs["aria-pressed"], "true");
+  assert.equal(pad.autoPencil.attrs["aria-pressed"], "true");
 
-  playPad.syncPlayPad(pad, { undo: false, redo: true, hint: false }, { show_region: false }, { clearable: false, fillable: false });
+  playPad.syncPlayPad(pad, { undo: false, redo: true, hint: false }, { auto_pencil: false }, { clearable: false, fillable: false });
   assert.ok(pad.digits.every((key) => key.disabled), "digits are disabled on a cell core says cannot be filled");
 
-  playPad.syncPlayPad(pad, { undo: false, redo: true, hint: false }, { show_region: false }, { clearable: false, fillable: true });
+  playPad.syncPlayPad(pad, { undo: false, redo: true, hint: false }, { auto_pencil: false }, { clearable: false, fillable: true });
   assert.ok(pad.digits.every((key) => !key.disabled), "digits are enabled on a cell core says can be filled");
   assert.equal(pad.clear.disabled, true, "Clear is disabled on a cell core says cannot be cleared");
 
-  playPad.syncPlayPad(pad, { undo: false, redo: true, hint: false }, { show_region: false }, { clearable: true, fillable: true });
+  playPad.syncPlayPad(pad, { undo: false, redo: true, hint: false }, { auto_pencil: false }, { clearable: true, fillable: true });
   assert.equal(pad.clear.disabled, false, "Clear is enabled on a cell core says can be cleared");
   assert.equal(pad.undo.disabled, true);
   assert.equal(pad.redo.disabled, false);
   assert.equal(pad.hint.disabled, true);
-  assert.equal(pad.region.attrs["aria-pressed"], "false");
+  assert.equal(pad.autoPencil.attrs["aria-pressed"], "false");
   assert.equal(pad.pencil.attrs["aria-pressed"], "false");
 
   playPad.syncPlayPad(pad, {}, {}, null, true);
@@ -121,12 +120,12 @@ function makePadControls() {
   /** @type {any} */
   const selection = { getSelection: () => null, navigateTo() {}, deselect() {} };
   /** @type {any} */
-  const menuControls = { undo: makeBtn(), redo: makeBtn(), hint: makeBtn(), viewRegion: makeBtn(), viewMarks: makeBtn() };
+  const menuControls = { undo: makeBtn(), redo: makeBtn(), hint: makeBtn() };
   const pad = makePadControls();
   const cellAt = ({ row, col }) => session.state.cells[board.cellIndex(row, col)];
   const syncControls = () => {
     const sel = selection.getSelection();
-    menuBar.syncMenuBar(session.legend, menuControls, session.config);
+    menuBar.syncMenuBar(session.legend, menuControls);
     playPad.syncPlayPad(pad, session.legend, session.config, sel ? cellAt(sel) : null, session.state.is_pencil);
   };
   const selectAndSync = (cell) => {
@@ -147,9 +146,8 @@ function makePadControls() {
     steps,
     syncLegend: syncControls,
   });
-  const regionMenu = region.wireRegionMenu(menuControls, game, session, boardEl, { onChange: syncControls, steps, createElement });
-  const marksMenu = marks.wireMarks(menuControls, game, session, boardEl, { onChange: syncControls, steps, createElement });
-  playPad.wirePlayPad(pad, { runEdit: editMenu.run, toggleRegion: regionMenu.toggle, togglePencilMode: marksMenu.togglePencilMode });
+  const switches = pencilMod.wirePencilSwitches(game, session, boardEl, { onChange: syncControls, steps, createElement });
+  playPad.wirePlayPad(pad, { runEdit: editMenu.run, togglePencilMode: switches.togglePencilMode, toggleAutoPencil: switches.toggleAutoPencil });
 
   await board.runBoardCommand(game, FILL_MOVE, asFake({ boardEl, selection, createElement, steps, onShown: syncControls }));
   assert.equal(pad.undo.disabled, false, "a move enables Undo on the pad");
@@ -176,16 +174,6 @@ function makePadControls() {
   assert.notEqual(status.textContent, "", "pad Hint runs core's hint, which shows its text");
   assert.equal(menuControls.hint.disabled, pad.hint.disabled);
 
-  pad.region.click();
-  await settleFlow();
-  assert.equal(session.config.show_region, true);
-  assert.equal(pad.region.attrs["aria-pressed"], "true");
-  assert.equal(menuControls.viewRegion.attrs["aria-checked"], "true", "View menu shows the state the pad set");
-
-  menuControls.viewRegion.click();
-  await settleFlow();
-  assert.equal(pad.region.attrs["aria-pressed"], "false", "the pad shows the state the View menu set");
-  assert.equal(menuControls.viewRegion.attrs["aria-checked"], "false");
 
   // Pencil: the pad turns core's Pencil on; a digit then toggles a mark instead of filling.
   const markCell = { row: FILL_MOVE.row, col: FILL_MOVE.col + 1 };
@@ -202,71 +190,22 @@ function makePadControls() {
   const markOnBoard = game.getState().cells[board.cellIndex(markCell.row, markCell.col)].marks;
   assert.equal(markOnBoard, 1 << 2, "the mark is on the board");
 
-  // Show Pencil Marks off: core still draws the mark while Pencil is on, and draws none once it is off.
-  menuControls.viewMarks.click();
-  await settleFlow();
-  assert.equal(session.config.show_marks, false);
-  assert.equal(menuControls.viewMarks.attrs["aria-checked"], "false");
-  assert.equal(session.state.marks_visible, true, "Pencil keeps marks visible");
-  assert.deepEqual(board.markDigits(cellAt(markCell).marks), [3], "core draws the mark while Pencil is on");
+  // Marks always show: turning Pencil off keeps the player's mark on the board.
   pad.pencil.click();
   await settleFlow();
   assert.equal(session.state.is_pencil, false);
-  assert.equal(session.state.marks_visible, false, "with the setting off and Pencil off, the board is the small one");
-  assert.deepEqual(board.markDigits(cellAt(markCell).marks), [], "with both off, core draws no marks");
+  assert.deepEqual(board.markDigits(cellAt(markCell).marks), [3], "core still draws the mark with Pencil off");
 
   pad.undo.click();
   await settleFlow();
   assert.equal(cellAt(markCell).marks, 0, "Undo takes the mark back");
-  assert.equal(session.state.marks_visible, true, "Undo of a mark shows the marks");
-}
 
-// ── View → Show Pencil Marks is unavailable while Auto Pencil is on, and free again once it is off ──
-{
-  const game = await loadGame({ auto_pencil: false });
-  startNewGame(game);
-  /** @type {any} */
-  const session = {
-    state: game.getState(),
-    legend: game.getLegend(),
-    config: game.getConfig(),
-    configTable,
-  };
-  const controls = { settings: makeBtn(), viewMarks: makeBtn() };
-  /** @type {any} */
-  const boardEl = { children: [], replaceChildren() {} };
-  /** @type {any} */
-  const createElement = () => ({ dataset: {}, setAttribute() {}, appendChild() {}, classList: { add() {}, remove() {}, contains: () => false } });
-  const posts = [];
-  const fetchFn = asFake(async (url, init) => {
-    posts.push(JSON.parse(init.body));
-    return { ok: true, status: 204 };
-  });
-  const steps = webSteps.webSteps(game, session, { fetchFn, promptDialog: promptDialogStub() });
-  const { modal, createElement: createField, field } = fakeSettingsDialog();
-  menuBar.syncMenuBar(session.legend, controls, session.config);
-  marks.wireMarks(controls, game, session, boardEl, { onChange: () => menuBar.syncMenuBar(session.legend, controls, session.config), steps, createElement });
-  settings.wireSettingsMenu(controls.settings, game, session, modal, { steps, createElement: createField });
-  const syncControls = () => menuBar.syncMenuBar(session.legend, controls, session.config);
-  assert.equal(controls.viewMarks.disabled, false, "Show Pencil Marks is free with Auto Pencil off");
-
-  // The Settings dialog's Auto Pencil row turns it on; the View item greys out.
-  controls.settings.click();
-  field("auto_pencil").checked = true;
-  await field("auto_pencil").onchange();
+  // The pad's Auto Pencil key flips core's setting and shows it.
+  assert.equal(pad.autoPencil.attrs["aria-pressed"], "false");
+  pad.autoPencil.click();
   await settleFlow();
-  syncControls();
-  assert.equal(session.config.auto_pencil, true, "the dialog's row sets the setting");
-  assert.equal(controls.viewMarks.disabled, true, "Show Pencil Marks is unavailable while Auto Pencil is on");
-  assert.deepEqual(posts.map((body) => body.auto_pencil), [true]);
-
-  // The setting flipped back off gives the item its pick again.
-  field("auto_pencil").checked = false;
-  await field("auto_pencil").onchange();
-  await settleFlow();
-  syncControls();
-  assert.equal(session.config.auto_pencil, false);
-  assert.equal(controls.viewMarks.disabled, false, "Show Pencil Marks is free again with Auto Pencil off");
+  assert.equal(session.config.auto_pencil, true);
+  assert.equal(pad.autoPencil.attrs["aria-pressed"], "true");
 }
 
 console.log("play_pad.test.mjs OK");

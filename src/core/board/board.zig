@@ -43,6 +43,19 @@ pub fn cellBit(row: u4, col: u4) CellMask {
 /// One cell's pencil marks: bit `k` is set when digit `k + 1` is marked.
 pub const MarkSet = u9;
 
+/// The player's Auto Pencil edits to the computed candidates, one mask plane per digit as
+/// `Board.mark_bits`: `struck` hides a candidate, `added` shows a non-candidate.
+pub const AutoEdits = struct {
+    struck: [DIMENSION_SIZE]CellMask = @splat(0),
+    added: [DIMENSION_SIZE]CellMask = @splat(0),
+};
+
+/// One cell's Auto Pencil edits: the digits struck and the digits added.
+pub const CellAutoEdits = struct {
+    struck: MarkSet = 0,
+    added: MarkSet = 0,
+};
+
 /// Every digit 1–9 marked: all nine bits of a `MarkSet`.
 pub const ALL_DIGITS: MarkSet = ~@as(MarkSet, 0);
 
@@ -72,6 +85,7 @@ pub const Board = struct {
     conflict_bits: CellMask, // cells that repeat a digit in their row, column or box
     digit_bits: [BoxCellCount]u32, // bitmask per box; bit k=0..8 -> digit D(k)=1..9
     mark_bits: [DIMENSION_SIZE]CellMask, // plane markPlane(d): the cells marked with digit d
+    auto_edits: AutoEdits, // the player's Auto Pencil strikes and additions
     hilight_bits: CellMask, // the cells Hilight Digit marks; transient, never saved
 
     /// Read-only borrowed lens over Board flat storage.
@@ -102,6 +116,11 @@ pub const Board = struct {
         /// The pencil marks in (row, col).
         pub fn marks(self: BoardView, row: u4, col: u4) MarkSet {
             return self._board.marksAt(row, col);
+        }
+
+        /// The Auto Pencil marks drawn in (row, col): candidates less strikes, plus additions.
+        pub fn autoMarks(self: BoardView, row: u4, col: u4) MarkSet {
+            return self._board.autoMarksAt(row, col);
         }
 
         /// The digits not placed in (row, col)'s row, column or box: the cell's simple candidates.
@@ -160,6 +179,7 @@ pub const Board = struct {
         b.conflict_bits = 0;
         @memset(&b.digit_bits, 0);
         @memset(&b.mark_bits, 0);
+        b.auto_edits = .{};
         b.hilight_bits = 0;
         return b;
     }
@@ -322,9 +342,28 @@ pub const Board = struct {
 
     /// The pencil marks in (row, col), one bit per digit.
     pub fn marksAt(self: Board, row: u4, col: u4) MarkSet {
-        const bit = cellBit(row, col);
+        return planesAt(self.mark_bits, cellBit(row, col));
+    }
+
+    /// The Auto Pencil marks drawn in (row, col): the candidates minus the player's strikes,
+    /// plus the player's additions.
+    pub fn autoMarksAt(self: Board, row: u4, col: u4) MarkSet {
+        const edits = self.autoEditsAt(row, col);
+        return (self.candidates(row, col) & ~edits.struck) | edits.added;
+    }
+
+    /// Flip digit's Auto Pencil mark in (row, col): a candidate is struck or un-struck, a
+    /// non-candidate is added or un-added, so a digit is never both struck and added.
+    pub fn toggleAutoMark(self: *Board, row: u4, col: u4, digit: CellValue) void {
+        const is_candidate = self.candidates(row, col) & digitMark(digit) != 0;
+        const planes = if (is_candidate) &self.auto_edits.struck else &self.auto_edits.added;
+        planes[markPlane(digit)] ^= cellBit(row, col);
+    }
+
+    /// The digits whose plane in `planes` holds `bit`: one cell's `MarkSet`.
+    fn planesAt(planes: [DIMENSION_SIZE]CellMask, bit: CellMask) MarkSet {
         var set: MarkSet = 0;
-        for (self.mark_bits, 0..) |plane, k| {
+        for (planes, 0..) |plane, k| {
             if (plane & bit != 0) set |= @as(MarkSet, 1) << @intCast(k);
         }
         return set;
@@ -337,19 +376,53 @@ pub const Board = struct {
 
     /// Give (row, col) exactly the marks in `marks`.
     pub fn setMarks(self: *Board, row: u4, col: u4, marks: MarkSet) void {
-        const bit = cellBit(row, col);
-        for (&self.mark_bits, 0..) |*plane, k| {
-            if (marks & (@as(MarkSet, 1) << @intCast(k)) != 0) plane.* |= bit else plane.* &= ~bit;
+        setPlanes(&self.mark_bits, cellBit(row, col), marks);
+    }
+
+    /// Set `bit` in each plane whose digit is in `set`, and clear it in the others.
+    fn setPlanes(planes: *[DIMENSION_SIZE]CellMask, bit: CellMask, set: MarkSet) void {
+        for (planes, 0..) |*plane, k| {
+            if (set & (@as(MarkSet, 1) << @intCast(k)) != 0) plane.* |= bit else plane.* &= ~bit;
         }
     }
 
     /// Remove digit's mark from every cell in the row, column and box of (row, col).
     /// Returns the cells that lost the mark.
     pub fn clearPeerMarks(self: *Board, row: u4, col: u4, digit: CellValue) CellMask {
-        const plane = &self.mark_bits[markPlane(digit)];
+        return clearPeers(&self.mark_bits[markPlane(digit)], row, col);
+    }
+
+    /// Remove `plane`'s bit from every peer of (row, col); returns the cells that lost it.
+    fn clearPeers(plane: *CellMask, row: u4, col: u4) CellMask {
         const cleared = plane.* & conflict.unitsMask(row, col) & ~cellBit(row, col);
         plane.* &= ~cleared;
         return cleared;
+    }
+
+    /// One cell's Auto Pencil edits.
+    pub fn autoEditsAt(self: Board, row: u4, col: u4) CellAutoEdits {
+        const bit = cellBit(row, col);
+        return .{
+            .struck = planesAt(self.auto_edits.struck, bit),
+            .added = planesAt(self.auto_edits.added, bit),
+        };
+    }
+
+    /// Give (row, col) exactly the Auto Pencil edits in `edits`.
+    pub fn setAutoEdits(self: *Board, row: u4, col: u4, edits: CellAutoEdits) void {
+        setPlanes(&self.auto_edits.struck, cellBit(row, col), edits.struck);
+        setPlanes(&self.auto_edits.added, cellBit(row, col), edits.added);
+    }
+
+    /// Drop digit's added mark from every peer of (row, col); returns the cells that lost it.
+    /// A peer's strike stays: it is inert while the digit is no candidate, and Undo needs it.
+    pub fn clearPeerAdded(self: *Board, row: u4, col: u4, digit: CellValue) CellMask {
+        return clearPeers(&self.auto_edits.added[markPlane(digit)], row, col);
+    }
+
+    /// Add digit back in every cell of `cells`: the inverse of `clearPeerAdded`.
+    pub fn restoreAdded(self: *Board, digit: CellValue, cells: CellMask) void {
+        self.auto_edits.added[markPlane(digit)] |= cells;
     }
 
     /// Mark digit in every cell of `cells`: the inverse of `clearPeerMarks`.
@@ -774,6 +847,34 @@ test "setMarks replaces one cell's marks; clearPeerMarks and restoreMarks undo e
 
     b.restoreMarks(.five, cleared);
     try std.testing.expectEqual(cellBit(4, 4) | cleared, b.mark_bits[markPlane(.five)]);
+}
+
+test "striking a candidate hides it and un-striking shows it" {
+    var b = Board.init();
+    const five_bit = @as(MarkSet, 1) << @intCast(markPlane(.five));
+    try std.testing.expectEqual(ALL_DIGITS, b.autoMarksAt(0, 0));
+
+    b.toggleAutoMark(0, 0, .five);
+    try std.testing.expectEqual(ALL_DIGITS & ~five_bit, b.autoMarksAt(0, 0));
+    try std.testing.expectEqual(ALL_DIGITS, b.autoMarksAt(0, 1));
+
+    b.toggleAutoMark(0, 0, .five);
+    try std.testing.expectEqual(ALL_DIGITS, b.autoMarksAt(0, 0));
+}
+
+test "adding a non-candidate shows it and un-adding hides it; never struck and added" {
+    var b = Board.init();
+    try b.setCell(0, 8, .five); // five is no longer a candidate in row 0
+    const five_bit = @as(MarkSet, 1) << @intCast(markPlane(.five));
+    try std.testing.expectEqual(@as(MarkSet, 0), b.autoMarksAt(0, 0) & five_bit);
+
+    b.toggleAutoMark(0, 0, .five);
+    try std.testing.expectEqual(five_bit, b.autoMarksAt(0, 0) & five_bit);
+    try std.testing.expectEqual(@as(CellMask, 0), b.auto_edits.struck[markPlane(.five)]);
+
+    b.toggleAutoMark(0, 0, .five);
+    try std.testing.expectEqual(@as(MarkSet, 0), b.autoMarksAt(0, 0) & five_bit);
+    try std.testing.expectEqual(@as(CellMask, 0), b.auto_edits.added[markPlane(.five)]);
 }
 
 test "candidates of an empty board are every digit" {

@@ -53,37 +53,17 @@ fn noteDialogFailed(what: []const u8, err: anyerror) bool {
 ///
 /// Parameterised over StylerType so tests can use PlainStyler and
 /// production code swaps in ANSI-capable styler at runtime.
-
-// Box-drawing border strings - shared constants for the 9x9 grid.
-pub fn columnHeader() []const u8 {
-    return "   A B C │ D E F │ G H I \n";
-}
-
-pub fn topBorder() []const u8 {
-    return " ╭───────┼───────┼───────╮\n";
-}
-
-pub fn midBorder() []const u8 {
-    return " ├───────┼───────┼───────┤\n";
-}
-
-pub fn bottomBorder() []const u8 {
-    return " ╰───────┴───────┴───────╯\n";
-}
-
 /// The large board's border run across one box of three large cells.
 const LARGE_BOX_RULE = rule: {
     var run: []const u8 = "";
     for (0..board.BOX_DIMENSION * styler.LARGE_CELL_COLS) |_| run = run ++ "─";
     break :rule run;
 };
-/// Large board (pencil marks shown): column letters centred over each large cell.
+/// Column letters centred over each large cell.
 const LARGE_COLUMN_HEADER = "    A    B    C  │  D    E    F  │  G    H    I  \n";
 const LARGE_TOP_BORDER = " ╭" ++ LARGE_BOX_RULE ++ "┼" ++ LARGE_BOX_RULE ++ "┼" ++ LARGE_BOX_RULE ++ "╮\n";
 const LARGE_MID_BORDER = " ├" ++ LARGE_BOX_RULE ++ "┼" ++ LARGE_BOX_RULE ++ "┼" ++ LARGE_BOX_RULE ++ "┤\n";
 const LARGE_BOTTOM_BORDER = " ╰" ++ LARGE_BOX_RULE ++ "┴" ++ LARGE_BOX_RULE ++ "┴" ++ LARGE_BOX_RULE ++ "╯\n";
-/// Bytes for one styled large-board line: nine cells of codes, marks and reset, plus borders.
-const LARGE_LINE_BUF = 512;
 const PRESS_ENTER_PROMPT = "Press Enter to continue... ";
 /// The Menu's last row: a bare Enter closes it.
 const MENU_BACK_ROW = "  Enter) Back\n";
@@ -150,38 +130,22 @@ pub fn AsciiRenderer(StylerType: type) type {
             if (self.ask_line) |line| self.allocator.free(line);
         }
 
-        /// Draw core's frame: column header, borders, styled rows via formatRow,
-        /// with box-drawing borders between 3x3 boxes. A non-null status is drawn as plain lines
-        /// below the grid — non-blocking, no input read. With marks_visible the
-        /// board is the large one, holding each cell's marks.
+        /// Draw core's frame: the large board, each cell holding the marks core draws, with
+        /// box-drawing borders between 3x3 boxes. A non-null status is drawn as plain lines
+        /// below the grid — non-blocking, no input read.
         pub fn render(self: *@This(), frame: facade.Frame) anyerror!void {
             self.pencil_on = frame.is_pencil;
-            if (frame.marks_visible) try self.drawLargeBoard(frame) else try self.drawBoard(frame);
+            try self.drawLargeBoard(frame);
             if (frame.status.text) |msg| try self.drawText(msg);
         }
 
-        /// The one-character-per-cell board.
-        fn drawBoard(self: *@This(), frame: facade.Frame) anyerror!void {
-            try self.writer.writeAll(columnHeader());
-            try self.writer.writeAll(topBorder());
-            for (0..9) |row| {
-                var rowBuf: [256]u8 = undefined;
-                const line = try self.styler.formatRow(row, frame, &rowBuf);
-                try self.writer.writeAll(line);
-                if (row == 2 or row == 5) {
-                    try self.writer.writeAll(midBorder());
-                }
-            }
-            try self.writer.writeAll(bottomBorder());
-        }
-
-        /// The large board: each cell a block of lines showing its pencil marks.
+        /// The board: each cell a block of lines showing its pencil marks.
         fn drawLargeBoard(self: *@This(), frame: facade.Frame) anyerror!void {
             try self.writer.writeAll(LARGE_COLUMN_HEADER);
             try self.writer.writeAll(LARGE_TOP_BORDER);
             for (0..9) |row| {
                 for (0..styler.LARGE_CELL_LINES) |line| {
-                    var line_buf: [LARGE_LINE_BUF]u8 = undefined;
+                    var line_buf: [styler.LARGE_LINE_MAX]u8 = undefined;
                     try self.writer.writeAll(try self.styler.formatLargeLine(row, line, frame, &line_buf));
                 }
                 if (row == 2 or row == 5) try self.writer.writeAll(LARGE_MID_BORDER);
@@ -331,7 +295,7 @@ pub fn AsciiRenderer(StylerType: type) type {
         /// Numbered session/view submenu — file operations, view, hint, quit. Returns the
         /// picked command, or null when the player goes back (a bare Enter).
         pub fn showMenu(self: *@This(), cfg: config.Config) facade.Error!?_command.ParseCommandResult {
-            self.drawMenu(cfg) catch return facade.Error.System;
+            self.drawMenu() catch return facade.Error.System;
 
             const pick = self.readLine() catch return facade.Error.System;
             defer self.allocator.free(pick);
@@ -346,7 +310,7 @@ pub fn AsciiRenderer(StylerType: type) type {
         }
 
         /// Writes the Menu: one numbered row per `MenuEntry` under its menu's title, then the Back row and the prompt.
-        fn drawMenu(self: *@This(), cfg: config.Config) Io.Writer.Error!void {
+        fn drawMenu(self: *@This()) Io.Writer.Error!void {
             try self.writer.writeAll("\nMenu:\n");
             var title: ?menu_entry.Menu = null;
             for (std.enums.values(MenuEntry)) |entry| {
@@ -355,37 +319,24 @@ pub fn AsciiRenderer(StylerType: type) type {
                     try self.writer.print(" {s}\n", .{entry.menu().title()});
                 }
                 try self.writer.print("  {d}) {s}", .{ entry.number(), entry.label() });
-                try self.writeMenuDetail(entry, cfg);
+                try self.writeMenuDetail(entry);
                 try self.writer.writeAll("\n");
             }
             try self.writer.writeAll(MENU_BACK_ROW ++ "> ");
         }
 
         /// Writes what follows an entry's label when its row depends on state; most rows have none.
-        fn writeMenuDetail(self: *@This(), entry: MenuEntry, cfg: config.Config) Io.Writer.Error!void {
+        fn writeMenuDetail(self: *@This(), entry: MenuEntry) Io.Writer.Error!void {
             switch (entry) {
                 .save => if (!self.can_save) try self.writer.writeAll(MENU_UNAVAILABLE),
                 .game_info => if (!self.can_game_info) try self.writer.writeAll(MENU_UNAVAILABLE),
-                .show_region => {
-                    const region = comptime config_table.row("show_region");
-                    try self.writer.print(" ({s})", .{region.valueLabel(config_table.get(cfg, region))});
-                },
                 .solve => if (!self.can_solve) try self.writer.writeAll(MENU_UNAVAILABLE),
-                // Auto Pencil draws its own candidates, so the player's Show Pencil Marks has no pick to make.
-                .pencil_marks => if (cfg.auto_pencil) {
-                    try self.writer.writeAll(MENU_UNAVAILABLE);
-                } else {
-                    const marks = comptime config_table.row("show_marks");
-                    try self.writer.print(" ({s})", .{marks.valueLabel(config_table.get(cfg, marks))});
-                },
                 else => {},
             }
         }
 
         /// Carries out the picked entry: its command, or a sub-dialog; an unavailable entry redraws the Menu.
         fn runMenuEntry(self: *@This(), entry: MenuEntry, cfg: config.Config) facade.Error!?_command.ParseCommandResult {
-            const region = comptime config_table.row("show_region");
-            const marks = comptime config_table.row("show_marks");
             switch (entry) {
                 .save => {
                     if (!self.can_save) return try self.showMenu(cfg);
@@ -400,7 +351,6 @@ pub fn AsciiRenderer(StylerType: type) type {
                     if (!self.can_game_info) return try self.showMenu(cfg);
                     return .{ .valid = .{ .game_info = {} } };
                 },
-                .show_region => return .{ .valid = .{ .set_config = config_table.toggle(cfg, region) } },
                 .hint => return .{ .valid = .{ .hint = .{} } },
                 .about => {
                     try self.showAbout();
@@ -415,10 +365,6 @@ pub fn AsciiRenderer(StylerType: type) type {
                 .copy_puzzle => return .{ .valid = _command.Command{ .copy = {} } },
                 .paste_puzzle => return .{ .valid = _command.Command{ .paste = .{ .line = null } } },
                 .settings => return try self.showSettingsMenu(cfg),
-                .pencil_marks => {
-                    if (cfg.auto_pencil) return try self.showMenu(cfg);
-                    return .{ .valid = .{ .set_config = config_table.toggle(cfg, marks) } };
-                },
             }
         }
 
@@ -630,39 +576,6 @@ test "reportGenProgress: writes formatted line to session writer" {
     var want_buf: [96]u8 = undefined;
     const want = puzzle_gen.formatProgressEvent(event, &want_buf).?;
     try std.testing.expectEqualStrings(want, std.mem.trimEnd(u8, aw.writer.buffered(), "\n"));
-}
-
-test "render: renders empty board end-to-end" {
-    const io = std.testing.io;
-
-    var aw = Io.Writer.Allocating.init(std.testing.allocator);
-    defer aw.deinit();
-
-    var s = styler.PlainStyler{};
-    var renderer = AsciiRenderer(styler.PlainStyler).init(std.testing.allocator, &aw.writer, &s, .{ .stdin = input_source.StdinSource.initStdin(std.testing.allocator, io) });
-
-    const b = board.Board.init();
-    try renderer.render(.{ .board = b.asView() });
-
-    const contents = aw.writer.buffered();
-
-    try std.testing.expectEqualStrings(
-        "   A B C │ D E F │ G H I \n" ++
-            " ╭───────┼───────┼───────╮\n" ++
-            "1│       │       │       │\n" ++
-            "2│       │       │       │\n" ++
-            "3│       │       │       │\n" ++
-            " ├───────┼───────┼───────┤\n" ++
-            "4│       │       │       │\n" ++
-            "5│       │       │       │\n" ++
-            "6│       │       │       │\n" ++
-            " ├───────┼───────┼───────┤\n" ++
-            "7│       │       │       │\n" ++
-            "8│       │       │       │\n" ++
-            "9│       │       │       │\n" ++
-            " ╰───────┴───────┴───────╯\n",
-        contents,
-    );
 }
 
 test "render: renders with digits placed" {
@@ -1302,28 +1215,6 @@ test "showMenu: hint pick is board-wide (core picks the cell)" {
     try std.testing.expect(std.mem.indexOf(u8, written, "Hint (not yet)") == null);
 }
 
-test "showMenu: Show Region flips the field with set_config" {
-    var aw = Io.Writer.Allocating.init(std.testing.allocator);
-    defer aw.deinit();
-
-    var s = styler.PlainStyler{};
-    const responses = [_][]const u8{menuPick(.show_region, "\n")};
-    const source: input_source.ReaderSource = .{
-        .mock = input_source.MockSource.init(std.testing.allocator, &responses),
-    };
-    var renderer = AsciiRenderer(styler.PlainStyler).init(
-        std.testing.allocator,
-        &aw.writer,
-        &s,
-        source,
-    );
-
-    const result = (try renderer.showMenu(test_cfg)).?;
-    const cmd = try parse_support.expectValid(result);
-    try std.testing.expectEqualStrings("show_region", cmd.set_config.field);
-    try std.testing.expect(cmd.set_config.value.on);
-}
-
 test "showMenu: Settings lists every config table row; an on/off row flips its field" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
@@ -1449,59 +1340,7 @@ test "showMenu: a number past a choice list's last choice is refused" {
     try std.testing.expect(std.mem.indexOf(u8, written, "invalid choice") != null);
 }
 
-test "showMenu: Show Pencil Marks shows its state and toggles the setting" {
-    var aw = Io.Writer.Allocating.init(std.testing.allocator);
-    defer aw.deinit();
-
-    var s = styler.PlainStyler{};
-    const responses = [_][]const u8{menuPick(.pencil_marks, "\n")};
-    const source: input_source.ReaderSource = .{
-        .mock = input_source.MockSource.init(std.testing.allocator, &responses),
-    };
-    var renderer = AsciiRenderer(styler.PlainStyler).init(
-        std.testing.allocator,
-        &aw.writer,
-        &s,
-        source,
-    );
-
-    const result = (try renderer.showMenu(test_cfg)).?;
-    try std.testing.expectEqualStrings("show_marks", result.valid.set_config.field);
-    try std.testing.expect(!result.valid.set_config.value.on);
-    var buf: [64]u8 = undefined;
-    const marks_row = try std.fmt.bufPrint(&buf, "{d}) {s} ({s})", .{ MenuEntry.pencil_marks.number(), config_table.row("show_marks").label(), config_table.ON_LABEL });
-    try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), marks_row) != null);
-}
-
-test "showMenu: Show Pencil Marks reads unavailable and its pick is ignored while Auto Pencil is on" {
-    var aw = Io.Writer.Allocating.init(std.testing.allocator);
-    defer aw.deinit();
-
-    var s = styler.PlainStyler{};
-    // The ignored pick falls through to Quit, so the menu is not merely re-drawn.
-    const responses = [_][]const u8{ menuPick(.pencil_marks, "\n"), menuPick(.quit, "\n") };
-    const source: input_source.ReaderSource = .{
-        .mock = input_source.MockSource.init(std.testing.allocator, &responses),
-    };
-    var renderer = AsciiRenderer(styler.PlainStyler).init(
-        std.testing.allocator,
-        &aw.writer,
-        &s,
-        source,
-    );
-    var cfg = test_cfg;
-    cfg.auto_pencil = true;
-
-    const result = (try renderer.showMenu(cfg)).?;
-    try std.testing.expectEqualStrings(@tagName(try parse_support.expectValid(result)), "quit");
-    var buf: [64]u8 = undefined;
-    const marks_row = try std.fmt.bufPrint(&buf, "{d}) {s} (unavailable)", .{ MenuEntry.pencil_marks.number(), config_table.row("show_marks").label() });
-    const written = aw.writer.buffered();
-    try std.testing.expect(std.mem.indexOf(u8, written, marks_row) != null);
-    try std.testing.expect(std.mem.indexOf(u8, written, "invalid menu choice") == null);
-}
-
-test "render: with marks visible the board is the large one, three lines per row" {
+test "render: the board is the large one, three lines per row" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();
 
@@ -1515,7 +1354,7 @@ test "render: with marks visible the board is the large one, three lines per row
 
     var b = board.Board.init();
     b.toggleMark(8, 8, .nine);
-    try renderer.render(.{ .board = b.asView(), .marks_visible = true });
+    try renderer.render(.{ .board = b.asView() });
 
     const contents = aw.writer.buffered();
     try std.testing.expect(std.mem.startsWith(u8, contents, LARGE_COLUMN_HEADER ++ LARGE_TOP_BORDER));
@@ -1591,7 +1430,7 @@ test "showMenu: Game Info is greyed while the legend does not offer it, and pick
 }
 
 test "showMenu: every row reads as pinned in every state" {
-    inline for (.{ false, true }) |auto_save| inline for (.{ false, true }) |solve| inline for (.{ false, true }) |auto_pencil| {
+    inline for (.{ false, true }) |auto_save| inline for (.{ false, true }) |solve| {
         var aw = Io.Writer.Allocating.init(std.testing.allocator);
         defer aw.deinit();
         var s = styler.PlainStyler{};
@@ -1602,13 +1441,11 @@ test "showMenu: every row reads as pinned in every state" {
         renderer.can_game_info = true;
         var cfg = test_cfg;
         cfg.auto_save = auto_save;
-        cfg.auto_pencil = auto_pencil;
 
         try std.testing.expect((try renderer.showMenu(cfg)) == null);
 
         const save_text = if (auto_save) "Save (unavailable)" else "Save";
         const solve_text = if (solve) "Solve" else "Solve (unavailable)";
-        const marks_text = if (auto_pencil) "Pencil Marks (unavailable)" else "Pencil Marks (On)";
         const expected_rows = [_][]const u8{
             menuRow(.save, save_text),
             menuRow(.open, "Open"),
@@ -1623,8 +1460,6 @@ test "showMenu: every row reads as pinned in every state" {
             menuRow(.solve, solve_text),
             menuRow(.copy_puzzle, "Copy"),
             menuRow(.paste_puzzle, "Paste"),
-            menuRow(.show_region, "Show Region (Off)"),
-            menuRow(.pencil_marks, marks_text),
             menuRow(.about, "About"),
             menuRow(.help, "Help"),
         };
@@ -1716,7 +1551,7 @@ test "showHelp: a focus entry is listed first and a contents number picks it" {
     var listed: [64]u8 = undefined;
     const first = try std.fmt.bufPrint(&listed, "Help:\n  1) {s}\n Rules\n  2) The Rules\n", .{entry.title});
     try std.testing.expect(std.mem.indexOf(u8, written, first) != null);
-    try std.testing.expect(std.mem.indexOf(u8, written, "Pencil is a switch") != null);
+    try std.testing.expect(std.mem.indexOf(u8, written, "Pencil and Auto Pencil are two plain switches") != null);
 }
 
 test "showHelp: a focus that is no entry leaves the contents as they are" {

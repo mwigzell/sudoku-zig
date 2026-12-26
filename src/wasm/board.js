@@ -107,8 +107,8 @@ export function markDigits(marks) {
 /**
  * Marks to draw in a cell: exactly the ones core's snapshot carries.
  *
- * Core decides which cells show marks, from Auto Pencil, Pencil and Show Pencil Marks, so the page
- * draws what it is handed and never gates on `marks_visible` itself.
+ * Core decides which cells show marks, from Auto Pencil, so the page
+ * draws what it is handed.
  * @param {import("./types").CellSnapshot} cell
  * @returns {number}
  */

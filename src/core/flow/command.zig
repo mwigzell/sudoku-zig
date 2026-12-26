@@ -692,7 +692,7 @@ test "set_config changes the Config held beside the engine, and the engine takes
     defer logger.min_level = before_level;
     for ([_]config_table.Change{
         .{ .field = "warn_solvability", .value = .{ .on = true } },
-        .{ .field = "show_marks", .value = .{ .on = false } },
+        .{ .field = "auto_pencil", .value = .{ .on = false } },
         .{ .field = "log_level", .value = .{ .choice = "debug" } },
     }) |change| {
         var flow = CommandFlow.init(&engine, &session, &cfg, .{ .set_config = change });
@@ -701,7 +701,7 @@ test "set_config changes the Config held beside the engine, and the engine takes
     }
     try testing.expectEqual(logger.Severity.debug, logger.min_level);
     try testing.expect(engine.warn_solvability);
-    try testing.expect(!engine.show_marks);
+    try testing.expect(!engine.auto_pencil);
 }
 
 test "toggling warn_solvability on over a dead board appends the no-solution sentence" {

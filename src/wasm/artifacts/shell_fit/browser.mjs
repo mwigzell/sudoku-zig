@@ -36,7 +36,6 @@ const HOST_CONFIG = {
     auto_restore: false,
     auto_new: false,
     auto_save: false,
-    show_marks: true,
     color_blind: false,
   },
   startup_save_path: null,

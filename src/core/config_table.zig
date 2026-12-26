@@ -117,9 +117,8 @@ const app_rows = [_]Row{
     .{ .field = "auto_new", .face = Face.init("Auto New", .{}), .kind = .on_off },
     .{ .field = "auto_save", .face = Face.init("Auto Save", .{}), .kind = .on_off },
     .{ .field = "always_replace", .face = Face.init("Always Replace Default File", .{}), .kind = .on_off },
-    .{ .field = "auto_pencil", .face = Face.init("Auto Pencil", .{}), .kind = .on_off },
+    .{ .field = "auto_pencil", .face = Face.init("Auto Pencil", .{ .icon = icons.auto_pencil, .help = "pencil" }), .kind = .on_off },
     .{ .field = "show_region", .face = Face.init("Show Region", .{ .icon = icons.region, .help = "menu_view" }), .kind = .on_off },
-    .{ .field = "show_marks", .face = Face.init("Pencil Marks", .{}), .kind = .on_off },
     .{ .field = "color_blind", .face = Face.init("Color-blind palette", .{}), .kind = .on_off },
 };
 
@@ -283,8 +282,8 @@ test "get reads every row's value back, and the labels show it" {
     cfg.theme = .dark;
     for (rows) |r| _ = get(cfg, r);
     try testing.expectEqualStrings("Dark", row("theme").valueLabel(get(cfg, row("theme"))));
-    try testing.expectEqualStrings(ON_LABEL, row("show_marks").valueLabel(get(cfg, row("show_marks"))));
-    try testing.expect(toggle(cfg, row("show_marks")).value.on == false);
+    try testing.expectEqualStrings(ON_LABEL, row("auto_pencil").valueLabel(get(cfg, row("auto_pencil"))));
+    try testing.expect(toggle(cfg, row("auto_pencil")).value.on == false);
 }
 
 test "the handedness row offers both values and refuses others" {

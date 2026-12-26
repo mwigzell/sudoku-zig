@@ -36,8 +36,6 @@ function makeFakeControls() {
     viewSystem: makeBtn(),
     viewLight: makeBtn(),
     viewDark: makeBtn(),
-    viewRegion: makeBtn(),
-    viewMarks: makeBtn(),
     about: makeBtn(),
     gameInfo: makeBtn(),
     currentFile: makeBtn(),
@@ -47,10 +45,10 @@ function makeFakeControls() {
 // ── Game Info and the file label (the same command) follow legend.game_info ──
 {
   const controls = makeControls();
-  menuBar.syncMenuBar({ game_info: false }, controls, { auto_save: false });
+  menuBar.syncMenuBar({ game_info: false }, controls);
   assert.equal(controls.gameInfo.disabled, true);
   assert.equal(controls.currentFile.disabled, true);
-  menuBar.syncMenuBar({ game_info: true }, controls, { auto_save: false });
+  menuBar.syncMenuBar({ game_info: true }, controls);
   assert.equal(controls.gameInfo.disabled, false);
   assert.equal(controls.currentFile.disabled, false);
 }
@@ -68,7 +66,6 @@ function makeFakeControls() {
       redo: false,
     },
     controls,
-    { auto_save: false },
   );
   assert.equal(controls.new.disabled, false);
   assert.equal(controls.open.disabled, true);
@@ -118,17 +115,6 @@ function makeFakeControls() {
   assert.equal(controls.viewSystem.textContent, choiceLabel("theme", "system"));
   assert.equal(controls.viewLight.textContent, choiceLabel("theme", "light"));
   assert.equal(controls.viewDark.textContent, choiceLabel("theme", "dark"));
-  assert.equal(controls.viewRegion.textContent, rowLabel("show_region"));
-  assert.equal(controls.viewMarks.textContent, rowLabel("show_marks"));
-}
-
-
-{
-  const controls = makeControls();
-  menuBar.syncMenuBar({}, controls, { auto_pencil: false });
-  assert.equal(controls.viewMarks.disabled, false, "Show Pencil Marks is free with Auto Pencil off");
-  menuBar.syncMenuBar({}, controls, { auto_pencil: true });
-  assert.equal(controls.viewMarks.disabled, true, "Auto Pencil draws its own candidates, so the item is unavailable");
 }
 
 {
@@ -145,7 +131,6 @@ function makeFakeControls() {
   const controls = makeControls();
   controls.viewLight.disabled = true;
   controls.viewDark.disabled = true;
-  controls.viewRegion.disabled = true;
   controls.about.disabled = true;
   menuBar.syncMenuBar({ new: false, open: false, save: false, save_as: false, undo: false, redo: false }, controls);
   assert.equal(controls.viewLight.disabled, false);

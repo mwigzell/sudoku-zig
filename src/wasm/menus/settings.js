@@ -14,8 +14,7 @@ const SET_CONFIG = "set_config";
 /** Config field names (core's config table) for the controls placed outside the Settings dialog. */
 export const THEME_FIELD = "theme";
 export const DIFFICULTY_FIELD = "difficulty";
-export const SHOW_REGION_FIELD = "show_region";
-export const SHOW_MARKS_FIELD = "show_marks";
+export const AUTO_PENCIL_FIELD = "auto_pencil";
 export const AUTO_SAVE_FIELD = "auto_save";
 
 /**

@@ -74,21 +74,21 @@ test "core_e2e: given_empty_cell_when_filled_then_digit_lands" {
     }
 }
 
-test "core_e2e: given_auto_pencil_on_when_pencil_toggled_then_candidates_draw_and_back" {
-    // Arrange: fresh engine through the real AsciiRenderer, raw text in.
+test "core_e2e: given_auto_pencil_on_when_pencil_digit_typed_then_candidate_is_struck_and_added_back" {
+    // Arrange: Auto Pencil on, so every empty cell draws its candidates with no switch pressed.
     const cfg: config.Config = .{
         .difficulty = .hard,
         .renderers = .{ .preferred = .ansi, .fallback = .ansi },
         .log_level = .info,
-        .auto_pencil = false,
+        .auto_pencil = true,
     };
+    // The terminal starts on an empty board, so A1 draws all nine candidates.
+    const all_digits: board.MarkSet = (1 << board.DIMENSION_SIZE) - 1;
+    const one: board.MarkSet = 1;
+    const fill_cmd = "fill A1 1";
 
-    // menu -> 14 (Settings) -> the Auto Pencil row turns the setting on;
-    // P toggles the Pencil switch, so candidates draw, then digits only; quit ends the loop.
-    const responses = [_][]const u8{
-        "menu", menuPick(.settings, ""), settingsPick("auto_pencil", ""),
-        "P",    "P",                     "quit",
-    };
+    // Pencil on, the digit once (strike), the digit again (add back), then quit.
+    const responses = [_][]const u8{ "P", fill_cmd, fill_cmd, "quit" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -96,36 +96,18 @@ test "core_e2e: given_auto_pencil_on_when_pencil_toggled_then_candidates_draw_an
     const transport = file_transport.NativeTransport.make(std.testing.io);
     var sudoku = try Sudoku.init(cfg, facade, transport, host.writer(), null);
     defer sudoku.deinit();
-
     try sudoku.showGame();
 
-    // One turn() consumes the whole Menu -> Settings -> Auto Pencil chain,
-    // since the menu and settings sheets read their picks inside getCommandInput.
-    try std.testing.expect(!try sudoku.turn()); // menu -> 14 -> 9
-    try std.testing.expect(sudoku.cfg.auto_pencil);
-
-    // First P: the Pencil switch comes on, so every empty cell draws its candidates.
+    // Act and assert: marks draw before Pencil is pressed; the first digit strikes, the second adds back.
+    const before = frame_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none).drawnMarks();
+    try std.testing.expectEqual(all_digits, before[0]);
     try std.testing.expect(!try sudoku.turn()); // P
-    try std.testing.expect(sudoku.engine.isPencil());
-    {
-        const frame = frame_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none);
-        const drawn = frame.drawnMarks();
-        var any_marks = false;
-        for (drawn) |m| {
-            if (m != 0) any_marks = true;
-        }
-        try std.testing.expect(any_marks);
-    }
-
-    // Second P: the switch goes off, so no cell draws marks.
-    try std.testing.expect(!try sudoku.turn()); // P
-    try std.testing.expect(!sudoku.engine.isPencil());
-    {
-        const frame = frame_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none);
-        for (frame.drawnMarks()) |m| try std.testing.expectEqual(@as(board.MarkSet, 0), m);
-    }
-
-    // Quit ends the loop.
+    try std.testing.expect(!try sudoku.turn()); // strike
+    const struck = frame_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none).drawnMarks();
+    try std.testing.expectEqual(all_digits & ~one, struck[0]);
+    try std.testing.expect(!try sudoku.turn()); // add back
+    const added = frame_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none).drawnMarks();
+    try std.testing.expectEqual(all_digits, added[0]);
     try std.testing.expect(try sudoku.turn());
 }
 
@@ -743,7 +725,6 @@ test "core_e2e: given_show_region_off_when_filled_then_no_shading" {
         .difficulty = .hard,
         .renderers = .{ .preferred = .ansi, .fallback = .ansi },
         .log_level = .info,
-        .show_marks = false, // the small board's bottom border marks where each board ends
     };
     const gpa = std.heap.page_allocator;
     var probe = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.hard(), cfg);
@@ -775,7 +756,7 @@ test "core_e2e: given_show_region_off_when_filled_then_no_shading" {
     const col_letters = "ABCDEFGHI";
     const fill_cmd = try std.fmt.allocPrint(gpa, "fill {c}{d} 7", .{ col_letters[pick.c], pick.r + 1 });
     defer gpa.free(fill_cmd);
-    const responses = [_][]const u8{ fill_cmd, "m", menuPick(.show_region, ""), "quit" };
+    const responses = [_][]const u8{ fill_cmd, "menu", menuPick(.settings, ""), settingsPick("show_region", ""), "quit" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -788,7 +769,8 @@ test "core_e2e: given_show_region_off_when_filled_then_no_shading" {
     while (true) if (try sudoku.turn()) break;
 
     const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
-    const board_marker = "╰───────┴───────┴───────╯";
+    // The large board's bottom-right corner ends the first drawn board.
+    const board_marker = "╯";
     const first_board_end = std.mem.indexOf(u8, contents, board_marker) orelse return error.TestFailed;
     const after_fill = contents[0 .. first_board_end + board_marker.len];
     try std.testing.expect(std.mem.indexOf(u8, after_fill, region_on) == null);

@@ -99,19 +99,14 @@ pub const GameEngine = struct {
     /// Not saved: a new session starts with none.
     help_subject: ?[]const u8 = null,
     pending_status: event.EventMsg = .{},
-    /// The player's Show Pencil Marks, given by whoever holds Config (`useConfig`).
-    show_marks: bool = false,
     /// After a player move or an open/load, probe solvability and warn when the board has no completion.
     warn_solvability: bool = false,
-    /// The Pencil switch: draws the pencil marks, and in the manual game makes a digit toggle one
-    /// instead of filling. Saved with the game and restored on Restore/Open; New, Import and Paste
-    /// clear it. Not the Auto Pencil setting. Lives in `state` (see `state_mod.State`).
-    /// The Auto Pencil setting, given by whoever holds Config (`useConfig`). On, the marks are the
-    /// board's candidates and Pencil only shows them, so a digit always fills; off, the manual game
-    /// where Pencil makes a digit toggle the player's own mark.
+    /// The Pencil switch makes a digit edit a mark instead of filling; it lives in `state` (see
+    /// `state_mod.State`), saved with the game and cleared by New, Import and Paste.
+    /// The Auto Pencil setting, given by whoever holds Config (`useConfig`): which marks a Pencil
+    /// digit edits and the board draws. On, the candidates with the player's strikes and additions;
+    /// off, the player's own marks.
     auto_pencil: bool = false,
-    /// The last command set or removed a mark (a mark, or its Undo or Redo).
-    marks_changed: bool = false,
     /// Whether the command just run changed the game. `unchanged()` is the only ok result that
     /// leaves this false; autosave reads it so a command that could not act writes nothing.
     last_exec_changed: bool = true,
@@ -122,11 +117,9 @@ pub const GameEngine = struct {
     /// or their Undo or Redo). Deselect and starting a fresh board (New, Import, Paste) drop it;
     /// Hint, Solve and refused moves leave it. Saved with the game, restored on Restore/Open.
     /// Lives in `state` (see `state_mod.State`).
-    /// Take the Config fields the engine plays by: solvability warnings, Show Pencil Marks and
-    /// Auto Pencil. The engine keeps no Config; whoever holds it calls this again after a change.
+    /// Take the Config fields the engine plays by: solvability warnings and Auto Pencil. The engine keeps no Config; whoever holds it calls this again after a change.
     pub fn useConfig(self: *@This(), cfg: config.Config) void {
         self.warn_solvability = cfg.warn_solvability;
-        self.show_marks = cfg.show_marks;
         self.auto_pencil = cfg.auto_pencil;
     }
 
@@ -187,12 +180,6 @@ pub const GameEngine = struct {
             if (c.value == .zero) return true;
         }
         return false;
-    }
-
-    /// Whether front ends draw pencil marks: the setting is on, Pencil is on,
-    /// or the last command changed a mark, so a player always sees the mark they made.
-    pub fn marksVisible(self: *const @This()) bool {
-        return self.show_marks or self.isPencil() or self.marks_changed;
     }
 
     /// The selected cell, or null when nothing is selected. The single copy lives in `state`;
@@ -406,7 +393,6 @@ pub const GameEngine = struct {
     /// The game shown again as it is, after a command that changed nothing on the board.
     pub fn unchanged(self: *@This()) Event {
         self.beginPendingStatus();
-        self.marks_changed = false;
         self.last_exec_changed = false;
         return self.finishOkEvent(self.state.board.asView(), false, null);
     }
@@ -506,7 +492,6 @@ pub const GameEngine = struct {
     /// Session commands (save/open/new/save_as) are handled in native/shell/shell.zig.
     pub fn exec(self: *@This(), cmd: command.Command) Event {
         self.beginPendingStatus();
-        self.marks_changed = false;
         self.last_exec_changed = true;
         // The board just became solved on this command: the flow shows the You-win dialog once,
         // not on every edit of an already-solved board. Captured before dispatch so the transition
@@ -550,10 +535,11 @@ pub const GameEngine = struct {
         // Snapshot old value before mutation (only recorded on success)
         const old_value = self.state.board.asView().get(row, col);
         const old_marks = self.state.board.marksAt(row, col);
+        const old_auto = self.state.board.autoEditsAt(row, col);
         self.state.board.setCell(row, col, digit) catch |err| {
             return self.eventFromSetCellError(row, col, err);
         };
-        const cleared_peers = fill_command.clearMarks(&self.state.board, row, col, digit);
+        const cleared = fill_command.clearMarks(&self.state.board, row, col, digit);
         appendCellEditMsg(self, row, col, digit);
         // Persist the successful mutation in history
         // First discard stale future entries from any earlier undo branch
@@ -564,7 +550,9 @@ pub const GameEngine = struct {
             .old_value = old_value,
             .new_value = digit,
             .old_marks = old_marks,
-            .cleared_peers = cleared_peers,
+            .cleared_peers = cleared.marks,
+            .old_auto = old_auto,
+            .cleared_added_peers = cleared.added,
         }) catch |err| {
             log.err("history push failed: {s}", .{@errorName(err)});
             return self.errorEvent(MOVE_NOT_RECORDED_MSG);
@@ -581,15 +569,17 @@ pub const GameEngine = struct {
             const value = cell.rawToCellValue(digit);
             if (self.state.board.getCellValue(row, col) == value) continue;
             self.state.board.setCell(row, col, value) catch |err| return self.eventFromSetCellError(row, col, err);
-            _ = fill_command.clearMarks(&self.state.board, row, col, value);
+            // Manual marks only: the solved board is full, so no auto mark is drawn, and Undo
+            // finds the auto edits untouched.
+            _ = fill_command.clearManualMarks(&self.state.board, row, col, value);
         }
         return null;
     }
 
-    /// A digit fills the cell, or toggles a mark when Pencil is on. Pencil toggles a mark in the
-    /// manual game only; Auto Pencil keeps a digit a fill.
+    /// A digit fills the cell, or toggles a mark when Pencil is on: a manual mark, or with Auto
+    /// Pencil a strike or an addition.
     fn fillOrMark(self: *@This(), f: command.FillData) Event {
-        if (self.isPencil() and !self.auto_pencil and f.digit != .zero) {
+        if (self.isPencil() and f.digit != .zero) {
             return pencil_command.execute(self, f);
         }
         return fill_command.execute(self, f);
@@ -1812,7 +1802,7 @@ test "getLegend: Save and Open always available" {
     try std.testing.expect(!engine.getLegend(true).save);
 }
 
-test "useConfig gives the engine the solvability warnings, Show Pencil Marks and Auto Pencil" {
+test "useConfig gives the engine the solvability warnings and Auto Pencil" {
     var engine = try GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
     defer engine.deinit();
     try std.testing.expect(!engine.warn_solvability);
@@ -1820,15 +1810,13 @@ test "useConfig gives the engine the solvability warnings, Show Pencil Marks and
 
     var cfg = config.Config.default();
     cfg.warn_solvability = true;
-    cfg.show_marks = !cfg.show_marks;
     cfg.auto_pencil = false;
     engine.useConfig(cfg);
     try std.testing.expect(engine.warn_solvability);
-    try std.testing.expectEqual(cfg.show_marks, engine.show_marks);
     try std.testing.expectEqual(cfg.auto_pencil, engine.auto_pencil);
 }
 
-test "Auto Pencil on: a digit fills even in Pencil, and toggles no mark" {
+test "Auto Pencil on: a digit in Pencil flips its auto mark, one Undo step, and places nothing" {
     var cfg = config.Config.default();
     cfg.auto_pencil = true;
     var engine = try GameEngine.init(puzzle_gen.PuzzleGen.default(), cfg);
@@ -1836,14 +1824,37 @@ test "Auto Pencil on: a digit fills even in Pencil, and toggles no mark" {
     _ = engine.exec(.{ .toggle_pencil_mode = {} });
     try std.testing.expect(engine.isPencil());
 
+    const four: board.MarkSet = @as(board.MarkSet, 1) << @intCast(board.markPlane(.four));
+    const before = engine.state.board.autoMarksAt(0, 2);
+
     const ev = engine.exec(.{ .fill = .{ .row = 0, .col = 2, .digit = .four } });
     try std.testing.expect(ev == .ok);
-    try std.testing.expectEqual(cell.CellValue.four, ev.ok.board_view.get(0, 2));
-    // The cell holds a digit, and no mark was recorded for it.
+    try std.testing.expectEqual(cell.CellValue.zero, ev.ok.board_view.get(0, 2));
+    try std.testing.expectEqual(before ^ four, engine.state.board.autoMarksAt(0, 2));
+    // The manual marks are untouched; the flip is one history step, so Undo takes it back.
     try std.testing.expectEqual(@as(board.MarkSet, 0), ev.ok.board_view.marks(0, 2));
-    // A fill is one history step of its own kind, so Undo takes the digit back off.
+    try std.testing.expectEqual(@as(usize, 1), engine.state.history.count());
     _ = engine.exec(.{ .undo = {} });
-    try std.testing.expectEqual(cell.CellValue.zero, engine.state.board.getCellValue(0, 2));
+    try std.testing.expectEqual(before, engine.state.board.autoMarksAt(0, 2));
+}
+
+test "Auto Pencil on: placing a digit drops its added marks from peers, and Undo brings them back" {
+    var cfg = config.Config.default();
+    cfg.auto_pencil = true;
+    var engine = try GameEngine.init(puzzle_gen.PuzzleGen.default(), cfg);
+    defer engine.deinit();
+    // C1 (0,2) and D1 (0,3) are empty. Row 0 holds a 7 given, so 7 is no candidate at D1: add it.
+    _ = engine.exec(.{ .toggle_pencil_mode = {} });
+    _ = engine.exec(.{ .fill = .{ .row = 0, .col = 3, .digit = .seven } });
+    const seven: board.MarkSet = @as(board.MarkSet, 1) << @intCast(board.markPlane(.seven));
+    const added = engine.state.board.autoEditsAt(0, 3);
+    try std.testing.expectEqual(seven, added.added);
+
+    _ = engine.exec(.{ .toggle_pencil_mode = {} });
+    _ = engine.exec(.{ .fill = .{ .row = 0, .col = 2, .digit = .seven } });
+    try std.testing.expectEqual(@as(board.MarkSet, 0), engine.state.board.autoEditsAt(0, 3).added);
+    _ = engine.exec(.{ .undo = {} });
+    try std.testing.expectEqual(added, engine.state.board.autoEditsAt(0, 3));
 }
 
 test "Auto Pencil off: a digit in Pencil toggles the mark, as the manual game always has" {

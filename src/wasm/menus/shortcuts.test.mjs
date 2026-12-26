@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import * as shortcuts from "./shortcuts.js";
 import * as playPad from "../play_pad.js";
-import * as marks from "./marks.js";
+import * as pencilMod from "./pencil.js";
 import * as webSteps from "../flows/web_steps.js";
 import { asFake, loadGame, promptDialogStub, settleFlow, startNewGame } from "../test_support.mjs";
 
@@ -28,7 +28,6 @@ const PENCIL = '#play-pad [data-pad-command="pencil"]';
 
   assert.equal(shortcuts.shortcutLabel(byTarget("#file-save-as"), pc), "Ctrl+Shift+S");
   assert.equal(shortcuts.shortcutLabel(byTarget("#file-open"), mac), "Cmd+O");
-  assert.equal(shortcuts.shortcutLabel(byTarget("#view-marks"), pc), "M");
   assert.equal(shortcuts.isMacPlatform({ platform: "MacIntel" }), true);
   assert.equal(shortcuts.isMacPlatform({ userAgentData: { platform: "macOS" } }), true, "Chromium names it macOS");
   assert.equal(shortcuts.isMacPlatform({ userAgentData: { platform: "Android" }, platform: "Linux armv8l" }), false);
@@ -85,15 +84,13 @@ function makeRoot(controls) {
 // ── wiring: labels on menu items, keys press their control unless typing, a dialog or disabled ──
 {
   const save = makeControl("menuitem");
-  const marksItem = makeControl("menuitemcheckbox");
   const pencil = makeControl();
-  const root = makeRoot({ "#file-save": save, "#view-marks": marksItem, [PENCIL]: pencil });
+  const root = makeRoot({ "#file-save": save, [PENCIL]: pencil });
   shortcuts.wireShortcuts(/** @type {any} */ (root), { platform: "Win32" });
 
   assert.equal(save.children[0].textContent, "Ctrl+S", "a menu item shows its shortcut");
   assert.equal(save.children[0].className, shortcuts.SHORTCUT_LABEL_CLASS);
   assert.equal(save.attrs["aria-keyshortcuts"], "Control+S");
-  assert.equal(marksItem.children[0].textContent, "M");
   assert.equal(pencil.children.length, 0, "a pad button gets no label");
   assert.equal(pencil.attrs["aria-keyshortcuts"], "P");
 
@@ -123,8 +120,8 @@ function makeRoot(controls) {
   const boardEl = { children: [], replaceChildren() {} };
   const createElement = () => ({ dataset: {}, setAttribute() {}, appendChild() {}, classList: { add() {}, remove() {}, contains: () => false } });
   const pencil = makeControl();
-  const marksMenu = marks.wireMarks({}, game, asFake(session), asFake(boardEl), { steps, createElement: asFake(createElement) });
-  playPad.wirePlayPad(asFake({ pencil }), { runEdit() {}, toggleRegion() {}, togglePencilMode: marksMenu.togglePencilMode });
+  const switches = pencilMod.wirePencilSwitches(game, asFake(session), asFake(boardEl), { steps, createElement: asFake(createElement) });
+  playPad.wirePlayPad(asFake({ pencil }), { runEdit() {}, togglePencilMode: switches.togglePencilMode, toggleAutoPencil() {} });
   const root = makeRoot({ [PENCIL]: pencil });
   shortcuts.wireShortcuts(/** @type {any} */ (root), { platform: "Linux x86_64" });
 

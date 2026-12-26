@@ -5,8 +5,7 @@ import assert from "node:assert/strict";
 import * as webSteps from "../flows/web_steps.js";
 import * as stepRunner from "../flows/step_runner.js";
 import * as themeMod from "./theme.js";
-import * as region from "./region.js";
-import * as marks from "./marks.js";
+import * as pencil from "./pencil.js";
 import * as settings from "./settings.js";
 import { asFake, configTable, fakeSettingsDialog, loadGame, settleFlow, coreText } from "../test_support.mjs";
 
@@ -22,7 +21,6 @@ const DEFAULT_CONFIG = {
   auto_save: false,
   always_replace: true,
   auto_pencil: true,
-  show_marks: true,
   color_blind: false,
 };
 
@@ -78,32 +76,17 @@ const themeRoot = {
   assert.deepEqual(errors, []);
 }
 
-// View → Region posts show_region.
+// The pad's Auto Pencil switch posts auto_pencil.
 {
   const { game, session } = await gameAndSession();
   const { posts, steps } = recordingSteps(game, session);
-  const controls = { viewRegion: clickable() };
   const fakeEl = () => ({ classList: { add() {} }, dataset: {}, setAttribute() {}, appendChild() {} });
   const boardEl = { classList: { contains: () => true }, children: [], replaceChildren() {} };
-  region.wireRegionMenu(asFake(controls), game, asFake(session), asFake(boardEl), { steps, createElement: asFake(fakeEl) });
-  controls.viewRegion.click();
+  const switches = pencil.wirePencilSwitches(game, asFake(session), asFake(boardEl), { steps, createElement: asFake(fakeEl) });
+  switches.toggleAutoPencil();
   await settleFlow();
   assert.equal(posts.length, 1);
-  assert.deepEqual(posts[0].body, { ...DEFAULT_CONFIG, show_region: true });
-}
-
-// View → Show Pencil Marks posts show_marks.
-{
-  const { game, session } = await gameAndSession();
-  const { posts, steps } = recordingSteps(game, session);
-  const controls = { viewMarks: clickable() };
-  const fakeEl = () => ({ classList: { add() {} }, dataset: {}, setAttribute() {}, appendChild() {} });
-  const boardEl = { classList: { contains: () => true }, children: [], replaceChildren() {} };
-  marks.wireMarks(asFake(controls), game, asFake(session), asFake(boardEl), { steps, createElement: asFake(fakeEl) });
-  controls.viewMarks.click();
-  await settleFlow();
-  assert.equal(posts.length, 1);
-  assert.deepEqual(posts[0].body, { ...DEFAULT_CONFIG, show_marks: false });
+  assert.deepEqual(posts[0].body, { ...DEFAULT_CONFIG, auto_pencil: !DEFAULT_CONFIG.auto_pencil });
 }
 
 // File → Settings: each control posts the full Config with its change.

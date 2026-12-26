@@ -336,7 +336,6 @@ fn nonDefaultConfig() config.Config {
         .auto_save = true,
         .always_replace = false,
         .auto_pencil = true,
-        .show_marks = false,
         .color_blind = true,
         .test_probe = true,
     };
@@ -414,7 +413,7 @@ test "the config object writes bools as bools and choices by name" {
     var w = std.Io.Writer.fixed(&buf);
     try writeConfigJson(&w, nonDefaultConfig());
     try std.testing.expectEqualStrings(
-        "{\"difficulty\":\"hard\",\"log_level\":\"warn\",\"theme\":\"light\",\"handedness\":\"right\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":false,\"auto_pencil\":true,\"show_marks\":false,\"color_blind\":true,\"test_probe\":true}",
+        "{\"difficulty\":\"hard\",\"log_level\":\"warn\",\"theme\":\"light\",\"handedness\":\"right\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":false,\"auto_pencil\":true,\"color_blind\":true,\"test_probe\":true}",
         w.buffered(),
     );
 }
@@ -438,7 +437,6 @@ test "a missing field keeps its default" {
     ;
     const cfg = try loadBytes(std.testing.allocator, older);
     const defaults = config.Config.default();
-    try std.testing.expectEqual(defaults.show_marks, cfg.show_marks);
     try std.testing.expectEqual(defaults.auto_save, cfg.auto_save);
     try std.testing.expectEqual(defaults.auto_pencil, cfg.auto_pencil);
     try std.testing.expect(cfg.always_replace);
@@ -456,7 +454,6 @@ const BOOL_DEFAULTS = [_]BoolDefault{
     .{ .name = "auto_save", .default = true },
     .{ .name = "always_replace", .default = true },
     .{ .name = "auto_pencil", .default = true },
-    .{ .name = "show_marks", .default = true },
     .{ .name = "color_blind", .default = false },
 };
 
@@ -472,7 +469,6 @@ test "a config file with no members gets every field's default" {
     try std.testing.expect(cfg.auto_save);
     try std.testing.expect(cfg.always_replace);
     try std.testing.expect(cfg.auto_pencil);
-    try std.testing.expect(cfg.show_marks);
     try std.testing.expect(!cfg.color_blind);
 }
 

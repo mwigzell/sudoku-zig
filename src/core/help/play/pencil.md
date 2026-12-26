@@ -1,6 +1,7 @@
-Pencil is a switch: the pad's Pencil button, or typing `pencil` (or `p`). What it does depends on the Auto Pencil setting.
+Pencil and Auto Pencil are two plain switches. Pencil is the pad's Pencil button, or typing `pencil` (or `p`). Auto Pencil is the pad's Auto Pencil button or a setting.
 
-- **Auto Pencil on** (the default): Pencil shows or hides the candidates, the digits each empty cell could still hold. Digits always fill the cell.
-- **Auto Pencil off:** the marks are your own. With Pencil on, a digit toggles a mark in the cell instead of filling it, and your marks show.
+- **Pencil on:** a digit toggles a mark in the cell instead of filling it.
+- **Auto Pencil on:** every empty cell shows its candidates, the digits it could still hold. With Pencil on, a digit strikes a candidate or adds one back.
+- **Auto Pencil off:** every empty cell shows your own marks.
 
-View → Pencil Marks goes with it. With Auto Pencil off and Pencil off, it shows or hides your pencil marks. Hiding never removes them. With Auto Pencil on it does nothing, and is greyed, because the candidates are drawn for you.
+Marks always show. Placing a digit clears the marks it rules out in its row, column and box.

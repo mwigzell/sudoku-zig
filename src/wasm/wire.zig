@@ -23,12 +23,11 @@ pub const CellSnapshot = struct {
     hilight: bool,
 };
 
-/// Serializable display twin of core's `Frame`: every cell of its board, how marks are drawn,
-/// and the selected cell with its shaded region. The status line travels beside it.
+/// Serializable display twin of core's `Frame`: every cell of its board with its drawn marks,
+/// the Pencil switch, and the selected cell with its shaded region. The status line travels beside it.
 pub const GameSnapshot = struct {
     cells: [board.CELL_COUNT]CellSnapshot,
     is_pencil: bool,
-    marks_visible: bool,
     selected: ?event.CellCoord,
     region: ?board.CellMask,
 
@@ -37,7 +36,6 @@ pub const GameSnapshot = struct {
         var snap: GameSnapshot = .{
             .cells = undefined,
             .is_pencil = frame.is_pencil,
-            .marks_visible = frame.marks_visible,
             .selected = frame.selected,
             .region = frame.region,
         };
@@ -91,7 +89,6 @@ pub const GameSnapshot = struct {
 const JsonSnapshot = struct {
     cells: [board.CELL_COUNT]CellSnapshot,
     is_pencil: bool,
-    marks_visible: bool,
     selected: ?event.CellCoord,
     region: ?[]const u8,
 };
@@ -114,10 +111,7 @@ pub fn writeGameSnapshotJson(w: *std.Io.Writer, snap: GameSnapshot) !void {
         if (i > 0) try std.Io.Writer.writeAll(w, ",");
         try writeCellJson(w, cell, snap.factsAt(i));
     }
-    try std.Io.Writer.print(w, "],\"is_pencil\":{any},\"marks_visible\":{any},\"selected\":", .{
-        snap.is_pencil,
-        snap.marks_visible,
-    });
+    try std.Io.Writer.print(w, "],\"is_pencil\":{any},\"selected\":", .{snap.is_pencil});
     if (snap.selected) |sel| {
         try std.Io.Writer.print(w, "{{\"row\":{d},\"col\":{d}}}", .{ sel.row, sel.col });
     } else try std.Io.Writer.writeAll(w, "null");
@@ -162,7 +156,6 @@ pub fn deserializeSnapshot(allocator: std.mem.Allocator, json_text: []const u8) 
     return .{
         .cells = parsed.value.cells,
         .is_pencil = parsed.value.is_pencil,
-        .marks_visible = parsed.value.marks_visible,
         .selected = parsed.value.selected,
         .region = region,
     };

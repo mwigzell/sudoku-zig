@@ -163,8 +163,6 @@ export type GameState = {
   cells: Array<CellSnapshot>;
   /** The Pencil switch, read by the pad's Pencil button: core's `is_pencil`, not the Auto Pencil setting. */
   is_pencil: boolean;
-  /** The board's size: draw the cells whole, with marks (`GameEngine.marksVisible`). Which marks a cell shows is `cells[].marks`. */
-  marks_visible: boolean;
   /** Core's selected cell, or null. */
   selected: { row: number; col: number } | null;
   /** Cell indices (`row * 9 + col`) Show Region shades around the selected cell; null when none are shaded. */

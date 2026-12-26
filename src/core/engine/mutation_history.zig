@@ -11,6 +11,8 @@ pub const CellMutation = struct {
     new_value: cell.CellValue,
     old_marks: board.MarkSet = 0, // the cell's own marks before the edit
     cleared_peers: board.CellMask = 0, // cells that lost their mark for new_value
+    old_auto: board.CellAutoEdits = .{}, // the cell's own Auto Pencil edits before the edit
+    cleared_added_peers: board.CellMask = 0, // cells that lost their added mark for new_value
 };
 
 /// Board before a solve. Redo re-runs the solver from this snapshot.
@@ -26,6 +28,7 @@ pub const MarkToggle = struct {
     col: u4,
     digit: cell.CellValue,
     old_value: cell.CellValue,
+    auto: bool = false, // an Auto Pencil edit (strike or add), not a manual mark
 };
 
 /// A history step: one cell edit, one solve, or one mark toggle.

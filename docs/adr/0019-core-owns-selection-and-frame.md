@@ -18,7 +18,7 @@ The terminal's `Facade.render(view, status, selection, marks_visible)` took one 
 - **What clears it:** a Navigate to the selected cell (tapping it again, `N e5`) and starting a fresh board (New, Import, Paste).
 - **`navigate` is the only selection command.** It keeps the status line and changes no settings. The saved game holds the selected cell, so with Auto Save on each one is written at once, like any other change to the game; `toggle_pencil_mode` is written the same way, for the pencil flag. Nothing is left for a closing app to flush.
 - **Hint carries its own target;** core never takes it from the selection. The terminal's bare `hint` and Menu → Hint are board-wide, `hint E5` is about E5. Web and Android send the selected cell, read from core's frame.
-- **The frame** (`src/core/frame.zig`) is one draw's state, from one builder, `frame.build(engine, status)`: the board, the status line, the selected cell, its region (`conflict.unitsMask` while Show Region is on), `marks_visible` and `is_pencil`.
+- **The frame** (`src/core/frame.zig`) is one draw's state, from one builder, `frame.build(engine, status)`: the board, the status line, the selected cell, its region (`conflict.unitsMask` while Show Region is on) and `is_pencil`.
   - **Terminal:** `Facade.render(frame)` takes it as its only drawing argument.
   - **Web and Android:** the wasm snapshot is serialized from it (`GameSnapshot.fromFrame`), with `selected` and `region` (cell indices).
 

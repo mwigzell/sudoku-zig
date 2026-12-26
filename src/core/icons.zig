@@ -36,6 +36,13 @@ pub const pencil = Icon{
     .shapes = "<path d=\"M4 20l1-5L16.5 3.5a2.1 2.1 0 0 1 3 3L8 18z\"/><path d=\"M14.5 5.5l3 3\"/>",
 };
 
+/// Auto Pencil: the pencil with a spark beside its tip, for marks that fill themselves.
+pub const auto_pencil = Icon{
+    .id = "auto_pencil",
+    .shapes = "<path d=\"M4 20l1-5L16.5 3.5a2.1 2.1 0 0 1 3 3L8 18z\"/><path d=\"M14.5 5.5l3 3\"/>" ++
+        "<path d=\"M5 2v4M3 4h4\"/>",
+};
+
 /// Hint: a light bulb.
 pub const bulb = Icon{
     .id = "bulb",
@@ -52,7 +59,7 @@ pub const region = Icon{
 };
 
 test "every icon has an id and drawable shapes" {
-    inline for (.{ eraser, undo, redo, pencil, bulb, region }) |icon| {
+    inline for (.{ eraser, undo, redo, pencil, auto_pencil, bulb, region }) |icon| {
         try std.testing.expect(icon.id.len > 0);
         try std.testing.expect(std.mem.startsWith(u8, icon.shapes, "<"));
     }

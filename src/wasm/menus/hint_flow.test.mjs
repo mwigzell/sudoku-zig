@@ -108,6 +108,7 @@ function makeFakeRenderElement() {
       textContent: "",
       dataset: {},
       attrs: {},
+      appendChild() {},
       setAttribute(name, value) {
         el.attrs[name] = value;
       },

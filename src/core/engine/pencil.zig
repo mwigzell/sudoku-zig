@@ -21,6 +21,7 @@ pub fn execute(engine: *game_engine.GameEngine, data: command.FillData) game_eng
         .col = data.col,
         .digit = data.digit,
         .old_value = engine.state.board.getCellValue(data.row, data.col),
+        .auto = engine.auto_pencil,
     };
     engine.state.history.truncateFuture();
     engine.state.history.pushMark(toggle) catch |err| {
@@ -44,13 +45,12 @@ pub fn applyForward(
     engine: *game_engine.GameEngine,
     toggle: mutation_history.MarkToggle,
 ) game_engine.Event {
-    engine.marks_changed = true;
     if (toggle.old_value != .zero) {
         engine.state.board.setCell(toggle.row, toggle.col, .zero) catch |err| {
             return engine.eventFromSetCellError(toggle.row, toggle.col, err);
         };
     }
-    engine.state.board.toggleMark(toggle.row, toggle.col, toggle.digit);
+    flipMark(engine, toggle);
     if (toggle.old_value == .zero) return finishMarkOnly(engine, toggle);
     // A mark that replaced a digit says what became of that digit as well.
     var label_buf: [2]u8 = undefined;
@@ -63,13 +63,21 @@ pub fn applyForward(
 
 /// Undo a toggle: flip the mark back, then restore the digit it replaced.
 pub fn applyBackward(engine: *game_engine.GameEngine, toggle: mutation_history.MarkToggle) game_engine.Event {
-    engine.marks_changed = true;
-    engine.state.board.toggleMark(toggle.row, toggle.col, toggle.digit);
+    flipMark(engine, toggle);
     if (toggle.old_value == .zero) return finishMarkOnly(engine, toggle);
     engine.state.board.setCell(toggle.row, toggle.col, toggle.old_value) catch |err| {
         return engine.eventFromSetCellError(toggle.row, toggle.col, err);
     };
     return engine.finishOkAfterCellEdit(toggle.row, toggle.col);
+}
+
+/// Flip the toggle's mark in the store it was made in: the manual marks or the Auto Pencil edits.
+fn flipMark(engine: *game_engine.GameEngine, toggle: mutation_history.MarkToggle) void {
+    if (toggle.auto) {
+        engine.state.board.toggleAutoMark(toggle.row, toggle.col, toggle.digit);
+    } else {
+        engine.state.board.toggleMark(toggle.row, toggle.col, toggle.digit);
+    }
 }
 
 /// A mark alone changes no digit, so there is no conflict, solvability or win to report.
@@ -79,7 +87,11 @@ fn finishMarkOnly(engine: *game_engine.GameEngine, toggle: mutation_history.Mark
 
 /// Say whether `toggle` is taking a mark off or putting it on, read from the cell before the flip.
 fn appendToggledMsg(engine: *game_engine.GameEngine, toggle: mutation_history.MarkToggle) void {
-    const marked = engine.state.board.marksAt(toggle.row, toggle.col) & markBit(toggle.digit) != 0;
+    const shown = if (toggle.auto)
+        engine.state.board.autoMarksAt(toggle.row, toggle.col)
+    else
+        engine.state.board.marksAt(toggle.row, toggle.col);
+    const marked = shown & markBit(toggle.digit) != 0;
     // One label buffer for both fragments: a returned label dies with the function's frame.
     var label_buf: [2]u8 = undefined;
     const args = .{ @backingInt(toggle.digit), board.formatCellLabel(&label_buf, toggle.row, toggle.col) };
@@ -217,36 +229,6 @@ test "in Pencil a fill toggles a mark instead; the mode is cleared by a new game
     _ = engine.newFromOneLinePuzzle(puzzle_gen.PuzzleGen.default());
     try std.testing.expect(!engine.isPencil());
     try std.testing.expectEqual(@as(board.MarkSet, 0), engine.state.board.marksAt(EMPTY_ROW, EMPTY_COL));
-}
-
-test "marks are visible with the setting on, in Pencil, or right after a mark, its Undo or its Redo" {
-    var cfg = config.Config.default();
-    try std.testing.expect(cfg.show_marks);
-    cfg.show_marks = false;
-    cfg.auto_pencil = false;
-    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), cfg);
-    defer engine.deinit();
-    try std.testing.expect(!engine.marksVisible());
-
-    _ = marks.toggleMark(&engine, EMPTY_ROW, EMPTY_COL, .two);
-    try std.testing.expect(engine.marksVisible());
-    _ = engine.exec(.{ .fill = .{ .row = 1, .col = 1, .digit = .two } });
-    try std.testing.expect(!engine.marksVisible());
-    _ = engine.exec(.{ .undo = {} });
-    try std.testing.expect(!engine.marksVisible());
-    _ = engine.exec(.{ .undo = {} });
-    try std.testing.expect(engine.marksVisible());
-    _ = engine.exec(.{ .redo = {} });
-    try std.testing.expect(engine.marksVisible());
-
-    _ = engine.exec(.{ .toggle_pencil_mode = {} });
-    try std.testing.expect(engine.marksVisible());
-    _ = engine.exec(.{ .toggle_pencil_mode = {} });
-    try std.testing.expect(!engine.marksVisible());
-
-    cfg.show_marks = true;
-    engine.useConfig(cfg);
-    try std.testing.expect(engine.marksVisible());
 }
 
 test "a command that says nothing leaves the durable status alone" {

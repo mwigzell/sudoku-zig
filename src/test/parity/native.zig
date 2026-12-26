@@ -107,7 +107,6 @@ const Step = struct {
     toggle_auto_restore: ?bool = null,
     toggle_auto_new: ?bool = null,
     toggle_pencil_mode: ?bool = null,
-    toggle_show_marks: ?bool = null,
     toggle_auto_pencil: ?bool = null,
     navigate_absolute: ?CellAt = null,
     navigate_relative: ?MoveAt = null,
@@ -125,7 +124,7 @@ const Step = struct {
 /// A scenario's Config overrides: a JSON object of saved Config members (see `scenarioConfig`).
 const ScenarioConfig = std.json.Value;
 
-const Settings = struct { auto_save: ?bool = null, show_region: ?bool = null, theme: ?[]const u8 = null, show_marks: ?bool = null, auto_pencil: ?bool = null };
+const Settings = struct { auto_save: ?bool = null, show_region: ?bool = null, theme: ?[]const u8 = null, auto_pencil: ?bool = null };
 const Legend = struct { undo: ?bool = null, redo: ?bool = null, rewind: ?bool = null };
 
 /// Outcomes every front end that runs the scenario must meet, on top of matching each other.
@@ -661,7 +660,6 @@ fn configChange(step: Step, cfg: config.Config) ?config_table.Change {
     const row = config_table.row;
     if (step.toggle_auto_save != null) return config_table.toggle(cfg, row("auto_save"));
     if (step.toggle_region != null) return config_table.toggle(cfg, row("show_region"));
-    if (step.toggle_show_marks != null) return config_table.toggle(cfg, row("show_marks"));
     if (step.toggle_auto_pencil != null) return config_table.toggle(cfg, row("auto_pencil"));
     if (step.toggle_warn_solvability != null) return config_table.toggle(cfg, row("warn_solvability"));
     if (step.toggle_auto_restore != null) return config_table.toggle(cfg, row("auto_restore"));
@@ -924,7 +922,6 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
         if (want.auto_save) |on| try std.testing.expectEqual(on, saved.auto_save);
         if (want.show_region) |on| try std.testing.expectEqual(on, saved.show_region);
         if (want.theme) |name| try std.testing.expectEqualStrings(name, @tagName(saved.theme));
-        if (want.show_marks) |on| try std.testing.expectEqual(on, saved.show_marks);
         if (want.auto_pencil) |on| try std.testing.expectEqual(on, saved.auto_pencil);
     }
     if (expect.legend) |want| {

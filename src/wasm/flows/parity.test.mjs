@@ -15,9 +15,8 @@ import * as webStepsMod from "./web_steps.js";
 import * as boardMod from "../board.js";
 import * as fileMenuMod from "../menus/file_menu.js";
 import * as helpViewerMod from "../menus/help_viewer.js";
-import * as marksModule from "../menus/marks.js";
 import * as menuMod from "../menus/menu.js";
-import * as regionMod from "../menus/region.js";
+import * as pencilModule from "../menus/pencil.js";
 import * as settingsMenuMod from "../menus/settings.js";
 import * as themeModule from "../menus/theme.js";
 import { fakeSettingsDialog, generatingModalStub, loadGame, settleFlow } from "../test_support.mjs";
@@ -28,9 +27,8 @@ const androidSteps = /** @type {any} */ (androidStepsMod);
 const webSteps = /** @type {any} */ (webStepsMod);
 const board = /** @type {any} */ (boardMod);
 const fileMenu = /** @type {any} */ (fileMenuMod);
-const marksMod = /** @type {any} */ (marksModule);
 const menu = /** @type {any} */ (menuMod);
-const region = /** @type {any} */ (regionMod);
+const pencilMod = /** @type {any} */ (pencilModule);
 const settingsMenu = /** @type {any} */ (settingsMenuMod);
 const themeMod = /** @type {any} */ (themeModule);
 const stepRunner = {
@@ -580,8 +578,6 @@ async function launch(platform, cfg, world, ui) {
     export: makeBtn(),
     autoSave: makeBtn(),
     gameInfo: makeBtn(),
-    viewRegion: makeMenuItem(),
-    viewMarks: makeMenuItem(),
     viewLight: makeMenuItem(),
     viewDark: makeMenuItem(),
     viewSystem: makeMenuItem(),
@@ -589,8 +585,7 @@ async function launch(platform, cfg, world, ui) {
   const difficultyButtons = settingsMenu
     .configRow(session.configTable, "difficulty")
     .choices.map((c) => ({ el: makeBtn(), difficulty: c.name }));
-  region.wireRegionMenu(controls, game, session, ui.boardEl, { createElement, steps });
-  const marks = marksMod.wireMarks(controls, game, session, ui.boardEl, { createElement, steps });
+  const marks = pencilMod.wirePencilSwitches(game, session, ui.boardEl, { createElement, steps });
   themeMod.wireThemeMenu(controls, game, session, { root: themeRoot(), steps });
   fileMenu.wireFileMenu(controls, game, ui.boardEl, ui.statusEl, session, { sync() {} }, {
     createElement,
@@ -673,14 +668,7 @@ async function runStep(run, world, ui, step) {
     return controls.export.click();
   }
   if (step.toggle_auto_save) return controls.autoSave.click();
-  if (step.toggle_region) {
-    controls.viewRegion.click();
-    return settleFlow();
-  }
-  if (step.toggle_show_marks) {
-    controls.viewMarks.click();
-    return settleFlow();
-  }
+  if (step.toggle_region) return setting("show_region");
   if (step.toggle_auto_pencil) return setting("auto_pencil");
   // A tap on a cell is `navigateToCell`; a tap on empty space is `navigateEnd`.
   if (step.navigate_absolute) return board.navigateToCell(game, step.navigate_absolute, { boardEl: ui.boardEl, createElement, steps });

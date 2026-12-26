@@ -12,9 +12,23 @@ pub fn canFill(view: board.Board.BoardView, row: u4, col: u4) bool {
     return !view.isGiven(row, col);
 }
 
-/// What a fill or clear does to marks: the cell loses its own, and a placed digit
-/// leaves the marks of its row, column and box. Returns the cells it cleared, for Undo.
-pub fn clearMarks(b: *board.Board, row: u4, col: u4, digit: cell.CellValue) board.CellMask {
+/// The peer cells a fill took a digit's marks from, one mask per mark store, for Undo.
+pub const ClearedPeers = struct {
+    marks: board.CellMask = 0, // peers that lost the manual mark
+    added: board.CellMask = 0, // peers that lost the Auto Pencil addition
+};
+
+/// What a fill or clear does to marks, manual and Auto Pencil alike: the cell loses its own, and
+/// a placed digit leaves the marks of its row, column and box. Returns the peers it cleared.
+pub fn clearMarks(b: *board.Board, row: u4, col: u4, digit: cell.CellValue) ClearedPeers {
+    b.setAutoEdits(row, col, .{});
+    const marks = clearManualMarks(b, row, col, digit);
+    if (digit == .zero) return .{};
+    return .{ .marks = marks, .added = b.clearPeerAdded(row, col, digit) };
+}
+
+/// The manual half of `clearMarks`: the cell's own marks, and the digit's marks from its peers.
+pub fn clearManualMarks(b: *board.Board, row: u4, col: u4, digit: cell.CellValue) board.CellMask {
     b.setMarks(row, col, 0);
     if (digit == .zero) return 0;
     return b.clearPeerMarks(row, col, digit);
@@ -23,7 +37,10 @@ pub fn clearMarks(b: *board.Board, row: u4, col: u4, digit: cell.CellValue) boar
 /// Undo `clearMarks` for a recorded edit: the cell's marks and the cleared peers come back.
 pub fn restoreMarks(b: *board.Board, m: mutation_history.CellMutation) void {
     b.setMarks(m.row, m.col, m.old_marks);
-    if (m.new_value != .zero) b.restoreMarks(m.new_value, m.cleared_peers);
+    b.setAutoEdits(m.row, m.col, m.old_auto);
+    if (m.new_value == .zero) return;
+    b.restoreMarks(m.new_value, m.cleared_peers);
+    b.restoreAdded(m.new_value, m.cleared_added_peers);
 }
 
 /// Execute a fill command on the game engine.

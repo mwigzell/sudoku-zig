@@ -221,7 +221,7 @@ async function solveGame(cdp) {
   while (await playOneCell(cdp, moves < WRONG_MOVES_PER_GAME)) moves++;
   for (let i = 0; i < UNDO_REDO_RUN; i++) await evaluate(cdp, "__mc.click('#edit-undo')");
   for (let i = 0; i < UNDO_REDO_RUN; i++) await evaluate(cdp, "__mc.click('#edit-redo')");
-  await evaluate(cdp, "__mc.click('#view-region'); __mc.click('#view-region')");
+  await evaluate(cdp, "__mc.click('[data-pad-command=auto_pencil]'); __mc.click('[data-pad-command=auto_pencil]')");
   await sleep(STEP_MS);
   return moves;
 }

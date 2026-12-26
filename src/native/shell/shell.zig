@@ -425,7 +425,6 @@ const DeterministicFacade = struct {
     help_shown: usize = 0,
     replace_prompts: usize = 0,
     last_render_msg: ?[]const u8 = null,
-    last_marks_visible: bool = false,
     last_legend: ?legend.Legend = null,
     replace_answers: []const bool = &[_]bool{},
     replace_idx: usize = 0,
@@ -443,7 +442,6 @@ const DeterministicFacade = struct {
     /// Records render calls from Sudoku.handleEvent for deterministic branch tests.
     pub fn render(self: *@This(), frame: facade_mod.Frame) !void {
         self.render_calls += 1;
-        self.last_marks_visible = frame.marks_visible;
         self.last_render_msg = frame.status.text;
     }
 
@@ -524,33 +522,6 @@ test "backing out of the Menu draws the game again and changes nothing" {
     _ = try app.turn();
     try std.testing.expectEqual(renders_before + 1, facade_impl.render_calls);
     try std.testing.expectEqual(history_before, app.engine.state.history.count());
-}
-
-test "with Show Pencil Marks off, Undo of a mark draws the board with marks and the next other command without" {
-    const steps = [_]command.ParseCommandResult{
-        .{ .valid = .toggle_pencil_mode },
-        .{ .valid = .{ .fill = .{ .row = 2, .col = 0, .digit = .five } } },
-        .{ .valid = .toggle_pencil_mode },
-        .{ .valid = .undo },
-        .{ .valid = .{ .fill = .{ .row = 2, .col = 0, .digit = .seven } } },
-    };
-    var facade_impl = DeterministicFacade{ .steps = &steps };
-    var transport_impl = MemoryTransport.init(std.testing.allocator);
-    defer transport_impl.deinit();
-    var out = std.Io.Writer.Allocating.init(std.testing.allocator);
-    defer out.deinit();
-
-    var cfg = config.Config.default();
-    cfg.show_marks = false;
-    cfg.auto_pencil = false;
-    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, null);
-    defer app.deinit();
-
-    // Pencil on, the mark, Pencil off, Undo of the mark, then a fill.
-    for ([_]bool{ true, true, false, true, false }) |marks_visible| {
-        _ = try app.turn();
-        try std.testing.expectEqual(marks_visible, facade_impl.last_marks_visible);
-    }
 }
 
 /// Runs `cmd` with no path through a scripted shell whose player answers nothing at the text question;
@@ -892,7 +863,7 @@ test "integrated e2e - .ascii renderer kind renders plain unstyled grid" {
     try sudoku.renderer.render(.{ .board = sudoku.engine.state.board.asView() });
 
     const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
-    try std.testing.expect(std.mem.indexOf(u8, contents, "A B C │ D E F") != null);
+    try std.testing.expect(std.mem.indexOf(u8, contents, "A    B    C  │  D    E    F") != null);
     // PlainStyler: no CSI escapes anywhere in the rendered output.
     try std.testing.expect(std.mem.indexOf(u8, contents, "\x1b[") == null);
 }

@@ -20,15 +20,11 @@ pub const Frame = struct {
     selected: ?event.CellCoord = null,
     /// The selected cell's row, column and box; null when Show Region is off or nothing is selected.
     region: ?board.CellMask = null,
-    /// Should the board be drawn with marks in its cells (`GameEngine.marksVisible`)? This is the
-    /// large-board size, not the drawing rule: which marks a cell shows is `drawnMarks`.
-    marks_visible: bool = false,
-    /// The Pencil switch (the pad's Pencil button); the terminal keeps no switch.
-    /// Not the Auto Pencil setting: it shows and hides marks, and in the manual game it also
-    /// makes a digit toggle a mark.
+    /// The Pencil switch (the pad's Pencil button); the terminal keeps no switch. It makes a
+    /// digit edit a mark instead of filling; it does not show or hide marks.
     is_pencil: bool = false,
-    /// The Auto Pencil setting: the marks are the board's candidates, and Pencil only shows and
-    /// hides them. Off is the manual game, where the marks are the player's own.
+    /// The Auto Pencil setting: the marks are the board's candidates with the player's strikes and
+    /// additions. Off, the marks are the player's own.
     auto_pencil: bool = false,
 
     /// Does Hilight Digit mark (row, col)? The board holds the bit.
@@ -51,23 +47,19 @@ pub const Frame = struct {
     /// The marks drawn in every cell, row by row: the one drawing rule, answered for the whole
     /// board in a single pass so no front end derives it.
     ///
-    /// Auto Pencil on draws the board's candidates wherever Pencil is on; Auto Pencil off draws the
-    /// player's marks wherever Pencil or Show Pencil Marks asks for them. A cell holding a digit
-    /// draws none.
+    /// Every empty cell draws its marks: with Auto Pencil on the candidates less the player's
+    /// strikes plus additions, off the player's own. A cell holding a digit draws none.
     pub fn drawnMarks(self: Frame) [board.CELL_COUNT]board.MarkSet {
         // Every cell starts with no marks; the loop below fills the ones that draw some.
         var drawn: [board.CELL_COUNT]board.MarkSet = undefined;
         for (&drawn) |*cell_marks| cell_marks.* = 0;
-        // Auto Pencil on draws nothing with Pencil off; the manual game draws for either switch.
-        const draw = if (self.auto_pencil) self.is_pencil else self.is_pencil or self.marks_visible;
-        if (!draw) return drawn;
         for (0..board.DIMENSION_SIZE) |r| {
             for (0..board.DIMENSION_SIZE) |c| {
                 const row: u4 = @intCast(r);
                 const col: u4 = @intCast(c);
                 if (self.board.get(row, col) != .zero) continue;
                 const idx = @as(usize, @intCast(row)) * board.DIMENSION_SIZE + @as(usize, @intCast(col));
-                drawn[idx] = if (self.auto_pencil) self.board.candidates(row, col) else self.board.marks(row, col);
+                drawn[idx] = if (self.auto_pencil) self.board.autoMarks(row, col) else self.board.marks(row, col);
             }
         }
         return drawn;
@@ -83,7 +75,6 @@ pub fn build(engine: *game_engine.GameEngine, cfg: config.Config, status: event.
         .status = status,
         .selected = selected,
         .region = if (selected) |sel| (if (cfg.show_region) conflict.unitsMask(sel.row, sel.col) else null) else null,
-        .marks_visible = engine.marksVisible(),
         .is_pencil = engine.isPencil(),
         .auto_pencil = cfg.auto_pencil,
     };
@@ -127,13 +118,12 @@ test "the frame hilights every cell holding the hilighted digit, and no empty ce
     }
 }
 
-test "the frame carries the status line, marks_visible and Pencil; nothing selected shades nothing" {
+test "the frame carries the status line and Pencil; nothing selected shades nothing" {
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
     defer engine.deinit();
 
     const frame = build(&engine, config.Config.default(), game_engine.Status.set("status line 1"));
     try std.testing.expectEqualStrings("status line 1", frame.status.text.?);
-    try std.testing.expectEqual(engine.marksVisible(), frame.marks_visible);
     try std.testing.expectEqual(engine.isPencil(), frame.is_pencil);
     try std.testing.expectEqual(@as(?board.CellMask, null), frame.region);
     try std.testing.expect(!frame.isSelected(0, 0));
@@ -164,34 +154,25 @@ fn playedEngine(cfg: config.Config) !game_engine.GameEngine {
     return engine;
 }
 
-test "drawn marks: the four combinations of Auto Pencil and Show Pencil Marks, with Pencil off" {
+test "drawn marks: Auto Pencil on draws the candidates, less a strike, with Pencil on or off" {
     var cfg = config.Config.default();
     cfg.auto_pencil = true;
-    cfg.show_marks = true;
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), cfg);
     defer engine.deinit();
     const candidates = engine.eventBoard().candidates(1, 1);
-    // A fresh game holds no player's marks, so Auto Pencil off draws nothing either way.
-    try std.testing.expectEqual(@as(board.MarkSet, 0), engine.eventBoard().marks(1, 1));
 
-    // Auto Pencil on, Pencil off: nothing drawn, whatever Show Pencil Marks says.
-    try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
-    // Auto Pencil on, Pencil on: the board's candidates, Show Pencil Marks ignored.
+    for ([_]bool{ false, true }) |pencil| {
+        engine.setPencil(pencil);
+        try std.testing.expectEqual(candidates, drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
+    }
+
     engine.setPencil(true);
-    try std.testing.expectEqual(candidates, drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
-    cfg.show_marks = false;
-    try std.testing.expectEqual(candidates, drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
-
-    // Auto Pencil off, Pencil on: the player's marks, which a fresh game does not have.
-    cfg.auto_pencil = false;
-    try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
-    // Auto Pencil off, Show Pencil Marks on, Pencil off: the player's marks.
-    engine.setPencil(false);
-    cfg.show_marks = true;
-    try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
-    // Auto Pencil off, both off: nothing.
-    cfg.show_marks = false;
-    try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
+    // The lowest candidate: striking it takes exactly that digit off the drawn marks.
+    const lowest: u8 = @ctz(candidates) + 1;
+    const bit: board.MarkSet = @as(board.MarkSet, 1) << @intCast(lowest - 1);
+    _ = engine.exec(.{ .fill = .{ .row = 1, .col = 1, .digit = cell_module.rawToCellValue(lowest) } });
+    const struck = drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1);
+    try std.testing.expectEqual(candidates & ~bit, struck);
 }
 
 test "drawn marks: a filled cell reports none in every combination" {
@@ -200,10 +181,9 @@ test "drawn marks: a filled cell reports none in every combination" {
     defer engine.deinit();
     try std.testing.expectEqual(.five, engine.eventBoard().get(EMPTY.row, EMPTY.col));
 
-    for ([_]bool{ true, false }) |auto| for ([_]bool{ true, false }) |pencil| for ([_]bool{ true, false }) |show| {
+    for ([_]bool{ true, false }) |auto| for ([_]bool{ true, false }) |pencil| {
         var combo = cfg;
         combo.auto_pencil = auto;
-        combo.show_marks = show;
         engine.setPencil(pencil);
         try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, combo, game_engine.Status.none), EMPTY.row, EMPTY.col));
         // A given holds a digit too.
@@ -211,20 +191,21 @@ test "drawn marks: a filled cell reports none in every combination" {
     };
 }
 
-test "drawn marks: Auto Pencil off with Pencil on draws an unselected empty cell's marks" {
+test "drawn marks: Auto Pencil off draws the player's marks with Pencil on or off" {
     var cfg = config.Config.default();
     cfg.auto_pencil = false;
     var engine = try playedEngine(cfg);
     defer engine.deinit();
-    // Show Pencil Marks is on by default; Pencil alone has to draw the marks.
-    try std.testing.expect(!cfg.auto_pencil);
-    engine.setPencil(true);
-    try std.testing.expect(engine.isPencil());
     // B2 holds the player's mark and is not the selected cell.
     const selected = engine.selected().?;
     try std.testing.expect(selected.row != 1 or selected.col != 1);
 
     const mark_seven: board.MarkSet = @as(board.MarkSet, 1) << @intCast(board.markPlane(.seven));
     try std.testing.expectEqual(mark_seven, engine.eventBoard().marks(1, 1));
-    try std.testing.expectEqual(mark_seven, drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
+    for ([_]bool{ false, true }) |pencil| {
+        engine.setPencil(pencil);
+        try std.testing.expectEqual(mark_seven, drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 1));
+        // A fresh empty cell has no player's marks.
+        try std.testing.expectEqual(@as(board.MarkSet, 0), drawnAt(build(&engine, cfg, game_engine.Status.none), 1, 3));
+    }
 }

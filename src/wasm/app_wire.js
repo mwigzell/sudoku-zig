@@ -13,8 +13,7 @@ import * as menu from "./menus/menu.js";
 import * as menuBarMod from "./menus/menu_bar.js";
 import * as theme from "./menus/theme.js";
 import * as fileMenu from "./menus/file_menu.js";
-import * as region from "./menus/region.js";
-import * as marks from "./menus/marks.js";
+import * as pencil from "./menus/pencil.js";
 import * as help from "./menus/help.js";
 import * as helpViewer from "./menus/help_viewer.js";
 import * as settings from "./menus/settings.js";
@@ -206,15 +205,12 @@ export function wireSudokuApp({
   });
   syncPad();
 
-  const regionMenu = region.wireRegionMenu(menuControls, game, session, boardEl, { onChange: syncControls, steps });
-  const marksMenu = marks.wireMarks(menuControls, game, session, boardEl, { onChange: syncControls, steps });
+  const pencilSwitches = pencil.wirePencilSwitches(game, session, boardEl, { onChange: syncControls, steps });
   const difficultyDialog = difficultyDialogFromDom(root, session.configTable);
 
   /** Every View item and the pad show the session's Config, so a Config change from any place redraws them together. */
   const syncViews = () => {
     themeMenu.sync();
-    regionMenu.sync();
-    marksMenu.sync();
     syncPad();
     editMenu?.sync();
   };
@@ -245,8 +241,8 @@ export function wireSudokuApp({
   playPad.wirePlayPad(padControls, {
     // The pad names its edits by the same strings the Edit menu's `EditAction` lists.
     runEdit: /** @type {(action: string) => unknown} */ (editMenu.run),
-    toggleRegion: regionMenu.toggle,
-    togglePencilMode: marksMenu.togglePencilMode,
+    togglePencilMode: pencilSwitches.togglePencilMode,
+    toggleAutoPencil: pencilSwitches.toggleAutoPencil,
   });
 
   board.wirePlayLoop(boardEl, game, selection, session, {
@@ -269,8 +265,6 @@ export function wireSudokuApp({
     syncControls();
     editMenu.sync();
     themeMenu.sync();
-    regionMenu.sync();
-    marksMenu.sync();
     statusBarMod.showStepStatus(statusBar, step);
     sessionMod.showCurrentFileLabel(step.file, game.getCoreText().UNSAVED_FILE_LABEL, root);
   };

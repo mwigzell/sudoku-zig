@@ -219,8 +219,8 @@ test "integrated e2e - prodBranch renders real grid into in-memory writer" {
     try fac.render(.{ .board = b.asView() });
 
     const contents = std.Io.Writer.buffered(&session.writer.mock.writer);
-    try std.testing.expect(std.mem.indexOf(u8, contents, "A B C │ D E F │ G H I") != null);
-    try std.testing.expect(std.mem.indexOf(u8, contents, "╰───────┴───────┴───────╯") != null);
+    try std.testing.expect(std.mem.indexOf(u8, contents, "A    B    C  │  D    E    F  │  G    H    I") != null);
+    try std.testing.expect(std.mem.indexOf(u8, contents, "┴") != null);
 }
 
 test "integrated e2e - prodBranch showLegend writes into session writer buffer" {

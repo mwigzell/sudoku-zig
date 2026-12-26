@@ -1,5 +1,4 @@
 The View menu changes how the board looks and shows facts about the game.
 
-- **Theme**, **Show Region** and **Pencil Marks** are settings. See the Settings section for what each does.
-- Pencil Marks goes with the Pencil control. See Play controls.
+- **Theme** is a setting. See the Settings section for what it does. Show Region is in Settings too.
 - **Game Info** shows the file, difficulty, progress, conflicts, unsaved changes, move and source of the game. It changes nothing.

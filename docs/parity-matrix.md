@@ -69,7 +69,8 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `settings_change_does_not_autosave` | With Auto Save on, View and Settings changes persist the settings but never write the game file. |
 | `auto_pencil_setting_turns_on` | Auto Pencil turns on through Settings and the stored value follows. |
 | `auto_pencil_setting_turns_off` | Auto Pencil turns off again through Settings and the stored value follows. |
-| `auto_pencil_draws_candidates` | With Auto Pencil and Pencil on, a fill draws the board's candidates for the cell's peers and none for the filled cell itself. |
+| `auto_pencil_draws_candidates` | With Auto Pencil on, a fill draws the board's candidates for the cell's peers and none for the filled cell itself. |
+| `auto_pencil_pencil_strikes_a_candidate` | With Auto Pencil and Pencil on, a digit strikes that candidate from the cell's drawn marks instead of filling it. |
 | `auto_pencil_undo_and_off_clear_marks` | Undoing the fill and turning Auto Pencil off leaves no drawn marks; the steps walked are proven by the transcript. |
 | `pencil_mark_replaces_digit_undo_restores` | In Pencil mode a digit on the player's digit replaces it with that mark and autosaves; Undo puts the digit back without the mark. |
 | `pencil_mode_digit_marks_cell` | In Pencil mode a digit toggles that mark instead of filling the cell; each mark autosaves, the mode toggle does not. |

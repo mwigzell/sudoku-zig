@@ -8,7 +8,7 @@ import { PORTRAIT_FLOOR } from "./shell_fit/viewports.mjs";
 const THEMES = ["dark", "light"];
 
 /** Selectors of the elements under test: an enabled key, a disabled key, a cell. */
-const KEY = '[data-pad-command="region"]';
+const KEY = '[data-pad-command="auto_pencil"]';
 const DISABLED_KEY = '[data-pad-command="undo"]';
 const CELL = '#board [role="gridcell"]';
 

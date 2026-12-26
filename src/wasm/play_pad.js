@@ -1,4 +1,4 @@
-// play_pad.js — the always-shown play pad: digits and Clear for the selected cell, plus Undo, Redo, Pencil, Hint and Region.
+// play_pad.js — the always-shown play pad: digits and Clear for the selected cell, plus Undo, Redo, Pencil, Auto Pencil and Hint.
 
 import * as faces from "./faces.js";
 
@@ -6,8 +6,8 @@ import * as faces from "./faces.js";
 export const PAD_UNDO = "undo";
 export const PAD_REDO = "redo";
 export const PAD_PENCIL = "pencil";
+export const PAD_AUTO_PENCIL = "auto_pencil";
 export const PAD_HINT = "hint";
-export const PAD_REGION = "region";
 
 /** The command each pad key sends, by control name: the tag in core's command table. */
 const PAD_COMMAND_TAGS = {
@@ -18,8 +18,8 @@ const PAD_COMMAND_TAGS = {
   hint: "hint",
 };
 
-/** The setting the Region key flips: its field in core's config table. */
-const PAD_REGION_FIELD = "show_region";
+/** The setting the Auto Pencil key flips: its field in core's config table. */
+const PAD_AUTO_PENCIL_FIELD = "auto_pencil";
 
 /** `data-play-key` of the Clear button; the other cell keys are digits. */
 const CLEAR_KEY = "0";
@@ -31,8 +31,8 @@ const CLEAR_KEY = "0";
  * @property {HTMLButtonElement | null} undo
  * @property {HTMLButtonElement | null} redo
  * @property {HTMLButtonElement | null} pencil Toggle; `aria-pressed` mirrors core's `is_pencil`.
+ * @property {HTMLButtonElement | null} autoPencil Toggle; `aria-pressed` mirrors `config.auto_pencil`.
  * @property {HTMLButtonElement | null} hint
- * @property {HTMLButtonElement | null} region Toggle; `aria-pressed` mirrors `config.show_region`.
  */
 
 /**
@@ -55,8 +55,8 @@ export function collectPlayPadControls(padEl) {
     undo: command(PAD_UNDO),
     redo: command(PAD_REDO),
     pencil: command(PAD_PENCIL),
+    autoPencil: command(PAD_AUTO_PENCIL),
     hint: command(PAD_HINT),
-    region: command(PAD_REGION),
   };
 }
 
@@ -72,16 +72,16 @@ export function dressPlayPad(controls, commandTable, configTable) {
     const face = faces.commandFace(commandTable, tag);
     if (key && face) faces.dress(key, face);
   }
-  const regionFace = faces.settingFace(configTable, PAD_REGION_FIELD);
-  if (controls.region && regionFace) faces.dress(controls.region, regionFace);
+  const autoPencilFace = faces.settingFace(configTable, PAD_AUTO_PENCIL_FIELD);
+  if (controls.autoPencil && autoPencilFace) faces.dress(controls.autoPencil, autoPencilFace);
 }
 
 /**
- * Show core's state on the pad: Undo, Redo and Hint from the legend, Region from config, Pencil from the game.
+ * Show core's state on the pad: Undo, Redo and Hint from the legend, Auto Pencil from config, Pencil from the game.
  * Digits need a selected cell core marks `fillable`; Clear needs one core marks `clearable`.
  * @param {PlayPadControls} controls
  * @param {Record<string, boolean>} legend
- * @param {{ show_region?: boolean }} config
+ * @param {{ auto_pencil?: boolean }} config
  * @param {{ clearable?: boolean, fillable?: boolean } | null} selectedCell The selected cell's snapshot, or null when none is selected.
  * @param {boolean} pencilMode Core's Pencil.
  */
@@ -91,19 +91,19 @@ export function syncPlayPad(controls, legend, config, selectedCell, pencilMode) 
   if (controls.undo) controls.undo.disabled = !legend[PAD_UNDO];
   if (controls.redo) controls.redo.disabled = !legend[PAD_REDO];
   if (controls.hint) controls.hint.disabled = !legend[PAD_HINT];
-  controls.region?.setAttribute("aria-pressed", config?.show_region === true ? "true" : "false");
+  controls.autoPencil?.setAttribute("aria-pressed", config?.auto_pencil === true ? "true" : "false");
   controls.pencil?.setAttribute("aria-pressed", pencilMode === true ? "true" : "false");
 }
 
 /**
  * Wire the command row to the same actions the Edit and View menus run. Digit and Clear clicks are the play loop's.
  * @param {PlayPadControls} controls
- * @param {{ runEdit: (action: string) => unknown, toggleRegion: () => unknown, togglePencilMode: () => unknown }} actions
+ * @param {{ runEdit: (action: string) => unknown, togglePencilMode: () => unknown, toggleAutoPencil: () => unknown }} actions
  */
-export function wirePlayPad(controls, { runEdit, toggleRegion, togglePencilMode }) {
+export function wirePlayPad(controls, { runEdit, togglePencilMode, toggleAutoPencil }) {
   for (const action of /** @type {const} */ ([PAD_UNDO, PAD_REDO, PAD_HINT])) {
     controls[action]?.addEventListener("click", () => runEdit(action));
   }
-  controls.region?.addEventListener("click", () => toggleRegion());
+  controls.autoPencil?.addEventListener("click", () => toggleAutoPencil());
   controls.pencil?.addEventListener("click", () => togglePencilMode());
 }

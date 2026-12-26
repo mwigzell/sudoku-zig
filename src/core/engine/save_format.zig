@@ -38,6 +38,8 @@ pub const SectionTag = enum(u8) {
     bookmark = 6,
     selection = 7,
     source = 8,
+    struck = 9,
+    added = 10,
     _,
 };
 
@@ -63,10 +65,15 @@ const NO_SELECTION: u8 = 0xFF;
 const CELL_ENTRY_SIZE: usize = 2;
 /// Appended to a cell entry: the cell's marks before (u16), then the cells that lost a mark.
 const CELL_MARKS_SIZE: usize = @sizeOf(u16) + GIVENS_SIZE;
+/// Appended after the marks of a cell entry: the cell's own struck (u16) and added (u16) Auto Pencil
+/// marks before the edit, then the peers that lost the added mark.
+const CELL_AUTO_SIZE: usize = 2 * @sizeOf(u16) + GIVENS_SIZE;
 /// Solve entry: givens, then the board before; the marks before are appended (`MARKS_SIZE`).
 const SOLVE_ENTRY_SIZE: usize = GIVENS_SIZE + BOARD_SIZE;
 /// Mark entry: row<<4|col, digit<<4|old value.
 const MARK_ENTRY_SIZE: usize = 2;
+/// Appended to a mark entry: one byte, nonzero for an Auto Pencil edit.
+const MARK_AUTO_SIZE: usize = 1;
 /// Marks section, and the marks appended to a solve entry: one cell mask per digit, each stored like the givens mask.
 const MARKS_SIZE: usize = board.DIMENSION_SIZE * GIVENS_SIZE;
 comptime {
@@ -80,6 +87,36 @@ const SOURCE_SIZE: usize = 1;
 /// Sections every file holds: board, givens, history, status, marks and selection.
 const REQUIRED_SECTION_COUNT: u16 = 6;
 
+/// One Auto Pencil plane set as a file section, written only when the player made such an edit.
+const AutoSection = struct {
+    tag: SectionTag,
+    planes: *const [board.DIMENSION_SIZE]board.CellMask,
+
+    fn isUsed(self: AutoSection) bool {
+        for (self.planes) |plane| {
+            if (plane != 0) return true;
+        }
+        return false;
+    }
+};
+
+/// The state's two Auto Pencil sections, struck then added.
+fn autoSections(self: *const state_mod.State) [2]AutoSection {
+    return .{
+        .{ .tag = .struck, .planes = &self.board.auto_edits.struck },
+        .{ .tag = .added, .planes = &self.board.auto_edits.added },
+    };
+}
+
+/// Bytes the used Auto Pencil sections add to the file, prefixes included.
+fn autoSectionsSize(self: *const state_mod.State) usize {
+    var size: usize = 0;
+    for (autoSections(self)) |section| {
+        if (section.isUsed()) size += SECTION_PREFIX_SIZE + MARKS_SIZE;
+    }
+    return size;
+}
+
 /// Whether the file holds a source section: a game whose source is unknown omits it.
 fn hasSource(self: *const state_mod.State) bool {
     return self.source != .unknown;
@@ -91,6 +128,9 @@ fn sectionCount(self: *const state_mod.State) u16 {
     var count = REQUIRED_SECTION_COUNT;
     if (self.bookmark != null) count += 1;
     if (hasSource(self)) count += 1;
+    for (autoSections(self)) |section| {
+        if (section.isUsed()) count += 1;
+    }
     return count;
 }
 
@@ -157,7 +197,8 @@ pub fn toSaveFormat(self: *const state_mod.State, gpa: std.mem.Allocator) ![]u8 
         SECTION_PREFIX_SIZE + MARKS_SIZE +
         SECTION_PREFIX_SIZE + SELECTION_SIZE +
         (if (self.bookmark == null) 0 else SECTION_PREFIX_SIZE + POINTER_SIZE) +
-        (if (hasSource(self)) SECTION_PREFIX_SIZE + SOURCE_SIZE else 0);
+        (if (hasSource(self)) SECTION_PREFIX_SIZE + SOURCE_SIZE else 0) +
+        autoSectionsSize(self);
     const buf = try gpa.alloc(u8, total);
     var w = ByteWriter{ .buf = buf };
 
@@ -196,6 +237,12 @@ pub fn toSaveFormat(self: *const state_mod.State, gpa: std.mem.Allocator) ![]u8 
         w.int(u8, @backingInt(self.source));
     }
 
+    for (autoSections(self)) |section| {
+        if (!section.isUsed()) continue;
+        w.sectionPrefix(section.tag, MARKS_SIZE);
+        writeMarks(&w, section.planes.*);
+    }
+
     std.debug.assert(w.pos == total);
     return buf;
 }
@@ -207,9 +254,9 @@ fn statusBytes(self: *const state_mod.State) []const u8 {
 
 fn entryPayloadSize(entry: mutation_history.MutationEntry) usize {
     return switch (entry) {
-        .cell => CELL_ENTRY_SIZE + CELL_MARKS_SIZE,
+        .cell => CELL_ENTRY_SIZE + CELL_MARKS_SIZE + CELL_AUTO_SIZE,
         .solve_batch => SOLVE_ENTRY_SIZE + MARKS_SIZE,
-        .mark => MARK_ENTRY_SIZE,
+        .mark => MARK_ENTRY_SIZE + MARK_AUTO_SIZE,
     };
 }
 
@@ -228,6 +275,9 @@ fn writeEntry(w: *ByteWriter, entry: mutation_history.MutationEntry) void {
             w.int(u8, packNibbles(@backingInt(c.old_value), @backingInt(c.new_value)));
             w.int(u16, c.old_marks);
             w.int(u128, c.cleared_peers);
+            w.int(u16, c.old_auto.struck);
+            w.int(u16, c.old_auto.added);
+            w.int(u128, c.cleared_added_peers);
         },
         .solve_batch => |snap| {
             w.int(u8, @backingInt(EntryTag.solve));
@@ -238,9 +288,10 @@ fn writeEntry(w: *ByteWriter, entry: mutation_history.MutationEntry) void {
         },
         .mark => |m| {
             w.int(u8, @backingInt(EntryTag.mark));
-            w.int(u8, MARK_ENTRY_SIZE);
+            w.int(u8, @intCast(entryPayloadSize(entry)));
             w.int(u8, packNibbles(m.row, m.col));
             w.int(u8, packNibbles(@backingInt(m.digit), @backingInt(m.old_value)));
+            w.int(u8, @intFromBool(m.auto));
         },
     }
 }
@@ -264,6 +315,8 @@ const ReadSections = struct {
     history: ?[]const u8 = null,
     status: []const u8 = &.{},
     marks: [board.DIMENSION_SIZE]board.CellMask = @splat(0),
+    /// The Auto Pencil edits; empty when the sections are absent (old files, or no edits).
+    auto_edits: board.AutoEdits = .{},
     /// The bookmark's position in the file's entry list; renumbered once the entries are read.
     bookmark: ?u16 = null,
     /// The selected cell and pencil flag; defaults when the section is absent (old files).
@@ -291,6 +344,7 @@ pub fn fromSaveFormat(gpa: std.mem.Allocator, buf: []const u8) Error!state_mod.S
         .history = mutation_history.MutationHistory.init(gpa),
     };
     state.board.mark_bits = found.marks;
+    state.board.auto_edits = found.auto_edits;
     errdefer state.history.deinit();
     if (found.history) |payload| {
         state.bookmark = try readHistory(&state.history, payload, found.bookmark);
@@ -345,6 +399,14 @@ fn readSection(r: *ByteReader, found: *ReadSections) Error!void {
             // A value a newer app wrote reads as unknown rather than refusing the game.
             found.source = std.enums.fromInt(state_mod.GameSource, payload[0]) orelse .unknown;
         },
+        .struck => {
+            if (payload.len != MARKS_SIZE) return error.InvalidSaveFile;
+            found.auto_edits.struck = try readMarks(payload[0..MARKS_SIZE]);
+        },
+        .added => {
+            if (payload.len != MARKS_SIZE) return error.InvalidSaveFile;
+            found.auto_edits.added = try readMarks(payload[0..MARKS_SIZE]);
+        },
         // Written by a newer app: skip it so the rest of the game still opens.
         _ => {},
     }
@@ -392,6 +454,9 @@ fn readEntry(history: *mutation_history.MutationHistory, tag: EntryTag, entry: [
                 m.old_marks = std.math.cast(board.MarkSet, std.mem.readInt(u16, marks[0..@sizeOf(u16)], .little)) orelse return error.InvalidSaveFile;
                 m.cleared_peers = try readMask(marks[@sizeOf(u16)..][0..GIVENS_SIZE]);
             }
+            // An entry written before Auto Pencil has no auto fields; it reads as an edit that cleared none.
+            const auto_at = CELL_ENTRY_SIZE + CELL_MARKS_SIZE;
+            if (entry.len >= auto_at + CELL_AUTO_SIZE) try readCellAuto(&m, entry[auto_at..][0..CELL_AUTO_SIZE]);
             try history.pushCell(m);
             return true;
         },
@@ -411,11 +476,25 @@ fn readEntry(history: *mutation_history.MutationHistory, tag: EntryTag, entry: [
             if (row >= board.DIMENSION_SIZE or col >= board.DIMENSION_SIZE) return error.InvalidSaveFile;
             const digit = try cellValue(highNibble(entry[1]));
             if (digit == .zero) return error.InvalidSaveFile;
-            try history.pushMark(.{ .row = row, .col = col, .digit = digit, .old_value = try cellValue(lowNibble(entry[1])) });
+            // An entry written before Auto Pencil has no flag byte; it is a manual mark.
+            const auto = entry.len >= MARK_ENTRY_SIZE + MARK_AUTO_SIZE and entry[MARK_ENTRY_SIZE] != 0;
+            const old_value = try cellValue(lowNibble(entry[1]));
+            try history.pushMark(.{ .row = row, .col = col, .digit = digit, .old_value = old_value, .auto = auto });
             return true;
         },
         _ => return false,
     }
+}
+
+/// Read a cell entry's Auto Pencil fields into `m`.
+fn readCellAuto(m: *mutation_history.CellMutation, bytes: *const [CELL_AUTO_SIZE]u8) Error!void {
+    const struck = std.mem.readInt(u16, bytes[0..@sizeOf(u16)], .little);
+    const added = std.mem.readInt(u16, bytes[@sizeOf(u16)..][0..@sizeOf(u16)], .little);
+    m.old_auto = .{
+        .struck = std.math.cast(board.MarkSet, struck) orelse return error.InvalidSaveFile,
+        .added = std.math.cast(board.MarkSet, added) orelse return error.InvalidSaveFile,
+    };
+    m.cleared_added_peers = try readMask(bytes[2 * @sizeOf(u16) ..][0..GIVENS_SIZE]);
 }
 
 /// A stored cell mask (givens or a mark plane), refused when a bit beyond the last cell is set.
@@ -714,6 +793,40 @@ test "save round-trip keeps the marks a cell edit removed and the marks before a
     var loaded = try fromSaveFormat(std.testing.allocator, buf);
     defer loaded.history.deinit();
     try expectSameHistory(st.history, loaded.history);
+}
+
+test "save round-trip keeps the Auto Pencil edits and the auto fields of history entries" {
+    var hist = mutation_history.MutationHistory.init(std.testing.allocator);
+    defer hist.deinit();
+    try hist.pushCell(.{
+        .row = 0,
+        .col = 2,
+        .old_value = .zero,
+        .new_value = .seven,
+        .old_auto = .{ .struck = 0b0_0000_0110, .added = 0b1_0000_0000 },
+        .cleared_added_peers = board.cellBit(0, 3) | board.cellBit(5, 2),
+    });
+    try hist.pushMark(.{ .row = 2, .col = 4, .digit = .six, .old_value = .three, .auto = true });
+    var b = try board.fromPuzzle(_puzzle_gen.PuzzleGen.default());
+    b.toggleAutoMark(0, 2, .four);
+    b.toggleAutoMark(0, 3, .seven);
+    const st = state_mod.State{ .board = b, .history = hist };
+
+    const buf = try toSaveFormat(&st, std.testing.allocator);
+    defer std.testing.allocator.free(buf);
+    var loaded = try fromSaveFormat(std.testing.allocator, buf);
+    defer loaded.history.deinit();
+    try expectSameHistory(st.history, loaded.history);
+    try std.testing.expectEqualDeep(st.board.auto_edits, loaded.board.auto_edits);
+}
+
+test "a save with no Auto Pencil edit writes no auto section" {
+    var hist = mutation_history.MutationHistory.init(std.testing.allocator);
+    defer hist.deinit();
+    const st = state_mod.State{ .board = try board.fromPuzzle(_puzzle_gen.PuzzleGen.easy()), .history = hist };
+    const buf = try toSaveFormat(&st, std.testing.allocator);
+    defer std.testing.allocator.free(buf);
+    try std.testing.expectEqual(REQUIRED_SECTION_COUNT, std.mem.readInt(u16, buf[6..8], .little));
 }
 
 test "an entry longer than this reader knows is read up to what it knows" {
