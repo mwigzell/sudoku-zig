@@ -129,7 +129,6 @@ pub const CommandFlow = struct {
         switch (self.phase) {
             .start => {
                 if (input != .start) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
-                self.engine.expireHilight(self.cmd);
                 self.engine.noteHelpSubject(self.cmd);
                 if (!command.facts(self.cmd).discards_game) return self.gather();
                 return self.startGuard();

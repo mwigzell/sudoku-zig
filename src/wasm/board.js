@@ -316,7 +316,7 @@ export function navigateToCell(game, at, options) {
 }
 
 /**
- * Ask core to navigate to nowhere (a tap on empty space): it ends a lit hilight and does nothing else.
+ * Ask core to navigate to nowhere (a tap on empty space): core changes nothing, so a lit hilight stays.
  * @param {GameApi} game
  * @param {{ boardEl: HTMLElement, createElement?: (tag: string) => HTMLElement, steps: FlowHandlers, onShown?: (step: ShowGameStep) => void }} options
  */

@@ -422,14 +422,6 @@ pub const GameEngine = struct {
         return self.finishOkEvent(self.state.board.asView(), false, null);
     }
 
-    /// A hilight lasts until the next command: any command but `navigate`, `help` and `game_info` drops
-    /// it, on every front end; a navigate ends it itself, so it can tell whether it consumed it.
-    /// The command flow calls this too, so a command that never reaches `exec` (settings) also
-    /// clears it.
-    pub fn expireHilight(self: *@This(), cmd: command.Command) void {
-        if (cmd != .navigate and cmd != .help and cmd != .game_info) self.state.board.clearHilight();
-    }
-
     /// Remember the Help entry of `cmd`, so Help opens on what the player last used. Help and Game Info
     /// leave it as it was; a command with no entry of its own does too.
     pub fn noteHelpSubject(self: *@This(), cmd: command.Command) void {
@@ -497,7 +489,6 @@ pub const GameEngine = struct {
         // not on every edit of an already-solved board. Captured before dispatch so the transition
         // is the single signal, independent of which command completed the board.
         const was_solved = self.state.board.isSolved();
-        self.expireHilight(cmd);
         var result: Event = switch (cmd) {
             .fill => |f| self.fillOrMark(f),
             .toggle_pencil_mode => pencil_command.toggleMode(self),

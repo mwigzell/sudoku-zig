@@ -1277,14 +1277,14 @@
       "expect": {"errors": 1}
     },
     {
-      "name": "navigate_end_ends_a_lit_hilight_and_keeps_the_selection",
-      "summary": "A navigate to nowhere ends a lit hilight and leaves the selected cell selected.",
+      "name": "navigate_end_leaves_a_lit_hilight_and_the_selection_alone",
+      "summary": "A navigate to nowhere (a tap on empty space) changes nothing: the hilight stays lit and the cell stays selected.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [
         {"navigate_absolute": {"row": 0, "col": 2}},
         {"navigate_end": true}
       ],
-      "expect": {"errors": 0, "nothing_hilighted": true, "selected": {"row": 0, "col": 2}}
+      "expect": {"errors": 0, "hilight": [2, 12, 68, 78], "selected": {"row": 0, "col": 2}}
     },
     {
       "name": "navigate_moves_selection_and_clamps",

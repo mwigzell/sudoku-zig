@@ -1178,11 +1178,11 @@ test "core_e2e: given_a_move_when_bookmarked_then_bookmark_is_set" {
     try std.testing.expectEqual(@as(?u16, 1), sudoku.engine.state.bookmark);
 }
 
-test "core_e2e: given_a_digit_cell_when_navigated_to_then_it_hilights_until_the_next_command" {
+test "core_e2e: given_a_digit_cell_when_navigated_to_then_it_hilights_until_navigated_away" {
     const cfg = config.Config.default();
 
-    // fill A3 7, n e5, n a3 selects A3 and hilights 7 → quit; typing the next command drops it.
-    const responses = [_][]const u8{ "fill A3 7", "n e5", "n a3", "quit" };
+    // fill A3 7, n e5, n a3 selects A3 and hilights 7; a fill leaves it lit; n e5 ends it.
+    const responses = [_][]const u8{ "fill A3 7", "n e5", "n a3", "fill B1 4", "n e5", "quit" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
     var facade = try host.facade();
@@ -1197,6 +1197,8 @@ test "core_e2e: given_a_digit_cell_when_navigated_to_then_it_hilights_until_the_
     _ = try sudoku.turn();
     try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
     _ = try sudoku.turn();
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
+    _ = try sudoku.turn();
     try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
 }
 
@@ -1204,8 +1206,8 @@ test "core_e2e: given_typed_navigate_to_a_given_when_run_then_it_selects_and_hil
     const cfg = config.Config.default();
 
     // fill A3 7 puts a digit there; n e5 moves the selection to an empty cell. Then n a3 selects and lights
-    // A3's digit, n a3 ends the hilight and deselects, n a3 selects and lights again, bare n ends the hilight
-    // and keeps the selection, n a3 deselects and lights, bare n ends it.
+    // A3's digit, n a3 ends the hilight and deselects, n a3 selects and lights again, bare n changes nothing,
+    // n a3 ends the hilight and deselects, bare n changes nothing.
     const responses = [_][]const u8{ "fill A3 7", "n e5", "n a3", "n a3", "n a3", "n", "n a3", "n", "quit" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
@@ -1232,10 +1234,10 @@ test "core_e2e: given_typed_navigate_to_a_given_when_run_then_it_selects_and_hil
     try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
     _ = try sudoku.turn();
     try std.testing.expectEqual(a3, sudoku.engine.selected());
-    try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0); // bare n leaves the hilight lit
     _ = try sudoku.turn();
     try std.testing.expectEqual(none, sudoku.engine.selected());
-    try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0); // n a3 with it lit ends it and deselects
     _ = try sudoku.turn();
     try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
 }
@@ -1265,10 +1267,10 @@ test "core_e2e: given_a_lit_hilight_when_n_other_cell_typed_then_it_ends_and_tha
     try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
 }
 
-test "core_e2e: given_bare_n_when_run_then_it_ends_a_hilight_and_otherwise_does_nothing" {
+test "core_e2e: given_bare_n_when_run_then_it_changes_nothing_even_with_a_hilight_lit" {
     const cfg = config.Config.default();
 
-    // fill A3 7, n e5 selects, bare n does nothing, n a3 selects A3 and lights, bare n ends it, selection stays.
+    // fill A3 7, n e5 selects, bare n does nothing, n a3 selects A3 and lights, bare n leaves both.
     const responses = [_][]const u8{ "fill A3 7", "n e5", "n", "n a3", "n", "quit" };
     var host = Host.createForTest(cfg, &responses);
     defer host.deinit();
@@ -1288,7 +1290,7 @@ test "core_e2e: given_bare_n_when_run_then_it_ends_a_hilight_and_otherwise_does_
     _ = try sudoku.turn();
     try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
     _ = try sudoku.turn();
-    try std.testing.expect(sudoku.engine.state.board.hilight_bits == 0);
+    try std.testing.expect(sudoku.engine.state.board.hilight_bits != 0);
     try std.testing.expectEqual(a3, sudoku.engine.selected());
 }
 

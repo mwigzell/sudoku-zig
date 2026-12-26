@@ -19,8 +19,10 @@ const START: event_mod.CellCoord = .{ .row = 0, .col = 0 };
 /// Execute `navigate`. A cell is a tap: it selects the cell and lights its digit (an empty cell lights
 /// nothing), replacing any lit hilight. Tapping the selected cell deselects it, and with a hilight lit it
 /// only ends the hilight. A move ends a lit hilight and moves from the selection (A1 when none); `none`
-/// only ends a lit hilight. A move past the edge stays put.
+/// does nothing, so a tap on empty space leaves a lit hilight alone. A move past the edge stays put.
+/// Only a navigate to a cell or a move ends a hilight; no other command does.
 pub fn execute(engine: *game_engine.GameEngine, data: command.NavigateData) game_engine.Event {
+    if (data == .none) return engine.unchanged();
     const lit_digit = engine.state.board.hilightedDigit();
     engine.state.board.clearHilight();
     return switch (data) {
@@ -32,15 +34,8 @@ pub fn execute(engine: *game_engine.GameEngine, data: command.NavigateData) game
             const target = if (engine.selected()) |from| moved(from, m) else START;
             return engine.selectionEvent(target, lit_digit);
         },
-        .none => if (lit_digit) |d| dismissed(engine, d) else engine.unchanged(),
+        .none => unreachable, // returned above: nowhere changes nothing
     };
-}
-
-/// A hilight ended with the selection untouched: say which digit it was.
-fn dismissed(engine: *game_engine.GameEngine, digit: cell.CellValue) game_engine.Event {
-    _ = engine.unchanged();
-    engine.appendPendingStatusFmt(game_engine.DISMISSED_FMT, .{@backingInt(digit)});
-    return engine.finishOkEvent(engine.eventBoard(), false, null);
 }
 
 /// Hilight half of a tap on `c`: light the digit placed there (an empty cell lights nothing), replacing
@@ -124,12 +119,12 @@ test "a move at the edge stays on the edge and still says the cell" {
     var engine = try testEngine();
     defer engine.deinit();
     tap(&engine, 0, 8);
-    // The tap hilighted I1's digit; end it so the move's status is the plain select line.
-    _ = engine.exec(.{ .navigate = .{ .none = {} } });
+    // The tap hilighted I1's digit, which the move ends: its status names the digit and the cell.
+    const digit = engine.eventBoard().get(0, 8);
     const result = go(&engine, .up, .cell);
     try expectSelected(&engine, 0, 8);
-    var buf: [32]u8 = undefined;
-    const expected = try std.fmt.bufPrint(&buf, game_engine.SELECTED_FMT, .{"I1"});
+    var buf: [64]u8 = undefined;
+    const expected = try std.fmt.bufPrint(&buf, game_engine.DISMISSED_SELECTED_FMT, .{ @backingInt(digit), "I1" });
     try std.testing.expectEqualStrings(expected, result.ok.status.text.?);
     _ = go(&engine, .right, .cell);
     try expectSelected(&engine, 0, 8);
@@ -212,12 +207,13 @@ test "R2: a tap on an unselected empty cell selects it and hilights nothing" {
 test "R3: a tap on the selected digit cell deselects it and hilights its digit" {
     var engine = try testEngine();
     defer engine.deinit();
+    // A move onto B1 (a digit cell) ends the hilight and selects it unlit; tapping it deselects and lights it.
     tap(&engine, 0, 0);
-    _ = engine.exec(.{ .navigate = .{ .none = {} } });
+    _ = go(&engine, .right, .cell);
     try std.testing.expect(!lit(&engine));
-    tap(&engine, 0, 0);
+    tap(&engine, 0, 1);
     try std.testing.expectEqual(@as(?event_mod.CellCoord, null), engine.selected());
-    try std.testing.expect(engine.state.board.isHilighted(0, 0));
+    try std.testing.expect(engine.state.board.isHilighted(0, 1));
 }
 
 test "R4: a tap on another digit cell with a hilight lit moves the hilight to its digit and selects it" {
@@ -255,11 +251,11 @@ test "a move with a hilight lit ends it and moves" {
     try expectSelected(&engine, 5, 4);
 }
 
-test "none with a hilight lit only ends it" {
+test "none with a hilight lit leaves it and the selection alone" {
     var engine = try litEngineSelecting(4, 4);
     defer engine.deinit();
     const result = engine.exec(.{ .navigate = .{ .none = {} } });
-    try std.testing.expect(!lit(&engine));
+    try std.testing.expect(lit(&engine));
     try expectSelected(&engine, 4, 4);
     try std.testing.expect(result == .ok);
     try std.testing.expect(!engine.lastExecChanged());
@@ -316,20 +312,15 @@ test "a move lands on a given, moves through it and on to an empty cell" {
     try std.testing.expect(!engine.eventBoard().isGiven(0, 2));
 }
 
-test "ending a hilight by none says which digit was dismissed; by a cell, the cell too" {
+test "ending a hilight by a cell says which digit was dismissed, and the cell" {
     var engine = try litEngineSelecting(4, 4);
     defer engine.deinit();
     const digit = engine.eventBoard().get(0, 0);
-    var buf: [64]u8 = undefined;
-    const expected = try std.fmt.bufPrint(&buf, game_engine.DISMISSED_FMT, .{@backingInt(digit)});
     var cell_buf: [64]u8 = undefined;
     const with_cell = try std.fmt.bufPrint(&cell_buf, game_engine.DISMISSED_SELECTED_FMT, .{ @backingInt(digit), "C1" });
     // C1 is empty: nothing new lights, so the status has no hilight sentence.
     const result = engine.exec(.{ .navigate = .{ .cell = .{ .row = 0, .col = 2 } } });
     try std.testing.expectEqualStrings(with_cell, result.ok.status.text.?);
-    lightA1(&engine);
-    const bare = engine.exec(.{ .navigate = .none });
-    try std.testing.expectEqualStrings(expected, bare.ok.status.text.?);
 }
 
 test "a tap that lights a digit ends its status with that hilight" {
@@ -370,11 +361,15 @@ test "a puzzle replacement and a load clear the hilight" {
     try std.testing.expect(!lit(&engine));
 }
 
-test "the next command of any kind but a navigate clears the hilight" {
+test "no command but a navigate to a cell or a move ends the hilight" {
     var engine = try testEngine();
     defer engine.deinit();
     lightA1(&engine);
     try std.testing.expect(lit(&engine));
     _ = engine.exec(.{ .fill = .{ .row = 0, .col = 2, .digit = .five } });
+    try std.testing.expect(lit(&engine));
+    _ = engine.exec(.{ .navigate = .none });
+    try std.testing.expect(lit(&engine));
+    _ = go(&engine, .down, .cell);
     try std.testing.expect(!lit(&engine));
 }
