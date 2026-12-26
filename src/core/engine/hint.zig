@@ -6,6 +6,7 @@ const command = @import("../command.zig");
 const board = @import("../board/board.zig");
 const cell = @import("../board/cell.zig");
 const solver = @import("../solver.zig");
+const hint_logic = @import("hint_logic.zig");
 
 pub const no_solution_msg = "There is no solution from here. Try Undo.";
 pub const load_no_solution_msg = "This puzzle has no solution.";
@@ -16,8 +17,16 @@ pub const NO_SOLUTION_AT_FMT = "{s} has no solution from here. Try Undo.";
 pub const CONSISTENT_FMT = "The {c} in {s} is right.";
 /// Hint for a cell whose digit is wrong: cell, solution digit, played digit.
 pub const BLOCKER_FMT = "{s} should be {c}, not {c}.";
-/// Hint for an empty cell: cell, solution digit.
-pub const PLACEMENT_FMT = "{s} takes {c}.";
+/// Hint for an empty cell no logical step explains: cell, solution digit.
+pub const SOLVE_FMT = "{s} takes {c}: by solve.";
+/// Hint for a cell with one candidate: cell, digit.
+pub const NAKED_SINGLE_FMT = "{s} takes {c}: the only candidate in that cell.";
+/// Hint for the only cell in its row that takes the digit: cell, digit, digit, the row number as the cell label writes it.
+pub const HIDDEN_ROW_FMT = "{s} takes {c}: the only place for {c} in row {c}.";
+/// Hint for the only cell in its column that takes the digit: cell, digit, digit, the column letter as the cell label writes it.
+pub const HIDDEN_COL_FMT = "{s} takes {c}: the only place for {c} in column {c}.";
+/// Hint for the only cell in its box that takes the digit: cell, digit, digit.
+pub const HIDDEN_BOX_FMT = "{s} takes {c}: the only place for {c} in that box.";
 
 /// Append a no-solution sentence after a probe finds no completion (`.ok.status` fragment).
 pub fn appendNoSolutionMsg(engine: *game_engine.GameEngine, sentence: []const u8) void {
@@ -53,6 +62,20 @@ fn playerDigitChar(view: board.Board.BoardView, row: u4, col: u4) ?u8 {
     return cell.displayChar(v);
 }
 
+/// The sentence for a logical step: the cell, the digit and the reason it is forced.
+fn appendLogicalMsg(engine: *game_engine.GameEngine, step: hint_logic.LogicalStep) void {
+    var label: [2]u8 = undefined;
+    const coord = board.formatCellLabel(&label, step.row, step.col);
+    const digit = cell.displayChar(step.digit);
+    // The row number and column letter come from the label, so the sentence names them as the board does.
+    switch (step.reason) {
+        .naked_single => engine.appendPendingStatusFmt(NAKED_SINGLE_FMT, .{ coord, digit }),
+        .hidden_single_row => engine.appendPendingStatusFmt(HIDDEN_ROW_FMT, .{ coord, digit, digit, coord[1] }),
+        .hidden_single_col => engine.appendPendingStatusFmt(HIDDEN_COL_FMT, .{ coord, digit, digit, coord[0] }),
+        .hidden_single_box => engine.appendPendingStatusFmt(HIDDEN_BOX_FMT, .{ coord, digit, digit }),
+    }
+}
+
 fn appendTargetedMsg(
     engine: *game_engine.GameEngine,
     row: u4,
@@ -69,8 +92,10 @@ fn appendTargetedMsg(
         } else {
             engine.appendPendingStatusFmt(BLOCKER_FMT, .{ coord, sol_digit, played });
         }
+    } else if (hint_logic.forCell(engine.state.board, row, col)) |step| {
+        appendLogicalMsg(engine, step);
     } else {
-        engine.appendPendingStatusFmt(PLACEMENT_FMT, .{ coord, sol_digit });
+        engine.appendPendingStatusFmt(SOLVE_FMT, .{ coord, sol_digit });
     }
 }
 
@@ -89,6 +114,12 @@ fn appendEnginePickMsg(engine: *game_engine.GameEngine, solution: [81]u8) void {
                 return;
             }
         }
+    }
+
+    // No wrong digit to correct: a forced cell with the fewest candidates is the next move.
+    if (hint_logic.first(engine.state.board)) |step| {
+        appendLogicalMsg(engine, step);
+        return;
     }
 
     var best_row: ?u4 = null;
@@ -406,4 +437,54 @@ test "hint: targeted or engine-picked, a hint leaves every mark as it was" {
     try std.testing.expectEqual(marks, engine.state.board.mark_bits);
     _ = engine.exec(.{ .hint = .{} });
     try std.testing.expectEqual(marks, engine.state.board.mark_bits);
+}
+
+/// The default puzzle's engine, the board the hint outcomes below are pinned on.
+fn defaultEngine() !game_engine.GameEngine {
+    const puzzles = @import("../puzzle_gen/mod.zig");
+    return game_engine.GameEngine.init(puzzles.PuzzleGen.default(), @import("../config.zig").Config.default());
+}
+
+test "hint: a bare hint on the default puzzle names the cell with the fewest candidates and why" {
+    var engine = try defaultEngine();
+    defer engine.deinit();
+    var buf: [HINT_MSG_CAP]u8 = undefined;
+    var want: [HINT_MSG_CAP]u8 = undefined;
+    // Row 0, column 6 (G1) has one candidate, 8, and is first among the cells that have only one.
+    const expected = try std.fmt.bufPrint(&want, NAKED_SINGLE_FMT, .{ "G1", '8' });
+    try std.testing.expectEqualStrings(expected, try hintMsg(&engine, .{}, &buf));
+}
+
+test "hint: a targeted cell with a hidden single in its row, column or box says which" {
+    var engine = try defaultEngine();
+    defer engine.deinit();
+    var buf: [HINT_MSG_CAP]u8 = undefined;
+    var want: [HINT_MSG_CAP]u8 = undefined;
+
+    // C1 can only be 1 in row 1; E2 can only be 2 in column E.
+    const in_row = try std.fmt.bufPrint(&want, HIDDEN_ROW_FMT, .{ "C1", '1', '1', '1' });
+    try std.testing.expectEqualStrings(in_row, try hintMsg(&engine, .{ .row = 0, .col = 2 }, &buf));
+    const in_col = try std.fmt.bufPrint(&want, HIDDEN_COL_FMT, .{ "E2", '2', '2', 'E' });
+    try std.testing.expectEqualStrings(in_col, try hintMsg(&engine, .{ .row = 1, .col = 4 }, &buf));
+}
+
+test "hint: a targeted cell that is the only place in its box for a digit says so" {
+    const line = "023000000" ++ "456000000" ++ "780000000" ++ "000000000" ++ "000000000" ++ "001000000" ++ "000000000" ++ "000000000" ++ "000000000";
+    var engine = try game_engine.GameEngine.init(line, @import("../config.zig").Config.default());
+    defer engine.deinit();
+    var buf: [HINT_MSG_CAP]u8 = undefined;
+    var want: [HINT_MSG_CAP]u8 = undefined;
+    const expected = try std.fmt.bufPrint(&want, HIDDEN_BOX_FMT, .{ "A1", '1', '1' });
+    try std.testing.expectEqualStrings(expected, try hintMsg(&engine, .{ .row = 0, .col = 0 }, &buf));
+}
+
+test "hint: a targeted empty cell no single explains says the digit came from the solve" {
+    var engine = try defaultEngine();
+    defer engine.deinit();
+    const solution = (try solver.solve(engine.state.board)).solution;
+    var buf: [HINT_MSG_CAP]u8 = undefined;
+    var want: [HINT_MSG_CAP]u8 = undefined;
+    // Row 0, column 3 (D1) is empty and has no logical step.
+    const expected = try std.fmt.bufPrint(&want, SOLVE_FMT, .{ "D1", flatDigitDisplay(solution[3]) });
+    try std.testing.expectEqualStrings(expected, try hintMsg(&engine, .{ .row = 0, .col = 3 }, &buf));
 }

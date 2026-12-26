@@ -8,7 +8,7 @@ import * as glue from "../artifacts/glue.js";
 import * as menu from "./menu.js";
 import * as boardMod from "../board.js";
 import * as webSteps from "../flows/web_steps.js";
-import { asFake, coreText } from "../test_support.mjs";
+import { asFake, coreText, fillText, startNewGame } from "../test_support.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wasmBytes = readFileSync(join(here, "../artifacts/artifact.wasm"));
@@ -158,6 +158,7 @@ async function runHint(game, board, selection, session, status) {
   /** @type {any} Core wasm game; init takes options the glue typedef omits. */
   const game = await glue.loadArtifact(wasmBytes);
   assert.equal(game.init({ difficulty: 1, logLevel: 1 }).ok, true);
+  startNewGame(game);
 
   const board = makeMockBoard();
   boardMod.renderBoard(board, game.getState(), makeRenderElement());
@@ -172,14 +173,18 @@ async function runHint(game, board, selection, session, status) {
   await selection.navigateTo(0, 2);
   assert.deepEqual(selection.getSelection(), { row: 0, col: 2 });
   await runHint(game, board, selection, session, status);
-  assert.match(status.textContent, /C1 takes [1-9]\./);
+  assert.equal(status.textContent, fillText(coreText.HINT_SOLVE_FMT, "C1", 4));
   const msgC1 = status.textContent;
 
   await selection.navigateTo(1, 2);
   assert.deepEqual(selection.getSelection(), { row: 1, col: 2 });
   await runHint(game, board, selection, session, status);
-  assert.match(status.textContent, /C2 takes [1-9]\./);
+  assert.equal(status.textContent, fillText(coreText.HINT_SOLVE_FMT, "C2", 2));
   assert.notEqual(status.textContent, msgC1);
+
+  await selection.navigateTo(0, 5);
+  await runHint(game, board, selection, session, status);
+  assert.equal(status.textContent, fillText(coreText.HINT_HIDDEN_COL_FMT, "F1", 8, 8, "F"));
 }
 
 {

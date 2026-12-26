@@ -11,6 +11,7 @@ const logger = @import("../core/logger.zig");
 const log = logger.Logger(.wasm);
 const event_mod = @import("../core/event.zig");
 const game_engine = @import("../core/engine/game_engine.zig");
+const hint_command = @import("../core/engine/hint.zig");
 const frame_mod = @import("../core/frame.zig");
 const puzzle_gen = @import("../core/puzzle_gen/mod.zig");
 const about = @import("../core/about.zig");
@@ -782,6 +783,12 @@ pub fn writeCoreTextJson(out: OutBuffer) !void {
         .{ .key = "RESTORE_SOLVED_CANCEL_LABEL", .text = startup_policy.RESTORE_SOLVED_CANCEL_LABEL },
         // What a command did to the board: the sentences a page draws for a move, a mark and their undo.
         .{ .key = "FILLED_FMT", .text = game_engine.FILLED_FMT },
+        // Why a hint says a cell takes a digit.
+        .{ .key = "HINT_NAKED_SINGLE_FMT", .text = hint_command.NAKED_SINGLE_FMT },
+        .{ .key = "HINT_HIDDEN_ROW_FMT", .text = hint_command.HIDDEN_ROW_FMT },
+        .{ .key = "HINT_HIDDEN_COL_FMT", .text = hint_command.HIDDEN_COL_FMT },
+        .{ .key = "HINT_HIDDEN_BOX_FMT", .text = hint_command.HIDDEN_BOX_FMT },
+        .{ .key = "HINT_SOLVE_FMT", .text = hint_command.SOLVE_FMT },
         .{ .key = "CLEARED_FMT", .text = game_engine.CLEARED_FMT },
         .{ .key = "MARKED_FMT", .text = game_engine.MARKED_FMT },
         .{ .key = "UNDID_MOVE_FMT", .text = game_engine.UNDID_MOVE_FMT },

@@ -10,6 +10,7 @@ const config = @import("../../core/config.zig");
 const config_store = @import("../../core/config_store.zig");
 const config_table = @import("../../core/config_table.zig");
 const game_engine = @import("../../core/engine/game_engine.zig");
+const hint_command = @import("../../core/engine/hint.zig");
 const game_info = @import("../../core/game_info.zig");
 const event = @import("../../core/event.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
@@ -1093,7 +1094,10 @@ test "core_e2e: given_an_empty_cell_when_hinted_then_a_placement_is_reported" {
     while (true) if (try sudoku.turn()) break;
 
     const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
-    try std.testing.expect(std.mem.indexOf(u8, contents, " takes ") != null);
+    // The idle board is empty, so no logical step explains A1 and the solve names its digit.
+    var want_buf: [128]u8 = undefined;
+    const want = try std.fmt.bufPrint(&want_buf, hint_command.SOLVE_FMT, .{ "A1", '1' });
+    try std.testing.expect(std.mem.indexOf(u8, contents, want) != null);
 }
 
 test "core_e2e: given_typed_navigate_lines_when_run_then_core_selects_the_resolved_cell" {

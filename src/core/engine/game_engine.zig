@@ -1908,7 +1908,11 @@ test "every status message reads as a sentence, including formatted ones" {
     try sentence.expectSentence(try std.fmt.bufPrint(&buf, export_flow.EXPORTED_TO_FMT, .{"puzzle.txt"}));
     try sentence.expectSentence(try std.fmt.bufPrint(&buf, hint_command.CONSISTENT_FMT, .{ '5', "C2" }));
     try sentence.expectSentence(try std.fmt.bufPrint(&buf, hint_command.BLOCKER_FMT, .{ "C2", '5', '3' }));
-    try sentence.expectSentence(try std.fmt.bufPrint(&buf, hint_command.PLACEMENT_FMT, .{ "C2", '5' }));
+    try sentence.expectSentence(try std.fmt.bufPrint(&buf, hint_command.SOLVE_FMT, .{ "C2", '5' }));
+    try sentence.expectSentence(try std.fmt.bufPrint(&buf, hint_command.NAKED_SINGLE_FMT, .{ "C2", '5' }));
+    try sentence.expectSentence(try std.fmt.bufPrint(&buf, hint_command.HIDDEN_ROW_FMT, .{ "C2", '5', '5', '2' }));
+    try sentence.expectSentence(try std.fmt.bufPrint(&buf, hint_command.HIDDEN_COL_FMT, .{ "C2", '5', '5', 'C' }));
+    try sentence.expectSentence(try std.fmt.bufPrint(&buf, hint_command.HIDDEN_BOX_FMT, .{ "C2", '5', '5' }));
     try sentence.expectSentence(try std.fmt.bufPrint(&buf, hint_command.NO_SOLUTION_AT_FMT, .{"C2"}));
     var cell_buf: [64]u8 = undefined;
     // A fill reads cell-first, matching the player screen: "Filled E5 with 3."

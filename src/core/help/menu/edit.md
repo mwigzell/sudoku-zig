@@ -5,4 +5,4 @@ The Edit menu changes the game.
 - **Rewind to Bookmark** undoes back to the bookmark in one step. It is available only when the bookmark sits behind the current move.
 - **Copy** puts the board on the clipboard as a puzzle. **Paste** starts a game from a puzzle on the clipboard.
 - **Solve** fills every empty cell in one step. Undo takes it back. It is unavailable when the board is full or has a conflict.
-- **Hint** explains one move in a sentence and never changes the board. With a cell selected it speaks about that cell, otherwise it picks one.
+- **Hint** explains one move in a sentence and never changes the board. With a cell selected it speaks about that cell, otherwise it picks one. A move the digits on the board force says why: the only candidate in the cell, or the only place for the digit in its row, column or box. Otherwise the sentence ends "by solve", meaning the digit comes from solving the puzzle.

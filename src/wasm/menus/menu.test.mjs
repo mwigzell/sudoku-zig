@@ -105,9 +105,9 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
   const { game, session } = await editGame();
   const status = statusStub();
   await runEdit("hint", game, session, { status }).done;
-  assert.match(status.textContent, /takes [1-9]\./);
+  assert.match(status.textContent, /takes [1-9]:/);
   await runEdit("hint", game, session, { status, selection: { getSelection: () => ({ row: 1, col: 2 }), navigateTo() {} } }).done;
-  assert.match(status.textContent, /^C2 takes [1-9]\./);
+  assert.match(status.textContent, /^C2 takes [1-9]:/);
 }
 
 // ── wireEditMenu Hint menuitem click shows status ──
@@ -140,7 +140,7 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
   );
   hintBtn.click();
   await settleFlow();
-  assert.match(status.textContent, /^D3 takes [1-9]\./);
+  assert.match(status.textContent, /^D3 takes [1-9]:/);
   assert.equal(closedMenus, 1);
 }
 

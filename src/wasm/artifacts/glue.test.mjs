@@ -107,7 +107,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.equal(fresh.exec({ action: "clear", row: 1, col: 1 }).ok, true);
   const hint = fresh.exec({ action: "hint", row: 1, col: 1 });
   assert.equal(hint.ok, true, JSON.stringify(hint));
-  assert.match(hint.msg ?? "", /B2 takes [1-9]\./);
+  assert.match(hint.msg ?? "", /B2 takes [1-9]:/);
 }
 
 // ── hint (engine-pick placement must show ASCII digit, not control char) ──
@@ -116,7 +116,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.equal(fresh.init().ok, true);
   const res = fresh.exec({ action: "hint" });
   assert.equal(res.ok, true, `hint failed: ${JSON.stringify(res)}`);
-  assert.match(res.msg ?? "", / takes [1-9]\./);
+  assert.match(res.msg ?? "", / takes [1-9]:/);
   assert.match(res.msg ?? "", /[1-9]/);
   assert.doesNotMatch(res.msg ?? "", /\x08/);
 }
