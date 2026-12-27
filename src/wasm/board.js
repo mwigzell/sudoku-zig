@@ -109,7 +109,7 @@ export function markDigits(marks) {
  *
  * Core decides which cells show marks, from Auto Pencil, so the page
  * draws what it is handed.
- * @param {import("./types").CellSnapshot} cell
+ * @param {import("./types").SnapshotCell} cell
  * @returns {number}
  */
 function shownMarks(cell) {
@@ -133,7 +133,7 @@ function marksGrid(marks, createElement) {
   return grid;
 }
 
-/** @param {import("./types").CellSnapshot} cell */
+/** @param {import("./types").SnapshotCell} cell */
 export function formatDigit(cell) {
   return cell.value === 0 ? "" : String(cell.value);
 }
@@ -141,7 +141,7 @@ export function formatDigit(cell) {
 /**
  * @param {number} row
  * @param {number} col
- * @param {import("./types").CellSnapshot} cell
+ * @param {import("./types").SnapshotCell} cell
  */
 export function cellClasses(row, col, cell) {
   const classes = ["cell"];

@@ -160,7 +160,7 @@ export type GenText = { title: string; busy: string; done: string; cancelling: s
 /** Board snapshot as wasm `getSnapshot` and `show_game` report it. */
 export type GameSnapshot = {
   /** Per cell; `marks` are exactly the marks core draws there (bit `k` = digit `k + 1`), already 0 for a cell that draws none. */
-  cells: Array<CellSnapshot>;
+  cells: Array<SnapshotCell>;
   /** The Pencil switch, read by the pad's Pencil button: core's `is_pencil`, not the Auto Pencil setting. */
   is_pencil: boolean;
   /** Core's selected cell, or null. */
@@ -172,7 +172,7 @@ export type GameSnapshot = {
 };
 
 /** One cell of the board snapshot: the display twin of core's cell in its frame. */
-export type CellSnapshot = {
+export type SnapshotCell = {
   value: number;
   given: boolean;
   conflict: boolean;
