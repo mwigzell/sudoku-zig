@@ -25,3 +25,9 @@ Manual equivalent:
 ```bash
 zig test src/entry_verify_slow.zig -lc --test-filter 'puzzle_gen live'
 ```
+
+Override regression sensitivity:
+
+```bash
+VERIFY_SLOW_REGRESSION_FACTOR=2.0 zig build verify-slow
+```
