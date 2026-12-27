@@ -184,7 +184,6 @@ export function sharedSteps(ctx) {
       sessionMod.applySessionOutcomeStatus(session, statusEl, {
         snapshot: step.snapshot,
         legend: step.legend,
-        config: step.config,
         msg: step.text ?? null,
         statusLife: step.status_life,
       });
@@ -192,8 +191,8 @@ export function sharedSteps(ctx) {
       // values reach the page: the handedness attribute the landscape CSS keys on, and the theme with its system bars.
       // A host with no page (tests' fakes, a headless run) has no root element to mark.
       if (doc?.documentElement) {
-        handednessMod.applyHandednessFromConfig(step.config, doc);
-        themeMod.applyThemeFromConfig(step.config, doc);
+        handednessMod.applyHandednessFromConfig(step.snapshot.config, doc);
+        themeMod.applyThemeFromConfig(step.snapshot.config, doc);
       }
       sessionMod.showCurrentFileLabel(step.file, game.getCoreText().UNSAVED_FILE_LABEL);
     },

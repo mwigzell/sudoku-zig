@@ -252,7 +252,6 @@ export type FlowStep =
       file: string | null;
       snapshot: GameSnapshot;
       legend: Record<string, boolean>;
-      config: Config;
       cell?: { row: number; col: number };
       loaded?: true;
       /** Present when `text` is the durable line core left standing: the page keeps the bar as it is. */

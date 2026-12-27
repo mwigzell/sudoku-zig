@@ -190,7 +190,7 @@ function makeFakeControls() {
   const controls = makeControls();
   const session = {
     legend: { new: true, open: true, save: true, save_as: true, undo: false, redo: false },
-    config: { auto_save: true },
+    snapshot: { config: { auto_save: true } },
     configTable,
     commandTable,
   };
@@ -674,7 +674,7 @@ function makeFakeControls() {
       querySelector: (sel) => (sel === "#menu-help-panel" ? helpPanel : null),
       addEventListener() {},
     };
-    const session = { legend: {}, config: { auto_save: false }, configTable, commandTable };
+    const session = { legend: {}, snapshot: { config: { auto_save: false } }, configTable, commandTable };
     menuBar.wireMenuBar(asFake(makeFakeControls()), asFake(session), asFake(root), asFake(win));
     return helpPanel;
   };

@@ -46,7 +46,7 @@ function recordingSteps(game, session, { status = 204 } = {}) {
 /** A real wasm game and the web session over it. */
 async function gameAndSession() {
   const game = await loadGame();
-  return { game, session: { config: game.getConfig(), configTable, legend: game.getLegend(), snapshot: game.getSnapshot() } };
+  return { game, session: { configTable, legend: game.getLegend(), snapshot: game.getSnapshot() } };
 }
 
 function clickable() {

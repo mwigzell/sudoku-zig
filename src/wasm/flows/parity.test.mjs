@@ -532,7 +532,6 @@ async function launch(platform, cfg, world, ui) {
   const boot = {
     snapshot: game.getSnapshot(),
     legend: game.getLegend(),
-    config: game.getConfig(),
     config_table: game.getConfigTable(),
     command_table: game.getCommandTable(),
     startup_save_path: world.current ? CURRENT_FILE : null,
@@ -712,7 +711,7 @@ function finalState(run, ui) {
   const line = game.toPuzzle();
   assert.equal(line.ok, true);
   const legend = game.getLegend();
-  const config = game.getConfig();
+  const config = game.getSnapshot().config;
   return compact({
     cells: new TextDecoder().decode(line.bytes),
     givens: game.getSnapshot().cells.map((c) => (c.given ? "1" : "0")).join(""),
@@ -828,7 +827,7 @@ async function runScenario(scenario, platform) {
       if (step.relaunch) {
         assert.ok(world.written.length > 0, "relaunch needs a written file");
         world.current = world.written.at(-1);
-        run = await launch(platform, run.game.getConfig(), world, ui);
+        run = await launch(platform, run.game.getSnapshot().config, world, ui);
         events.push(...run.recorder.events);
         run.recorder.events = events;
         continue;

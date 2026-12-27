@@ -52,7 +52,6 @@ async function bookmarkGame() {
   const session = {
     snapshot: game.getSnapshot(),
     legend: game.getLegend(),
-    config: game.getConfig(),
   };
   const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake(status) });
   const boardEl = makeMockBoard();

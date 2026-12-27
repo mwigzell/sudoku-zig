@@ -209,11 +209,6 @@ export async function loadArtifact(wasmBytes) {
       return readJson(exports.getCoreText());
     },
 
-    /** @returns {import("../types").Config} */
-    getConfig() {
-      return readJson(exports.getConfig());
-    },
-
     /** @returns {import("../types").ConfigTable} */
     getConfigTable() {
       return readJson(exports.getConfigTable());

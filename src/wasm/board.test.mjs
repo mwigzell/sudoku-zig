@@ -534,7 +534,6 @@ async function playGame(config = {}) {
   const session = {
     snapshot: game.getSnapshot(),
     legend: game.getLegend(),
-    config: game.getConfig(),
   };
   return { game, session };
 }

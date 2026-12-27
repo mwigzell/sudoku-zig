@@ -31,7 +31,7 @@ function makeThemeBtn() {
 {
   const html = { dataset: {} };
   themeMod.applyBootTheme(
-    asFake({ ok: true, kind: "empty", config: { theme: "light", show_region: false } }),
+    asFake({ ok: true, kind: "empty", snapshot: { config: { theme: "light", show_region: false } } }),
     asFake({ documentElement: html }),
   );
   assert.equal(html.dataset.theme, "light");
@@ -63,7 +63,7 @@ function makeThemeBtn() {
   assert.equal(html.dataset.colorBlind, "on", "theme changes keep the palette");
   themeMod.applyThemeFromConfig({ theme: "light", color_blind: false }, page);
   assert.equal(html.dataset.colorBlind, undefined);
-  themeMod.applyBootTheme(asFake({ ok: true, config: { theme: "dark", color_blind: true } }), page);
+  themeMod.applyBootTheme(asFake({ ok: true, snapshot: { config: { theme: "dark", color_blind: true } } }), page);
   assert.equal(html.dataset.colorBlind, "on", "boot applies it before any modal");
 }
 
@@ -78,7 +78,7 @@ function makeThemeBtn() {
 {
   const html = { dataset: {} };
   const game = await loadGame({ theme: "dark" });
-  const session = { config: game.getConfig(), legend: game.getLegend(), snapshot: game.getSnapshot() };
+  const session = { legend: game.getLegend(), snapshot: game.getSnapshot() };
   const controls = {
     viewSystem: { ...makeThemeBtn(), addEventListener() {} },
     viewLight: { ...makeThemeBtn(), addEventListener(_, fn) { this.click = fn; } },
@@ -97,10 +97,10 @@ function makeThemeBtn() {
     }),
   });
   themeMod.wireThemeMenu(asFake(controls), game, asFake(session), { root: page, steps });
-  assert.equal(themeMod.themeFromConfig(session.config), "dark");
+  assert.equal(themeMod.themeFromConfig(session.snapshot.config), "dark");
   await controls.viewLight.click();
   await settleFlow();
-  assert.equal(themeMod.themeFromConfig(session.config), "light");
+  assert.equal(themeMod.themeFromConfig(session.snapshot.config), "light");
   assert.equal(html.dataset.theme, "light");
   assert.equal(persistCalls.length, 1, "core asks to persist after the theme change");
   assert.equal(persistCalls[0].theme, "light");

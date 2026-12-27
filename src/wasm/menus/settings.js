@@ -168,15 +168,15 @@ export function wireSettingsMenu(
 
   settingsBtn.addEventListener("click", () => {
     closeMenus?.();
-    syncSettingsFields(controls, session.config);
+    syncSettingsFields(controls, session.snapshot.config);
     if (modal.el) modal.el.hidden = false;
   });
 
   for (const [field, input] of Object.entries(controls)) {
     input.addEventListener("change", async () => {
       await stepRunner.runCommand(game, setConfigAction(field, controlValue(input)), steps, (step) =>
-        syncSettingsFields(controls, step.config));
-      syncSettingsFields(controls, session.config);
+        syncSettingsFields(controls, step.snapshot.config));
+      syncSettingsFields(controls, session.snapshot.config);
       onChange?.();
     });
   }

@@ -243,14 +243,6 @@ export fn getLegend() callconv(.c) u32 {
     return returnJson(out);
 }
 
-/// The player's Config as JSON in `config.json`'s shape; an error until the host config has booted the engine.
-export fn getConfig() callconv(.c) u32 {
-    const out = outBuffer();
-    _ = engineOrError(out) orelse return returnJson(out);
-    boundary.writeConfigJson(out, cfg) catch |err| return exportWriteFailed(out, err);
-    return returnJson(out);
-}
-
 /// Core's config table as JSON: the rows the page builds its Settings dialog and labels from.
 export fn getConfigTable() callconv(.c) u32 {
     const out = outBuffer();

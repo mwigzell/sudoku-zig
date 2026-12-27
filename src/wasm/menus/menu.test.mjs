@@ -90,7 +90,6 @@ async function editGame(config = {}) {
     session: {
       snapshot: game.getSnapshot(),
       legend: game.getLegend(),
-      config: game.getConfig(),
     },
   };
 }

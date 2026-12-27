@@ -43,9 +43,8 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
     },
     logEnabled: () => false,
     setHostBuildInfo: (info) => buildInfoCalls.push(info),
-    getSnapshot: () => ({ cells: [{ value: 0, given: false, conflict: false }] }),
+    getSnapshot: () => ({ cells: [{ value: 0, given: false, conflict: false }], config }),
     getLegend: () => ({ new: true }),
-    getConfig: () => config,
     getConfigTable: () => configTable,
     getCommandTable: () => commandTable,
   };
@@ -67,7 +66,7 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
   assert.equal(out.ok, true);
   assert.deepEqual(bootCalls, [PLAYER_CONFIG], "the host's config object reaches core unchanged");
   assert.deepEqual(buildInfoCalls, [{ debug_build: true }], "host build facts reach wasm apart from config");
-  assert.equal(out.config.difficulty, "medium");
+  assert.equal(out.snapshot.config.difficulty, "medium");
   assert.equal(out.config_table, configTable);
   assert.equal(out.command_table, commandTable);
   assert.equal(out.startup_save_path, "/current-file");
@@ -129,7 +128,6 @@ async function runStartupScenario({ config = {}, currentFile = null, answers = [
   const boot = {
     snapshot: game.getSnapshot(),
     legend: game.getLegend(),
-    config: game.getConfig(),
     config_table: game.getConfigTable(),
     command_table: game.getCommandTable(),
     startup_save_path: currentFile ? HOST_CURRENT_FILE : null,
@@ -291,7 +289,7 @@ for (const deleteIt of [true, false]) {
 {
   // The web generate_game step hands core the line; Continue still closes the modal.
   const game = {
-    getConfig: () => ({ difficulty: "easy", log_level: "info" }),
+    getSnapshot: () => ({ config: { difficulty: "easy", log_level: "info" } }),
     generatePuzzle: ({ difficulty }) => ({ ok: true, line: (difficulty === "medium" ? "2" : "1").repeat(81) }),
   };
   const modal = generatingModalStub();

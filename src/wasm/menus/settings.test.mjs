@@ -44,7 +44,7 @@ import { asFake, configTable, coreText, fakeSettingsDialog, loadGame } from "../
   const table = { ...configTable, rows: [...configTable.rows, { ...onOffRow, field: extra, label: "extra row" }] };
   const sent = [];
   const game = { commandStart: (action) => (sent.push(action), { step: "done" }), getStepTable: () => ({ steps: [{ step: "done", method: "done", arg: "none", answer: "end" }] }) };
-  const session = { config: { [extra]: false }, configTable: table };
+  const session = { snapshot: { config: { [extra]: false } }, configTable: table };
   const { modal, createElement, field } = fakeSettingsDialog();
   settings.wireSettingsMenu(createElement("button"), asFake(game), asFake(session), modal, { steps: asFake({}), createElement });
   assert.equal(modal.fieldsEl.children.length, table.rows.length);
@@ -56,7 +56,7 @@ import { asFake, configTable, coreText, fakeSettingsDialog, loadGame } from "../
 /** Real wasm game, its session, and web step handlers that record every config write and shown error. */
 async function settingsHarness() {
   const game = await loadGame();
-  const session = { config: game.getConfig(), configTable, legend: game.getLegend(), snapshot: game.getSnapshot() };
+  const session = { configTable, legend: game.getLegend(), snapshot: game.getSnapshot() };
   const persisted = [];
   const errors = [];
   const steps = webSteps.webSteps(game, asFake(session), {
@@ -76,7 +76,7 @@ async function settingsHarness() {
   const btn = dialog.createElement("button");
   /** One entry per change the rest of the page was told about. */
   const changes = [];
-  const onChange = () => changes.push(session.config.warn_solvability);
+  const onChange = () => changes.push(session.snapshot.config.warn_solvability);
   settings.wireSettingsMenu(btn, game, asFake(session), dialog.modal, {
     steps,
     onChange,
@@ -94,7 +94,7 @@ async function settingsHarness() {
 
   field("warn_solvability").checked = true;
   await field("warn_solvability").onchange();
-  assert.equal(session.config.warn_solvability, true);
+  assert.equal(session.snapshot.config.warn_solvability, true);
   assert.equal(field("warn_solvability").checked, true);
   assert.equal(persisted.length, 1, "core asks to persist after the change");
   assert.equal(persisted[0].warn_solvability, true);
@@ -115,7 +115,7 @@ async function settingsHarness() {
   const { session, persisted, field } = await settingsHarness();
   field("difficulty").value = "hard";
   await field("difficulty").onchange();
-  assert.equal(session.config.difficulty, "hard");
+  assert.equal(session.snapshot.config.difficulty, "hard");
   assert.equal(field("difficulty").value, "hard");
   assert.equal(persisted.at(-1).difficulty, "hard");
 }
@@ -127,7 +127,7 @@ async function settingsHarness() {
   await field("theme").onchange();
   assert.deepEqual(errors, [coreText.BAD_VALUE_MSG]);
   assert.equal(persisted.length, 0, "a refused change writes nothing");
-  assert.equal(field("theme").value, session.config.theme);
+  assert.equal(field("theme").value, session.snapshot.config.theme);
 }
 
 console.log("settings.test.mjs OK");

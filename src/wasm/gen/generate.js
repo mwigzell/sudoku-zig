@@ -26,7 +26,7 @@ function mergeGenProgressHandlers(onProgressWire, onGenProgress) {
  * @param {{ difficulty?: string, logLevel?: import("../types").LogLevel }} options
  */
 function genWireFromEngine(game, options) {
-  const cfg = game.getConfig();
+  const cfg = game.getSnapshot().config;
   return {
     difficulty: options.difficulty ?? /** @type {string} */ (cfg.difficulty),
     logLevel: options.logLevel ?? /** @type {import("../types").LogLevel} */ (cfg.log_level),

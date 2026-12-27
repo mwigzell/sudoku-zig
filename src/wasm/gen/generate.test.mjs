@@ -75,8 +75,8 @@ function makeProgressRowsEl() {
   const line = "1".repeat(81);
   const MockWorker = makeWorkerGenMock({ line });
   const game = {
-    getConfig() {
-      return { difficulty: 1, log_level: 1, theme: "dark", show_region: false };
+    getSnapshot() {
+      return { config: { difficulty: 1, log_level: 1, theme: "dark", show_region: false } };
     },
   };
   const modal = generatingModalStub();
@@ -118,8 +118,8 @@ function makeProgressRowsEl() {
     }
   }
   const game = {
-    getConfig() {
-      return { difficulty: 1, log_level: 1 };
+    getSnapshot() {
+      return { config: { difficulty: 1, log_level: 1 } };
     },
   };
   const modal = generatingModalStub();
@@ -150,8 +150,8 @@ function makeProgressRowsEl() {
       progressCb?.(2, "progress line 2");
       return { ok: true, line };
     },
-    getConfig() {
-      return { difficulty: 2, log_level: 1 };
+    getSnapshot() {
+      return { config: { difficulty: 2, log_level: 1 } };
     },
   };
   const progressRowsEl = makeProgressRowsEl();

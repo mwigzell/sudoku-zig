@@ -65,10 +65,10 @@ export async function bootSudokuWebApp(root = document) {
 
     // Boot phase 4: fetch host startup contract + bootstrap engine config.
     const boot = await startupMod.initializeWebSession(loaded);
-    clientLog.clientLog("startup", "info", "host_config_loaded", { log_level: boot?.config?.log_level ?? null });
+    clientLog.clientLog("startup", "info", "host_config_loaded", { log_level: boot?.snapshot?.config?.log_level ?? null });
     if (!boot.ok) throw new Error(boot.error ?? "session init failed");
     theme.primeWebBootChrome(boot, root);
-    handedness.applyHandednessFromConfig(boot.config, root);
+    handedness.applyHandednessFromConfig(boot.snapshot.config, root);
 
     // Boot phase 5: wire the UI around the idle session.
     const session = sessionMod.createWebSessionFromStartup(boot);

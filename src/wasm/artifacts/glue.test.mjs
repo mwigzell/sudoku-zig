@@ -33,7 +33,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
     auto_save: true,
   });
   assert.equal(boot.ok, true, `bootstrapHostConfig failed: ${JSON.stringify(boot)}`);
-  const cfg = hostGame.getConfig();
+  const cfg = hostGame.getSnapshot().config;
   assert.equal(cfg.difficulty, "hard", "the engine takes the host's difficulty by name");
   assert.equal(cfg.log_level, "warn", "the engine takes the host's log level by name");
   assert.equal(cfg.theme, "light");
@@ -82,7 +82,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.equal(progress[0][0], 0, "generation opens with a new attempt");
   assert.ok(progress.every(([, text]) => /^[A-Z].*\.$/.test(text)), "every progress line is a sentence from core");
   startNewGame(handoff, gen.line, "easy");
-  assert.equal(handoff.getConfig().difficulty, "easy", "New takes the chosen difficulty");
+  assert.equal(handoff.getSnapshot().config.difficulty, "easy", "New takes the chosen difficulty");
 }
 
 // ── init (sync main-thread path; glue contract) ──
@@ -153,7 +153,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
 // ── config defaults, choices by name ──
 {
-  const config = game.getConfig();
+  const config = game.getSnapshot().config;
   assert.equal(config.difficulty, "easy");
   assert.equal(config.log_level, "info");
   assert.equal(config.theme, "system");
@@ -227,17 +227,17 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
 // ── view prefs via config ──
 {
-  let config = game.getConfig();
+  let config = game.getSnapshot().config;
   assert.equal(config.theme, "system");
   assert.equal(config.show_region, false);
   assert.equal(config.warn_solvability, false);
 
   runConfigCommand(game, { action: "set_config", field: "theme", value: "light" });
-  config = game.getConfig();
+  config = game.getSnapshot().config;
   assert.equal(config.theme, "light");
 
   runConfigCommand(game, { action: "set_config", field: "show_region", value: true });
-  config = game.getConfig();
+  config = game.getSnapshot().config;
   assert.equal(config.show_region, true);
 }
 
@@ -248,19 +248,19 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
     [{ action: "set_config", field: "theme", value: "plaid" }, coreText.BAD_VALUE_MSG],
     [{ action: "set_config", field: "show_region", value: "plaid" }, coreText.BAD_VALUE_MSG],
   ]) {
-    const before = game.getConfig();
+    const before = game.getSnapshot().config;
     const step = game.commandStart(/** @type {any} */ (action));
     assert.equal(step.step, "prompt_message", JSON.stringify(step));
     assert.equal(step.text, msg);
     assert.equal(game.flowNext({ input: "pressed", index: step.dismiss }).step, "done");
-    assert.deepEqual(game.getConfig(), before, "a refused change leaves the Config");
+    assert.deepEqual(game.getSnapshot().config, before, "a refused change leaves the Config");
   }
 }
 
 // ── the config table names every Config field, its label and its choices ──
 {
   const table = game.getConfigTable();
-  assert.deepEqual(table.rows.map((r) => r.field).sort(), Object.keys(game.getConfig()).sort());
+  assert.deepEqual(table.rows.map((r) => r.field).sort(), Object.keys(game.getSnapshot().config).sort());
   const theme = table.rows.find((r) => r.field === "theme");
   assert.deepEqual(theme.choices.map((c) => c.name), ["system", "light", "dark"]);
   assert.equal(table.rows.find((r) => r.field === "show_region").choices, null);
@@ -340,34 +340,34 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.equal(result.loaded, true);
   assert.deepEqual(result.snapshot, game.getSnapshot());
   assert.deepEqual(result.legend, game.getLegend());
-  assert.deepEqual(result.config, game.getConfig());
+  assert.deepEqual(result.snapshot.config, game.getSnapshot().config);
   assert.notEqual(result.snapshot.cells[idx].value, 7, "new clears player fill");
   assert.notDeepEqual(result.snapshot, fill.snapshot, "new replaces board");
   assert.equal(result.legend.undo, false);
-  assert.equal(result.config.difficulty, "medium");
+  assert.equal(result.snapshot.config.difficulty, "medium");
 }
 
 // ── shell session round-trip ──
 {
   const before = game.getSnapshot();
-  const configBefore = game.getConfig();
+  const configBefore = game.getSnapshot().config;
   const saved = game.toSaveFormat();
   assert.equal(saved.ok, true);
   assert.ok(saved.bytes.length > 16);
 
   openBytes(game, saved.bytes);
   assert.deepEqual(game.getSnapshot(), before);
-  assert.deepEqual(game.getConfig(), configBefore, "view config survives open on same instance");
+  assert.deepEqual(game.getSnapshot().config, configBefore, "view config survives open on same instance");
 
   const fresh = await glue.loadArtifact(wasmBytes);
   assert.equal(fresh.init().ok, true);
   const started = startNewGame(fresh, EASY_FIXTURE, "medium");
-  assert.equal(started.config.theme, "system");
-  assert.equal(started.config.difficulty, "medium");
+  assert.equal(started.snapshot.config.theme, "system");
+  assert.equal(started.snapshot.config.difficulty, "medium");
   openBytes(fresh, saved.bytes);
   // The snapshot carries the instance's own view config, which a save does not: compare the game.
   assert.deepEqual({ ...fresh.getSnapshot(), config: null }, { ...before, config: null });
-  assert.equal(fresh.getConfig().theme, "system", "SUD0 does not carry view config");
+  assert.equal(fresh.getSnapshot().config.theme, "system", "SUD0 does not carry view config");
 }
 
 // ── quit ──

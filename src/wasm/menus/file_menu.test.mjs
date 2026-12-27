@@ -227,7 +227,7 @@ function easyDialog() {
 // After an Import the label follows core: unsaved with Auto Save off, the default file once Auto Save writes the game.
 for (const autoSave of [false, true]) {
   const game = await loadGame({ auto_save: autoSave });
-  const session = { legend: { import: true }, snapshot: { cells: [] }, config: { auto_save: autoSave } };
+  const session = { legend: { import: true }, snapshot: { cells: [], config: { auto_save: autoSave } } };
   const label = { textContent: "mark.sud" };
   const importBtn = makeBtn();
   const prevDocument = globalThis.document;
@@ -426,8 +426,7 @@ for (const autoSave of [false, true]) {
   const hostWrites = [];
   const session = {
     legend: {},
-    snapshot: { cells: [] },
-    config: { auto_save: true },
+    snapshot: { cells: [], config: { auto_save: true } },
   };
   const game = { toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([4, 2]) }) };
   await withCoreFlow(game, asFake({ autoSave: true }));
@@ -467,8 +466,7 @@ for (const autoSave of [false, true]) {
   const host = hostFetch();
   const session = {
     legend: { open: true, save_as: true, import: true, export: true },
-    snapshot: { cells: [] },
-    config: { auto_save: true },
+    snapshot: { cells: [], config: { auto_save: true } },
   };
   const controls = { open: makeBtn(), saveAs: makeBtn(), import: makeBtn(), export: makeBtn() };
   const { steps } = wireFile(controls, game, session, {

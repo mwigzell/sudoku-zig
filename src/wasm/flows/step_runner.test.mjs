@@ -438,7 +438,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
     },
   });
   assert.deepEqual(await stepRunner.runCommand(game, { action: "set_config", field: "theme", value: "light" }, handlers), { kind: "done" });
-  assert.equal(shown[0].config.theme, "light");
+  assert.equal(shown[0].snapshot.config.theme, "light");
   assert.equal(shown[0].legend.fill, true);
   assert.equal(shown[0].snapshot.cells.length, 81);
   assert.deepEqual(persisted, ["light"]);
@@ -457,7 +457,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   });
   assert.deepEqual(thrown, { kind: "done" });
   assert.deepEqual(errors, [coreText.PERSIST_FAILED_MSG, coreText.PERSIST_FAILED_MSG]);
-  assert.equal(game.getConfig().show_region, false, "two toggles leave the setting where it started");
+  assert.equal(game.getSnapshot().config.show_region, false, "two toggles leave the setting where it started");
 }
 
 // A command core rejects ends with its error and shows nothing.

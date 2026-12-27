@@ -42,17 +42,17 @@ pub fn build(b: *std.Build) void {
     // --export forces the step symbol into the wasm export table (wasm-ld);
     // `export fn` alone is a no-op on this toolchain snapshot.
     const wasm_emit = b.addSystemCommand(&.{
-        "zig",                          "build-exe",                 "src/entry_wasm.zig",
-        "-target",                      "wasm32-freestanding",       "-femit-bin=" ++ WASM_OUT,
-        "--export=init",                "--export=exec",             "--export=getLegend",
-        "--export=getConfig",           "--export=getSnapshot",      "--export=toSaveFormat",
-        "--export=flowRead",            "--export=flowFail",         "--export=toPuzzle",
-        "--export=bootstrapHostConfig", "--export=generatePuzzle",   "--export=requestGenAbort",
-        "--export=getAbout",            "--export=outPtr",           "--export=flowStart",
-        "--export=flowNext",            "--export=setHostBuildInfo", "--export=commandStart",
-        "--export=getGenText",          "--export=getCoreText",      "--export=logEnabled",
-        "--export=getConfigTable",      "--export=getCurrentTarget", "--export=setFrontEnd",
-        "--export=helpQuery",           "--export=getStepTable",     "--export=getCommandTable",
+        "zig",                       "build-exe",                "src/entry_wasm.zig",
+        "-target",                   "wasm32-freestanding",      "-femit-bin=" ++ WASM_OUT,
+        "--export=init",             "--export=exec",            "--export=getLegend",
+        "--export=getSnapshot",      "--export=toSaveFormat",    "--export=flowRead",
+        "--export=flowFail",         "--export=toPuzzle",        "--export=bootstrapHostConfig",
+        "--export=generatePuzzle",   "--export=requestGenAbort", "--export=getAbout",
+        "--export=outPtr",           "--export=flowStart",       "--export=flowNext",
+        "--export=setHostBuildInfo", "--export=commandStart",    "--export=getGenText",
+        "--export=getCoreText",      "--export=logEnabled",      "--export=getConfigTable",
+        "--export=getCurrentTarget", "--export=setFrontEnd",     "--export=helpQuery",
+        "--export=getStepTable",     "--export=getCommandTable",
     });
     const mkdir_artifacts = b.addSystemCommand(&.{ "mkdir", "-p", "src/wasm/artifacts" });
     wasm_emit.step.dependOn(&mkdir_artifacts.step);

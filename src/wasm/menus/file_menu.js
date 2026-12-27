@@ -162,7 +162,7 @@ function wireSave(button, wiring, legendKey, command) {
  */
 function wireAutoSave(button, wiring) {
   button?.addEventListener("click", async () => {
-    await stepRunner.runCommand(wiring.game, settings.toggleConfigAction(wiring.session.config, settings.AUTO_SAVE_FIELD), wiring.steps, () => {
+    await stepRunner.runCommand(wiring.game, settings.toggleConfigAction(wiring.session.snapshot.config, settings.AUTO_SAVE_FIELD), wiring.steps, () => {
       wiring.menuBar.sync();
       wiring.onViewRefresh?.();
     });

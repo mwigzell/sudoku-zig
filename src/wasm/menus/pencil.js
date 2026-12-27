@@ -28,6 +28,6 @@ export function wirePencilSwitches(game, session, boardEl, { onChange, steps, cr
 
   return {
     togglePencilMode: () => run({ action: TOGGLE_PENCIL_MODE }),
-    toggleAutoPencil: () => run(settings.toggleConfigAction(session.config, settings.AUTO_PENCIL_FIELD)),
+    toggleAutoPencil: () => run(settings.toggleConfigAction(session.snapshot.config, settings.AUTO_PENCIL_FIELD)),
   };
 }

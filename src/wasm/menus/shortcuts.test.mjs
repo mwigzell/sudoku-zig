@@ -115,7 +115,7 @@ function makeRoot(controls) {
 {
   const game = await loadGame();
   startNewGame(game);
-  const session = { snapshot: game.getSnapshot(), legend: game.getLegend(), config: game.getConfig() };
+  const session = { snapshot: game.getSnapshot(), legend: game.getLegend() };
   const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake({ textContent: "", className: "" }), promptDialog: promptDialogStub() });
   const boardEl = { children: [], replaceChildren() {} };
   const createElement = () => ({ dataset: {}, setAttribute() {}, appendChild() {}, classList: { add() {}, remove() {}, contains: () => false } });

@@ -110,7 +110,7 @@ function makePadControls() {
   const game = await loadGame({ auto_pencil: false });
   startNewGame(game);
   /** @type {any} */
-  const session = { snapshot: game.getSnapshot(), legend: game.getLegend(), config: game.getConfig() };
+  const session = { snapshot: game.getSnapshot(), legend: game.getLegend() };
   const status = asFake({ textContent: "", className: "" });
   const steps = webSteps.webSteps(game, session, { statusEl: status, promptDialog: promptDialogStub() });
   /** @type {any} */
@@ -126,7 +126,7 @@ function makePadControls() {
   const syncControls = () => {
     const sel = selection.getSelection();
     menuBar.syncMenuBar(session.legend, menuControls);
-    playPad.syncPlayPad(pad, session.legend, session.config, sel ? cellAt(sel) : null, session.snapshot.is_pencil);
+    playPad.syncPlayPad(pad, session.legend, session.snapshot.config, sel ? cellAt(sel) : null, session.snapshot.is_pencil);
   };
   const selectAndSync = (cell) => {
     selection.getSelection = () => cell;
@@ -204,7 +204,7 @@ function makePadControls() {
   assert.equal(pad.autoPencil.attrs["aria-pressed"], "false");
   pad.autoPencil.click();
   await settleFlow();
-  assert.equal(session.config.auto_pencil, true);
+  assert.equal(session.snapshot.config.auto_pencil, true);
   assert.equal(pad.autoPencil.attrs["aria-pressed"], "true");
 }
 

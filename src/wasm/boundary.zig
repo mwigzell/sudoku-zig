@@ -516,8 +516,6 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try wire.writeSnapshotJson(w, g.frame);
             try std.Io.Writer.writeAll(w, ",\"legend\":");
             try writeLegendTo(w, g.legend);
-            try std.Io.Writer.writeAll(w, ",\"config\":");
-            try config_store.writeConfigJson(w, g.config);
             if (g.loaded) try std.Io.Writer.writeAll(w, ",\"loaded\":true");
             if (g.frame.status().life == .preserve) {
                 try std.Io.Writer.writeAll(w, ",\"status_life\":\"preserve\"");
@@ -822,16 +820,6 @@ fn writeLegendTo(w: *std.Io.Writer, legend: legend_mod.Legend) !void {
             legend.game_info,
         },
     );
-}
-
-/// The player's Config as JSON, in `config.json`'s shape (`getConfig`).
-pub fn writeConfigJson(out: OutBuffer, cfg: config.Config) !void {
-    var mutable = out;
-    out.reset();
-    var jw: JsonWriter = undefined;
-    JsonWriter.init(&mutable, &jw);
-    try config_store.writeConfigJson(&jw.writer, cfg);
-    try std.Io.Writer.flush(&jw.writer);
 }
 
 /// Core's step table as JSON (`getStepTable`): `{steps}`, one `{step, method, arg, answer}` per step the
@@ -1179,9 +1167,10 @@ test "the test-only Config field crosses the wire: in the table, set by set_conf
 
     var cfg = config.Config.default();
     try config_table.apply(&cfg, (try parseAction("{\"action\":\"set_config\",\"field\":\"" ++ field ++ "\",\"value\":true}")).set_config);
-    len = 0;
-    try writeConfigJson(out, cfg);
-    const json = out.finishJson();
+    var cfg_buf: [2048]u8 = undefined;
+    var cfg_w = std.Io.Writer.fixed(&cfg_buf);
+    try config_store.writeConfigJson(&cfg_w, cfg);
+    const json = cfg_w.buffered();
     try std.testing.expect(std.mem.indexOf(u8, json, "\"" ++ field ++ "\":true") != null);
 
     var read_back = config.Config.default();
@@ -1209,21 +1198,6 @@ test "parseGenRequest reads the difficulty and log level by name" {
     try std.testing.expectEqual(config.Difficulty.hard, req.difficulty);
     try std.testing.expectEqual(logger.Severity.warn, req.log_level);
     try std.testing.expectEqual(@as(u32, 7), req.seed);
-}
-
-test "writeConfigJson writes the Config as config.json does: bools, choices by name" {
-    var buf: [512]u8 = undefined;
-    var len: u32 = 0;
-    const out: OutBuffer = .{ .buf = &buf, .len = &len };
-    var cfg = config.Config.default();
-    cfg.difficulty = .medium;
-    cfg.show_region = true;
-    try writeConfigJson(out, cfg);
-    const json = out.finishJson();
-    try std.testing.expect(std.mem.indexOf(u8, json, "\"difficulty\":\"medium\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, json, "\"log_level\":\"info\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, json, "\"show_region\":true") != null);
-    try std.testing.expect(std.mem.indexOf(u8, json, "renderers") == null);
 }
 
 const ErrorWire = struct {
@@ -1526,7 +1500,7 @@ test "step JSON carries the tag and its payload" {
     const shown_json = out.finishJson();
     try std.testing.expect(std.mem.startsWith(u8, shown_json, "{\"step\":\"show_game\",\"text\":null,\"file\":\"g.sud\",\"snapshot\":{"));
     try std.testing.expect(std.mem.indexOf(u8, shown_json, ",\"legend\":{\"fill\":true") != null);
-    try std.testing.expect(std.mem.indexOf(u8, shown_json, ",\"config\":{\"difficulty\":") != null);
+    try std.testing.expect(std.mem.indexOf(u8, shown_json, ",\"snapshot\":{\"cells\":") != null);
     try std.testing.expect(std.mem.indexOf(u8, shown_json, "\"selected\":{\"row\":1,\"col\":2}") != null);
     shown.show_game.loaded = true;
     try writeStepJson(out, shown);

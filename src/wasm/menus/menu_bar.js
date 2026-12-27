@@ -409,7 +409,7 @@ export function wireMenuBar(controls, session, root, win = globalThis) {
   if (root) labelMenuTitles(root, session.commandTable);
   const sync = () => {
     syncMenuBar(session.legend, controls);
-    syncAutoSave(controls, session.config, session.configTable);
+    syncAutoSave(controls, session.snapshot.config, session.configTable);
   };
   sync();
   return { sync, closeAll: () => dropdowns?.closeAll() };

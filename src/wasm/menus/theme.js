@@ -98,20 +98,21 @@ export function applyThemeFromConfig(config, root = document) {
 
 /**
  * Host/engine config → `html[data-theme]` before modals (launch New runs before wireThemeMenu).
- * @param {{ ok?: boolean, config?: import("../types").Config } | null | undefined} boot
+ * @param {{ ok?: boolean, snapshot?: import("../types").GameSnapshot } | null | undefined} boot
  * @param {Document} [root]
  */
 export function applyBootTheme(boot, root = document) {
-  if (boot?.ok && boot.config) applyThemeFromConfig(boot.config, root);
+  if (boot?.ok && boot.snapshot?.config) applyThemeFromConfig(boot.snapshot.config, root);
 }
 
 /**
- * page.html boot order: full engine config, then theme on `<html>` before any modal.
- * @param {{ ok?: boolean, config: import("../types").Config, config_table: import("../types").ConfigTable }} boot
+ * page.html boot order: full engine config, then theme on `<html>` before any modal; the first paint
+ * reads the boot snapshot's config.
+ * @param {{ ok?: boolean, config_table: import("../types").ConfigTable, snapshot: import("../types").GameSnapshot }} boot
  * @param {Document} [root]
  */
 export function primeWebBootChrome(boot, root = document) {
-  startup.assertWebBootConfig(boot.config, boot.config_table);
+  startup.assertWebBootConfig(boot.snapshot?.config, boot.config_table);
   applyBootTheme(boot, root);
 }
 
@@ -153,18 +154,18 @@ export function wireThemeMenu(
   const win = root.defaultView ?? globalThis;
   const mediaQuery = typeof win.matchMedia === "function" ? win.matchMedia(MEDIA_DARK) : null;
   const onSystemThemeChanged = () => {
-    if (themeFromConfig(session.config) !== THEME_SYSTEM) return;
-    applyThemeFromConfig(session.config, root);
+    if (themeFromConfig(session.snapshot.config) !== THEME_SYSTEM) return;
+    applyThemeFromConfig(session.snapshot.config, root);
   };
   // The page's theme is applied where every Config change lands (steps.js showGame) and at boot; the menu
   // only shows which choice is checked.
-  const sync = () => syncThemeMenu(controls, session.config);
+  const sync = () => syncThemeMenu(controls, session.snapshot.config);
 
   sync();
 
   /** @param {string} theme */
   const chooseTheme = async (theme) => {
-    if (session.config.theme === theme) return;
+    if (session.snapshot.config.theme === theme) return;
     await stepRunner.runCommand(game, settings.setConfigAction(settings.THEME_FIELD, theme), steps, () => {
       sync();
       onChange?.();
@@ -177,5 +178,5 @@ export function wireThemeMenu(
 
   mediaQuery?.addEventListener?.("change", onSystemThemeChanged);
 
-  return { sync, getTheme: () => themeFromConfig(session.config) };
+  return { sync, getTheme: () => themeFromConfig(session.snapshot.config) };
 }
