@@ -7,6 +7,7 @@ const board = @import("board/board.zig");
 const cell = @import("board/cell.zig");
 const game_engine = @import("engine/game_engine.zig");
 const file_session = @import("flow/file_session.zig");
+const logic = @import("logic.zig");
 const puzzle_gen = @import("puzzle_gen/mod.zig");
 const command = @import("command.zig");
 const step_mod = @import("flow/step.zig");
@@ -48,10 +49,8 @@ fn percentByte(text: []const u8) ?u8 {
 
 /// A game that belongs to no file has no folder.
 pub const FOLDER_NONE_TEXT = "There is no folder, because the game is not saved to a file.";
-/// The givens count falls in a generator band.
+/// The level core rates the puzzle's givens at.
 pub const DIFFICULTY_FMT = "Difficulty: {s}.";
-/// The givens count falls in no generator band (a pasted or imported puzzle).
-pub const DIFFICULTY_NONE_FMT = "A puzzle with {d} givens fits no difficulty level.";
 /// How many cells the puzzle gave.
 pub const GIVENS_FMT = "Givens: {d}.";
 /// How many cells hold a digit, and how many do not.
@@ -113,6 +112,8 @@ pub const GameInfo = struct {
     folder: Folder,
     /// Cells the puzzle gave.
     givens: usize,
+    /// How far the logic techniques get on the puzzle's givens; the level is derived from it.
+    rating: logic.Rating,
     /// Cells holding a digit, givens included.
     filled: usize,
     /// Cells holding no digit.
@@ -142,6 +143,7 @@ pub const GameInfo = struct {
             .name = if (handle) |file| file.displayName() else null,
             .folder = Folder.of(handle),
             .givens = @popCount(brd.given_bits & board.ALL_CELLS),
+            .rating = logic.rate(brd.*),
             .filled = filled,
             .empty = board.CELL_COUNT - filled,
             .conflicts = @popCount(brd.conflict_bits & board.ALL_CELLS),
@@ -170,6 +172,8 @@ pub const GameInfo = struct {
         try self.writeDifficulty(w);
         try w.writeByte('\n');
         try w.print(GIVENS_FMT ++ "\n", .{self.givens});
+        try self.rating.writeSentence(w);
+        try w.writeByte('\n');
         try w.print(PROGRESS_FMT ++ "\n", .{ self.filled, self.empty });
         try w.print(CONFLICTS_FMT ++ "\n", .{self.conflicts});
         try w.writeAll(if (self.unsaved_changes) UNSAVED_CHANGES_TEXT else NO_UNSAVED_CHANGES_TEXT);
@@ -210,10 +214,7 @@ pub const GameInfo = struct {
     }
 
     fn writeDifficulty(self: GameInfo, w: *std.Io.Writer) std.Io.Writer.Error!void {
-        const diff = puzzle_gen.difficultyOf(self.givens) orelse {
-            return w.print(DIFFICULTY_NONE_FMT, .{self.givens});
-        };
-        try w.print(DIFFICULTY_FMT, .{@tagName(diff)});
+        try w.print(DIFFICULTY_FMT, .{@tagName(puzzle_gen.levelOfRating(self.rating))});
     }
 };
 
@@ -289,24 +290,37 @@ test "the counts come from the board and the sentences state them" {
     const text = try info.text(&buf);
     var expected: [96]u8 = undefined;
     try expectLine(text, 3, try std.fmt.bufPrint(&expected, GIVENS_FMT, .{info.givens}));
-    try expectLine(text, 4, try std.fmt.bufPrint(&expected, PROGRESS_FMT, .{ info.filled, info.empty }));
-    try expectLine(text, 5, try std.fmt.bufPrint(&expected, CONFLICTS_FMT, .{info.conflicts}));
+    try expectLine(text, 5, try std.fmt.bufPrint(&expected, PROGRESS_FMT, .{ info.filled, info.empty }));
+    try expectLine(text, 6, try std.fmt.bufPrint(&expected, CONFLICTS_FMT, .{info.conflicts}));
 }
 
-test "difficulty is the band of the givens, or a sentence when none holds them" {
+test "difficulty is the level core rates the givens at" {
     var engine = try defaultEngine();
     var buf: [MAX_TEXT_LEN]u8 = undefined;
     var session: file_session.FileSession = .{};
     var info = GameInfo.of(&engine, &session);
     var expected: [96]u8 = undefined;
 
-    info.givens = puzzle_gen.givensRange(.medium).min;
-    const banded = try info.text(&buf);
-    try expectLine(banded, 2, try std.fmt.bufPrint(&expected, DIFFICULTY_FMT, .{"medium"}));
+    const default_level = puzzle_gen.levelOf(engine.state.board);
+    try std.testing.expectEqual(default_level, puzzle_gen.levelOfRating(info.rating));
+    const rated = try info.text(&buf);
+    try expectLine(rated, 2, try std.fmt.bufPrint(&expected, DIFFICULTY_FMT, .{@tagName(default_level)}));
+}
 
-    info.givens = puzzle_gen.givensRange(.easy).max + 1;
-    const outside = try info.text(&buf);
-    try expectLine(outside, 2, try std.fmt.bufPrint(&expected, DIFFICULTY_NONE_FMT, .{info.givens}));
+test "the rating line says what the techniques fill, or that they solve it all" {
+    var engine = try defaultEngine();
+    var buf: [MAX_TEXT_LEN]u8 = undefined;
+    var session: file_session.FileSession = .{};
+    var info = GameInfo.of(&engine, &session);
+    var expected: [96]u8 = undefined;
+
+    info.rating = .{ .empties = 50, .filled = 12 };
+    const stalled = try info.text(&buf);
+    try expectLine(stalled, 4, try std.fmt.bufPrint(&expected, logic.FILLED_FMT, .{12}));
+
+    info.rating = .{ .empties = 50, .filled = 50 };
+    const solved = try info.text(&buf);
+    try expectLine(solved, 4, logic.SOLVED_TEXT);
 }
 
 test "unsaved changes follow the session; move and redo follow the history" {
@@ -326,9 +340,9 @@ test "unsaved changes follow the session; move and redo follow the history" {
     try std.testing.expectEqual(@as(usize, 1), info.marks);
     try std.testing.expectEqual(@as(usize, 1), info.redoable);
     const text = try info.text(&buf);
-    try expectLine(text, 6, UNSAVED_CHANGES_TEXT);
+    try expectLine(text, 7, UNSAVED_CHANGES_TEXT);
     var expected: [64]u8 = undefined;
-    try expectLine(text, 7, try std.fmt.bufPrint(&expected, MOVE_FMT, .{ 1, 1, 1 }));
+    try expectLine(text, 8, try std.fmt.bufPrint(&expected, MOVE_FMT, .{ 1, 1, 1 }));
 }
 
 test "the longest locator the session keeps still fits the text" {
@@ -355,7 +369,7 @@ test "the source line words each game source" {
     for (cases) |case| {
         engine.state.source = case[0];
         const text = try GameInfo.of(&engine, &session).text(&buf);
-        try expectLine(text, 8, case[1]);
+        try expectLine(text, 9, case[1]);
     }
 }
 

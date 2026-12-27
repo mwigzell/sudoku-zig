@@ -1,8 +1,10 @@
 // gen_progress_rows.js — progressive generating modal rows: the wire phase picks slot I–V, core supplies the text.
 
-/** Row slots I–IV are live; V is reserved (model only, not mounted in DOM). */
+/** Row slots I–V are live: V shows the rating of the puzzle a try carved. */
 export const GEN_PROGRESS_ROW_COUNT = 5;
-export const GEN_PROGRESS_DOM_ROW_COUNT = 4;
+export const GEN_PROGRESS_DOM_ROW_COUNT = 5;
+/** The row (0-based) that holds the latest try's rating. */
+export const GEN_RATING_ROW = 4;
 export const GEN_PROGRESS_ROW_CLASS = "gen-progress-row";
 export const GEN_PROGRESS_ATTEMPT_HINT_CLASS = "gen-progress-attempt-hint";
 /** Which carving method is running; the dialog shows core's text for it. */
@@ -53,6 +55,8 @@ function rowIndexForPhase(phase) {
     case 5:
     case 6:
       return 3;
+    case 7:
+      return GEN_RATING_ROW;
     default:
       return 0;
   }
@@ -69,7 +73,9 @@ export function applyGenProgressRowEvent(state, phase, text) {
   const rows = state.rows.slice();
   const depth = rowIndexForPhase(phase);
   rows[depth] = text;
-  for (let i = depth + 1; i < GEN_PROGRESS_ROW_COUNT; i += 1) {
+  // The rating row is not cleared by a shallower event: a rejected try is followed at once by the
+  // next attempt, and the rating would be gone before the player could read it.
+  for (let i = depth + 1; i < GEN_RATING_ROW; i += 1) {
     rows[i] = "";
   }
   const method = methodForPhase(phase, state.method ?? "");

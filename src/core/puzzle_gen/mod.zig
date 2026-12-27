@@ -4,6 +4,7 @@ const builtin = @import("builtin");
 const cell = @import("../board/cell.zig");
 const serial = @import("../board/serial.zig");
 const solver = @import("../solver.zig");
+const logic = @import("../logic.zig");
 const std = @import("std");
 const logger = @import("../logger.zig");
 
@@ -37,7 +38,7 @@ fn useGenerateFixtures() bool {
 }
 
 const easy_str = "003020600900305001001806400008102900700000008006708200002609500800203009005010300";
-const medium_str = "850002400720000009004000000000040070060000300003000009000000050000800093004070006";
+const medium_str = "041006200600831000000000800000007000700040903096280014000700149000000006150000370";
 const hard_str = "000000000000003085001020000000507000004000100090000000500009300060040210000701000";
 const default_str = "67..4..524....1....53.87.91....12.85.2...46..7.5...21..47.3.52.5.62.8.499.....378";
 
@@ -129,7 +130,10 @@ pub const PuzzleGen = struct {
         };
     }
 
-    /// Live play only: keep trying real generators until one succeeds.
+    /// Which carving method produced a play puzzle.
+    const Method = enum { fast_strip, dig_hole };
+
+    /// Live play only: keep trying real generators until one yields a puzzle rated `diff`.
     fn generateForPlay(diff: Difficulty, out: *[81]u8) void {
         const progress = playProgressCallback();
         log.info("generation started ({s})", .{@tagName(diff)});
@@ -139,25 +143,41 @@ pub const PuzzleGen = struct {
             round += 1;
             reportProgress(progress.callback, progress.ctx, .round) catch |err| return noteAborted(err);
             var prng = std.Random.DefaultPrng.init(runtimeSeed());
-            generateInto(diff, prng.random(), out, progress.callback, progress.ctx) catch |err| switch (err) {
-                error.GenAborted => return noteAborted(err),
-                else => {
-                    log.info("expected: fast strip found no puzzle, trying dig-hole ({s})", .{@errorName(err)});
-                    reportProgress(progress.callback, progress.ctx, .dig_hole) catch |e| return noteAborted(e);
-                    generateIntoDigHole(diff, prng.random(), out, progress.callback, progress.ctx) catch |e| switch (e) {
-                        error.GenAborted => return noteAborted(e),
-                        else => {
-                            log.info("expected: dig-hole found no puzzle, starting a new attempt ({s})", .{@errorName(e)});
-                            continue;
-                        },
-                    };
-                    log.info("generation finished: dig-hole found a puzzle (round {d})", .{round});
-                    return;
-                },
+            const found = playRound(diff, prng.random(), out, progress.callback, progress.ctx) catch |err| {
+                return noteAborted(err);
             };
-            log.info("generation finished: fast strip found a puzzle (round {d})", .{round});
+            const method = found orelse continue;
+            log.info("generation finished: {s} found a puzzle (round {d})", .{ @tagName(method), round });
             return;
         }
+    }
+
+    /// One round of play generation: Easy tries the fast strip first; every level then carves by
+    /// dig-hole. Null when no puzzle of the level came out; `GenAborted` when the player cancelled.
+    fn playRound(
+        diff: Difficulty,
+        rng: std.Random,
+        out: *[81]u8,
+        progress: ?GenProgressFn,
+        progress_ctx: ?*anyopaque,
+    ) GenAborted!?Method {
+        if (diff == .easy) {
+            if (generateInto(diff, rng, out, progress, progress_ctx)) {
+                return .fast_strip;
+            } else |err| switch (err) {
+                error.GenAborted => return error.GenAborted,
+                else => log.info("expected: fast strip found no puzzle, trying dig-hole ({s})", .{@errorName(err)}),
+            }
+        }
+        try reportProgress(progress, progress_ctx, .dig_hole);
+        generateIntoDigHole(diff, rng, out, progress, progress_ctx) catch |err| switch (err) {
+            error.GenAborted => return error.GenAborted,
+            else => {
+                log.info("expected: dig-hole found no puzzle, starting a new attempt ({s})", .{@errorName(err)});
+                return null;
+            },
+        };
+        return .dig_hole;
     }
 
     fn noteAborted(err: anyerror) void {
@@ -181,8 +201,9 @@ pub const PuzzleGen = struct {
             @memcpy(out, default_str);
             return;
         }
-        const range = givensRange(diff);
-        const target = rng.intRangeAtMost(usize, range.min, range.max);
+        // Only Easy is stripped in bulk: a strip leaves a puzzle singles usually solve.
+        if (diff != .easy) return error.GenerationFailed;
+        const target = carveTarget(diff, rng);
         var attempt: u16 = 0;
         while (attempt < 256) : (attempt += 1) {
             try reportProgress(progress, progress_ctx, .{ .attempt = .{ .n = attempt + 1, .max = 256 } });
@@ -213,6 +234,7 @@ pub const PuzzleGen = struct {
             if (countGivensBoard(&puzzle) != target) continue;
             const givens = countGivensBoard(&puzzle);
             try reportProgress(progress, progress_ctx, .{ .strip = .{ .givens = givens, .target = target } });
+            if (!try acceptsLevel(puzzle, diff, progress, progress_ctx)) continue;
             if (!try checkUnique(puzzle, givens, progress, progress_ctx)) continue;
             const line = serial.toPuzzle(puzzle);
             @memcpy(out, &line);
@@ -234,8 +256,7 @@ pub const PuzzleGen = struct {
             @memcpy(out, default_str);
             return;
         }
-        const range = givensRange(diff);
-        const target = rng.intRangeAtMost(usize, range.min, range.max);
+        const target = carveTarget(diff, rng);
         var attempt: u8 = 0;
         while (attempt < 16) : (attempt += 1) {
             try reportProgress(progress, progress_ctx, .{ .attempt = .{ .n = @intCast(attempt + 1), .max = 16 } });
@@ -270,7 +291,7 @@ pub const PuzzleGen = struct {
                 }
             }
             const givens = countGivensBoard(&puzzle);
-            if (givens < range.min or givens > range.max) continue;
+            if (!try acceptsLevel(puzzle, diff, progress, progress_ctx)) continue;
             if (!try checkUnique(puzzle, givens, progress, progress_ctx)) continue;
             const line = serial.toPuzzle(puzzle);
             @memcpy(out, &line);
@@ -299,6 +320,8 @@ pub const GenProgressEvent = union(enum) {
     uniqueness_check: struct { givens: usize, nodes: u64 = 0 },
     /// Outcome of an attempt's final `countSolutions`: whether the puzzle has exactly one solution.
     uniqueness_result: struct { givens: usize, unique: bool },
+    /// A carved try's rating: its clues and what the logic techniques fill before they stall.
+    rated: struct { givens: usize, rating: logic.Rating },
 };
 
 pub const GenProgressFn = *const fn (event: GenProgressEvent, ctx: ?*anyopaque) void;
@@ -367,6 +390,7 @@ pub fn encodeProgressWire(event: GenProgressEvent) struct { phase: u32, a: u32, 
         .carve => |c| .{ .phase = 4, .a = @intCast(c.givens), .b = @intCast(c.target) },
         .uniqueness_check => |u| .{ .phase = 5, .a = @intCast(u.givens), .b = @truncate(u.nodes) },
         .uniqueness_result => |u| .{ .phase = 6, .a = @intCast(u.givens), .b = @intFromBool(u.unique) },
+        .rated => |r| .{ .phase = 7, .a = @intCast(r.givens), .b = @intCast(r.rating.filled) },
     };
 }
 
@@ -377,11 +401,19 @@ pub const GENERATING_MSG = "A new puzzle is being generated.";
 pub const GENERATING_DONE_MSG = "The new puzzle is ready.";
 pub const GENERATING_CANCELLING_MSG = "The new puzzle is being cancelled.";
 pub const FAST_STRIP_MSG = "Using the fast strip method.";
-pub const DIG_HOLE_MSG = "Using the dig-hole fallback method.";
+pub const DIG_HOLE_MSG = "Using the dig-hole method.";
 
 fn progressTextFailed(err: anyerror) ?[]const u8 {
     log.err("progress text does not fit its buffer: {s}", .{@errorName(err)});
     return null;
+}
+
+/// The rated row: the try's clue count, then what the techniques fill.
+fn ratedText(givens: usize, rating: logic.Rating, buf: []u8) ?[]const u8 {
+    var w = std.Io.Writer.fixed(buf);
+    w.print("The puzzle has {d} clues. ", .{givens}) catch |err| return progressTextFailed(err);
+    rating.writeSentence(&w) catch |err| return progressTextFailed(err);
+    return w.buffered();
 }
 
 /// The uniqueness row: the plain sentence at the start, then the positions searched so far.
@@ -405,42 +437,75 @@ pub fn formatProgressEvent(event: GenProgressEvent, buf: []u8) ?[]const u8 {
             const verdict = if (u.unique) "exactly one solution" else "more than one solution";
             break :blk std.fmt.bufPrint(buf, "The puzzle with {d} clues has {s}.", .{ u.givens, verdict }) catch |err| progressTextFailed(err);
         },
+        .rated => |r| ratedText(r.givens, r.rating, buf),
     };
 }
 
 /// The inclusive range of givens a puzzle of one difficulty has.
 pub const GivensRange = struct { min: usize, max: usize };
 
-/// The generator's givens band for `diff`; `.default` has no band of its own.
-/// The one definition `difficultyOf` inverts.
-pub fn givensRange(diff: Difficulty) GivensRange {
+/// The clue band the fast strip and dig-hole aim at for Easy.
+pub const EASY_GIVENS: GivensRange = .{ .min = 36, .max = 45 };
+
+/// Fewest clues a puzzle with one solution can have; Medium and Hard dig toward it.
+const LEAST_CLUES: usize = 17;
+
+/// The clue count a carve aims for. Easy aims inside its band; Medium and Hard dig as far as
+/// uniqueness allows, and the rating (not the clue count) decides whether the puzzle fits.
+fn carveTarget(diff: Difficulty, rng: std.Random) usize {
     return switch (diff) {
-        .easy => .{ .min = 36, .max = 45 },
-        .medium => .{ .min = 28, .max = 35 },
-        .hard => .{ .min = 20, .max = 27 },
+        .easy => rng.intRangeAtMost(usize, EASY_GIVENS.min, EASY_GIVENS.max),
+        .medium, .hard => LEAST_CLUES,
         .default => unreachable,
     };
 }
 
-/// The difficulty whose band holds `givens`; null when no band does.
-pub fn difficultyOf(givens: usize) ?Difficulty {
-    const graded = [_]Difficulty{ .easy, .medium, .hard };
-    for (graded) |diff| {
-        const range = givensRange(diff);
-        if (givens >= range.min and givens <= range.max) return diff;
-    }
-    return null;
+/// Rate a carved puzzle, report the try's rating, and say whether it is a `diff` puzzle.
+fn acceptsLevel(
+    puzzle: board.Board,
+    diff: Difficulty,
+    progress: ?GenProgressFn,
+    progress_ctx: ?*anyopaque,
+) GenAborted!bool {
+    const rating = logic.rate(puzzle);
+    const givens = countGivensBoard(&puzzle);
+    try reportProgress(progress, progress_ctx, .{ .rated = .{ .givens = givens, .rating = rating } });
+    const level = levelOfRating(rating);
+    if (level == diff) return true;
+    log.info("expected: the puzzle rates {s}, wanted {s}", .{ @tagName(level), @tagName(diff) });
+    return false;
 }
 
-test "difficultyOf inverts givensRange at every band edge and is null outside them" {
+/// Cells left at the logic stall from which a puzzle is Hard; fewer is Medium.
+pub const HARD_MIN_LEFT: usize = 40;
+
+/// The one mapping from a rating to a level: Easy when logic solves the puzzle, Hard when it
+/// stall with `HARD_MIN_LEFT` or more cells left, Medium between.
+pub fn levelOfRating(rating: logic.Rating) Difficulty {
+    if (rating.solvedByLogic()) return .easy;
+    return if (rating.left() >= HARD_MIN_LEFT) .hard else .medium;
+}
+
+/// The level of the puzzle on `b`, rated from its givens alone; never `.default`.
+pub fn levelOf(b: board.Board) Difficulty {
+    return levelOfRating(logic.rate(b));
+}
+
+test "the level follows the cells left when logic stalls" {
+    const solved = logic.Rating{ .empties = 50, .filled = 50 };
+    const medium_edge = logic.Rating{ .empties = 60, .filled = 60 - (HARD_MIN_LEFT - 1) };
+    const hard_edge = logic.Rating{ .empties = 60, .filled = 60 - HARD_MIN_LEFT };
+    try std.testing.expectEqual(Difficulty.easy, levelOfRating(solved));
+    try std.testing.expectEqual(Difficulty.medium, levelOfRating(medium_edge));
+    try std.testing.expectEqual(Difficulty.hard, levelOfRating(hard_edge));
+}
+
+test "each fixture rates as its own level" {
     const graded = [_]Difficulty{ .easy, .medium, .hard };
     for (graded) |diff| {
-        const range = givensRange(diff);
-        try std.testing.expectEqual(@as(?Difficulty, diff), difficultyOf(range.min));
-        try std.testing.expectEqual(@as(?Difficulty, diff), difficultyOf(range.max));
+        const b = try serial.fromPuzzle(fixtureLine(diff));
+        try std.testing.expectEqual(diff, levelOf(b));
     }
-    try std.testing.expectEqual(@as(?Difficulty, null), difficultyOf(givensRange(.hard).min - 1));
-    try std.testing.expectEqual(@as(?Difficulty, null), difficultyOf(givensRange(.easy).max + 1));
 }
 
 fn allGivensMask() board.CellMask {
@@ -537,6 +602,7 @@ test "puzzle_gen: encodeProgressWire covers all phases" {
         .{ .carve = .{ .givens = 35, .target = 30, .step = 7 } },
         .{ .uniqueness_check = .{ .givens = 28 } },
         .{ .uniqueness_result = .{ .givens = 24, .unique = true } },
+        .{ .rated = .{ .givens = 22, .rating = .{ .empties = 59, .filled = 12 } } },
     };
     const expected = [_]struct { phase: u32, a: u32, b: u32 }{
         .{ .phase = 0, .a = 0, .b = 0 },
@@ -546,6 +612,7 @@ test "puzzle_gen: encodeProgressWire covers all phases" {
         .{ .phase = 4, .a = 35, .b = 30 },
         .{ .phase = 5, .a = 28, .b = 0 },
         .{ .phase = 6, .a = 24, .b = 1 },
+        .{ .phase = 7, .a = 22, .b = 12 },
     };
     for (events, expected) |ev, want| {
         const got = encodeProgressWire(ev);
@@ -576,6 +643,32 @@ test "puzzle_gen: formatProgressEvent covers all variants" {
     );
 }
 
+test "puzzle_gen: a rated try reads as its clues, then what the techniques fill" {
+    var buf: [96]u8 = undefined;
+    var expected: [96]u8 = undefined;
+    const stalled = GenProgressEvent{ .rated = .{ .givens = 22, .rating = .{ .empties = 59, .filled = 12 } } };
+    const stalled_tail = try std.fmt.bufPrint(&expected, "The puzzle has 22 clues. " ++ logic.FILLED_FMT, .{12});
+    try std.testing.expectEqualStrings(stalled_tail, formatProgressEvent(stalled, &buf).?);
+    const solved = GenProgressEvent{ .rated = .{ .givens = 30, .rating = .{ .empties = 51, .filled = 51 } } };
+    try std.testing.expectEqualStrings("The puzzle has 30 clues. " ++ logic.SOLVED_TEXT, formatProgressEvent(solved, &buf).?);
+}
+
+test "puzzle_gen: a dig-hole try is rated before it is accepted" {
+    var prng = std.Random.DefaultPrng.init(11);
+    var out: [81]u8 = undefined;
+    var rated: usize = 0;
+    try PuzzleGen.generateIntoDigHole(.easy, prng.random(), &out, testRatedCounter, @ptrCast(&rated));
+    const b = try serial.fromPuzzle(&out);
+    try std.testing.expectEqual(Difficulty.easy, levelOf(b));
+    try std.testing.expect(rated >= 1);
+}
+
+test "puzzle_gen: only Easy is stripped in bulk" {
+    var prng = std.Random.DefaultPrng.init(3);
+    var out: [81]u8 = undefined;
+    try std.testing.expectError(error.GenerationFailed, PuzzleGen.generateInto(.hard, prng.random(), &out, null, null));
+}
+
 test "puzzle_gen: every progress line reads as a sentence" {
     const sentence = @import("../../test/sentence.zig");
     const events = [_]GenProgressEvent{
@@ -587,6 +680,8 @@ test "puzzle_gen: every progress line reads as a sentence" {
         .{ .uniqueness_check = .{ .givens = 81 } },
         .{ .uniqueness_result = .{ .givens = 81, .unique = true } },
         .{ .uniqueness_result = .{ .givens = 81, .unique = false } },
+        .{ .rated = .{ .givens = 22, .rating = .{ .empties = 59, .filled = 12 } } },
+        .{ .rated = .{ .givens = 30, .rating = .{ .empties = 51, .filled = 51 } } },
     };
     var buf: [96]u8 = undefined;
     for (events) |ev| try sentence.expectSentence(formatProgressEvent(ev, &buf).?);
@@ -631,6 +726,12 @@ fn testAbortAfterTwo(ctx: ?*anyopaque) bool {
     return n.* >= 3;
 }
 
+/// Counts the `rated` events a generation reports.
+fn testRatedCounter(event: GenProgressEvent, ctx: ?*anyopaque) void {
+    const n: *usize = @ptrCast(@alignCast(ctx.?));
+    if (event == .rated) n.* += 1;
+}
+
 fn testLastEventRecorder(event: GenProgressEvent, ctx: ?*anyopaque) void {
     const last: *?GenProgressEvent = @ptrCast(@alignCast(ctx.?));
     last.* = event;
@@ -666,7 +767,7 @@ test "puzzle_gen: generateInto and dig-hole honor cooperative abort quickly" {
     var prng_dig = std.Random.DefaultPrng.init(1337);
 
     PuzzleGen.setPlayAbort(testAbortNow, null);
-    const fast = PuzzleGen.generateInto(.hard, prng_fast.random(), &out_fast, null, null);
+    const fast = PuzzleGen.generateInto(.easy, prng_fast.random(), &out_fast, null, null);
     try std.testing.expectError(error.GenAborted, fast);
 
     const dig = PuzzleGen.generateIntoDigHole(.hard, prng_dig.random(), &out_dig, null, null);

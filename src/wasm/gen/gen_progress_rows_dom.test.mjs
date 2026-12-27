@@ -60,12 +60,13 @@ function makeCreateElement() {
   const container = makeElement();
   const createElement = makeCreateElement();
   const slots = genProgressRows.ensureProgressRowSlots(container, createElement);
-  assert.equal(slots.length, 4);
-  assert.equal(container._children.length, 5);
+  assert.equal(slots.length, genProgressRows.GEN_PROGRESS_DOM_ROW_COUNT);
+  // The rows and the attempt hint.
+  assert.equal(container._children.length, genProgressRows.GEN_PROGRESS_DOM_ROW_COUNT + 1);
   assert.ok(container.querySelector(`.${genProgressRows.GEN_PROGRESS_ATTEMPT_HINT_CLASS}`));
   const again = genProgressRows.ensureProgressRowSlots(container, createElement);
-  assert.equal(again.length, 4);
-  assert.equal(container._children.length, 5);
+  assert.equal(again.length, genProgressRows.GEN_PROGRESS_DOM_ROW_COUNT);
+  assert.equal(container._children.length, genProgressRows.GEN_PROGRESS_DOM_ROW_COUNT + 1);
 }
 
 {

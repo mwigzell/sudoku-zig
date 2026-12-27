@@ -113,6 +113,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `hint_then_help_opens_the_technique` | A hint that gives a logical reason (E6 is a naked single) makes Help list that technique's entry first: core names it, no front end does. |
 | `help_with_unsaved_changes_asks_nothing` | With Auto Save off and an unsaved move, Help opens without the unsaved-changes question and writes nothing; the move stays. |
 | `game_info_shows_the_facts_and_changes_nothing` | Game Info after a move and its undo shows core's sentences for the unsaved game, then the board again with nothing written; the undone move stays undone. |
+| `game_info_rates_a_puzzle_logic_stalls_on` | Game Info for a puzzle the logic techniques cannot finish shows core's level and how many cells they fill before they stall, the same words on every front end. |
 | `copy_reports_and_writes_nothing` | Copy hands the puzzle over, reports it, and writes no file even with Auto Save on. |
 | `export_names_default_and_reports` | Export writes the puzzle text to the default export file and reports it; the game file is only written by autosave. |
 | `startup_idle` | With nothing to restore and Auto New off, startup shows the empty board and its idle status. |

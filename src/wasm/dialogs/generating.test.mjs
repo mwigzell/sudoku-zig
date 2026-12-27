@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import * as generating from "./generating.js";
+import * as genProgressRows from "../gen/gen_progress_rows.js";
 import { GEN_METHOD_FAST } from "../gen/gen_progress_rows.js";
 import { asFake, genText } from "../test_support.mjs";
 
@@ -206,8 +207,9 @@ function makeContinueBtn(textContent = "Continue label") {
   });
   modal.open();
   assert.equal(progressRowsEl.style.display, "block");
-  assert.equal(progressRowsEl.querySelectorAll(".gen-progress-row").length, 4);
-  assert.equal(progressRowsEl._children.length, 5);
+  const rowCount = genProgressRows.GEN_PROGRESS_DOM_ROW_COUNT;
+  assert.equal(progressRowsEl.querySelectorAll(".gen-progress-row").length, rowCount);
+  assert.equal(progressRowsEl._children.length, rowCount + 1);
   modal.renderProgressRows({
     rows: [
       "progress line 1",

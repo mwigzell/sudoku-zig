@@ -95,7 +95,8 @@ Given a Board state, reports which cells conflict with the digit in their row (9
 _Avoid_: Checker (implies boolean only)
 
 **PuzzleGen**:
-Play path: **live generation** for `easy` / `medium` / `hard` via `generateForPlay` (fast strip, then dig-hole fallback), with **unique-solution** checks through **`solver.countSolutions`**. Optional **`GenProgressEvent`** callbacks during `generate()` — **no I/O inside this module**; hosts wire sinks (native Facade, wasm import, tests). **Test binary only:** fixed one-line fixtures (`useGenerateFixtures` / `builtin.is_test`). Legacy **`default`** remains a dot-blanked fixture string. Used by native startup/New, wasm `init`, and tests.
+Play path: **live generation** for `easy` / `medium` / `hard` via `generateForPlay` (Easy: fast strip, then dig-hole; Medium and Hard: dig-hole only), accepting a try only when its **rating** names the requested level, with **unique-solution** checks through **`solver.countSolutions`**. Optional **`GenProgressEvent`** callbacks during `generate()` — **no I/O inside this module**; hosts wire sinks (native Facade, wasm import, tests). **Test binary only:** fixed one-line fixtures (`useGenerateFixtures` / `builtin.is_test`). Legacy **`default`** remains a dot-blanked fixture string. Used by native startup/New, wasm `init`, and tests.
+**Rating** (`src/core/logic.zig`): how many empty cells the logic techniques (naked and hidden singles) fill from the givens before they stall; `puzzle_gen.levelOfRating` is the one mapping to a level (Easy: they solve it; Hard: 40 or more cells left, `HARD_MIN_LEFT`; Medium between). It is computed from the givens, never saved, so an imported or old puzzle is rated on load; Game Info and the generating dialog show it in core's words.
 _Avoid_: stdout, threadlocal `Io`, or platform-specific generator policy inside `puzzle_gen`; treating canned lines as the play path outside tests
 
 **Puzzle Repository** (domain slot):

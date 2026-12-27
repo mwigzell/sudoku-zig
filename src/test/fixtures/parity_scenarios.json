@@ -863,6 +863,19 @@
       }
     },
     {
+      "name": "game_info_rates_a_puzzle_logic_stalls_on",
+      "summary": "Game Info for a puzzle the logic techniques cannot finish shows core's level and how many cells they fill before they stall, the same words on every front end.",
+      "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
+      "puzzle_line": "041006200600831000000000800000007000700040903096280014000700149000000006150000370",
+      "answers": [],
+      "steps": [{"game_info": true}],
+      "expect": {
+        "questions": 0,
+        "written": [],
+        "probes": [{"row": 0, "col": 0, "value": 0, "given": false}]
+      }
+    },
+    {
       "name": "copy_reports_and_writes_nothing",
       "summary": "Copy hands the puzzle over, reports it, and writes no file even with Auto Save on.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},

@@ -13,6 +13,7 @@ const game_engine = @import("../../core/engine/game_engine.zig");
 const hint_command = @import("../../core/engine/hint.zig");
 const game_info = @import("../../core/game_info.zig");
 const help_catalog = @import("../../core/help/catalog.zig");
+const logic = @import("../../core/logic.zig");
 const event = @import("../../core/event.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const frame_mod = @import("../../core/frame.zig");
@@ -223,8 +224,22 @@ test "core_e2e: given_the_menu_when_game_info_is_picked_then_core_words_are_show
     const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
     try std.testing.expect(std.mem.indexOf(u8, contents, game_info.UNSAVED_TEXT) != null);
     try std.testing.expect(std.mem.indexOf(u8, contents, game_info.FOLDER_NONE_TEXT) != null);
+    try expectRatingLines(contents, sudoku_instance.engine.state.board);
     // The acknowledgement is not a command: the next line, quit, ends the loop.
     try std.testing.expect(std.mem.indexOf(u8, contents, "Press Enter to continue") != null);
+}
+
+/// Game Info's difficulty and rating lines for the game on `played` appear in `contents`, worded by core.
+fn expectRatingLines(contents: []const u8, played: board.Board) !void {
+    const rating = logic.rate(played);
+    var level_line: [64]u8 = undefined;
+    const level = puzzle_gen.levelOfRating(rating);
+    const level_text = try std.fmt.bufPrint(&level_line, game_info.DIFFICULTY_FMT, .{@tagName(level)});
+    try std.testing.expect(std.mem.indexOf(u8, contents, level_text) != null);
+    var sentence: [96]u8 = undefined;
+    var w = std.Io.Writer.fixed(&sentence);
+    try rating.writeSentence(&w);
+    try std.testing.expect(std.mem.indexOf(u8, contents, w.buffered()) != null);
 }
 
 /// Runs Save As onto a file already holding OLD, the player answering the replace question with `answer`;

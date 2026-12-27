@@ -65,6 +65,20 @@ import * as genProgressRows from "./gen_progress_rows.js";
 }
 
 {
+  // A try's rating takes the fifth row and stays through the next attempt, until the next rating replaces it.
+  let s = genProgressRows.createGenProgressRowState();
+  s = genProgressRows.applyGenProgressRowEvent(s, 6, "progress line 18");
+  s = genProgressRows.applyGenProgressRowEvent(s, 7, "progress line 19");
+  assert.equal(s.rows[3], "progress line 18");
+  assert.equal(s.rows[4], "progress line 19");
+  s = genProgressRows.applyGenProgressRowEvent(s, 2, "progress line 20");
+  assert.equal(s.rows[3], "");
+  assert.equal(s.rows[4], "progress line 19");
+  s = genProgressRows.applyGenProgressRowEvent(s, 7, "progress line 21");
+  assert.equal(s.rows[4], "progress line 21");
+}
+
+{
   let s = genProgressRows.createGenProgressRowState();
   s = genProgressRows.applyGenProgressRowEvent(s, 2, "progress line 10");
   s = genProgressRows.applyGenProgressRowEvent(s, 3, "progress line 11");
