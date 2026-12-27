@@ -43,7 +43,7 @@ pub fn writeSnapshotJson(w: *std.Io.Writer, snap: snapshot_mod.GameSnapshot) !vo
     try writeRegionJson(w, snap);
     try std.Io.Writer.writeAll(w, ",\"config\":");
     try config_store.writeConfigJson(w, snap.config());
-    try std.Io.Writer.writeAll(w, "}");
+    try std.Io.Writer.print(w, ",\"complete_digits\":{d}}}", .{snap.completeDigits()});
 }
 
 /// The cells the snapshot shades as the selected cell's region, as indices (row * 9 + col),
@@ -128,7 +128,8 @@ test "snapshot JSON carries the selection, the region and the Config" {
 
     try std.testing.expect(std.mem.indexOf(u8, json, "\"selected\":{\"row\":1,\"col\":2},\"region\":[0,1,2,") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, ",\"config\":{\"difficulty\":") != null);
-    try std.testing.expect(std.mem.endsWith(u8, json, "}}"));
+    try std.testing.expect(std.mem.indexOf(u8, json, "},\"complete_digits\":") != null);
+    try std.testing.expect(std.mem.endsWith(u8, json, "}"));
 }
 
 test "snapshot JSON gives each cell core's label, with the selection and region applied" {
@@ -150,6 +151,16 @@ test "snapshot JSON gives each cell core's label, with the selection and region 
     try std.testing.expect(std.mem.indexOf(u8, json, needle) != null);
     try std.testing.expect(std.mem.indexOf(u8, w.buffered(), cell_label.SELECTED_TEXT) != null);
     try std.testing.expect(std.mem.indexOf(u8, w.buffered(), cell_label.IN_REGION_TEXT) != null);
+}
+
+test "snapshot JSON ends with the mask of digits with nothing left to place" {
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.medium(), config.Config.default());
+    defer engine.deinit();
+    const json = try jsonOf(&engine, config.Config.default());
+    defer std.testing.allocator.free(json);
+    var buf: [48]u8 = undefined;
+    const needle = try std.fmt.bufPrint(&buf, ",\"complete_digits\":{d}}}", .{engine.state.board.completeDigits()});
+    try std.testing.expect(std.mem.endsWith(u8, json, needle));
 }
 
 test "snapshot JSON writes null selection and region when nothing is selected" {

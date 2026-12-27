@@ -36,7 +36,7 @@ function makeBtn() {
 /** @returns {any} */
 function makePadControls() {
   return {
-    digits: [makeBtn(), makeBtn()],
+    digits: ["1", "2"].map((playKey) => Object.assign(makeBtn(), { dataset: { playKey } })),
     clear: makeBtn(),
     undo: makeBtn(),
     redo: makeBtn(),
@@ -109,6 +109,13 @@ function makePadControls() {
   assert.equal(pad.clear.attrs["data-auto-pencil"], undefined, "Clear is not sized by Auto Pencil");
   playPad.syncPlayPad(pad, {}, { auto_pencil: false }, null);
   assert.ok(pad.digits.every((key) => key.attrs["data-auto-pencil"] === "false"), "digits carry core's Auto Pencil off");
+
+  // Core's complete_digits mask (bit k = digit k + 1) turns off those digit keys, even on a fillable cell.
+  const fillable = { clearable: false, fillable: true };
+  playPad.syncPlayPad(pad, {}, {}, fillable, false, 0b10);
+  assert.deepEqual(pad.digits.map((key) => key.disabled), [false, true], "a complete digit's key is off");
+  playPad.syncPlayPad(pad, {}, {}, fillable, false, 0);
+  assert.deepEqual(pad.digits.map((key) => key.disabled), [false, false], "no complete digit leaves the keys on");
 }
 
 // ── wired to a real game: pad and menus run the same commands and always show the same state ──

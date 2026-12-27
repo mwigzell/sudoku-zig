@@ -109,6 +109,11 @@ pub const GameSnapshot = struct {
         return self._state.is_pencil;
     }
 
+    /// The digits with nothing left to place, as a mask (bit k = digit k + 1): the pad greys these keys.
+    pub fn completeDigits(self: GameSnapshot) u32 {
+        return self._state.board.completeDigits();
+    }
+
     /// The status line and whether it is news; a null text shows none. A front end that speaks
     /// its status says only a `set` one.
     pub fn status(self: GameSnapshot) event.Status {

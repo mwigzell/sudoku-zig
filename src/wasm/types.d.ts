@@ -163,6 +163,8 @@ export type GameSnapshot = {
   cells: Array<SnapshotCell>;
   /** The Pencil switch, read by the pad's Pencil button: core's `is_pencil`, not the Auto Pencil setting. */
   is_pencil: boolean;
+  /** Digits with nothing left to place, core's `complete_digits` (bit `k` = digit `k + 1`); the pad greys their keys. */
+  complete_digits: number;
   /** Core's selected cell, or null. */
   selected: { row: number; col: number } | null;
   /** Cell indices (`row * 9 + col`) Show Region shades around the selected cell; null when none are shaded. */

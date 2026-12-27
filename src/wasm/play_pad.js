@@ -87,12 +87,14 @@ export function dressPlayPad(controls, commandTable, configTable) {
  * @param {{ auto_pencil?: boolean }} config
  * @param {{ clearable?: boolean, fillable?: boolean } | null} selectedCell The selected cell's snapshot, or null when none is selected.
  * @param {boolean} pencilMode Core's Pencil.
+ * @param {number} [completeDigits] Core's `complete_digits` mask (bit k = digit k + 1); those digit keys are off.
  */
-export function syncPlayPad(controls, legend, config, selectedCell, pencilMode) {
+export function syncPlayPad(controls, legend, config, selectedCell, pencilMode, completeDigits = 0) {
   // The digit keys carry core's Auto Pencil so the page's CSS can set their size; the web holds no state of its own.
   const autoPencil = config?.auto_pencil === true ? "true" : "false";
   for (const key of controls.digits) {
-    key.disabled = selectedCell?.fillable !== true;
+    const digitBit = 1 << (Number(key.dataset.playKey) - 1);
+    key.disabled = selectedCell?.fillable !== true || (completeDigits & digitBit) !== 0;
     key.setAttribute(DIGIT_AUTO_PENCIL_ATTR, autoPencil);
   }
   if (controls.clear) controls.clear.disabled = selectedCell?.clearable !== true;

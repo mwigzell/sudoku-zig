@@ -192,6 +192,14 @@ pub const Board = struct {
         return self.digit_bits[box_idx];
     }
 
+    /// The digits that appear in all nine boxes, as a mask (bit k = digit k + 1). Nothing is left to
+    /// place for such a digit: a further copy would repeat one. Reads `digit_bits`, no cell scan.
+    pub fn completeDigits(self: Board) u32 {
+        var complete: u32 = ALL_DIGITS;
+        for (self.digit_bits) |box_bits| complete &= box_bits;
+        return complete;
+    }
+
     /// Returns bit mask (1 << (digit - 1)) for a CellValue (skip .zero).
     fn digitToBit(val: CellValue) u32 {
         return if (val == .zero) 0 else @as(u32, 1) << @intCast(@backingInt(val) - 1);
@@ -602,6 +610,24 @@ test "Board: setCell errors when modifying a given cell" {
 
     // The given cell's value is unchanged, read via seam
     try std.testing.expectEqual(CellValue.six, b.getCellValue(0, 5));
+}
+
+test "Board: completeDigits names the digits present in all nine boxes" {
+    var b = Board.init();
+    try std.testing.expectEqual(@as(u32, 0), b.completeDigits());
+
+    // One 5 in each box, none in the same row or column: 5 is complete, 1 is in one box only.
+    const diagonal_free = [BoxCellCount][2]u4{
+        .{ 0, 0 }, .{ 1, 3 }, .{ 2, 6 }, .{ 3, 1 }, .{ 4, 4 }, .{ 5, 7 }, .{ 6, 2 }, .{ 7, 5 }, .{ 8, 8 },
+    };
+    for (diagonal_free) |rc| try b.setCell(rc[0], rc[1], .five);
+    try b.setCell(0, 1, .one);
+    const want: u32 = @as(u32, 1) << (@backingInt(CellValue.five) - 1);
+    try std.testing.expectEqual(want, b.completeDigits());
+
+    // Clearing one 5 makes the digit incomplete again.
+    try b.setCell(8, 8, .zero);
+    try std.testing.expectEqual(@as(u32, 0), b.completeDigits());
 }
 
 test "Board: init sets all box digit bitmasks to zero" {
