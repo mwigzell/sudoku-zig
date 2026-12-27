@@ -9,6 +9,8 @@ cd "$ROOT"
 TIMING_FILE="$ROOT/docs/verify-slow-timing.json"
 STATE_FILE="${VERIFY_SLOW_TIMING_STATE_FILE:-$ROOT/.zig-cache/verify-slow-timing-local.json}"
 REGRESSION_FACTOR="${VERIFY_SLOW_REGRESSION_FACTOR:-1.5}"
+# Under this many seconds a ratio against the last run is noise, so only the budget applies.
+REGRESSION_FLOOR_SECONDS="${VERIFY_SLOW_REGRESSION_FLOOR:-5}"
 TIME_LOG="$(mktemp)"
 
 cleanup() {
@@ -67,7 +69,7 @@ if awk -v e="$elapsed" -v b="$budget" 'BEGIN { exit (e > b) ? 0 : 1 }'; then
   echo "✗ FAILED over budget (${elapsed}s > ${budget}s)" >&2
   echo "  bump docs/verify-slow-timing.json budget_seconds if the suite legitimately grew" >&2
   failed=1
-elif awk -v e="$elapsed" -v r="$regression_limit" 'BEGIN { exit (e > r) ? 0 : 1 }'; then
+elif awk -v e="$elapsed" -v r="$regression_limit" -v f="$REGRESSION_FLOOR_SECONDS" 'BEGIN { exit (e > r && e > f) ? 0 : 1 }'; then
   echo "✗ FAILED regression (${elapsed}s > ${regression_limit}s vs last ${last}s)" >&2
   echo "  fix the slowdown or update docs/verify-slow-timing.json after intentional change" >&2
   failed=1
