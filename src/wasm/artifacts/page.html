@@ -90,7 +90,8 @@
       --pad-font: max(1rem, calc(var(--board-size) * var(--pad-font-ratio)));
       /* Pad digit keys only: a multiple of the pad font in normal mode, a fraction of that while Auto Pencil is on. */
       --pad-digit-grow: 1.5;
-      --pad-digit-auto-pencil-scale: 0.5;
+      /* Not below 2/3: on the 1rem pad font floor the digit (1.5x) would drop under the 16px pad key text floor. */
+      --pad-digit-auto-pencil-scale: 0.7;
       --pad-digit-font: calc(var(--pad-font) * var(--pad-digit-grow));
       /* Menu text follows the pad key size but stops growing at this size: on a big window the board, and with it the
          pad font, grows far past what a menu needs. A phone sits on the pad font's 1rem floor and is unchanged. */
