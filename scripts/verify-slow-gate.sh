@@ -40,10 +40,11 @@ regression_limit="$(awk -v last="$last" -v factor="$REGRESSION_FACTOR" 'BEGIN { 
 
 SLOW_WALL_LIMIT="${VERIFY_SLOW_WALL_SECONDS:-90}"
 
-# Compile the test binary untimed, as verify does: without it the first run after any source change
-# pays the compile and reads as a slowdown, and a cached run records an unrepresentative `last`.
-if ! zig test src/entry_verify_slow.zig -lc --test-no-exec; then
-  echo "verify-slow timing: warm-up compile failed" >&2
+# Run the suite once untimed, as verify warms up its build. `zig test --test-filter` is a compile-time
+# option, so each filter the build step uses compiles on its first run after a source change; the
+# timed run must not pay that, or `last` flips between a cold and a warm number.
+if ! zig build verify-slow-run; then
+  echo "verify-slow timing: warm-up run failed" >&2
   exit 1
 fi
 
