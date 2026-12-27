@@ -13,3 +13,6 @@ src/wasm/artifacts/artifact.wasm
 
 # Node dependencies of the sandcastle harness and its tests
 node_modules/
+
+# Per-run step tables from the timing gates (scripts/timing-history.sh)
+.timing-history/

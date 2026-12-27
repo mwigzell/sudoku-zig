@@ -40,13 +40,16 @@ SLOW_WALL_LIMIT="${VERIFY_SLOW_WALL_SECONDS:-90}"
 
 slow_status=0
 TIMEFORMAT='%R'
-{ time { "$ROOT/scripts/run-with-timeout.sh" "$SLOW_WALL_LIMIT" zig build verify-slow-run || slow_status=$?; }; } 2> >(tee "$TIME_LOG" >&2)
+{ time { "$ROOT/scripts/run-with-timeout.sh" "$SLOW_WALL_LIMIT" zig build verify-slow-run --summary all || slow_status=$?; }; } 2> >(tee "$TIME_LOG" >&2)
 elapsed="$(tail -1 "$TIME_LOG" | awk '{ printf "%.2f", $1 }')"
 
 if [[ -z "$elapsed" ]]; then
   echo "verify-slow timing: could not parse time output" >&2
   exit 1
 fi
+
+source "$ROOT/scripts/timing-history.sh"
+record_timing_history verify-slow "$elapsed" "$budget" "$slow_status" "$TIME_LOG"
 
 echo "── verify-slow timing ──"
 echo " run:      ${elapsed}s"

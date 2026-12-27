@@ -269,6 +269,7 @@ Each `zig build <step>` is self-contained — it builds its own dependencies. Th
 - `zig build test` — native Zig unit tests (server mode; use the `zig test` form for full console output).
 - `zig build glue` — native Zig unit tests, then the wasm artifact build, then `node --test src/wasm/` (all `*.test.mjs`). It is the web-layer step but it runs the native tests too.
 - `zig build verify` — the gate: exe + test + fmt + standards + parity + glue + coverage + timing.
+- `zig build trials` — manual development trials (`src/entry_trials.zig`, `src/test/trials/`): long, random-cost live Medium and Hard generation checks. In no gate. Gate tests stay fast and bounded; a development trial goes here, never in `verify` or `verify-slow`.
 - `zig build run` — build and run the native binary.
 - `zig build web` — serve + open the web UI (long-running server; not a test or build-only step).
 - `zig build wasm` does **not** exist — the wasm artifact (`src/wasm/artifacts/artifact.wasm`) is a dependency of `test`/`glue`/`verify`, not a standalone step.

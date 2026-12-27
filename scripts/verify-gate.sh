@@ -66,6 +66,9 @@ if [[ -z "$elapsed" ]]; then
   exit 1
 fi
 
+source "$ROOT/scripts/timing-history.sh"
+record_timing_history verify "$elapsed" "$budget" "$verify_status" "$TIME_LOG"
+
 echo "── verify timing ──"
 echo " warm-up:  ${warmup_elapsed}s (untimed build)"
 echo " run:      ${elapsed}s"

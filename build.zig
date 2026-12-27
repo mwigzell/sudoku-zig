@@ -249,6 +249,11 @@ pub fn build(b: *std.Build) void {
     e2e_step.dependOn(&run_e2e_tests.step);
     const puzzle_gen_step = b.step("verify-slow-puzzle-gen", "Live generator properties (puzzle_gen live) alone, no e2e");
     puzzle_gen_step.dependOn(&run_slow_tests.step);
+    // Manual trials: long, random-cost generation checks. No gate depends on this step.
+    const run_trials = b.addSystemCommand(&.{ "zig", "test", "src/entry_trials.zig", "-lc" });
+    const trials_step = b.step("trials", "Manual: Medium and Hard live generation trials (slow, random cost; in no gate)");
+    trials_step.dependOn(&run_trials.step);
+
     const verify_slow_run_step = b.step("verify-slow-run", "Internal: costly tests (puzzle_gen live, core_e2e)");
     verify_slow_run_step.dependOn(&run_slow_tests.step);
     verify_slow_run_step.dependOn(&run_e2e_tests.step);
