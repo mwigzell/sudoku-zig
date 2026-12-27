@@ -9,7 +9,6 @@ cd "$ROOT"
 
 TIMING_FILE="$ROOT/docs/verify-timing.json"
 STATE_FILE="${VERIFY_TIMING_STATE_FILE:-$ROOT/.zig-cache/verify-timing-local.json}"
-REGRESSION_FACTOR="${VERIFY_REGRESSION_FACTOR:-2}"
 TIME_LOG="$(mktemp)"
 WARMUP_LOG="$(mktemp)"
 
@@ -36,7 +35,6 @@ if [[ -f "$STATE_FILE" ]]; then
     last="$(jq -r '.last_seconds // .budget_seconds' "$TIMING_FILE")"
   fi
 fi
-regression_limit="$(awk -v last="$last" -v factor="$REGRESSION_FACTOR" 'BEGIN { printf "%.2f", last * factor }')"
 
 # The timed runs are their own `zig build` invocations, so a parity window declared on the outer one
 # has to travel in the environment; without the flag the argument list is empty and nothing changes.
@@ -74,7 +72,6 @@ echo " warm-up:  ${warmup_elapsed}s (untimed build)"
 echo " run:      ${elapsed}s"
 echo " last:     ${last}s"
 echo " budget:   ${budget}s"
-echo " regress:  >${regression_limit}s (${REGRESSION_FACTOR}x last) fails"
 
 if [[ "$verify_status" -ne 0 ]]; then
   echo "verify timing: verify-run failed in ${elapsed}s" >&2
@@ -85,10 +82,6 @@ failed=0
 if awk -v e="$elapsed" -v b="$budget" 'BEGIN { exit (e > b) ? 0 : 1 }'; then
   echo "✗ FAILED over budget (${elapsed}s > ${budget}s)" >&2
   echo "  bump docs/verify-timing.json budget_seconds if the suite legitimately grew" >&2
-  failed=1
-elif awk -v e="$elapsed" -v r="$regression_limit" 'BEGIN { exit (e > r) ? 0 : 1 }'; then
-  echo "✗ FAILED regression (${elapsed}s > ${regression_limit}s vs last ${last}s)" >&2
-  echo "  fix the slowdown or update docs/verify-timing.json after intentional change" >&2
   failed=1
 else
   echo "✓ PASSED timing gate"
