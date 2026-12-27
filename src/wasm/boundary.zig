@@ -295,8 +295,8 @@ pub fn writeEventJson(out: OutBuffer, ev: event_mod.Event, engine: *game_engine.
             } else {
                 try std.Io.Writer.writeAll(&jw.writer, "null,");
             }
-            try std.Io.Writer.writeAll(&jw.writer, "\"state\":");
-            try wire.writeGameSnapshotJson(&jw.writer, wire.WireSnapshot.fromFrame(frame));
+            try std.Io.Writer.writeAll(&jw.writer, "\"snapshot\":");
+            try wire.writeSnapshotJson(&jw.writer, frame);
             try std.Io.Writer.writeAll(&jw.writer, "}");
         },
     }
@@ -512,8 +512,8 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try std.Io.Writer.writeAll(w, ",\"file\":");
             const file_locator = if (g.file) |f| f.locator else null;
             try writeOptionalJsonString(w, file_locator);
-            try std.Io.Writer.writeAll(w, ",\"state\":");
-            try wire.writeGameSnapshotJson(w, wire.WireSnapshot.fromFrame(g.frame));
+            try std.Io.Writer.writeAll(w, ",\"snapshot\":");
+            try wire.writeSnapshotJson(w, g.frame);
             try std.Io.Writer.writeAll(w, ",\"legend\":");
             try writeLegendTo(w, g.legend);
             try std.Io.Writer.writeAll(w, ",\"config\":");
@@ -964,13 +964,13 @@ pub fn parseGenRequest(json_text: []const u8) !GenRequest {
     return parsed.value;
 }
 
-/// Writes the snapshot JSON of `frame` (`getState`).
-pub fn writeStateJson(out: OutBuffer, frame: snapshot_mod.GameSnapshot) !void {
+/// Writes the snapshot JSON of `frame` (`getSnapshot`).
+pub fn writeSnapshotJson(out: OutBuffer, frame: snapshot_mod.GameSnapshot) !void {
     var mutable = out;
     out.reset();
     var jw: JsonWriter = undefined;
     JsonWriter.init(&mutable, &jw);
-    try wire.writeGameSnapshotJson(&jw.writer, wire.WireSnapshot.fromFrame(frame));
+    try wire.writeSnapshotJson(&jw.writer, frame);
     try std.Io.Writer.flush(&jw.writer);
 }
 
@@ -1085,7 +1085,7 @@ test "writeEventJson ok embeds state snapshot" {
 
     const json = out.finishJson();
     try std.testing.expect(std.mem.indexOf(u8, json, "\"ok\":true") != null);
-    try std.testing.expect(std.mem.indexOf(u8, json, "\"state\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, json, "\"snapshot\"") != null);
 }
 
 test "parseAction navigate carries a cell, a move or neither" {
@@ -1524,7 +1524,7 @@ test "step JSON carries the tag and its payload" {
     var shown = flow.step.showGame(&shown_engine, config.Config.default(), game_engine.Status.none, SaveHandle.other("g.sud"));
     try writeStepJson(out, shown);
     const shown_json = out.finishJson();
-    try std.testing.expect(std.mem.startsWith(u8, shown_json, "{\"step\":\"show_game\",\"text\":null,\"file\":\"g.sud\",\"state\":{"));
+    try std.testing.expect(std.mem.startsWith(u8, shown_json, "{\"step\":\"show_game\",\"text\":null,\"file\":\"g.sud\",\"snapshot\":{"));
     try std.testing.expect(std.mem.indexOf(u8, shown_json, ",\"legend\":{\"fill\":true") != null);
     try std.testing.expect(std.mem.indexOf(u8, shown_json, ",\"config\":{\"difficulty\":") != null);
     try std.testing.expect(std.mem.indexOf(u8, shown_json, "\"selected\":{\"row\":1,\"col\":2}") != null);

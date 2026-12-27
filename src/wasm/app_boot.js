@@ -73,7 +73,7 @@ export async function bootSudokuWebApp(root = document) {
     // Boot phase 5: wire the UI around the idle session.
     const session = sessionMod.createWebSessionFromStartup(boot);
     sessionMod.showCurrentFileLabel(null, loaded.getCoreText().UNSAVED_FILE_LABEL, root);
-    board.renderBoard(boardEl, session.state);
+    board.renderBoard(boardEl, session.snapshot);
     const app = appWire.wireSudokuApp({
       game: loaded,
       session,

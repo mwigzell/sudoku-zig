@@ -43,7 +43,7 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
     },
     logEnabled: () => false,
     setHostBuildInfo: (info) => buildInfoCalls.push(info),
-    getState: () => ({ cells: [{ value: 0, given: false, conflict: false }] }),
+    getSnapshot: () => ({ cells: [{ value: 0, given: false, conflict: false }] }),
     getLegend: () => ({ new: true }),
     getConfig: () => config,
     getConfigTable: () => configTable,
@@ -127,7 +127,7 @@ async function runStartupScenario({ config = {}, currentFile = null, answers = [
   const generateCalls = [];
   const statusEl = { textContent: "", className: "" };
   const boot = {
-    state: game.getState(),
+    snapshot: game.getSnapshot(),
     legend: game.getLegend(),
     config: game.getConfig(),
     config_table: game.getConfigTable(),
@@ -179,7 +179,7 @@ async function runStartupScenario({ config = {}, currentFile = null, answers = [
   assert.equal(run.shown.length, 1);
   assert.equal(run.shown[0].file, "game.sud");
   assert.equal(run.game.getCurrentTarget()?.locator, "game.sud");
-  assert.equal(run.session.state.cells[0].value, 5);
+  assert.equal(run.session.snapshot.cells[0].value, 5);
   assert.equal(run.asked.length, 0);
   assert.equal(run.generateCalls.length, 0);
 
@@ -233,7 +233,7 @@ for (const deleteIt of [true, false]) {
   assert.equal(run.asked[0].buttons[run.asked[0].default], "New game");
   assert.deepEqual(run.generateCalls, ["hard"]);
   assert.equal(run.shown.length, 2);
-  assert.equal(run.session.state.cells[0].value, 5);
+  assert.equal(run.session.snapshot.cells[0].value, 5);
 }
 
 {
@@ -246,7 +246,7 @@ for (const deleteIt of [true, false]) {
   });
   assert.equal(run.outcome.kind, "done");
   assert.equal(run.generateCalls.length, 0);
-  assert.equal(run.session.state.cells[0].value, 4);
+  assert.equal(run.session.snapshot.cells[0].value, 4);
 }
 
 {
@@ -259,7 +259,7 @@ for (const deleteIt of [true, false]) {
   assert.equal(run.outcome.kind, "done");
   assert.equal(run.asked.length, 0);
   assert.equal(run.generateCalls.length, 0);
-  assert.equal(run.session.state.cells[0].value, 4);
+  assert.equal(run.session.snapshot.cells[0].value, 4);
 }
 
 {
@@ -269,7 +269,7 @@ for (const deleteIt of [true, false]) {
   assert.deepEqual(run.generateCalls, ["medium"]);
   assert.equal(run.shown.length, 1);
   assert.notEqual(run.shown[0].text, WELCOME_STATUS);
-  assert.equal(run.session.state.cells[0].value, 5);
+  assert.equal(run.session.snapshot.cells[0].value, 5);
 }
 
 {

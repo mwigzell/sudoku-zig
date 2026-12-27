@@ -115,7 +115,7 @@ function makeRoot(controls) {
 {
   const game = await loadGame();
   startNewGame(game);
-  const session = { state: game.getState(), legend: game.getLegend(), config: game.getConfig() };
+  const session = { snapshot: game.getSnapshot(), legend: game.getLegend(), config: game.getConfig() };
   const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake({ textContent: "", className: "" }), promptDialog: promptDialogStub() });
   const boardEl = { children: [], replaceChildren() {} };
   const createElement = () => ({ dataset: {}, setAttribute() {}, appendChild() {}, classList: { add() {}, remove() {}, contains: () => false } });
@@ -125,13 +125,13 @@ function makeRoot(controls) {
   const root = makeRoot({ [PENCIL]: pencil });
   shortcuts.wireShortcuts(/** @type {any} */ (root), { platform: "Linux x86_64" });
 
-  assert.equal(session.state.is_pencil, false);
+  assert.equal(session.snapshot.is_pencil, false);
   root.press({ key: "p" });
   await settleFlow();
-  assert.equal(session.state.is_pencil, true, "P turns core's Pencil on");
+  assert.equal(session.snapshot.is_pencil, true, "P turns core's Pencil on");
   root.press({ key: "P" });
   await settleFlow();
-  assert.equal(session.state.is_pencil, false, "Caps Lock P turns it off again");
+  assert.equal(session.snapshot.is_pencil, false, "Caps Lock P turns it off again");
 }
 
 // ── F1 presses the Help menu's first row, the one that opens the contents ──

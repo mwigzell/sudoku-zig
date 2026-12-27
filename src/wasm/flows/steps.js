@@ -182,7 +182,7 @@ export function sharedSteps(ctx) {
     restore: async (path) => (await readCurrent?.()) ?? hostApi.restore(path, fetchFn),
     showGame: (step) => {
       sessionMod.applySessionOutcomeStatus(session, statusEl, {
-        state: step.state,
+        snapshot: step.snapshot,
         legend: step.legend,
         config: step.config,
         msg: step.text ?? null,

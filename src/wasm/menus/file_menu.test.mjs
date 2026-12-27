@@ -85,7 +85,7 @@ function easyDialog() {
 {
   // New then Save: the generated game goes through the host to the handle's file; no picker, one write.
   const game = await loadGame();
-  const session = { legend: { new: true, save: true }, state: { cells: [] } };
+  const session = { legend: { new: true, save: true }, snapshot: { cells: [] } };
   let downloaded = null;
   const statusEl = makeStatus();
   const controls = { new: makeBtn(), save: makeBtn() };
@@ -101,7 +101,7 @@ function easyDialog() {
   assert.equal(difficultyDialog.el.hidden, false);
   await difficultyDialog.buttons[0].el.click();
   assert.equal(difficultyDialog.el.hidden, true, "difficulty dismissed after the pick");
-  assert.equal(session.state.cells[0].value, 5, "board shows the generated puzzle");
+  assert.equal(session.snapshot.cells[0].value, 5, "board shows the generated puzzle");
   const host = hostFetch();
   const prevFetch = globalThis.fetch;
   globalThis.fetch = asFake(host.fetchFn);
@@ -120,7 +120,7 @@ function easyDialog() {
   // Game Info (menu row or the file label) runs core's command; core's sentences show in the prompt dialog.
   const game = await loadGame();
   startNewGame(game);
-  const session = { legend: { game_info: true }, state: { cells: [] } };
+  const session = { legend: { game_info: true }, snapshot: { cells: [] } };
   const dialog = promptDialogStub();
   const controls = { gameInfo: makeBtn(), currentFile: makeBtn() };
   wireFile(controls, game, session, { promptDialog: dialog });
@@ -140,7 +140,7 @@ function easyDialog() {
 {
   // Save As writes the player's file once and never the host's, and binds nothing.
   const game = await loadGame();
-  const session = { legend: { save_as: true }, state: { cells: [] } };
+  const session = { legend: { save_as: true }, snapshot: { cells: [] } };
   const controls = { saveAs: makeBtn() };
   const fetchCalls = [];
   const prevFetch = globalThis.fetch;
@@ -165,7 +165,7 @@ function easyDialog() {
   // Save after Open writes the opened file through the host, not the default name.
   const game = await loadGame();
   openAs(game, "opened.sud");
-  const session = { legend: { save: true }, state: { cells: [] } };
+  const session = { legend: { save: true }, snapshot: { cells: [] } };
   let downloaded = null;
   const controls = { save: makeBtn() };
   const host = hostFetch();
@@ -184,7 +184,7 @@ function easyDialog() {
 {
   // New opens the difficulty dialog; the picked difficulty reaches core's generate step.
   const game = await loadGame();
-  const session = { state: { cells: [] }, legend: { new: true } };
+  const session = { snapshot: { cells: [] }, legend: { new: true } };
   const difficultyDialog = easyDialog();
   const controls = { new: makeBtn() };
   const { difficulties } = wireFile(controls, game, session, { difficultyDialog });
@@ -194,26 +194,26 @@ function easyDialog() {
   await difficultyDialog.buttons[1].el.click();
   assert.equal(difficultyDialog.el.hidden, true, "dialog closes after a pick");
   assert.deepEqual(difficulties, ["medium"], "the picked difficulty is generated");
-  assert.equal(session.state.cells[0].value, 5, "board resets to the generated game");
+  assert.equal(session.snapshot.cells[0].value, 5, "board resets to the generated game");
 }
 
 {
   // A failed generation surfaces core's error; the board stays.
   const game = await loadGame();
-  const session = { state: { cells: [] }, legend: { new: true } };
+  const session = { snapshot: { cells: [] }, legend: { new: true } };
   const prompts = promptDialogStub();
   const difficultyDialog = easyDialog();
   wireFile({ new: makeBtn() }, game, session, { difficultyDialog, promptDialog: prompts, generated: [{ ok: false, error: "gen failed" }] });
   await difficultyDialog.buttons[0].el.click();
   assert.equal(prompts.shown.length, 1, "error modal shown");
   assert.equal(prompts.lastText, coreText.GENERATE_FAILED_MSG);
-  assert.deepEqual(session.state.cells, []);
+  assert.deepEqual(session.snapshot.cells, []);
 }
 
 {
   // The file label follows the game core shows.
   const game = await loadGame();
-  const session = { state: { cells: [] }, legend: { new: true } };
+  const session = { snapshot: { cells: [] }, legend: { new: true } };
   const difficultyDialog = easyDialog();
   const label = { textContent: "stale.sud" };
   const prevDocument = globalThis.document;
@@ -227,7 +227,7 @@ function easyDialog() {
 // After an Import the label follows core: unsaved with Auto Save off, the default file once Auto Save writes the game.
 for (const autoSave of [false, true]) {
   const game = await loadGame({ auto_save: autoSave });
-  const session = { legend: { import: true }, state: { cells: [] }, config: { auto_save: autoSave } };
+  const session = { legend: { import: true }, snapshot: { cells: [] }, config: { auto_save: autoSave } };
   const label = { textContent: "mark.sud" };
   const importBtn = makeBtn();
   const prevDocument = globalThis.document;
@@ -243,7 +243,7 @@ for (const autoSave of [false, true]) {
 }
 
 {
-  const session = { state: { cells: [] }, legend: {} };
+  const session = { snapshot: { cells: [] }, legend: {} };
   const game = await loadGame();
   const newBtn = makeBtn();
   const difficultyDialog = easyDialog();
@@ -288,7 +288,7 @@ for (const autoSave of [false, true]) {
   const game = await loadGame();
   const session = {
     legend: { import: true },
-    state: { cells: [] },
+    snapshot: { cells: [] },
   };
   const prompts = promptDialogStub();
   const importBtn = makeBtn();
@@ -300,7 +300,7 @@ for (const autoSave of [false, true]) {
     },
   });
   await importBtn.click();
-  assert.equal(session.state.cells[0].value, 5, "board resets from the imported puzzle");
+  assert.equal(session.snapshot.cells[0].value, 5, "board resets from the imported puzzle");
   assert.equal(prompts.shown.length, 0, "no error modal on success");
 }
 
@@ -309,10 +309,10 @@ for (const autoSave of [false, true]) {
   const game = await loadGame();
   const session = {
     legend: { import: true },
-    state: { cells: [{ value: 2, given: true, conflict: false }] },
+    snapshot: { cells: [{ value: 2, given: true, conflict: false }] },
   };
   const prompts = promptDialogStub();
-  const before = JSON.stringify(session.state);
+  const before = JSON.stringify(session.snapshot);
   const importBtn = makeBtn();
   wireFile({ import: importBtn }, game, session, {
     promptDialog: prompts,
@@ -321,7 +321,7 @@ for (const autoSave of [false, true]) {
   await importBtn.click();
   assert.equal(prompts.shown.length, 1, "error modal opens on invalid import");
   assert.match(prompts.lastText, /81/);
-  assert.equal(JSON.stringify(session.state), before, "board untouched after failed import");
+  assert.equal(JSON.stringify(session.snapshot), before, "board untouched after failed import");
 }
 
 // Import ▸ Saved game reads the picked file once: nothing is bound to it
@@ -329,19 +329,19 @@ for (const autoSave of [false, true]) {
   const game = await loadGame();
   const source = await loadGame();
   startNewGame(source);
-  const session = { legend: { open: true }, state: { cells: [] } };
+  const session = { legend: { open: true }, snapshot: { cells: [] } };
   const openBtn = makeBtn();
   wireFile({ open: openBtn }, game, session, {
     pick: async () => ({ ok: true, bytes: source.toSaveFormat().bytes, source: saveHandle.named("picked.sud") }),
   });
   await openBtn.click();
-  assert.equal(session.state.cells[0].value, 5);
+  assert.equal(session.snapshot.cells[0].value, 5);
 }
 
 // Import is a no-op when the legend does not offer it
 {
   let picked = false;
-  const session = { legend: {}, state: { cells: [] } };
+  const session = { legend: {}, snapshot: { cells: [] } };
   const importBtn = makeBtn();
   wireFile({ import: importBtn }, await loadGame(), session, {
     pick: async () => {
@@ -359,7 +359,7 @@ for (const autoSave of [false, true]) {
   const lineBytes = new TextEncoder().encode("003020600900305001001806400008102900700000008006708200002609500800203009005010300");
   const session = {
     legend: { [menuBar.LEGEND_WIRE_EXPORT]: true },
-    state: { cells: [{ value: 1, given: true, conflict: false }] },
+    snapshot: { cells: [{ value: 1, given: true, conflict: false }] },
   };
   let saved = null;
   const game = {
@@ -387,7 +387,7 @@ for (const autoSave of [false, true]) {
 {
   const session = {
     legend: { [menuBar.LEGEND_WIRE_EXPORT]: true },
-    state: { cells: [{ value: 2, given: true, conflict: false }] },
+    snapshot: { cells: [{ value: 2, given: true, conflict: false }] },
   };
   const game = {
     toPuzzle() {
@@ -395,7 +395,7 @@ for (const autoSave of [false, true]) {
     },
   };
   const prompts = promptDialogStub();
-  const before = JSON.stringify(session.state);
+  const before = JSON.stringify(session.snapshot);
   const exportBtn = makeBtn();
   await withCoreFlow(game);
   wireFile({ export: exportBtn }, game, session, {
@@ -405,14 +405,14 @@ for (const autoSave of [false, true]) {
   await exportBtn.click();
   assert.equal(prompts.shown.length, 1);
   assert.equal(prompts.lastText, coreText.EXPORT_FAILED_MSG);
-  assert.equal(JSON.stringify(session.state), before);
+  assert.equal(JSON.stringify(session.snapshot), before);
 }
 
 // Export is a no-op when the legend does not offer it
 {
   let called = false;
   const exportBtn = makeBtn();
-  wireFile({ export: exportBtn }, { toPuzzle() { called = true; return { ok: true }; } }, { legend: {}, state: { cells: [] } }, {
+  wireFile({ export: exportBtn }, { toPuzzle() { called = true; return { ok: true }; } }, { legend: {}, snapshot: { cells: [] } }, {
     exportText: async () => { throw new Error("must not run"); },
   });
   await exportBtn.click();
@@ -426,7 +426,7 @@ for (const autoSave of [false, true]) {
   const hostWrites = [];
   const session = {
     legend: {},
-    state: { cells: [] },
+    snapshot: { cells: [] },
     config: { auto_save: true },
   };
   const game = { toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([4, 2]) }) };
@@ -467,7 +467,7 @@ for (const autoSave of [false, true]) {
   const host = hostFetch();
   const session = {
     legend: { open: true, save_as: true, import: true, export: true },
-    state: { cells: [] },
+    snapshot: { cells: [] },
     config: { auto_save: true },
   };
   const controls = { open: makeBtn(), saveAs: makeBtn(), import: makeBtn(), export: makeBtn() };
@@ -504,7 +504,7 @@ for (const autoSave of [false, true]) {
 {
   const game = await loadGame();
   openAs(game, "bound.sud");
-  const session = { legend: { save: true }, state: { cells: [] } };
+  const session = { legend: { save: true }, snapshot: { cells: [] } };
   const host = hostFetch();
   const statusEl = makeStatus();
   const controls = { save: makeBtn() };
@@ -527,7 +527,7 @@ for (const autoSave of [false, true]) {
 {
   const game = await loadGame();
   openAs(game, "refused.sud");
-  const session = { legend: { save: true }, state: { cells: [] } };
+  const session = { legend: { save: true }, snapshot: { cells: [] } };
   const hostSaid = "refusal line from the host";
   const fetchFn = async (url) => {
     if (url === "./current-file") return { ok: false, status: 500, text: async () => hostSaid };
@@ -553,7 +553,7 @@ for (const autoSave of [false, true]) {
 {
   const game = await loadGame();
   openAs(game, "accepted.sud");
-  const session = { legend: { save: true }, state: { cells: [] } };
+  const session = { legend: { save: true }, snapshot: { cells: [] } };
   const fetchFn = async () => ({ ok: true, status: 204, json: async () => ({}), text: async () => "refusal line from the host" });
   const prompts = promptDialogStub();
   const statusEl = makeStatus();

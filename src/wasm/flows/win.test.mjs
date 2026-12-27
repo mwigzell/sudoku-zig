@@ -103,7 +103,7 @@ async function winningGame(autoNew) {
     showGame: (step) => {
       order.push("board");
       // The board drawn before the dialog must already be the solved board.
-      if (order.length === 1) boardBeforeDialogSolved = step.state.cells.every((c) => c.value !== 0);
+      if (order.length === 1) boardBeforeDialogSolved = step.snapshot.cells.every((c) => c.value !== 0);
     },
   });
   assert.equal(outcome.kind, "done");

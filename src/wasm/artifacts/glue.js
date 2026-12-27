@@ -229,8 +229,8 @@ export async function loadArtifact(wasmBytes) {
       return readJson(exports.getStepTable());
     },
 
-    getState() {
-      return readJson(exports.getState());
+    getSnapshot() {
+      return readJson(exports.getSnapshot());
     },
 
     /** @returns {import("../types").SaveHandle | null} core's current file, null when there is none */

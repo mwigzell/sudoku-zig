@@ -272,11 +272,11 @@ export fn getStepTable() callconv(.c) u32 {
     return returnJson(out);
 }
 
-/// Current board snapshot as JSON (WireSnapshot wire shape).
-export fn getState() callconv(.c) u32 {
+/// Current game snapshot as JSON (`wire.writeSnapshotJson`).
+export fn getSnapshot() callconv(.c) u32 {
     const out = outBuffer();
     const eng = engineOrError(out) orelse return returnJson(out);
-    boundary.writeStateJson(out, snapshot_mod.build(eng, cfg, game_engine.Status.none)) catch |err| return exportWriteFailed(out, err);
+    boundary.writeSnapshotJson(out, snapshot_mod.build(eng, cfg, game_engine.Status.none)) catch |err| return exportWriteFailed(out, err);
     return returnJson(out);
 }
 

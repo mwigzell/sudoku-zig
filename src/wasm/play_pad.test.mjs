@@ -110,7 +110,7 @@ function makePadControls() {
   const game = await loadGame({ auto_pencil: false });
   startNewGame(game);
   /** @type {any} */
-  const session = { state: game.getState(), legend: game.getLegend(), config: game.getConfig() };
+  const session = { snapshot: game.getSnapshot(), legend: game.getLegend(), config: game.getConfig() };
   const status = asFake({ textContent: "", className: "" });
   const steps = webSteps.webSteps(game, session, { statusEl: status, promptDialog: promptDialogStub() });
   /** @type {any} */
@@ -122,17 +122,17 @@ function makePadControls() {
   /** @type {any} */
   const menuControls = { undo: makeBtn(), redo: makeBtn(), hint: makeBtn() };
   const pad = makePadControls();
-  const cellAt = ({ row, col }) => session.state.cells[board.cellIndex(row, col)];
+  const cellAt = ({ row, col }) => session.snapshot.cells[board.cellIndex(row, col)];
   const syncControls = () => {
     const sel = selection.getSelection();
     menuBar.syncMenuBar(session.legend, menuControls);
-    playPad.syncPlayPad(pad, session.legend, session.config, sel ? cellAt(sel) : null, session.state.is_pencil);
+    playPad.syncPlayPad(pad, session.legend, session.config, sel ? cellAt(sel) : null, session.snapshot.is_pencil);
   };
   const selectAndSync = (cell) => {
     selection.getSelection = () => cell;
     syncControls();
   };
-  const givenCell = session.state.cells.findIndex((c) => c.given);
+  const givenCell = session.snapshot.cells.findIndex((c) => c.given);
   selectAndSync({ row: Math.floor(givenCell / 9), col: givenCell % 9 });
   assert.equal(pad.clear.disabled, true, "Clear is disabled on a given");
   assert.ok(pad.digits.every((key) => key.disabled), "digits are disabled on a given");
@@ -159,14 +159,14 @@ function makePadControls() {
 
   pad.undo.click();
   await settleFlow();
-  assert.equal(session.state.cells[FILL_MOVE.row * 9 + FILL_MOVE.col].value, 0, "pad Undo takes the move back");
+  assert.equal(session.snapshot.cells[FILL_MOVE.row * 9 + FILL_MOVE.col].value, 0, "pad Undo takes the move back");
   assert.equal(pad.undo.disabled, true);
   assert.equal(pad.redo.disabled, false);
   assert.equal(menuControls.redo.disabled, pad.redo.disabled);
 
   pad.redo.click();
   await settleFlow();
-  assert.equal(session.state.cells[FILL_MOVE.row * 9 + FILL_MOVE.col].value, FILL_MOVE.digit, "pad Redo replays the move");
+  assert.equal(session.snapshot.cells[FILL_MOVE.row * 9 + FILL_MOVE.col].value, FILL_MOVE.digit, "pad Redo replays the move");
 
   status.textContent = "";
   pad.hint.click();
@@ -180,20 +180,20 @@ function makePadControls() {
   assert.equal(cellAt(markCell).value, 0, "the mark cell starts empty");
   pad.pencil.click();
   await settleFlow();
-  assert.equal(session.state.is_pencil, true);
+  assert.equal(session.snapshot.is_pencil, true);
   assert.equal(pad.pencil.attrs["aria-pressed"], "true");
   const marked = board.handlePlayKey(game, boardEl, asFake({ getSelection: () => markCell, navigateTo() {} }), "3", createElement, "", { steps });
   await marked.done;
   assert.equal(cellAt(markCell).value, 0, "a digit in Pencil does not fill");
   assert.deepEqual(board.markDigits(cellAt(markCell).marks), [3]);
   // Read straight from core: the mark the player made is still on the board after this flow.
-  const markOnBoard = game.getState().cells[board.cellIndex(markCell.row, markCell.col)].marks;
+  const markOnBoard = game.getSnapshot().cells[board.cellIndex(markCell.row, markCell.col)].marks;
   assert.equal(markOnBoard, 1 << 2, "the mark is on the board");
 
   // Marks always show: turning Pencil off keeps the player's mark on the board.
   pad.pencil.click();
   await settleFlow();
-  assert.equal(session.state.is_pencil, false);
+  assert.equal(session.snapshot.is_pencil, false);
   assert.deepEqual(board.markDigits(cellAt(markCell).marks), [3], "core still draws the mark with Pencil off");
 
   pad.undo.click();

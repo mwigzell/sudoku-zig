@@ -88,7 +88,7 @@ async function editGame(config = {}) {
   return {
     game,
     session: {
-      state: game.getState(),
+      snapshot: game.getSnapshot(),
       legend: game.getLegend(),
       config: game.getConfig(),
     },
@@ -147,10 +147,10 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
 // ── disabled when legend false ──
 {
   const { game, session } = await editGame();
-  const before = JSON.stringify(game.getState());
+  const before = JSON.stringify(game.getSnapshot());
   const outcome = runEdit("undo", game, session);
   assert.equal(outcome.handled, false);
-  assert.equal(JSON.stringify(game.getState()), before);
+  assert.equal(JSON.stringify(game.getSnapshot()), before);
 }
 
 // ── wireEditMenu click updates enablement ──
@@ -199,7 +199,7 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
   let written = null;
   const session = {
     legend: { [menuBar.LEGEND_WIRE_COPY]: true },
-    state: { cells: [{ value: 3, given: false, conflict: false }] },
+    snapshot: { cells: [{ value: 3, given: false, conflict: false }] },
   };
   const game = await withCoreFlow({
     toPuzzle() {
@@ -224,9 +224,9 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
 {
   const session = {
     legend: { [menuBar.LEGEND_WIRE_COPY]: true },
-    state: { cells: [{ value: 2, given: true, conflict: false }] },
+    snapshot: { cells: [{ value: 2, given: true, conflict: false }] },
   };
-  const before = JSON.stringify(session.state);
+  const before = JSON.stringify(session.snapshot);
   const prompts = promptDialogStub();
   const game = await withCoreFlow({
     toPuzzle() {
@@ -259,13 +259,13 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
   assert.equal(result.ok, false);
   assert.equal(prompts.shown.length, 1);
   assert.equal(prompts.lastText, coreText.COPY_FAILED_MSG);
-  assert.equal(JSON.stringify(session.state), before);
+  assert.equal(JSON.stringify(session.snapshot), before);
 }
 
 // ── Copy no-op when legend.copy is off ──
 {
   let called = false;
-  const session = { legend: {}, state: { cells: [] } };
+  const session = { legend: {}, snapshot: { cells: [] } };
   const game = { toPuzzle() { called = true; return { ok: true, bytes: new Uint8Array(81) }; } };
   const result = await menu.handleCopyPuzzle(asFake(game), asFake(session), webSteps.webSteps(asFake(game), asFake(session), { clipboard: asFake({ writeText: async () => {} }) }));
   assert.equal(result.handled, false);
@@ -275,7 +275,7 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
 // ── wireEditMenu Copy click ──
 {
   const copyBtn = makeBtn();
-  const session = { state: emptyState(), legend: { [menuBar.LEGEND_WIRE_COPY]: true } };
+  const session = { snapshot: emptyState(), legend: { [menuBar.LEGEND_WIRE_COPY]: true } };
   let written = null;
   const lineBytes = new TextEncoder().encode("1".repeat(81));
   const game = await withCoreFlow({
@@ -310,13 +310,13 @@ const clipboardWith = (text) => ({ readText: async () => text });
 // ── Paste with the clipboard denied → error modal; board unchanged ──
 {
   const { game, session } = await editGame();
-  const before = JSON.stringify(game.getState());
+  const before = JSON.stringify(game.getSnapshot());
   const prompts = promptDialogStub();
   const clipboard = { readText: async () => { throw new Error("denied"); } };
   await menu.handlePastePuzzle(game, asFake(session), webSteps.webSteps(game, asFake(session), { promptDialog: prompts, clipboard: asFake(clipboard) })).done;
   assert.equal(prompts.shown.length, 1);
   assert.match(prompts.lastText, /clipboard/i);
-  assert.equal(JSON.stringify(game.getState()), before);
+  assert.equal(JSON.stringify(game.getSnapshot()), before);
 }
 
 // ── Paste no-op when legend.paste is off ──
@@ -353,7 +353,7 @@ const clipboardWith = (text) => ({ readText: async () => text });
   await settleFlow();
   globalThis.fetch = prevFetch;
   assert.equal(gridCells(boardEl).length, 81, "board re-rendered after paste");
-  assert.equal(session.state.cells[2].value, 3);
+  assert.equal(session.snapshot.cells[2].value, 3);
   assert.equal(postedCurrentFile(host.calls)?.init?.method, "POST");
 }
 
@@ -437,14 +437,14 @@ const clipboardWith = (text) => ({ readText: async () => text });
 
   // One core move behind the bookmark turns the item on; the click rewinds in one step.
   assert.equal(game.exec({ action: "fill", row: 0, col: 2, digit: 4 }).ok, true);
-  session.state = game.getState();
+  session.snapshot = game.getSnapshot();
   session.legend = game.getLegend();
   edit.sync();
   assert.equal(rewindBtn.disabled, false);
   rewindBtn.click();
   await settleFlow();
   assert.equal(status.textContent, fillText(coreText.REWOUND_FMT, 0));
-  assert.equal(session.state.cells[2].value, 0);
+  assert.equal(session.snapshot.cells[2].value, 0);
   assert.equal(rewindBtn.disabled, true);
 }
 

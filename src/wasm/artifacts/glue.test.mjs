@@ -69,7 +69,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
     auto_save: false,
   });
   assert.equal(boot.ok, true, `bootstrapHostConfig failed: ${JSON.stringify(boot)}`);
-  const empty = handoff.getState().cells.every((c) => c.value === 0);
+  const empty = handoff.getSnapshot().cells.every((c) => c.value === 0);
   assert.equal(empty, true, "host bootstrap starts from an empty grid");
   const progress = [];
   handoff.setGenProgressListener((phase, text) => progress.push([phase, text]));
@@ -162,8 +162,8 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
 // ── fill ──
 {
-  const state = game.getState();
-  const idx = state.cells.findIndex((c) => c.value === 0 && !c.given);
+  const snapshot = game.getSnapshot();
+  const idx = snapshot.cells.findIndex((c) => c.value === 0 && !c.given);
   assert.ok(idx >= 0, "no fillable cell in initial state");
   const row = Math.floor(idx / 9);
   const col = idx % 9;
@@ -171,7 +171,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   const res = game.exec({ action: "fill", row, col, digit: 3 });
   assert.equal(res.ok, true, `fill failed: ${JSON.stringify(res)}`);
   assert.equal(res.is_quit, false);
-  assert.equal(res.state.cells[idx].value, 3);
+  assert.equal(res.snapshot.cells[idx].value, 3);
 
   const legend = game.getLegend();
   assert.equal(legend.undo, true, "fill should enable undo");
@@ -180,7 +180,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
 // ── undo / redo ──
 {
-  const before = game.getState();
+  const before = game.getSnapshot();
   const idx = before.cells.findIndex((c) => c.value === 0 && !c.given);
   const row = Math.floor(idx / 9);
   const col = idx % 9;
@@ -188,18 +188,18 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
   const fill = game.exec({ action: "fill", row, col, digit });
   assert.equal(fill.ok, true, `fill failed: ${JSON.stringify(fill)}`);
-  assert.equal(fill.state.cells[idx].value, digit);
+  assert.equal(fill.snapshot.cells[idx].value, digit);
 
   const undo = game.exec({ action: "undo" });
   assert.equal(undo.ok, true, `undo failed: ${JSON.stringify(undo)}`);
-  assert.equal(undo.state.cells[idx].value, 0);
+  assert.equal(undo.snapshot.cells[idx].value, 0);
 
   let legend = game.getLegend();
   assert.equal(legend.redo, true, "undo should enable redo");
 
   const redo = game.exec({ action: "redo" });
   assert.equal(redo.ok, true, `redo failed: ${JSON.stringify(redo)}`);
-  assert.equal(redo.state.cells[idx].value, digit);
+  assert.equal(redo.snapshot.cells[idx].value, digit);
 
   legend = game.getLegend();
   assert.equal(legend.undo, true);
@@ -215,8 +215,8 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
 // ── error_msg ──
 {
-  const state = game.getState();
-  const idx = state.cells.findIndex((c) => c.given);
+  const snapshot = game.getSnapshot();
+  const idx = snapshot.cells.findIndex((c) => c.given);
   assert.ok(idx >= 0, "no given cell in initial state");
   const row = Math.floor(idx / 9);
   const col = idx % 9;
@@ -277,7 +277,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
 // ── toSaveFormat round-trip ──
 {
-  const before = game.getState();
+  const before = game.getSnapshot();
   const saved = game.toSaveFormat();
   assert.equal(saved.ok, true, `toSaveFormat failed: ${JSON.stringify(saved)}`);
   assert.ok(saved.bytes.length > 16, "SUD0 blob too small");
@@ -290,7 +290,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.deepEqual(fresh.getCurrentTarget(), saveHandle.init("round_trip.sud", false), "core hands back the file it opened");
   // The open says it opened the file and appends no warning: a solvable load has nothing to add.
   assert.equal(loaded.text, coreText.OPENED_FMT.replace("{s}", "round_trip.sud"), "a solvable open warns about nothing");
-  const opened = fresh.getState();
+  const opened = fresh.getSnapshot();
   assert.deepEqual(boardCells(opened), boardCells(before), "open did not restore the board");
   assert.deepEqual(opened.selected, before.selected, "open restores the selection");
   assert.equal(opened.region, null, "fresh has Show Region off, so nothing shades");
@@ -326,7 +326,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
 // ── New shows the fresh game for re-render ──
 {
-  const before = game.getState();
+  const before = game.getSnapshot();
   const idx = before.cells.findIndex((c) => c.value === 0 && !c.given);
   assert.ok(idx >= 0, "no fillable cell");
   const row = Math.floor(idx / 9);
@@ -334,29 +334,29 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
   const fill = game.exec({ action: "fill", row, col, digit: 7 });
   assert.equal(fill.ok, true);
-  assert.equal(fill.state.cells[idx].value, 7);
+  assert.equal(fill.snapshot.cells[idx].value, 7);
 
   const result = startNewGame(game, EASY_FIXTURE, "medium");
   assert.equal(result.loaded, true);
-  assert.deepEqual(result.state, game.getState());
+  assert.deepEqual(result.snapshot, game.getSnapshot());
   assert.deepEqual(result.legend, game.getLegend());
   assert.deepEqual(result.config, game.getConfig());
-  assert.notEqual(result.state.cells[idx].value, 7, "new clears player fill");
-  assert.notDeepEqual(result.state, fill.state, "new replaces board");
+  assert.notEqual(result.snapshot.cells[idx].value, 7, "new clears player fill");
+  assert.notDeepEqual(result.snapshot, fill.snapshot, "new replaces board");
   assert.equal(result.legend.undo, false);
   assert.equal(result.config.difficulty, "medium");
 }
 
 // ── shell session round-trip ──
 {
-  const before = game.getState();
+  const before = game.getSnapshot();
   const configBefore = game.getConfig();
   const saved = game.toSaveFormat();
   assert.equal(saved.ok, true);
   assert.ok(saved.bytes.length > 16);
 
   openBytes(game, saved.bytes);
-  assert.deepEqual(game.getState(), before);
+  assert.deepEqual(game.getSnapshot(), before);
   assert.deepEqual(game.getConfig(), configBefore, "view config survives open on same instance");
 
   const fresh = await glue.loadArtifact(wasmBytes);
@@ -365,7 +365,8 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.equal(started.config.theme, "system");
   assert.equal(started.config.difficulty, "medium");
   openBytes(fresh, saved.bytes);
-  assert.deepEqual(fresh.getState(), before);
+  // The snapshot carries the instance's own view config, which a save does not: compare the game.
+  assert.deepEqual({ ...fresh.getSnapshot(), config: null }, { ...before, config: null });
   assert.equal(fresh.getConfig().theme, "system", "SUD0 does not carry view config");
 }
 
@@ -392,7 +393,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   exported = fresh.toPuzzle();
   assert.equal(new TextDecoder().decode(exported.bytes), EASY_FIXTURE);
 
-  const idx = fresh.getState().cells.findIndex((c) => c.value === 0 && !c.given);
+  const idx = fresh.getSnapshot().cells.findIndex((c) => c.value === 0 && !c.given);
   assert.ok(idx >= 0);
   const row = Math.floor(idx / 9);
   const col = idx % 9;

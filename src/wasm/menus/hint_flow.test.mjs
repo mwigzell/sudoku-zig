@@ -162,9 +162,9 @@ async function runHint(game, board, selection, session, status) {
   startNewGame(game);
 
   const board = makeMockBoard();
-  boardMod.renderBoard(board, game.getState(), makeRenderElement());
+  boardMod.renderBoard(board, game.getSnapshot(), makeRenderElement());
   const session = {
-    state: game.getState(),
+    snapshot: game.getSnapshot(),
     legend: game.getLegend(),
   };
   const status = { textContent: coreText.NEW_GAME_STARTED_MSG, className: "" };
@@ -194,9 +194,9 @@ async function runHint(game, board, selection, session, status) {
   assert.equal(game.init({ difficulty: 1, logLevel: 1 }).ok, true);
 
   const board = makeMockBoard();
-  boardMod.renderBoard(board, game.getState(), makeRenderElement());
+  boardMod.renderBoard(board, game.getSnapshot(), makeRenderElement());
   const session = {
-    state: game.getState(),
+    snapshot: game.getSnapshot(),
     legend: game.getLegend(),
   };
   const modal = { el: { hidden: true }, msgEl: { textContent: "" } };
@@ -206,7 +206,7 @@ async function runHint(game, board, selection, session, status) {
 
   const deadFill = game.exec({ action: "fill", row: 1, col: 1, digit: 8 });
   assert.equal(deadFill.ok, true);
-  session.state = deadFill.state;
+  session.snapshot = deadFill.snapshot;
 
   await runHint(game, board, selection, session, status);
   assert.match(status.textContent, /no solution/i);

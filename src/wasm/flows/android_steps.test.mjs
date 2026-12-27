@@ -20,7 +20,7 @@ const NEW_NAME_BUTTON = 0;
  */
 async function autosaveGame(file = {}) {
   const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([4, 2]) }) }, { autoSave: true, config: { always_replace: false }, ...file });
-  const session = { legend: {}, state: { cells: [] }, config: { auto_save: true } };
+  const session = { legend: {}, snapshot: { cells: [] }, config: { auto_save: true } };
   return { game, session };
 }
 
@@ -153,7 +153,7 @@ for (const bound of ["", "sudoku.sud"]) {
 {
   // Save writes the bound file through the bridge; Save As always asks the bridge for a new file.
   const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }) }, { opened: "bound.sud" });
-  const session = { legend: { save: true, save_as: true }, state: { cells: [] } };
+  const session = { legend: { save: true, save_as: true }, snapshot: { cells: [] } };
   const saves = [];
   const bridge = {
     save: (_b64, name) => {
@@ -270,14 +270,14 @@ console.log("android_steps.test.mjs OK");
   // a game shown without a load remembers nothing.
   const target = { locator: "bridge.sud", is_default: false, scheme: "media_store", uri: "content://media/external/file/9" };
   const game = { getCurrentTarget: () => target, getCoreText: () => coreText };
-  const session = { legend: {}, state: { cells: [] }, config: {} };
+  const session = { legend: {}, snapshot: { cells: [] }, config: {} };
   const posts = [];
   const fetchFn = async (url, init) => {
     posts.push([url, init.headers["X-Sudoku-Filename"], init.headers["X-Sudoku-Folder"]]);
     return { ok: true, status: 204 };
   };
   const steps = androidSteps.androidSteps(game, session, {}, { fetchFn, statusEl: { textContent: "" } });
-  const shown = { step: "show_game", text: null, file: "bridge.sud", state: { cells: [] }, legend: {}, config: {} };
+  const shown = { step: "show_game", text: null, file: "bridge.sud", snapshot: { cells: [] }, legend: {}, config: {} };
   await steps.showGame(shown);
   assert.deepEqual(posts, [], "a game shown without a load remembers nothing");
   await steps.showGame({ ...shown, loaded: true });

@@ -143,7 +143,7 @@ export function wireEditMenu(
     closeMenus?.();
     event?.stopPropagation?.();
     handlePastePuzzle(game, session, steps, (step) => {
-      board.renderBoard(boardEl, step.state, createElement);
+      board.renderBoard(boardEl, step.snapshot, createElement);
       syncEdit();
     });
   });

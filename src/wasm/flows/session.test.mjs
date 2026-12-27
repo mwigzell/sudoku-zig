@@ -9,13 +9,13 @@ const sessionMod = /** @type {any} */ (sessionModule);
 
 {
   const ready = {
-    state: { cells: [] },
+    snapshot: { cells: [] },
     legend: { new: true },
     config: { auto_save: true },
     config_table: [],
   };
   const session = sessionMod.createWebSessionFromStartup(ready);
-  assert.equal(session.state, ready.state);
+  assert.equal(session.snapshot, ready.snapshot);
   assert.equal(session.legend, ready.legend);
   assert.equal(session.config, ready.config);
   assert.equal(session.configTable, ready.config_table);
@@ -23,14 +23,14 @@ const sessionMod = /** @type {any} */ (sessionModule);
 
 {
   const session = {
-    state: { cells: [] },
+    snapshot: { cells: [] },
     legend: { save: false },
     config: { theme: "dark" },
   };
-  const nextState = { cells: [{ value: 2, given: false, conflict: false }] };
+  const nextSnapshot = { cells: [{ value: 2, given: false, conflict: false }] };
   const nextLegend = { save: true };
-  sessionMod.applySessionOutcome(session, { state: nextState, legend: nextLegend });
-  assert.equal(session.state, nextState);
+  sessionMod.applySessionOutcome(session, { snapshot: nextSnapshot, legend: nextLegend });
+  assert.equal(session.snapshot, nextSnapshot);
   assert.equal(session.legend, nextLegend);
   assert.equal(session.config.theme, "dark");
 }
@@ -44,14 +44,14 @@ const sessionMod = /** @type {any} */ (sessionModule);
     },
   };
   const session = {
-    state: { cells: [] },
+    snapshot: { cells: [] },
     legend: {},
     config: {},
   };
-  const nextState = { cells: [{ value: 7, given: false, conflict: false }] };
-  sessionMod.applySessionOutcomeStatus(session, status, { state: nextState, msg: "updated" });
+  const nextSnapshot = { cells: [{ value: 7, given: false, conflict: false }] };
+  sessionMod.applySessionOutcomeStatus(session, status, { snapshot: nextSnapshot, msg: "updated" });
   sessionMod.showCurrentFileLabel(null, coreText.UNSAVED_FILE_LABEL, root);
-  assert.equal(session.state, nextState);
+  assert.equal(session.snapshot, nextSnapshot);
   assert.equal(status.textContent, "updated");
   assert.equal(labels[sessionMod.CURRENT_FILE_DESKTOP_ID].textContent, coreText.UNSAVED_FILE_LABEL);
 }

@@ -29,18 +29,18 @@ const GAME_INFO_COMMAND = "game_info";
  * View-only refresh used after session has already been updated through shell helpers.
  * @param {HTMLElement} boardEl
  * @param {MenuBar} menuBar
- * @param {import("../types").GameState} state
+ * @param {import("../types").GameSnapshot} snapshot
  * @param {((tag: string) => HTMLElement) | undefined} createElement
  * @param {(() => void) | undefined} onViewRefresh
  */
 export function refreshSessionView(
   boardEl,
   menuBar,
-  state,
+  snapshot,
   createElement,
   onViewRefresh,
 ) {
-  board.renderBoard(boardEl, state, createElement);
+  board.renderBoard(boardEl, snapshot, createElement);
   menuBar.sync();
   onViewRefresh?.();
 }
@@ -105,7 +105,7 @@ export function wireDifficultyDialog(dialog, onChoose) {
 function runFileCommand(wiring, action) {
   const { game, session, boardEl, menuBar, createElement, onViewRefresh, steps } = wiring;
   return stepRunner.runCommand(game, action, steps, () =>
-    refreshSessionView(boardEl, menuBar, session.state, createElement, onViewRefresh));
+    refreshSessionView(boardEl, menuBar, session.snapshot, createElement, onViewRefresh));
 }
 
 /**

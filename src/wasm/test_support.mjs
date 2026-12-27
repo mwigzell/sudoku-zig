@@ -21,10 +21,10 @@ export const coreText = textGame.getCoreText();
 /**
  * The board a snapshot holds, without each cell's spoken label: the label also depends on the selection and
  * region, so a test that asks whether the board came back unchanged compares this.
- * @param {import("./types").GameState} state
+ * @param {import("./types").GameSnapshot} snapshot
  */
-export function boardCells(state) {
-  return state.cells.map(({ label: _label, ...rest }) => rest);
+export function boardCells(snapshot) {
+  return snapshot.cells.map(({ label: _label, ...rest }) => rest);
 }
 
 /** Core's config table, read from the real artifact. */

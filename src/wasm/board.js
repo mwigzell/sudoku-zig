@@ -157,12 +157,12 @@ export function cellClasses(row, col, cell) {
 
 /**
  * What to draw for each cell; the selected cell and its region come from core's snapshot.
- * @param {import("./types").GameState} state
+ * @param {import("./types").GameSnapshot} snapshot
  */
-export function boardCellDescriptors(state) {
-  const region = new Set(state.region ?? []);
-  const selected = state.selected ?? null;
-  return state.cells.map((cell, index) => {
+export function boardCellDescriptors(snapshot) {
+  const region = new Set(snapshot.region ?? []);
+  const selected = snapshot.selected ?? null;
+  return snapshot.cells.map((cell, index) => {
     const row = Math.floor(index / GRID_SIZE);
     const col = index % GRID_SIZE;
     const classes = cellClasses(row, col, cell);
@@ -182,32 +182,32 @@ export function boardCellDescriptors(state) {
 
 /**
  * Roving tab stop: the selected cell is the board's one `tabindex=0`; with nothing selected, A1 is.
- * @param {import("./types").GameState} state
+ * @param {import("./types").GameSnapshot} snapshot
  * @param {number} row
  * @param {number} col
  */
-export function isTabStop(state, row, col) {
-  const selected = state.selected ?? { row: 0, col: 0 };
+export function isTabStop(snapshot, row, col) {
+  const selected = snapshot.selected ?? { row: 0, col: 0 };
   return selected.row === row && selected.col === col;
 }
 
 /**
  * @param {HTMLElement} frameEl
- * @param {import("./types").GameState} state
+ * @param {import("./types").GameSnapshot} snapshot
  * @param {(tag: string) => HTMLElement} createElement
  */
-export function renderBoard(frameEl, state, createElement = (tag) => document.createElement(tag)) {
+export function renderBoard(frameEl, snapshot, createElement = (tag) => document.createElement(tag)) {
   const playEl =
     typeof frameEl.querySelector === "function"
       ? ensureBoardFrame(frameEl, createElement)
       : resolvePlayGrid(frameEl);
-  const descriptors = boardCellDescriptors(state);
+  const descriptors = boardCellDescriptors(snapshot);
   const cellNodes = playEl.querySelectorAll ? playEl.querySelectorAll("[role=gridcell]") : playEl.children;
   const existing = /** @type {HTMLElement[]} */ (cellNodes ? Array.from(cellNodes) : []);
   // The same 81 nodes are repainted, never replaced: a screen reader's focus sits on a node, and a
   // destroyed node throws it to another cell, so the next double-tap lands on the wrong control.
   if (existing.length === descriptors.length) {
-    descriptors.forEach((descriptor, index) => paintCell(existing[index], descriptor, state, createElement));
+    descriptors.forEach((descriptor, index) => paintCell(existing[index], descriptor, snapshot, createElement));
     return;
   }
   const cells = descriptors.map((descriptor) => {
@@ -215,7 +215,7 @@ export function renderBoard(frameEl, state, createElement = (tag) => document.cr
     el.dataset.row = String(descriptor.row);
     el.dataset.col = String(descriptor.col);
     el.setAttribute("role", "gridcell");
-    paintCell(el, descriptor, state, createElement);
+    paintCell(el, descriptor, snapshot, createElement);
     return el;
   });
   // Nine row elements, so a screen reader reads a 9 by 9 grid, not one row of 81 columns.
@@ -249,12 +249,12 @@ const paintedCells = new WeakMap();
  * Make one cell node show `descriptor`; a node already showing it is left alone.
  * @param {HTMLElement} el
  * @param {ReturnType<typeof boardCellDescriptors>[number]} descriptor
- * @param {import("./types").GameState} state
+ * @param {import("./types").GameSnapshot} snapshot
  * @param {(tag: string) => HTMLElement} createElement
  */
-function paintCell(el, descriptor, state, createElement) {
+function paintCell(el, descriptor, snapshot, createElement) {
   const { row, col, classes, text, marks, label } = descriptor;
-  const tab = isTabStop(state, row, col) ? "0" : "-1";
+  const tab = isTabStop(snapshot, row, col) ? "0" : "-1";
   const shown = JSON.stringify([classes, text, marks, label ?? null, tab]);
   if (paintedCells.get(el) === shown) return;
   paintedCells.set(el, shown);
@@ -333,7 +333,7 @@ export function navigateEnd(game, options) {
 export function wireSelection(frameEl, { game, session, steps, createElement, onSelect }) {
   const playEl = resolvePlayGrid(frameEl);
   /** @returns {{ row: number, col: number } | null} */
-  const current = () => session.state?.selected ?? null;
+  const current = () => session.snapshot?.selected ?? null;
   /** @param {{ row: number, col: number }} at */
   const goTo = (at) => navigateToCell(game, at, { boardEl: frameEl, createElement, steps, onShown: () => onSelect?.() });
   /** @param {{ direction: "up" | "down" | "left" | "right", unit: "cell" | "box" }} move */
@@ -460,7 +460,7 @@ export function parsePlayKey(key, code = "") {
  */
 export function runBoardCommand(game, action, { boardEl, createElement, steps, onShown }) {
   return stepRunner.runCommand(game, action, steps, (step) => {
-    renderBoard(boardEl, step.state, createElement);
+    renderBoard(boardEl, step.snapshot, createElement);
     onShown?.(step);
   });
 }
@@ -544,8 +544,8 @@ export function wirePlayLoop(
   }
 
   return {
-    getState() {
-      return session.state;
+    getSnapshot() {
+      return session.snapshot;
     },
     getLegend() {
       return session.legend;

@@ -5,11 +5,11 @@ import * as statusBar from "../status_bar.js";
 export const CURRENT_FILE_DESKTOP_ID = "current-file-desktop";
 
 /** The web session before startup has shown a game: the engine's idle board, its Config and core's two tables.
- * @param {{ state: import("../types").GameState, legend: Record<string, boolean>, config: import("../types").Config, config_table: import("../types").ConfigTable, command_table: import("../types").CommandTable }} boot
+ * @param {{ snapshot: import("../types").GameSnapshot, legend: Record<string, boolean>, config: import("../types").Config, config_table: import("../types").ConfigTable, command_table: import("../types").CommandTable }} boot
  */
 export function createWebSessionFromStartup(boot) {
   return {
-    state: boot.state,
+    snapshot: boot.snapshot,
     legend: boot.legend,
     config: boot.config,
     configTable: boot.config_table,
@@ -34,7 +34,7 @@ export function showCurrentFileLabel(name, unsavedLabel, root = globalThis.docum
 
 /**
  * A result snapshot; each field present replaces the session's.
- * @typedef {{ state?: import("../types").GameState, legend?: Record<string, boolean>, config?: import("../types").Config, msg?: string | null, statusLife?: string }} SessionOutcome
+ * @typedef {{ snapshot?: import("../types").GameSnapshot, legend?: Record<string, boolean>, config?: import("../types").Config, msg?: string | null, statusLife?: string }} SessionOutcome
  */
 
 /**
@@ -44,9 +44,9 @@ export function showCurrentFileLabel(name, unsavedLabel, root = globalThis.docum
  */
 export function applySessionOutcome(
   session,
-  { state, legend, config },
+  { snapshot, legend, config },
 ) {
-  if (state !== undefined) session.state = state;
+  if (snapshot !== undefined) session.snapshot = snapshot;
   if (legend !== undefined) session.legend = legend;
   if (config !== undefined) session.config = config;
 }
@@ -60,8 +60,8 @@ export function applySessionOutcome(
 export function applySessionOutcomeStatus(
   session,
   statusEl,
-  { state, legend, config, msg, statusLife },
+  { snapshot, legend, config, msg, statusLife },
 ) {
-  applySessionOutcome(session, { state, legend, config });
+  applySessionOutcome(session, { snapshot, legend, config });
   if (statusEl) statusBar.showStepStatus(statusEl, { text: msg, status_life: statusLife });
 }

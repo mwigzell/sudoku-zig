@@ -498,8 +498,8 @@ function scriptedModal(offerAnswers) {
 }
 
 /** First empty cell and the lowest digit that does not repeat in its row, column or box. */
-function firstEmptyLegalFill(state) {
-  const at = (r, c) => state.cells[r * 9 + c].value;
+function firstEmptyLegalFill(snapshot) {
+  const at = (r, c) => snapshot.cells[r * 9 + c].value;
   for (let r = 0; r < 9; r += 1) {
     for (let c = 0; c < 9; c += 1) {
       if (at(r, c) !== 0) continue;
@@ -530,7 +530,7 @@ async function launch(platform, cfg, world, ui) {
   };
   const recorder = recordSteps(game);
   const boot = {
-    state: game.getState(),
+    snapshot: game.getSnapshot(),
     legend: game.getLegend(),
     config: game.getConfig(),
     config_table: game.getConfigTable(),
@@ -686,7 +686,7 @@ async function runStep(run, world, ui, step) {
   if (step.set_log_level) return setting("log_level", step.set_log_level);
   if (step.toggle_auto_restore) return setting("auto_restore");
   if (step.toggle_auto_new) return setting("auto_new");
-  const move = step.fill ?? step.clear ?? (step.fill_first_empty ? firstEmptyLegalFill(game.getState()) : null);
+  const move = step.fill ?? step.clear ?? (step.fill_first_empty ? firstEmptyLegalFill(game.getSnapshot()) : null);
   if (!move) throw new Error(`step not carried out on ${run.platform}: ${JSON.stringify(step)}`);
   return playKey(run, ui, move, step.clear ? "Delete" : String(move.digit));
 }
@@ -700,9 +700,9 @@ function playKey(run, ui, at, key) {
 }
 
 /** The indices (row * 9 + col) of the cells the page draws hilighted, or null when none. */
-function hilightedCells(state) {
+function hilightedCells(snapshot) {
   const lit = [];
-  state.cells.forEach((c, i) => c.hilight && lit.push(i));
+  snapshot.cells.forEach((c, i) => c.hilight && lit.push(i));
   return lit.length ? lit : null;
 }
 
@@ -715,18 +715,18 @@ function finalState(run, ui) {
   const config = game.getConfig();
   return compact({
     cells: new TextDecoder().decode(line.bytes),
-    givens: game.getState().cells.map((c) => (c.given ? "1" : "0")).join(""),
+    givens: game.getSnapshot().cells.map((c) => (c.given ? "1" : "0")).join(""),
     // The marks the page draws: the snapshot's, which core fills from its drawing rule.
-    marks: game.getState().cells.map((c) => c.marks ?? 0),
+    marks: game.getSnapshot().cells.map((c) => c.marks ?? 0),
     undo: legend.undo,
     redo: legend.redo,
     rewind: legend.rewind,
     status: baseNamesIn(ui.statusEl.textContent) || null,
     // The page draws the selection and its region from the session's snapshot.
-    selected: session.state.selected,
-    region: session.state.region,
-    hilight: hilightedCells(session.state),
-    is_pencil: session.state.is_pencil,
+    selected: session.snapshot.selected,
+    region: session.snapshot.region,
+    hilight: hilightedCells(session.snapshot),
+    is_pencil: session.snapshot.is_pencil,
     config: {
       difficulty: config.difficulty,
       log_level: config.log_level,
@@ -756,7 +756,7 @@ function checkExpect(expect, events, world, run, final) {
   if (expect.legend?.undo !== undefined) assert.equal(legend.undo, expect.legend.undo, "legend undo");
   if (expect.legend?.redo !== undefined) assert.equal(legend.redo, expect.legend.redo, "legend redo");
   if (expect.legend?.rewind !== undefined) assert.equal(legend.rewind, expect.legend.rewind, "legend rewind");
-  const cells = run.game.getState().cells;
+  const cells = run.game.getSnapshot().cells;
   for (const p of expect.probes ?? []) {
     const c = cells[p.row * 9 + p.col];
     assert.equal(c.value, p.value, `probe ${p.row},${p.col} value`);
@@ -768,20 +768,20 @@ function checkExpect(expect, events, world, run, final) {
   for (const fm of expect.final_marks ?? []) {
     assert.equal(final.marks[fm.row * 9 + fm.col], fm.marks, `final marks ${fm.row},${fm.col}`);
   }
-  const selected = run.session.state.selected ?? null;
+  const selected = run.session.snapshot.selected ?? null;
   if (expect.help_focus) {
     const helpEvents = events.filter((e) => e.step === "show_help");
     assert.equal(helpEvents.at(-1)?.text, expect.help_focus, "help focus");
   }
   if (expect.selected) assert.deepEqual(selected, expect.selected, "selected cell");
   if (expect.nothing_selected) assert.equal(selected, null, "nothing selected");
-  if (expect.is_pencil !== undefined) assert.equal(run.session.state.is_pencil, expect.is_pencil, "pencil mode");
-  if (expect.region) assert.deepEqual(run.session.state.region, expect.region, "shaded region");
-  if (expect.hilight) assert.deepEqual(hilightedCells(run.session.state), expect.hilight, "hilighted cells");
-  if (expect.nothing_hilighted) assert.equal(hilightedCells(run.session.state), null, "nothing hilighted");
+  if (expect.is_pencil !== undefined) assert.equal(run.session.snapshot.is_pencil, expect.is_pencil, "pencil mode");
+  if (expect.region) assert.deepEqual(run.session.snapshot.region, expect.region, "shaded region");
+  if (expect.hilight) assert.deepEqual(hilightedCells(run.session.snapshot), expect.hilight, "hilighted cells");
+  if (expect.nothing_hilighted) assert.equal(hilightedCells(run.session.snapshot), null, "nothing hilighted");
 }
 
-const isSolved = (state) => state.cells.every((c) => c.value !== 0 && !c.conflict);
+const isSolved = (snapshot) => snapshot.cells.every((c) => c.value !== 0 && !c.conflict);
 
 /** Run `scenario` on `platform`; returns its transcript. */
 async function runScenario(scenario, platform) {
@@ -808,7 +808,7 @@ async function runScenario(scenario, platform) {
     let run = await launch(platform, cfg, world, ui);
     const events = run.recorder.events;
     if (scenario.expect?.solved_after_startup !== undefined) {
-      assert.equal(isSolved(run.game.getState()), scenario.expect.solved_after_startup, "solved after startup");
+      assert.equal(isSolved(run.game.getSnapshot()), scenario.expect.solved_after_startup, "solved after startup");
     }
     if (scenario.puzzle_line) {
       run.recorder.recording = false;

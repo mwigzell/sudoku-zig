@@ -78,7 +78,7 @@ function makeThemeBtn() {
 {
   const html = { dataset: {} };
   const game = await loadGame({ theme: "dark" });
-  const session = { config: game.getConfig(), legend: game.getLegend(), state: game.getState() };
+  const session = { config: game.getConfig(), legend: game.getLegend(), snapshot: game.getSnapshot() };
   const controls = {
     viewSystem: { ...makeThemeBtn(), addEventListener() {} },
     viewLight: { ...makeThemeBtn(), addEventListener(_, fn) { this.click = fn; } },

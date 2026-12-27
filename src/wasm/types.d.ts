@@ -157,8 +157,8 @@ export type FlowStart =
 /** Generating dialog text from core (`getGenText`): title, overall state and the carving method's label. */
 export type GenText = { title: string; busy: string; done: string; cancelling: string; fast_strip: string; dig_hole: string };
 
-/** Board snapshot as wasm `getState` and `show_game` report it. */
-export type GameState = {
+/** Board snapshot as wasm `getSnapshot` and `show_game` report it. */
+export type GameSnapshot = {
   /** Per cell; `marks` are exactly the marks core draws there (bit `k` = digit `k + 1`), already 0 for a cell that draws none. */
   cells: Array<CellSnapshot>;
   /** The Pencil switch, read by the pad's Pencil button: core's `is_pencil`, not the Auto Pencil setting. */
@@ -167,6 +167,8 @@ export type GameState = {
   selected: { row: number; col: number } | null;
   /** Cell indices (`row * 9 + col`) Show Region shades around the selected cell; null when none are shaded. */
   region: number[] | null;
+  /** The Config as core holds it. */
+  config: Config;
 };
 
 /** One cell of the board snapshot: the display twin of core's cell in its frame. */
@@ -248,7 +250,7 @@ export type FlowStep =
       step: "show_game";
       text: string | null;
       file: string | null;
-      state: GameState;
+      snapshot: GameSnapshot;
       legend: Record<string, boolean>;
       config: Config;
       cell?: { row: number; col: number };

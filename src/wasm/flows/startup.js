@@ -59,7 +59,7 @@ export async function initializeWebSession(game, { fetchFn } = {}) {
   // Phase 3: return canonical boot/session shape for page entry wiring.
   return {
     ok: true,
-    state: game.getState(),
+    snapshot: game.getSnapshot(),
     legend: game.getLegend(),
     config: game.getConfig(),
     config_table: game.getConfigTable(),

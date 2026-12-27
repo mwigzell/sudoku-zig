@@ -155,8 +155,8 @@ export function wireSudokuApp({
   let selection;
   const syncPad = () => {
     const sel = selection?.getSelection();
-    const cell = sel ? session.state?.cells?.[board.cellIndex(sel.row, sel.col)] ?? null : null;
-    playPad.syncPlayPad(padControls, session.legend, session.config, cell, session.state?.is_pencil === true);
+    const cell = sel ? session.snapshot?.cells?.[board.cellIndex(sel.row, sel.col)] ?? null : null;
+    playPad.syncPlayPad(padControls, session.legend, session.config, cell, session.snapshot?.is_pencil === true);
   };
   /** Menu bar and pad show the same legend and config, so they always redraw together. */
   const syncControls = () => {
@@ -261,7 +261,7 @@ export function wireSudokuApp({
 
   /** Redraw board, menus, status and file label after a flow shows the game. */
   const showGame = (/** @type {{ text: string | null, file: string | null, status_life?: string }} */ step) => {
-    board.renderBoard(boardEl, session.state);
+    board.renderBoard(boardEl, session.snapshot);
     syncControls();
     editMenu.sync();
     themeMenu.sync();

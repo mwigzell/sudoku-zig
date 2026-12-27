@@ -436,18 +436,18 @@ function cellsWith(board, name) {
   const game = await loadGame({ show_region: true });
   startNewGame(game);
   assert.equal(game.commandStart({ action: "navigate", row: 4, col: 4 }).step, "show_game");
-  const state = game.getState();
+  const snapshot = game.getSnapshot();
   const board = makeMockBoard();
-  boardMod.renderBoard(board, state, makeRenderElement());
-  state.cells.forEach((cell, index) => {
+  boardMod.renderBoard(board, snapshot, makeRenderElement());
+  snapshot.cells.forEach((cell, index) => {
     const el = cellAt(board, Math.floor(index / 9), index % 9);
     assert.equal(el.attrs["aria-label"], cell.label, "the label is core's, verbatim");
     assert.ok(cell.label.length > 0);
   });
-  const given = state.cells.findIndex((cell) => cell.given);
-  assert.ok(state.cells[given].label.includes(coreText.CELL_GIVEN_TEXT), "a given cell says so in core's words");
-  const empty = state.cells.findIndex((cell) => cell.value === 0);
-  assert.ok(!state.cells[empty].label.includes(coreText.CELL_GIVEN_TEXT));
+  const given = snapshot.cells.findIndex((cell) => cell.given);
+  assert.ok(snapshot.cells[given].label.includes(coreText.CELL_GIVEN_TEXT), "a given cell says so in core's words");
+  const empty = snapshot.cells.findIndex((cell) => cell.value === 0);
+  assert.ok(!snapshot.cells[empty].label.includes(coreText.CELL_GIVEN_TEXT));
 }
 
 {
@@ -477,10 +477,10 @@ function cellsWith(board, name) {
   const { game, session } = await playGame();
   const board = makeMockBoard();
   const createElement = makeRenderElement();
-  boardMod.renderBoard(board, session.state, createElement);
+  boardMod.renderBoard(board, session.snapshot, createElement);
   const steps = webSteps.webSteps(game, session, { statusEl: asFake({ textContent: "", className: "" }) });
   const controller = boardMod.wireSelection(board, { game, session, steps, createElement });
-  const given = session.state.cells.findIndex((c) => c.given);
+  const given = session.snapshot.cells.findIndex((c) => c.given);
   const [row, col] = [Math.floor(given / 9), given % 9];
   const target = { closest: () => cellAt(board, row, col) };
   board.play._listeners.click({ target });
@@ -498,7 +498,7 @@ function cellsWith(board, name) {
   const game = await loadGame();
   startNewGame(game);
   /** @type {any} */
-  const session = { state: game.getState(), legend: game.getLegend() };
+  const session = { snapshot: game.getSnapshot(), legend: game.getLegend() };
   const board = makeMockBoard();
   const status = asFake({ textContent: "", className: "" });
   const outcome = handleEditAction(
@@ -532,7 +532,7 @@ async function playGame(config = {}) {
   startNewGame(game);
   /** @type {any} */
   const session = {
-    state: game.getState(),
+    snapshot: game.getSnapshot(),
     legend: game.getLegend(),
     config: game.getConfig(),
   };
@@ -547,7 +547,7 @@ function selectedAt(board, row, col) {
   const { game, session } = await playGame({ show_region: true });
   const board = makeMockBoard();
   const createElement = makeRenderElement();
-  boardMod.renderBoard(board, session.state, createElement);
+  boardMod.renderBoard(board, session.snapshot, createElement);
   const steps = webSteps.webSteps(game, session, { statusEl: statusStub() });
   let selects = 0;
   const controller = boardMod.wireSelection(board, { game, session, steps, createElement, onSelect: () => (selects += 1) });
@@ -597,7 +597,7 @@ function selectedAt(board, row, col) {
   };
   await clickCell(5, 5);
   assert.deepEqual(controller.getSelection(), { row: 5, col: 5 }, "a tap selects in core");
-  assert.deepEqual(session.state.selected, { row: 5, col: 5 });
+  assert.deepEqual(session.snapshot.selected, { row: 5, col: 5 });
   assert.deepEqual(cellsWith(board, "selected"), ["5,5"]);
   assert.equal(cellsWith(board, "region").length, 21, "Show Region shades core's row, column and box");
 
@@ -642,7 +642,7 @@ function selectedAt(board, row, col) {
   const outcome = boardMod.handlePlayKey(game, board, selectedAt(board, 0, 2), "4", makeRenderElement(), "", { steps: webSteps.webSteps(game, session, { statusEl: status, promptDialog: promptDialogStub() }) });
   assert.equal(outcome.handled, true);
   await outcome.done;
-  assert.equal(session.state.cells[boardMod.cellIndex(0, 2)].value, 4);
+  assert.equal(session.snapshot.cells[boardMod.cellIndex(0, 2)].value, 4);
   assert.equal(digitOf(cellAt(board, 0, 2)), "4");
   assert.ok(cellAt(board, 0, 2).classList.contains("selected"), "a fill selects its cell in core");
   assert.equal(session.legend.undo, true);
@@ -732,7 +732,7 @@ function selectedAt(board, row, col) {
   });
   digitBtnHandlers.click?.();
   await settleFlow();
-  assert.equal(game.getState().cells[boardMod.cellIndex(0, 2)].value, 4);
+  assert.equal(game.getSnapshot().cells[boardMod.cellIndex(0, 2)].value, 4);
   assert.equal(shownLegend?.undo, true);
 }
 
@@ -760,7 +760,7 @@ function selectedAt(board, row, col) {
   assert.equal(prevented, 0, "Space on a pad button is left to the button");
   press("4", "Digit4");
   await settleFlow();
-  assert.equal(game.getState().cells[boardMod.cellIndex(0, 2)].value, 4, "a digit typed with focus on the pad fills the selected cell");
+  assert.equal(game.getSnapshot().cells[boardMod.cellIndex(0, 2)].value, 4, "a digit typed with focus on the pad fills the selected cell");
   assert.equal(prevented, 1);
 }
 

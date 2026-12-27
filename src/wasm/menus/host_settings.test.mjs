@@ -46,7 +46,7 @@ function recordingSteps(game, session, { status = 204 } = {}) {
 /** A real wasm game and the web session over it. */
 async function gameAndSession() {
   const game = await loadGame();
-  return { game, session: { config: game.getConfig(), configTable, legend: game.getLegend(), state: game.getState() } };
+  return { game, session: { config: game.getConfig(), configTable, legend: game.getLegend(), snapshot: game.getSnapshot() } };
 }
 
 function clickable() {
@@ -132,7 +132,7 @@ const themeRoot = {
   const outcome = await stepRunner.runCommand(game, { action: "fill", row: 0, col: 0, digit: 4 }, steps);
   assert.deepEqual(outcome, { kind: "done" });
   assert.equal(posts.length, 0);
-  assert.equal(session.state.cells[0].value, 4);
+  assert.equal(session.snapshot.cells[0].value, 4);
 }
 
 console.log("host_settings.test.mjs OK");

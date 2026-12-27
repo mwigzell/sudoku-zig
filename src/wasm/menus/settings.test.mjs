@@ -56,7 +56,7 @@ import { asFake, configTable, coreText, fakeSettingsDialog, loadGame } from "../
 /** Real wasm game, its session, and web step handlers that record every config write and shown error. */
 async function settingsHarness() {
   const game = await loadGame();
-  const session = { config: game.getConfig(), configTable, legend: game.getLegend(), state: game.getState() };
+  const session = { config: game.getConfig(), configTable, legend: game.getLegend(), snapshot: game.getSnapshot() };
   const persisted = [];
   const errors = [];
   const steps = webSteps.webSteps(game, asFake(session), {

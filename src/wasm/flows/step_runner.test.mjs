@@ -440,7 +440,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   assert.deepEqual(await stepRunner.runCommand(game, { action: "set_config", field: "theme", value: "light" }, handlers), { kind: "done" });
   assert.equal(shown[0].config.theme, "light");
   assert.equal(shown[0].legend.fill, true);
-  assert.equal(shown[0].state.cells.length, 81);
+  assert.equal(shown[0].snapshot.cells.length, 81);
   assert.deepEqual(persisted, ["light"]);
 
   const failed = await stepRunner.runCommand(game, { action: "set_config", field: "show_region", value: true }, {
@@ -520,12 +520,12 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   });
   assert.deepEqual(pasted, { kind: "done" });
   assert.equal(shown[0].text, coreText.PASTED_MSG);
-  const before = game.getState();
+  const before = game.getSnapshot();
   const prompts = promptTexts();
   const denied = await stepRunner.runCommand(game, { action: "paste" }, { pastePuzzle: () => ({ ok: false, error: "denied" }), ...prompts });
   assert.deepEqual(denied, { kind: stepRunner.OUTCOME_SHOW_STATUS, text: coreText.LOAD_ENDED_STATUS });
   assert.deepEqual(prompts.texts, [coreText.PASTE_FAILED_MSG]);
-  assert.deepEqual(game.getState(), before);
+  assert.deepEqual(game.getSnapshot(), before);
 }
 
 // Paste and Import hand core the text untrimmed: every blank marker reads, surrounding whitespace is a wrong length.
@@ -546,7 +546,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
     });
     assert.deepEqual(outcome, { kind: "done" }, `${action} accepts every blank marker`);
   }
-  assert.equal(game.getState().cells[7].value, 5);
+  assert.equal(game.getSnapshot().cells[7].value, 5);
 
   const padded = new TextEncoder().encode(`${PUZZLE_LINE}\n`);
   const prompts = promptTexts();

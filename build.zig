@@ -45,7 +45,7 @@ pub fn build(b: *std.Build) void {
         "zig",                          "build-exe",                 "src/entry_wasm.zig",
         "-target",                      "wasm32-freestanding",       "-femit-bin=" ++ WASM_OUT,
         "--export=init",                "--export=exec",             "--export=getLegend",
-        "--export=getConfig",           "--export=getState",         "--export=toSaveFormat",
+        "--export=getConfig",           "--export=getSnapshot",      "--export=toSaveFormat",
         "--export=flowRead",            "--export=flowFail",         "--export=toPuzzle",
         "--export=bootstrapHostConfig", "--export=generatePuzzle",   "--export=requestGenAbort",
         "--export=getAbout",            "--export=outPtr",           "--export=flowStart",
