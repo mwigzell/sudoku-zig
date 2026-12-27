@@ -8,7 +8,7 @@
 const std = @import("std");
 const shell = @import("../../native/shell/shell.zig");
 const facade_mod = @import("../../core/renderer/facade.zig");
-const frame_mod = @import("../../core/frame.zig");
+const snapshot_mod = @import("../../core/snapshot.zig");
 const flow_mod = @import("../../core/flow/mod.zig");
 const command = @import("../../core/command.zig");
 const config = @import("../../core/config.zig");
@@ -399,7 +399,7 @@ const Recorder = struct {
     }
 
     /// Keeps the status line, selection and region the board was last drawn with, for the final state.
-    pub fn render(self: *Recorder, frame: facade_mod.Frame) !void {
+    pub fn render(self: *Recorder, frame: facade_mod.GameSnapshot) !void {
         self.last_status = if (frame.status.text) |m| (if (m.len == 0) null else self.text(m) catch return error.System) else null;
         self.last_selected = if (frame.selected) |s| .{ .row = s.row, .col = s.col } else null;
         self.last_region = if (frame.region) |mask| self.regionCells(mask) catch return error.System else null;
@@ -408,7 +408,7 @@ const Recorder = struct {
     }
 
     /// The indices of the cells `frame` draws hilighted, in board order; null when none.
-    fn hilightCells(self: *Recorder, frame: facade_mod.Frame) !?[]const usize {
+    fn hilightCells(self: *Recorder, frame: facade_mod.GameSnapshot) !?[]const usize {
         var cells: std.ArrayListUnmanaged(usize) = .empty;
         for (0..board.CELL_COUNT) |i| {
             const row: u4 = @intCast(i / board.DIMENSION_SIZE);
@@ -779,7 +779,7 @@ fn finalState(arena: std.mem.Allocator, app: *shell.Sudoku, recorder: *Recorder)
     const cfg = app.cfg;
     // The marks the board is drawn with: one source for the whole board, so a divergence in the
     // drawing rule cannot hide in a cell no probe names.
-    const drawn = frame_mod.build(&app.engine, cfg, game_engine.Status.none).drawnMarks();
+    const drawn = snapshot_mod.build(&app.engine, cfg, game_engine.Status.none).drawnMarks();
     const marks = try arena.alloc(board.MarkSet, board.CELL_COUNT);
     for (drawn, marks) |set, *out| out.* = set;
     return .{
@@ -933,7 +933,7 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
     const view = app.engine.eventBoard();
     // Probes read the marks the board is drawn with, the same source `final` reports, so a probe
     // and the final state can never mean two different rules.
-    const drawn = frame_mod.build(&app.engine, app.cfg, game_engine.Status.none).drawnMarks();
+    const drawn = snapshot_mod.build(&app.engine, app.cfg, game_engine.Status.none).drawnMarks();
     for (expect.probes) |p| {
         const row: u4 = @intCast(p.row);
         const col: u4 = @intCast(p.col);

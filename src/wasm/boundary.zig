@@ -12,7 +12,7 @@ const log = logger.Logger(.wasm);
 const event_mod = @import("../core/event.zig");
 const game_engine = @import("../core/engine/game_engine.zig");
 const hint_command = @import("../core/engine/hint.zig");
-const frame_mod = @import("../core/frame.zig");
+const snapshot_mod = @import("../core/snapshot.zig");
 const puzzle_gen = @import("../core/puzzle_gen/mod.zig");
 const about = @import("../core/about.zig");
 const game_info = @import("../core/game_info.zig");
@@ -286,7 +286,7 @@ pub fn writeEventJson(out: OutBuffer, ev: event_mod.Event, engine: *game_engine.
     switch (ev) {
         .error_msg => |msg| try writeErrorJsonTo(&jw.writer, msg),
         .ok => |data| {
-            const frame = frame_mod.build(engine, cfg, data.status);
+            const frame = snapshot_mod.build(engine, cfg, data.status);
             try std.Io.Writer.writeAll(&jw.writer, "{\"ok\":true,\"is_quit\":");
             try std.Io.Writer.print(&jw.writer, "{any},\"msg\":", .{data.is_quit});
             if (frame.status.text) |m| {
@@ -296,7 +296,7 @@ pub fn writeEventJson(out: OutBuffer, ev: event_mod.Event, engine: *game_engine.
                 try std.Io.Writer.writeAll(&jw.writer, "null,");
             }
             try std.Io.Writer.writeAll(&jw.writer, "\"state\":");
-            try wire.writeGameSnapshotJson(&jw.writer, wire.GameSnapshot.fromFrame(frame));
+            try wire.writeGameSnapshotJson(&jw.writer, wire.WireSnapshot.fromFrame(frame));
             try std.Io.Writer.writeAll(&jw.writer, "}");
         },
     }
@@ -513,7 +513,7 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             const file_locator = if (g.file) |f| f.locator else null;
             try writeOptionalJsonString(w, file_locator);
             try std.Io.Writer.writeAll(w, ",\"state\":");
-            try wire.writeGameSnapshotJson(w, wire.GameSnapshot.fromFrame(g.frame));
+            try wire.writeGameSnapshotJson(w, wire.WireSnapshot.fromFrame(g.frame));
             try std.Io.Writer.writeAll(w, ",\"legend\":");
             try writeLegendTo(w, g.legend);
             try std.Io.Writer.writeAll(w, ",\"config\":");
@@ -965,12 +965,12 @@ pub fn parseGenRequest(json_text: []const u8) !GenRequest {
 }
 
 /// Writes the snapshot JSON of `frame` (`getState`).
-pub fn writeStateJson(out: OutBuffer, frame: frame_mod.Frame) !void {
+pub fn writeStateJson(out: OutBuffer, frame: snapshot_mod.GameSnapshot) !void {
     var mutable = out;
     out.reset();
     var jw: JsonWriter = undefined;
     JsonWriter.init(&mutable, &jw);
-    try wire.writeGameSnapshotJson(&jw.writer, wire.GameSnapshot.fromFrame(frame));
+    try wire.writeGameSnapshotJson(&jw.writer, wire.WireSnapshot.fromFrame(frame));
     try std.Io.Writer.flush(&jw.writer);
 }
 

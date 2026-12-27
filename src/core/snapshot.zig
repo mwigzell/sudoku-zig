@@ -1,4 +1,4 @@
-//! Frame — one draw's worth of state, built by core so no front end works any of it out.
+//! GameSnapshot — one draw's worth of state, built by core so no front end works any of it out.
 
 // Board window, cell coordinates, core's region rule, and the engine and Config the builder reads.
 const std = @import("std");
@@ -9,8 +9,8 @@ const event = @import("event.zig");
 const game_engine = @import("engine/game_engine.zig");
 const config = @import("config.zig");
 
-/// Everything a renderer needs to draw the game once.
-pub const Frame = struct {
+/// Everything any front end (terminal, web, Android) needs to draw the game once.
+pub const GameSnapshot = struct {
     /// The puzzle: values, givens, conflicts, marks.
     board: board.Board.BoardView,
     /// Status line and whether it is news; a null text shows none. A front end that speaks its
@@ -28,18 +28,18 @@ pub const Frame = struct {
     auto_pencil: bool = false,
 
     /// Does Hilight Digit mark (row, col)? The board holds the bit.
-    pub fn isHilighted(self: Frame, row: u4, col: u4) bool {
+    pub fn isHilighted(self: GameSnapshot, row: u4, col: u4) bool {
         return self.board.isHilighted(row, col);
     }
 
     /// Is (row, col) the selected cell?
-    pub fn isSelected(self: Frame, row: u4, col: u4) bool {
+    pub fn isSelected(self: GameSnapshot, row: u4, col: u4) bool {
         const sel = self.selected orelse return false;
         return sel.row == row and sel.col == col;
     }
 
     /// Is (row, col) shaded as part of the selected cell's region?
-    pub fn inRegion(self: Frame, row: u4, col: u4) bool {
+    pub fn inRegion(self: GameSnapshot, row: u4, col: u4) bool {
         const mask = self.region orelse return false;
         return mask & board.cellBit(row, col) != 0;
     }
@@ -49,7 +49,7 @@ pub const Frame = struct {
     ///
     /// Every empty cell draws its marks: with Auto Pencil on the candidates less the player's
     /// strikes plus additions, off the player's own. A cell holding a digit draws none.
-    pub fn drawnMarks(self: Frame) [board.CELL_COUNT]board.MarkSet {
+    pub fn drawnMarks(self: GameSnapshot) [board.CELL_COUNT]board.MarkSet {
         // Every cell starts with no marks; the loop below fills the ones that draw some.
         var drawn: [board.CELL_COUNT]board.MarkSet = undefined;
         for (&drawn) |*cell_marks| cell_marks.* = 0;
@@ -66,9 +66,9 @@ pub const Frame = struct {
     }
 };
 
-/// Build the frame for the engine's current game and selection, with this status line;
+/// Build the snapshot for the engine's current game and selection, with this status line;
 /// `cfg` is the player's Config (Show Region shades the selected cell's units).
-pub fn build(engine: *game_engine.GameEngine, cfg: config.Config, status: event.Status) Frame {
+pub fn build(engine: *game_engine.GameEngine, cfg: config.Config, status: event.Status) GameSnapshot {
     const selected = engine.selected();
     return .{
         .board = engine.eventBoard(),
@@ -140,7 +140,7 @@ fn cellIndex(row: u4, col: u4) usize {
 }
 
 /// The drawn marks of one cell, as `drawnMarks` reports them.
-fn drawnAt(frame: Frame, row: u4, col: u4) board.MarkSet {
+fn drawnAt(frame: GameSnapshot, row: u4, col: u4) board.MarkSet {
     return frame.drawnMarks()[cellIndex(row, col)];
 }
 

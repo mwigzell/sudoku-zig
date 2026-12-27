@@ -5,7 +5,7 @@ const puzzle_gen = @import("../puzzle_gen/mod.zig");
 const config = @import("../config.zig");
 const legend_mod = @import("../renderer/legend.zig");
 const game_engine = @import("../engine/game_engine.zig");
-const frame_mod = @import("../frame.zig");
+const snapshot_mod = @import("../snapshot.zig");
 const forget_mod = @import("forget.zig");
 const SaveHandle = @import("../save_handle.zig").SaveHandle;
 const board_mod = @import("../board/board.zig");
@@ -147,7 +147,7 @@ pub fn isTerminal(s: Step) bool {
 /// Everything the adapter draws for `show_game`, so it needs nothing else from the engine.
 pub const ShowGame = struct {
     /// The board, status line, selection and mark display to draw.
-    frame: frame_mod.Frame,
+    frame: snapshot_mod.GameSnapshot,
     /// The current file to label the game with; null for an unsaved game.
     file: ?SaveHandle,
     legend: legend_mod.Legend,
@@ -159,7 +159,7 @@ pub const ShowGame = struct {
 /// The `show_game` step for the engine's current game under the player's Config.
 pub fn showGame(engine: *game_engine.GameEngine, cfg: config.Config, status: game_engine.Status, file: ?SaveHandle) Step {
     return .{ .show_game = .{
-        .frame = frame_mod.build(engine, cfg, status),
+        .frame = snapshot_mod.build(engine, cfg, status),
         .file = file,
         .legend = engine.getLegend(cfg.auto_save),
         .config = cfg,

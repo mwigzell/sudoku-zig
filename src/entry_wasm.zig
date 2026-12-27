@@ -4,7 +4,7 @@ const builtin = @import("builtin");
 const std = @import("std");
 const board = @import("core/board/board.zig");
 const game_engine = @import("core/engine/game_engine.zig");
-const frame_mod = @import("core/frame.zig");
+const snapshot_mod = @import("core/snapshot.zig");
 const puzzle_gen = @import("core/puzzle_gen/mod.zig");
 const logger = @import("core/logger.zig");
 const boundary = @import("wasm/boundary.zig");
@@ -272,11 +272,11 @@ export fn getStepTable() callconv(.c) u32 {
     return returnJson(out);
 }
 
-/// Current board snapshot as JSON (GameSnapshot wire shape).
+/// Current board snapshot as JSON (WireSnapshot wire shape).
 export fn getState() callconv(.c) u32 {
     const out = outBuffer();
     const eng = engineOrError(out) orelse return returnJson(out);
-    boundary.writeStateJson(out, frame_mod.build(eng, cfg, game_engine.Status.none)) catch |err| return exportWriteFailed(out, err);
+    boundary.writeStateJson(out, snapshot_mod.build(eng, cfg, game_engine.Status.none)) catch |err| return exportWriteFailed(out, err);
     return returnJson(out);
 }
 

@@ -16,7 +16,7 @@ const help_catalog = @import("../../core/help/catalog.zig");
 const logic = @import("../../core/logic.zig");
 const event = @import("../../core/event.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
-const frame_mod = @import("../../core/frame.zig");
+const snapshot_mod = @import("../../core/snapshot.zig");
 const file_policy = @import("../../core/file_policy.zig");
 const board = @import("../../core/board/board.zig");
 const cell = @import("../../core/board/cell.zig");
@@ -100,14 +100,14 @@ test "core_e2e: given_auto_pencil_on_when_pencil_digit_typed_then_candidate_is_s
     try sudoku.showGame();
 
     // Act and assert: marks draw before Pencil is pressed; the first digit strikes, the second adds back.
-    const before = frame_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none).drawnMarks();
+    const before = snapshot_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none).drawnMarks();
     try std.testing.expectEqual(all_digits, before[0]);
     try std.testing.expect(!try sudoku.turn()); // P
     try std.testing.expect(!try sudoku.turn()); // strike
-    const struck = frame_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none).drawnMarks();
+    const struck = snapshot_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none).drawnMarks();
     try std.testing.expectEqual(all_digits & ~one, struck[0]);
     try std.testing.expect(!try sudoku.turn()); // add back
-    const added = frame_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none).drawnMarks();
+    const added = snapshot_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none).drawnMarks();
     try std.testing.expectEqual(all_digits, added[0]);
     try std.testing.expect(try sudoku.turn());
 }

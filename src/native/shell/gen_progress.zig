@@ -22,7 +22,7 @@ const ProgressRecorder = struct {
     called: bool = false,
     last: ?puzzle_gen.GenProgressEvent = null,
 
-    fn render(_: *anyopaque, _: facade_mod.Frame) facade_mod.Error!void {}
+    fn render(_: *anyopaque, _: facade_mod.GameSnapshot) facade_mod.Error!void {}
     fn showLegend(_: *anyopaque, _: legend_mod.Legend) facade_mod.Error!void {}
     fn promptMessage(_: *anyopaque, prompt: flow_step.PromptMessage) facade_mod.Error!usize {
         return prompt.defaultAnswer();

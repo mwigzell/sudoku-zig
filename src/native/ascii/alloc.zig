@@ -86,7 +86,7 @@ fn ctx(S: type) type {
         }
 
         /// Pass-through methods for Facade vtable wrappers.
-        pub fn render(self: *@This(), frame: facade.Frame) facade.Error!void {
+        pub fn render(self: *@This(), frame: facade.GameSnapshot) facade.Error!void {
             self.renderer.render(frame) catch return facade.Error.System;
         }
 

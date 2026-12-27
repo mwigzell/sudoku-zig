@@ -2,12 +2,12 @@ const command = @import("../command.zig");
 const config = @import("../config.zig");
 const legend = @import("legend.zig");
 const flow_step = @import("../flow/step.zig");
-const frame_mod = @import("../frame.zig");
+const snapshot_mod = @import("../snapshot.zig");
 const puzzle_gen = @import("../puzzle_gen/mod.zig");
 const Legend = legend.Legend;
 
-/// One draw's worth of state, built by core (`frame.build`).
-pub const Frame = frame_mod.Frame;
+/// One draw's worth of state, built by core (`snapshot.build`).
+pub const GameSnapshot = snapshot_mod.GameSnapshot;
 
 /// Concrete error set for all Facade method signatures.
 pub const Error = error{System};
@@ -31,7 +31,7 @@ pub const Error = error{System};
 pub const Facade = struct {
     context: *anyopaque,
 
-    render_fn: *const fn (*anyopaque, Frame) Error!void,
+    render_fn: *const fn (*anyopaque, GameSnapshot) Error!void,
 
     showLegend_fn: *const fn (*anyopaque, Legend) Error!void,
 
@@ -53,7 +53,7 @@ pub const Facade = struct {
 
     /// Draw the game in full from core's frame. A non-null status is drawn non-blocking
     /// (no input read) by renderers with a status surface.
-    pub fn render(self: *const Facade, frame: Frame) Error!void {
+    pub fn render(self: *const Facade, frame: GameSnapshot) Error!void {
         return self.render_fn(self.context, frame);
     }
 
@@ -106,7 +106,7 @@ pub const Facade = struct {
 pub fn Make(comptime CT: type) type {
     return struct {
         /// Forward `render` through erased context to the concrete renderer.
-        pub fn render_wrapper(ctx: *anyopaque, frame: Frame) Error!void {
+        pub fn render_wrapper(ctx: *anyopaque, frame: GameSnapshot) Error!void {
             const self: *CT = @ptrCast(@alignCast(@constCast(ctx)));
             self.render(frame) catch return error.System;
         }

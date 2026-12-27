@@ -133,14 +133,14 @@ pub fn AsciiRenderer(StylerType: type) type {
         /// Draw core's frame: the large board, each cell holding the marks core draws, with
         /// box-drawing borders between 3x3 boxes. A non-null status is drawn as plain lines
         /// below the grid — non-blocking, no input read.
-        pub fn render(self: *@This(), frame: facade.Frame) anyerror!void {
+        pub fn render(self: *@This(), frame: facade.GameSnapshot) anyerror!void {
             self.pencil_on = frame.is_pencil;
             try self.drawLargeBoard(frame);
             if (frame.status.text) |msg| try self.drawText(msg);
         }
 
         /// The board: each cell a block of lines showing its pencil marks.
-        fn drawLargeBoard(self: *@This(), frame: facade.Frame) anyerror!void {
+        fn drawLargeBoard(self: *@This(), frame: facade.GameSnapshot) anyerror!void {
             try self.writer.writeAll(LARGE_COLUMN_HEADER);
             try self.writer.writeAll(LARGE_TOP_BORDER);
             for (0..9) |row| {

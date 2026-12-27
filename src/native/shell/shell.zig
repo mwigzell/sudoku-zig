@@ -2,7 +2,7 @@
 // game engine, and render each resulting event back through the renderer.
 const std = @import("std");
 const facade_mod = @import("../../core/renderer/facade.zig");
-const frame_mod = @import("../../core/frame.zig");
+const snapshot_mod = @import("../../core/snapshot.zig");
 const styler = @import("../ascii/styler.zig");
 const game_engine = @import("../../core/engine/game_engine.zig");
 const file_transport = @import("file_transport.zig");
@@ -328,7 +328,7 @@ pub const Sudoku = struct {
         switch (event) {
             .ok => |ev| {
                 if (ev.is_quit) return true;
-                try self.renderer.render(frame_mod.build(&self.engine, self.cfg, ev.status));
+                try self.renderer.render(snapshot_mod.build(&self.engine, self.cfg, ev.status));
                 try self.renderer.showLegend(self.engine.getLegend(self.cfg.auto_save));
                 return false;
             },
@@ -379,7 +379,7 @@ pub const Sudoku = struct {
 
     /// First-screen render variant that allows a startup status line.
     pub fn showGameWithStatus(self: *@This(), status_msg: ?[]const u8) Error!void {
-        try self.renderer.render(frame_mod.build(&self.engine, self.cfg, game_engine.Status.set(status_msg)));
+        try self.renderer.render(snapshot_mod.build(&self.engine, self.cfg, game_engine.Status.set(status_msg)));
         try self.renderer.showLegend(self.engine.getLegend(self.cfg.auto_save));
     }
 
@@ -440,7 +440,7 @@ const DeterministicFacade = struct {
     }
 
     /// Records render calls from Sudoku.handleEvent for deterministic branch tests.
-    pub fn render(self: *@This(), frame: facade_mod.Frame) !void {
+    pub fn render(self: *@This(), frame: facade_mod.GameSnapshot) !void {
         self.render_calls += 1;
         self.last_render_msg = frame.status.text;
     }

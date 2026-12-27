@@ -1,10 +1,10 @@
 const cell = @import("../../core/board/cell.zig");
 const board = @import("../../core/board/board.zig");
-const frame_mod = @import("../../core/frame.zig");
+const snapshot_mod = @import("../../core/snapshot.zig");
 const std = @import("std");
 
-/// Core's frame: the board plus the selected cell and its region.
-const Frame = frame_mod.Frame;
+/// Core's snapshot: the board plus the selected cell and its region.
+const GameSnapshot = snapshot_mod.GameSnapshot;
 
 // ---------------------------------------------------------------------------
 /// Plain styler — the large board's lines with no escapes.
@@ -15,7 +15,7 @@ pub const PlainStyler = struct {
     pub const TOGGLE_OFF = "";
 
     /// One text line of board row `row_idx` in the large board (the marks core draws).
-    pub fn formatLargeLine(self: *PlainStyler, row_idx: usize, line: usize, frame: Frame, buf: []u8) ![]u8 {
+    pub fn formatLargeLine(self: *PlainStyler, row_idx: usize, line: usize, frame: GameSnapshot, buf: []u8) ![]u8 {
         _ = self;
         const drawn = frame.drawnMarks();
         return largeLine(row_idx, line, frame, &drawn, false, buf);
@@ -57,7 +57,7 @@ const HILIGHT_FG = "\x1b[38;5;227m";
 
 /// Is (row, col) shaded as the selected cell? Always, as on web and Android; Show Region only
 /// adds the region around it.
-fn shadesSelected(frame: Frame, row: u4, col: u4) bool {
+fn shadesSelected(frame: GameSnapshot, row: u4, col: u4) bool {
     return frame.isSelected(row, col);
 }
 
@@ -77,7 +77,7 @@ const Shading = struct {
     }
 
     /// The shading of the cell at (row, col) in `frame`.
-    fn at(frame: Frame, row: u4, col: u4) Shading {
+    fn at(frame: GameSnapshot, row: u4, col: u4) Shading {
         return .{
             .region = frame.inRegion(row, col),
             .selected = shadesSelected(frame, row, col),
@@ -137,7 +137,7 @@ const STYLE_MAX = SELECT_ON.len + HILIGHT_FG.len + DIM_ON.len;
 /// ANSI codes for a whole large cell: a conflicting entry is reversed,
 /// otherwise the selection, region or hilight shading, a hilighted digit's foreground, and
 /// givens dimmed. The result lives in `out`.
-fn largeCellStyle(frame: Frame, row: u4, col: u4, out: *[STYLE_MAX]u8) []const u8 {
+fn largeCellStyle(frame: GameSnapshot, row: u4, col: u4, out: *[STYLE_MAX]u8) []const u8 {
     const view = frame.board;
     const value = view.get(row, col);
     const given = view.isGiven(row, col) and value != .zero;
@@ -161,8 +161,8 @@ const LINE_PREFIX_MAX = 1 + BORDER.len;
 const BORDER = "│";
 
 /// One text line of board row `row_idx` in the large board; the row number sits on the
-/// middle line. `drawn` is core's `Frame.drawnMarks`; `styled` adds the ANSI cell styling.
-fn largeLine(row_idx: usize, line: usize, frame: Frame, drawn: []const board.MarkSet, styled: bool, buf: []u8) ![]u8 {
+/// middle line. `drawn` is core's `GameSnapshot.drawnMarks`; `styled` adds the ANSI cell styling.
+fn largeLine(row_idx: usize, line: usize, frame: GameSnapshot, drawn: []const board.MarkSet, styled: bool, buf: []u8) ![]u8 {
     var w: std.Io.Writer = .fixed(buf);
     const row: u4 = @intCast(row_idx);
     if (line == LARGE_CELL_LINES / 2) try w.print("{d}│", .{row_idx + 1}) else try w.writeAll(" │");
@@ -209,7 +209,7 @@ pub const AnsiStyler = struct {
     pub const TOGGLE_OFF = BACKGROUND_OFF;
 
     /// One text line of board row `row_idx` in the large board, styled like formatRow's cells.
-    pub fn formatLargeLine(self: *AnsiStyler, row_idx: usize, line: usize, frame: Frame, buf: []u8) ![]u8 {
+    pub fn formatLargeLine(self: *AnsiStyler, row_idx: usize, line: usize, frame: GameSnapshot, buf: []u8) ![]u8 {
         _ = self;
         const drawn = frame.drawnMarks();
         return largeLine(row_idx, line, frame, &drawn, true, buf);
@@ -269,7 +269,7 @@ const conflict = @import("../../core/board/conflict.zig");
 test "AnsiStyler: peer region cells get region background when selection set" {
     var b = board.Board.init();
     const view = b.asView();
-    const frame = Frame{ .board = view, .selected = .{ .row = 4, .col = 4 }, .region = conflict.unitsMask(4, 4) };
+    const frame = GameSnapshot{ .board = view, .selected = .{ .row = 4, .col = 4 }, .region = conflict.unitsMask(4, 4) };
 
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
@@ -294,7 +294,7 @@ test "AnsiStyler: hilighted digits get the hilight background and foreground, ot
     var b = try hilightBoard();
     _ = b.hilightDigit(.seven);
     // Conflict flags are not refreshed, so the sevens draw as plain player digits.
-    const frame = Frame{ .board = b.asView() };
+    const frame = GameSnapshot{ .board = b.asView() };
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
     const line = try ansi.formatLargeLine(0, 1, frame, &buf);
@@ -308,7 +308,7 @@ test "AnsiStyler: hilighted digits get the hilight background and foreground, ot
 test "AnsiStyler: the selection shade covers the hilight tint, the digit keeps its hilight foreground" {
     var b = try hilightBoard();
     _ = b.hilightDigit(.seven);
-    const frame = Frame{
+    const frame = GameSnapshot{
         .board = b.asView(),
         .selected = .{ .row = 0, .col = 0 },
         .region = conflict.unitsMask(0, 0),
@@ -324,7 +324,7 @@ test "AnsiStyler: the selection shade covers the hilight tint, the digit keeps i
 test "large board, styled: hilighted cells carry the hilight style" {
     var b = try hilightBoard();
     _ = b.hilightDigit(.seven);
-    const frame = Frame{ .board = b.asView() };
+    const frame = GameSnapshot{ .board = b.asView() };
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
     const top = try ansi.formatLargeLine(0, 0, frame, &buf);
@@ -339,7 +339,7 @@ test "the region and selected-cell greys are clearly apart, the selected cell li
 
 test "large board, styled, Show Region off: only the selected cell is shaded" {
     var b = board.Board.init();
-    const frame = Frame{ .board = b.asView(), .selected = .{ .row = 0, .col = 0 } };
+    const frame = GameSnapshot{ .board = b.asView(), .selected = .{ .row = 0, .col = 0 } };
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
     const top = try ansi.formatLargeLine(0, 0, frame, &buf);
@@ -352,7 +352,7 @@ test "large board, styled: marks in their own colour, no dots, empty and filled 
     b.toggleMark(0, 0, .one);
     try b.setCell(0, 1, .seven);
     // Auto Pencil is off in this frame, so core draws the board's own marks.
-    const frame = Frame{ .board = b.asView(), .selected = .{ .row = 4, .col = 4 }, .region = conflict.unitsMask(4, 4) };
+    const frame = GameSnapshot{ .board = b.asView(), .selected = .{ .row = 4, .col = 4 }, .region = conflict.unitsMask(4, 4) };
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
 
