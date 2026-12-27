@@ -277,7 +277,7 @@ pub fn writeSystemErrorJson(out: OutBuffer) void {
     if (n < out.buf.len) out.buf[n] = 0;
 }
 
-/// Writes Event JSON: `{ok, is_quit, msg, state}` or an error object; `state` is `engine`'s frame under `cfg`.
+/// Writes Event JSON: `{ok, is_quit, msg, snapshot}` or an error object; `snapshot` is `engine`'s snapshot under `cfg`.
 pub fn writeEventJson(out: OutBuffer, ev: event_mod.Event, engine: *game_engine.GameEngine, cfg: config.Config) !void {
     var mutable = out;
     out.reset();
@@ -286,17 +286,17 @@ pub fn writeEventJson(out: OutBuffer, ev: event_mod.Event, engine: *game_engine.
     switch (ev) {
         .error_msg => |msg| try writeErrorJsonTo(&jw.writer, msg),
         .ok => |data| {
-            const frame = snapshot_mod.build(engine, cfg, data.status);
+            const snapshot = snapshot_mod.build(engine, cfg, data.status);
             try std.Io.Writer.writeAll(&jw.writer, "{\"ok\":true,\"is_quit\":");
             try std.Io.Writer.print(&jw.writer, "{any},\"msg\":", .{data.is_quit});
-            if (frame.status().text) |m| {
+            if (snapshot.status().text) |m| {
                 try writeJsonString(&jw.writer, m);
                 try std.Io.Writer.writeAll(&jw.writer, ",");
             } else {
                 try std.Io.Writer.writeAll(&jw.writer, "null,");
             }
             try std.Io.Writer.writeAll(&jw.writer, "\"snapshot\":");
-            try wire.writeSnapshotJson(&jw.writer, frame);
+            try wire.writeSnapshotJson(&jw.writer, snapshot);
             try std.Io.Writer.writeAll(&jw.writer, "}");
         },
     }
@@ -508,16 +508,16 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
         },
         .show_game => |g| {
             try std.Io.Writer.writeAll(w, ",\"text\":");
-            try writeOptionalJsonString(w, g.frame.status().text);
+            try writeOptionalJsonString(w, g.snapshot.status().text);
             try std.Io.Writer.writeAll(w, ",\"file\":");
             const file_locator = if (g.file) |f| f.locator else null;
             try writeOptionalJsonString(w, file_locator);
             try std.Io.Writer.writeAll(w, ",\"snapshot\":");
-            try wire.writeSnapshotJson(w, g.frame);
+            try wire.writeSnapshotJson(w, g.snapshot);
             try std.Io.Writer.writeAll(w, ",\"legend\":");
             try writeLegendTo(w, g.legend);
             if (g.loaded) try std.Io.Writer.writeAll(w, ",\"loaded\":true");
-            if (g.frame.status().life == .preserve) {
+            if (g.snapshot.status().life == .preserve) {
                 try std.Io.Writer.writeAll(w, ",\"status_life\":\"preserve\"");
             }
         },
@@ -952,13 +952,13 @@ pub fn parseGenRequest(json_text: []const u8) !GenRequest {
     return parsed.value;
 }
 
-/// Writes the snapshot JSON of `frame` (`getSnapshot`).
-pub fn writeSnapshotJson(out: OutBuffer, frame: snapshot_mod.GameSnapshot) !void {
+/// Writes the snapshot JSON of `snapshot` (`getSnapshot`).
+pub fn writeSnapshotJson(out: OutBuffer, snapshot: snapshot_mod.GameSnapshot) !void {
     var mutable = out;
     out.reset();
     var jw: JsonWriter = undefined;
     JsonWriter.init(&mutable, &jw);
-    try wire.writeSnapshotJson(&jw.writer, frame);
+    try wire.writeSnapshotJson(&jw.writer, snapshot);
     try std.Io.Writer.flush(&jw.writer);
 }
 
@@ -1505,7 +1505,7 @@ test "step JSON carries the tag and its payload" {
     shown.show_game.loaded = true;
     try writeStepJson(out, shown);
     try std.testing.expect(std.mem.endsWith(u8, out.finishJson(), ",\"loaded\":true}"));
-    shown.show_game.frame = shown.show_game.frame.withLife(.preserve);
+    shown.show_game.snapshot = shown.show_game.snapshot.withLife(.preserve);
     try writeStepJson(out, shown);
     try std.testing.expect(std.mem.endsWith(u8, out.finishJson(), ",\"status_life\":\"preserve\"}"));
     try writeStepJson(out, .{ .import_puzzle = null });

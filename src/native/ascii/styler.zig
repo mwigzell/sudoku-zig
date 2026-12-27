@@ -15,9 +15,9 @@ pub const PlainStyler = struct {
     pub const TOGGLE_OFF = "";
 
     /// One text line of board row `row_idx` in the large board (the marks core draws).
-    pub fn formatLargeLine(self: *PlainStyler, row_idx: usize, line: usize, frame: GameSnapshot, buf: []u8) ![]u8 {
+    pub fn formatLargeLine(self: *PlainStyler, row_idx: usize, line: usize, snapshot: GameSnapshot, buf: []u8) ![]u8 {
         _ = self;
-        return largeLine(row_idx, line, frame, false, buf);
+        return largeLine(row_idx, line, snapshot, false, buf);
     }
 };
 
@@ -54,12 +54,6 @@ pub const HILIGHT_ON = "\x1b[48;5;58m";
 /// Foreground of a hilighted digit: bright yellow, readable on every background.
 const HILIGHT_FG = "\x1b[38;5;227m";
 
-/// Is (row, col) shaded as the selected cell? Always, as on web and Android; Show Region only
-/// adds the region around it.
-fn shadesSelected(frame: GameSnapshot, row: u4, col: u4) bool {
-    return frame.isSelected(row, col);
-}
-
 /// What shades one cell besides its own value: the selected cell's region, the selection
 /// itself, and Hilight Digit. Core decides each; the styler only colours them.
 const Shading = struct {
@@ -75,12 +69,13 @@ const Shading = struct {
         return "";
     }
 
-    /// The shading of the cell at (row, col) in `frame`.
-    fn at(frame: GameSnapshot, row: u4, col: u4) Shading {
+    /// The shading of the cell at (row, col) in `snapshot`.
+    fn at(snapshot: GameSnapshot, row: u4, col: u4) Shading {
         return .{
-            .region = frame.inRegion(row, col),
-            .selected = shadesSelected(frame, row, col),
-            .hilight = frame.isHilighted(row, col),
+            .region = snapshot.inRegion(row, col),
+            // The selected cell is always shaded, as on web and Android; Show Region only adds its region.
+            .selected = snapshot.isSelected(row, col),
+            .hilight = snapshot.isHilighted(row, col),
         };
     }
 };
@@ -135,11 +130,11 @@ const STYLE_MAX = SELECT_ON.len + HILIGHT_FG.len + DIM_ON.len;
 /// ANSI codes for a whole large cell: a conflicting entry is reversed,
 /// otherwise the selection, region or hilight shading, a hilighted digit's foreground, and
 /// givens dimmed. The result lives in `out`.
-fn largeCellStyle(frame: GameSnapshot, row: u4, col: u4, out: *[STYLE_MAX]u8) []const u8 {
-    const value = frame.value(row, col);
-    const given = frame.isGiven(row, col) and value != .zero;
-    if (!given and value != .zero and frame.isConflicting(row, col)) return CONFLICT_ON;
-    const shading = Shading.at(frame, row, col);
+fn largeCellStyle(snapshot: GameSnapshot, row: u4, col: u4, out: *[STYLE_MAX]u8) []const u8 {
+    const value = snapshot.value(row, col);
+    const given = snapshot.isGiven(row, col) and value != .zero;
+    if (!given and value != .zero and snapshot.isConflicting(row, col)) return CONFLICT_ON;
+    const shading = Shading.at(snapshot, row, col);
     var w: std.Io.Writer = .fixed(out);
     // The writer's buffer holds the longest prefix, so these writes cannot run out of room.
     w.writeAll(shading.background()) catch unreachable;
@@ -159,7 +154,7 @@ const BORDER = "│";
 
 /// One text line of board row `row_idx` in the large board; the row number sits on the
 /// middle line. `styled` adds the ANSI cell styling; the marks are the ones core draws.
-fn largeLine(row_idx: usize, line: usize, frame: GameSnapshot, styled: bool, buf: []u8) ![]u8 {
+fn largeLine(row_idx: usize, line: usize, snapshot: GameSnapshot, styled: bool, buf: []u8) ![]u8 {
     var w: std.Io.Writer = .fixed(buf);
     const row: u4 = @intCast(row_idx);
     if (line == LARGE_CELL_LINES / 2) try w.print("{d}│", .{row_idx + 1}) else try w.writeAll(" │");
@@ -167,9 +162,9 @@ fn largeLine(row_idx: usize, line: usize, frame: GameSnapshot, styled: bool, buf
         const col: u4 = @intCast(c);
         var text_buf: [LARGE_CELL_TEXT_MAX]u8 = undefined;
         var style_buf: [STYLE_MAX]u8 = undefined;
-        const style = if (styled) largeCellStyle(frame, row, col, &style_buf) else "";
+        const style = if (styled) largeCellStyle(snapshot, row, col, &style_buf) else "";
         try w.writeAll(style);
-        try w.writeAll(largeCellText(frame.value(row, col), frame.marks(row, col), line, styled, &text_buf));
+        try w.writeAll(largeCellText(snapshot.value(row, col), snapshot.marks(row, col), line, styled, &text_buf));
         if (style.len > 0) try w.writeAll(RESET);
         if (c % board.BOX_DIMENSION == board.BOX_DIMENSION - 1) try w.writeAll("│");
     }
@@ -218,9 +213,9 @@ pub const AnsiStyler = struct {
     pub const TOGGLE_OFF = BACKGROUND_OFF;
 
     /// One text line of board row `row_idx` in the large board, styled like formatRow's cells.
-    pub fn formatLargeLine(self: *AnsiStyler, row_idx: usize, line: usize, frame: GameSnapshot, buf: []u8) ![]u8 {
+    pub fn formatLargeLine(self: *AnsiStyler, row_idx: usize, line: usize, snapshot: GameSnapshot, buf: []u8) ![]u8 {
         _ = self;
-        return largeLine(row_idx, line, frame, true, buf);
+        return largeLine(row_idx, line, snapshot, true, buf);
     }
 };
 
@@ -351,20 +346,20 @@ test "large board, styled: marks in their own colour, no dots, empty and filled 
     fx.board().toggleMark(0, 0, .one);
     try fx.board().setCell(0, 1, .seven);
     fx.select(4, 4);
-    const frame = fx.snapshot();
+    const snapshot = fx.snapshot();
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
 
-    const top = try ansi.formatLargeLine(0, 0, frame, &buf);
+    const top = try ansi.formatLargeLine(0, 0, snapshot, &buf);
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, top, UNSET_MARK));
     try std.testing.expect(std.mem.startsWith(u8, top, " │ " ++ MARK_ON ++ "1" ++ MARK_OFF ++ "   " ++ "     "));
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, top, REGION_ON));
 
-    const middle = try ansi.formatLargeLine(0, 1, frame, &buf);
+    const middle = try ansi.formatLargeLine(0, 1, snapshot, &buf);
     try std.testing.expect(std.mem.indexOf(u8, middle, "  7  ") != null);
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, middle, MARK_ON));
 
-    const selected_row = try ansi.formatLargeLine(4, 0, frame, &buf);
+    const selected_row = try ansi.formatLargeLine(4, 0, snapshot, &buf);
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, selected_row, SELECT_ON));
     try std.testing.expectEqual(@as(usize, 8), std.mem.count(u8, selected_row, REGION_ON));
 }

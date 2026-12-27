@@ -147,7 +147,7 @@ pub fn isTerminal(s: Step) bool {
 /// Everything the adapter draws for `show_game`, so it needs nothing else from the engine.
 pub const ShowGame = struct {
     /// The board, status line, selection and mark display to draw.
-    frame: snapshot_mod.GameSnapshot,
+    snapshot: snapshot_mod.GameSnapshot,
     /// The current file to label the game with; null for an unsaved game.
     file: ?SaveHandle,
     legend: legend_mod.Legend,
@@ -159,7 +159,7 @@ pub const ShowGame = struct {
 /// The `show_game` step for the engine's current game under the player's Config.
 pub fn showGame(engine: *game_engine.GameEngine, cfg: config.Config, status: game_engine.Status, file: ?SaveHandle) Step {
     return .{ .show_game = .{
-        .frame = snapshot_mod.build(engine, cfg, status),
+        .snapshot = snapshot_mod.build(engine, cfg, status),
         .file = file,
         .legend = engine.getLegend(cfg.auto_save),
         .config = cfg,

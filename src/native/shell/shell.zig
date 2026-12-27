@@ -318,7 +318,7 @@ pub const Sudoku = struct {
         // The sentence takes the status slot: what the player loses at the next launch matters more
         // than the load's own words.
         if (not_remembered) |text| return self.showGameWithStatus(text);
-        try self.renderer.render(game.frame);
+        try self.renderer.render(game.snapshot);
         try self.renderer.showLegend(game.legend);
     }
 
@@ -440,9 +440,9 @@ const DeterministicFacade = struct {
     }
 
     /// Records render calls from Sudoku.handleEvent for deterministic branch tests.
-    pub fn render(self: *@This(), frame: facade_mod.GameSnapshot) !void {
+    pub fn render(self: *@This(), snapshot: facade_mod.GameSnapshot) !void {
         self.render_calls += 1;
-        self.last_render_msg = frame.status().text;
+        self.last_render_msg = snapshot.status().text;
     }
 
     /// Records legend refreshes from successful event handling, keeping the last one shown.

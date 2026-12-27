@@ -115,7 +115,7 @@ pub fn AsciiRenderer(StylerType: type) type {
         can_save: bool = false,
         /// Whether the legend offers Game Info: on while a game is loaded.
         can_game_info: bool = false,
-        /// The Pencil switch as of the last frame; the legend lights its entry while on.
+        /// The Pencil switch as of the last draw; the legend lights its entry while on.
         pencil_on: bool = false,
         /// Which front end this renderer is; selects its Help content. The factory sets it.
         front_end: FrontEnd = .ascii,
@@ -130,23 +130,23 @@ pub fn AsciiRenderer(StylerType: type) type {
             if (self.ask_line) |line| self.allocator.free(line);
         }
 
-        /// Draw core's frame: the large board, each cell holding the marks core draws, with
+        /// Draw core's snapshot: the large board, each cell holding the marks core draws, with
         /// box-drawing borders between 3x3 boxes. A non-null status is drawn as plain lines
         /// below the grid — non-blocking, no input read.
-        pub fn render(self: *@This(), frame: facade.GameSnapshot) anyerror!void {
-            self.pencil_on = frame.isPencil();
-            try self.drawLargeBoard(frame);
-            if (frame.status().text) |msg| try self.drawText(msg);
+        pub fn render(self: *@This(), snapshot: facade.GameSnapshot) anyerror!void {
+            self.pencil_on = snapshot.isPencil();
+            try self.drawLargeBoard(snapshot);
+            if (snapshot.status().text) |msg| try self.drawText(msg);
         }
 
         /// The board: each cell a block of lines showing its pencil marks.
-        fn drawLargeBoard(self: *@This(), frame: facade.GameSnapshot) anyerror!void {
+        fn drawLargeBoard(self: *@This(), snapshot: facade.GameSnapshot) anyerror!void {
             try self.writer.writeAll(LARGE_COLUMN_HEADER);
             try self.writer.writeAll(LARGE_TOP_BORDER);
             for (0..9) |row| {
                 for (0..styler.LARGE_CELL_LINES) |line| {
                     var line_buf: [styler.LARGE_LINE_MAX]u8 = undefined;
-                    try self.writer.writeAll(try self.styler.formatLargeLine(row, line, frame, &line_buf));
+                    try self.writer.writeAll(try self.styler.formatLargeLine(row, line, snapshot, &line_buf));
                 }
                 if (row == 2 or row == 5) try self.writer.writeAll(LARGE_MID_BORDER);
             }
@@ -525,7 +525,7 @@ test "showLegend: writes Command: with Fill Clear Quit" {
     try std.testing.expect(std.mem.indexOf(u8, contents, "(S)ave") == null);
 }
 
-test "showLegend: Pencil is shaded while the last frame had Pencil on, and only then" {
+test "showLegend: Pencil is shaded while the last draw had Pencil on, and only then" {
     const io = std.testing.io;
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
     defer aw.deinit();

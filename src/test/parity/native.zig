@@ -290,7 +290,7 @@ const StepDescriber = struct {
     /// `show_game`: the status line and whether the game was replaced. The file it is bound to is a platform's.
     pub fn describeShowGame(self: *StepDescriber, event: *TranscriptEvent, game: flow_mod.step.ShowGame) Error!void {
         const recorder = self.recorder;
-        event.status = if (game.frame.status().text) |s| (if (s.len == 0) null else try recorder.text(s)) else null;
+        event.status = if (game.snapshot.status().text) |s| (if (s.len == 0) null else try recorder.text(s)) else null;
         event.loaded = if (game.loaded) true else null;
     }
 
@@ -399,32 +399,32 @@ const Recorder = struct {
     }
 
     /// Keeps the status line, selection and region the board was last drawn with, for the final state.
-    pub fn render(self: *Recorder, frame: facade_mod.GameSnapshot) !void {
-        self.last_status = if (frame.status().text) |m| (if (m.len == 0) null else self.text(m) catch return error.System) else null;
-        self.last_selected = if (frame.selected()) |s| .{ .row = s.row, .col = s.col } else null;
-        self.last_region = self.regionCells(frame) catch return error.System;
-        self.last_hilight = self.hilightCells(frame) catch return error.System;
-        self.last_is_pencil = frame.isPencil();
+    pub fn render(self: *Recorder, snapshot: facade_mod.GameSnapshot) !void {
+        self.last_status = if (snapshot.status().text) |m| (if (m.len == 0) null else self.text(m) catch return error.System) else null;
+        self.last_selected = if (snapshot.selected()) |s| .{ .row = s.row, .col = s.col } else null;
+        self.last_region = self.regionCells(snapshot) catch return error.System;
+        self.last_hilight = self.hilightCells(snapshot) catch return error.System;
+        self.last_is_pencil = snapshot.isPencil();
     }
 
-    /// The indices of the cells `frame` draws hilighted, in board order; null when none.
-    fn hilightCells(self: *Recorder, frame: facade_mod.GameSnapshot) !?[]const usize {
+    /// The indices of the cells `snapshot` draws hilighted, in board order; null when none.
+    fn hilightCells(self: *Recorder, snapshot: facade_mod.GameSnapshot) !?[]const usize {
         var cells: std.ArrayListUnmanaged(usize) = .empty;
         for (0..board.CELL_COUNT) |i| {
             const row: u4 = @intCast(i / board.DIMENSION_SIZE);
             const col: u4 = @intCast(i % board.DIMENSION_SIZE);
-            if (frame.isHilighted(row, col)) try cells.append(self.arena, i);
+            if (snapshot.isHilighted(row, col)) try cells.append(self.arena, i);
         }
         return if (cells.items.len == 0) null else cells.items;
     }
 
-    /// The indices of the cells `frame` shades as the selected cell's region, in board order; null when none.
-    fn regionCells(self: *Recorder, frame: facade_mod.GameSnapshot) !?[]const usize {
+    /// The indices of the cells `snapshot` shades as the selected cell's region, in board order; null when none.
+    fn regionCells(self: *Recorder, snapshot: facade_mod.GameSnapshot) !?[]const usize {
         var cells: std.ArrayListUnmanaged(usize) = .empty;
         for (0..board.CELL_COUNT) |i| {
             const row: u4 = @intCast(i / board.DIMENSION_SIZE);
             const col: u4 = @intCast(i % board.DIMENSION_SIZE);
-            if (frame.inRegion(row, col)) try cells.append(self.arena, i);
+            if (snapshot.inRegion(row, col)) try cells.append(self.arena, i);
         }
         return if (cells.items.len == 0) null else cells.items;
     }

@@ -23,7 +23,7 @@ pub const Error = error{System};
 ///   * A turn = getCommandInput → dispatch → render + showLegend after a
 ///     board change, or promptMessage when a message is produced. The renderer
 ///     itself completes each interactive call (see the method docs).
-///   * Borrowed arguments (frame, commands, msg, names) are caller-owned;
+///   * Borrowed arguments (snapshot, commands, msg, names) are caller-owned;
 ///     a renderer must not retain them past the call.
 ///   * The menus read the player's Config, a copy passed to getCommandInput each
 ///     turn, and draw Settings from core's config table.
@@ -51,10 +51,10 @@ pub const Facade = struct {
 
     deinit_fn: *const fn (*anyopaque) void,
 
-    /// Draw the game in full from core's frame. A non-null status is drawn non-blocking
+    /// Draw the game in full from core's snapshot. A non-null status is drawn non-blocking
     /// (no input read) by renderers with a status surface.
-    pub fn render(self: *const Facade, frame: GameSnapshot) Error!void {
-        return self.render_fn(self.context, frame);
+    pub fn render(self: *const Facade, snapshot: GameSnapshot) Error!void {
+        return self.render_fn(self.context, snapshot);
     }
 
     /// Draw the command legend for the caller-supplied available commands.
@@ -106,9 +106,9 @@ pub const Facade = struct {
 pub fn Make(comptime CT: type) type {
     return struct {
         /// Forward `render` through erased context to the concrete renderer.
-        pub fn render_wrapper(ctx: *anyopaque, frame: GameSnapshot) Error!void {
+        pub fn render_wrapper(ctx: *anyopaque, snapshot: GameSnapshot) Error!void {
             const self: *CT = @ptrCast(@alignCast(@constCast(ctx)));
-            self.render(frame) catch return error.System;
+            self.render(snapshot) catch return error.System;
         }
         /// Forward `showLegend` through erased context to the concrete renderer.
         pub fn showLegend_wrapper(ctx: *anyopaque, commands: Legend) Error!void {

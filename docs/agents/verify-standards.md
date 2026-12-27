@@ -36,7 +36,7 @@ Rules from `AGENTS.md` and `CONTEXT.md` that grep can check without judgement:
 | Wasm prefs | No `localStorage` in wasm JS |
 | Retired symbols | No `BootstrapConfig`, `WasmHost`, `WasmTransport`, `WasmRenderer` |
 | Serve DRY | No `assetBody` helper outside `router.zig`, no inline asset switches in `serveClient`: `Router` owns the one path→asset map |
-| Wire DRY | No parallel `JsonCell` + `CellSnapshot` structs |
+| Wire DRY | No parallel wire twin of `GameSnapshot` (one writer reads its methods) |
 | Test side effects | No live `openBrowser()` in unit tests |
 | Public API docs | Added Zig `pub` symbols must have a preceding comment line |
 | Wasm ownership | No new write-policy/state-machine literals outside legacy wasm entry points |

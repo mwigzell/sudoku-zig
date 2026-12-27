@@ -171,7 +171,7 @@ export type GameSnapshot = {
   config: Config;
 };
 
-/** One cell of the board snapshot: the display twin of core's cell in its frame. */
+/** One cell of the board snapshot: one cell of core's `GameSnapshot`. */
 export type SnapshotCell = {
   value: number;
   given: boolean;
