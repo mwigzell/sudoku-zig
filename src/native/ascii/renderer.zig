@@ -1583,3 +1583,34 @@ test "showHelp: a focus that is no entry leaves the contents as they are" {
 
     try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), "Help:\n Rules\n  1) The Rules\n") != null);
 }
+
+test "render: Color Blind changes the drawn hilight, off draws the standard one" {
+    var drawn: [2][]u8 = undefined;
+    defer for (drawn) |copy| std.testing.allocator.free(copy);
+
+    for ([_]bool{ false, true }, 0..) |color_blind, i| {
+        var cfg = config.Config.default();
+        cfg.color_blind = color_blind;
+        var fx = try fixture_mod.Fixture.init(cfg);
+        defer fx.deinit();
+        try fx.board().setCell(0, 0, .seven);
+        try fx.board().setCell(0, 2, .seven);
+        _ = fx.board().hilightDigit(.seven);
+
+        var aw = Io.Writer.Allocating.init(std.testing.allocator);
+        defer aw.deinit();
+        var s = styler.AnsiStyler{};
+        var renderer = AsciiRenderer(styler.AnsiStyler).init(
+            std.testing.allocator,
+            &aw.writer,
+            &s,
+            .{ .stdin = input_source.StdinSource.initStdin(std.testing.allocator, std.testing.io) },
+        );
+        try renderer.render(fx.snapshot());
+        drawn[i] = try std.testing.allocator.dupe(u8, aw.writer.buffered());
+    }
+
+    try std.testing.expect(std.mem.indexOf(u8, drawn[0], styler.HILIGHT_ON) != null);
+    try std.testing.expect(std.mem.indexOf(u8, drawn[1], styler.HILIGHT_ON) == null);
+    try std.testing.expect(!std.mem.eql(u8, drawn[0], drawn[1]));
+}

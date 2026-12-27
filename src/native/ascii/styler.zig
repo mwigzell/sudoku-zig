@@ -54,6 +54,38 @@ pub const HILIGHT_ON = "\x1b[48;5;58m";
 /// Foreground of a hilighted digit: bright yellow, readable on every background.
 const HILIGHT_FG = "\x1b[38;5;227m";
 
+/// The codes whose hue carries meaning: Hilight Digit and a conflict. The greys, marks and
+/// dimming are the same in both palettes.
+const Palette = struct {
+    /// Background of a cell holding the hilighted digit.
+    hilight_bg: []const u8,
+    /// Foreground of a hilighted digit.
+    hilight_fg: []const u8,
+    /// Style of a conflicting player digit.
+    conflict: []const u8,
+
+    /// The standard palette: olive hilight with a yellow digit, a conflict in reverse video.
+    const standard = Palette{ .hilight_bg = HILIGHT_ON, .hilight_fg = HILIGHT_FG, .conflict = CONFLICT_ON };
+
+    /// The Color Blind palette: Wong blue hilight with a white digit, a Wong orange conflict, so
+    /// the two stay apart from each other and from the selection grey by lightness as well as hue.
+    const color_blind = Palette{
+        .hilight_bg = "\x1b[48;5;25m",
+        .hilight_fg = "\x1b[38;5;231m",
+        .conflict = "\x1b[48;5;166m",
+    };
+
+    /// The palette `snapshot` asks for: the Color Blind setting in its Config picks it.
+    fn of(snapshot: GameSnapshot) Palette {
+        return if (snapshot.config().color_blind) color_blind else standard;
+    }
+
+    /// Bytes of the longest hilight background over both palettes.
+    const HILIGHT_BG_MAX: usize = @max(standard.hilight_bg.len, color_blind.hilight_bg.len);
+    /// Bytes of the longest hilight foreground over both palettes.
+    const HILIGHT_FG_MAX: usize = @max(standard.hilight_fg.len, color_blind.hilight_fg.len);
+};
+
 /// What shades one cell besides its own value: the selected cell's region, the selection
 /// itself, and Hilight Digit. Core decides each; the styler only colours them.
 const Shading = struct {
@@ -62,10 +94,10 @@ const Shading = struct {
     hilight: bool,
 
     /// The background code: the selection wins over the region, and both over the hilight.
-    fn background(self: Shading) []const u8 {
+    fn background(self: Shading, palette: Palette) []const u8 {
         if (self.selected) return SELECT_ON;
         if (self.region) return REGION_ON;
-        if (self.hilight) return HILIGHT_ON;
+        if (self.hilight) return palette.hilight_bg;
         return "";
     }
 
@@ -125,20 +157,23 @@ fn largeCellText(value: cell.CellValue, marks: board.MarkSet, line: usize, style
     return out[0 .. len + 1];
 }
 
-/// Bytes of the longest style prefix: a background, the hilight foreground and dim.
-const STYLE_MAX = SELECT_ON.len + HILIGHT_FG.len + DIM_ON.len;
-/// ANSI codes for a whole large cell: a conflicting entry is reversed,
+/// Bytes of the longest background: the greys or the longest hilight.
+const BACKGROUND_MAX: usize = @max(@max(SELECT_ON.len, REGION_ON.len), Palette.HILIGHT_BG_MAX);
+/// Bytes of the longest style prefix: the longest background, the hilight foreground and dim.
+const STYLE_MAX: usize = BACKGROUND_MAX + Palette.HILIGHT_FG_MAX + DIM_ON.len;
+/// ANSI codes for a whole large cell: a conflicting entry takes the palette's conflict style,
 /// otherwise the selection, region or hilight shading, a hilighted digit's foreground, and
 /// givens dimmed. The result lives in `out`.
 fn largeCellStyle(snapshot: GameSnapshot, row: u4, col: u4, out: *[STYLE_MAX]u8) []const u8 {
+    const palette = Palette.of(snapshot);
     const value = snapshot.value(row, col);
     const given = snapshot.isGiven(row, col) and value != .zero;
-    if (!given and value != .zero and snapshot.isConflicting(row, col)) return CONFLICT_ON;
+    if (!given and value != .zero and snapshot.isConflicting(row, col)) return palette.conflict;
     const shading = Shading.at(snapshot, row, col);
     var w: std.Io.Writer = .fixed(out);
     // The writer's buffer holds the longest prefix, so these writes cannot run out of room.
-    w.writeAll(shading.background()) catch unreachable;
-    if (shading.hilight) w.writeAll(HILIGHT_FG) catch unreachable;
+    w.writeAll(shading.background(palette)) catch unreachable;
+    if (shading.hilight) w.writeAll(palette.hilight_fg) catch unreachable;
     if (given) w.writeAll(DIM_ON) catch unreachable;
     return w.buffered();
 }
@@ -320,6 +355,67 @@ test "large board, styled: hilighted cells carry the hilight style" {
     var ansi = AnsiStyler{};
     const top = try ansi.formatLargeLine(0, 0, fx.snapshot(), &buf);
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, top, HILIGHT_ON));
+}
+
+/// A fixture over a blank board whose Config asks for the Color Blind palette.
+fn colorBlindFixture() !fixture_mod.Fixture {
+    var cfg = config_mod.Config.default();
+    cfg.color_blind = true;
+    cfg.auto_pencil = false;
+    return fixture_mod.Fixture.init(cfg);
+}
+
+test "Color Blind: hilighted cells take the blue hilight, not the olive one" {
+    var fx = try colorBlindFixture();
+    defer fx.deinit();
+    try fx.board().setCell(0, 0, .seven);
+    try fx.board().setCell(0, 2, .seven);
+    _ = fx.board().hilightDigit(.seven);
+    var buf: [1024]u8 = undefined;
+    var ansi = AnsiStyler{};
+    const line = try ansi.formatLargeLine(0, 1, fx.snapshot(), &buf);
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, line, Palette.color_blind.hilight_bg));
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, line, Palette.color_blind.hilight_fg));
+    try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, line, HILIGHT_ON));
+    try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, line, HILIGHT_FG));
+}
+
+test "Color Blind: a conflict is orange instead of reverse video" {
+    var fx = try colorBlindFixture();
+    defer fx.deinit();
+    try fx.board().setCell(0, 1, .five);
+    try fx.board().setCell(0, 5, .five);
+    fx.board().validate();
+    var buf: [1024]u8 = undefined;
+    var ansi = AnsiStyler{};
+    const line = try ansi.formatLargeLine(0, 1, fx.snapshot(), &buf);
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, line, Palette.color_blind.conflict));
+    try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, line, CONFLICT_ON));
+}
+
+test "Color Blind: the plain styler draws the same text for both settings" {
+    var on = try colorBlindFixture();
+    defer on.deinit();
+    var off = try blankFixture(false);
+    defer off.deinit();
+    for ([_]*fixture_mod.Fixture{ &on, &off }) |fx| {
+        try fx.board().setCell(0, 0, .seven);
+        try fx.board().setCell(0, 2, .seven);
+        _ = fx.board().hilightDigit(.seven);
+    }
+    var buf_on: [1024]u8 = undefined;
+    var buf_off: [1024]u8 = undefined;
+    var plain = PlainStyler{};
+    const drawn_on = try plain.formatLargeLine(0, 1, on.snapshot(), &buf_on);
+    const drawn_off = try plain.formatLargeLine(0, 1, off.snapshot(), &buf_off);
+    try std.testing.expectEqualStrings(drawn_off, drawn_on);
+}
+
+test "Color Blind: hilight, conflict and selection codes are three different styles" {
+    const palette = Palette.color_blind;
+    try std.testing.expect(!std.mem.eql(u8, palette.hilight_bg, palette.conflict));
+    try std.testing.expect(!std.mem.eql(u8, palette.hilight_bg, SELECT_ON));
+    try std.testing.expect(!std.mem.eql(u8, palette.conflict, SELECT_ON));
 }
 
 test "the region and selected-cell greys are clearly apart, the selected cell lighter" {
