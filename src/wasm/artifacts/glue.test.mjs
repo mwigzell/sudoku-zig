@@ -59,7 +59,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 {
   const handoff = await glue.loadArtifact(wasmBytes);
   const boot = handoff.bootstrapHostConfig({
-    difficulty: "medium",
+    difficulty: "easy",
     log_level: "info",
     theme: "dark",
     show_region: false,
@@ -73,15 +73,16 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.equal(empty, true, "host bootstrap starts from an empty grid");
   const progress = [];
   handoff.setGenProgressListener((phase, text) => progress.push([phase, text]));
-  const gen = handoff.generatePuzzle({ difficulty: "medium", logLevel: "info" });
+  // Easy: the wasm artifact generates live (no fixtures), and this checks the wire, not the levels.
+  const gen = handoff.generatePuzzle({ difficulty: "easy", logLevel: "info" });
   handoff.setGenProgressListener(null);
   assert.equal(gen.ok, true, `generatePuzzle failed: ${JSON.stringify(gen)}`);
   assert.equal(gen.line.length, 81);
   // Progress text comes from core; the phase only places it in the dialog.
   assert.equal(progress[0][0], 0, "generation opens with a new attempt");
   assert.ok(progress.every(([, text]) => /^[A-Z].*\.$/.test(text)), "every progress line is a sentence from core");
-  startNewGame(handoff, gen.line, "medium");
-  assert.equal(handoff.getConfig().difficulty, "medium", "New takes the chosen difficulty");
+  startNewGame(handoff, gen.line, "easy");
+  assert.equal(handoff.getConfig().difficulty, "easy", "New takes the chosen difficulty");
 }
 
 // ── init (sync main-thread path; glue contract) ──

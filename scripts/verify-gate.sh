@@ -57,7 +57,8 @@ fi
 
 verify_status=0
 TIMEFORMAT='%R'
-{ time { zig build verify-run ${parity_args[@]+"${parity_args[@]}"} || verify_status=$?; }; } 2> >(tee "$TIME_LOG" >&2)
+# --summary all prints each step's own time, so an over-budget run names the step that grew.
+{ time { zig build verify-run --summary all ${parity_args[@]+"${parity_args[@]}"} || verify_status=$?; }; } 2> >(tee "$TIME_LOG" >&2)
 elapsed="$(tail -1 "$TIME_LOG" | awk '{ printf "%.2f", $1 }')"
 
 if [[ -z "$elapsed" ]]; then

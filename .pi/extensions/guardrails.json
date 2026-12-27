@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/@aliou/pi-guardrails@0.23.0/schema.json",
+  "$schema": "https://unpkg.com/@aliou/pi-guardrails@0.24.2/schema.json",
   "pathAccess": {
     "allowedPaths": [
       {
@@ -97,6 +97,14 @@
       {
         "kind": "directory",
         "path": "~/.agents"
+      },
+      {
+        "kind": "directory",
+        "path": "/var/log"
+      },
+      {
+        "kind": "directory",
+        "path": "/proc"
       }
     ]
   },
