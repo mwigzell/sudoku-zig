@@ -2,11 +2,11 @@
 
 Status: accepted
 Date: 2026-11-19
-Related: ADR-0019 (core owns the selected cell; every front end draws core's frame), ADR-0011 (layer ownership)
+Related: ADR-0019 (core owns the selected cell; every front end draws core's snapshot), ADR-0011 (layer ownership)
 
 ## Context
 
-The engine builds the text for a command in a scratch buffer, folds it into the durable status, and hands the result out as part of the frame every front end draws. The durable status outlives the command that wrote it: it is drawn now, saved into the game file, and restored at the next launch.
+The engine builds the text for a command in a scratch buffer, folds it into the durable status, and hands the result out as part of the snapshot every front end draws. The durable status outlives the command that wrote it: it is drawn now, saved into the game file, and restored at the next launch.
 
 Two things follow, and both need a home:
 

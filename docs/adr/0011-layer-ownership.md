@@ -33,11 +33,11 @@ Placement decisions cite a sibling entry before they invent a new home. Ownershi
 |---|---|---|
 | Game state (board, history, `cfg`, SUD0 codec) | `GameEngine` / `src/board` | renderers, drivers, entries |
 | One-shot facts (conflict, win, last cell, msg) | engine → `Event`/`BoardView`, delivered per render | stored in renderer or driver across renders |
-| Selected cell and its region (superseded row, ADR-0019) | **core**: `GameEngine.state.selected`, drawn from core's `Frame` | renderer, driver (native shell), JS app, save file |
+| Selected cell and its region (superseded row, ADR-0019) | **core**: `GameEngine.state.selected`, drawn from core's `GameSnapshot` | renderer, driver (native shell), JS app, save file |
 | File I/O bytes | `FileTransport` arms (native `std.Io`; wasm JS imports, ADR-0010) | engine, board, facade |
 | Session lifecycle (`new`/`open`/`save`/`save_as`) | driver (native) / JS app (web) | renderers |
 | `io: std.Io` | host + transport arms, capability-injected (ADR-0010) | engine, facade, board, `event` |
-| Rendering (paint, shade, borders) | renderer, **stateless painter** over core's `Frame` (ADR-0019) | any concern state; see #46 AC |
+| Rendering (paint, shade, borders) | renderer, **stateless painter** over core's `GameSnapshot` (ADR-0019) | any concern state; see #46 AC |
 | Config (`config.json`) | held **beside the engine** by each platform (ADR-0020); core **`ConfigFlow`** decides when to persist (`persist_config` step); load/save via **`config_store`** (native **`Storage`**, or **`web_host`** for the web POST) | renderers holding prefs; JS boot literals overriding host config; engine reading disk directly |
 | Settings / view **UI** | drawn from core's **config table**; native **Menu** (`getCommandInput` takes `Config`); web **menubar** + generated Settings dialog; every change one **`set_config`** | disk or CLI as the **only** way to change a persisted player-facing field (ADR-0014) |
 

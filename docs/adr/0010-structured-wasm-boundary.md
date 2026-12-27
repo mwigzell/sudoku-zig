@@ -27,7 +27,7 @@ Replace REPL imports (`page_line_in`, `page_bytes_out`, `page_picker`, `file_rea
 - `init(wire_config)` / **`bootstrapHostConfig`** — host-resolved **`Config`** (from disk + CLI via `/host-config.json` on web); `PuzzleGen` stays in Zig. Boot authority and persistence rules: **ADR-0014**.
 - `exec(action_json)` → `Event` JSON (`.ok` / `.error_msg`).
 - `getLegend()` → JSON flags (separate from turn outcome).
-- `getState()` or state embedded in exec response — board + given/conflict markers for DOM.
+- `getSnapshot()` or the snapshot embedded in exec response — board + given/conflict markers for DOM.
 - `toSaveFormat()` out, picked bytes in through the core open flow (`flowRead`) — **SUD0 only**; JS reads/writes opaque files; no SaveFormat logic in JS.
 
 Wire format for slice B: **length-prefixed or NUL-terminated JSON strings** in wasm linear memory (debuggable). Binary layouts are a later optimisation, not slice B.

@@ -66,7 +66,7 @@ quit
 `menu` opens the terminal's own menu; `14` is Settings; `8` is the Auto Pencil row, which turns the
 setting on. `P` is the Pencil button — the first `P` turns the switch on so every empty cell draws
 its candidates, the second turns it off so only digits draw. `quit` ends the loop. The assertions
-are the engine's `is_pencil` flag and the frame's `drawnMarks()` after each `P`: candidates drawn,
+are the engine's `is_pencil` flag and the snapshot's `marks` after each `P`: candidates drawn,
 then none. This is the case that would have caught the missing `P` wiring.
 
 ### `given_a_save_when_reopened_then_snapshot_restores`
@@ -204,7 +204,7 @@ quit
 ```
 
 `fill` selects a cell; `menu` `7` toggles Show Region. The story is a fill shades no region until
-Show Region is on. The assertion is the frame's region is null before the toggle and set after.
+Show Region is on. The assertion is the snapshot's region is null before the toggle and set after.
 
 ### `given_settings_when_difficulty_changed_then_config_persists`
 

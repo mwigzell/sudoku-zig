@@ -23,7 +23,7 @@ Gaps that motivated this ADR as a **standing product rule** (not only a one-off 
 |--------|------|
 | **`config.Config`** | Nominal shape of user settings the app understands. |
 | **`GameEngine.cfg`** | Live copy during play — **source of truth in the portable core**. |
-| **`getConfig()` (wasm)** | JSON readout of `engine.cfg` for the DOM — **not** startup authority. |
+| **`snapshot.config` (wasm `getSnapshot()`)** | JSON readout of the Config for the DOM — **not** startup authority. |
 | **`/host-config.json` (web serve)** | Host-resolved config snapshot for **first** wasm init — same merge rules as native startup. |
 
 Mutations in session: **`Command` / `exec`** (`set_theme`, `toggle_region`, `toggle_warn_solvability`, `set_difficulty`, `set_log_level`, …) update `engine.cfg`; they do not live in `Legend`, SUD0, or ad-hoc JS globals.
@@ -88,7 +88,7 @@ Single toggle **`warn_solvability`** (default **off**) drives proactive move/loa
 - New persisted prefs require: `Config` + `settings.json` schema, engine `exec`/command handler, the command in `SettingsFlow`'s persisted list, and **UI on each supported platform**. Renderer choice is not a persisted pref until product explicitly adds it.
 - Renderer kinds stay off the wasm wire.
 - Contract tests: `settings_store`, `startup/config.zig`, `web_host` POST merge, `host_settings.test.mjs`, glue host bootstrap — extend when adding fields.
-- ADR-0010 wasm boundary remains JSON `init`/`exec`/`getConfig`; this ADR owns **where config comes from at boot** and **how changes return to disk**, not the REPL-shaped shell.
+- ADR-0010 wasm boundary remains JSON `init`/`exec`/`getSnapshot`; this ADR owns **where config comes from at boot** and **how changes return to disk**, not the REPL-shaped shell.
 - ADR-0011 layer table references this ADR for settings ownership rows.
 
 ## References

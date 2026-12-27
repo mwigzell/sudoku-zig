@@ -57,19 +57,19 @@ _Avoid_: Column slice (implies copying)
 ### Rendering & Interaction
 
 **Renderer** (native):
-Interface for presenting Board state in the terminal. AsciiRenderer (ANSI or plain) is the concrete implementation today; it draws core's **Frame** (`Facade.render(frame)`) and never reads Board internals directly. **All native terminal output** (board, prompts, session dialogs, **live puzzle-gen progress**) goes through the renderer **`Facade`** and its session **`Io.Writer`** — not stdout or `Io` hooks from domain modules. Gen progress: `Facade.reportGenProgress(GenProgressEvent)`. The browser does **not** use a Zig renderer — JS builds the DOM from wasm JSON (`GameSnapshot`).
+Interface for presenting Board state in the terminal. AsciiRenderer (ANSI or plain) is the concrete implementation today; it draws core's **GameSnapshot** (`Facade.render(snapshot)`) and never reads Board internals directly. **All native terminal output** (board, prompts, session dialogs, **live puzzle-gen progress**) goes through the renderer **`Facade`** and its session **`Io.Writer`** — not stdout or `Io` hooks from domain modules. Gen progress: `Facade.reportGenProgress(GenProgressEvent)`. The browser does **not** use a Zig renderer — JS builds the DOM from wasm JSON (`GameSnapshot`).
 _Avoid_: View (conflicts with RowView/ColView), UI, TUI (TUI = an ncurses front-end, not the current AsciiRenderer); parallel `Sudoku.out` / domain stdout for progress
 
-**Frame** (`core/frame.zig`):
-One draw's state, built by core from one builder (`frame.build(engine, status)`): the board, the status line, the selected cell, its region (`conflict.unitsMask` while Show Region is on, else none), `is_pencil` and `auto_pencil`. The terminal's `render` takes it as its only drawing argument; the wasm snapshot is serialized from it (`GameSnapshot.fromFrame`). New drawing state is a frame field (ADR-0019). Which marks a cell shows comes from one function, `Frame.drawnMarks()` — the whole board in one pass, so no front end derives the rule.
-_Avoid_: front ends working out the region or the selection; a new `render` argument per piece of state
+**GameSnapshot** (`core/snapshot.zig`):
+Everything any front end (terminal, web, Android) needs to draw the game once, built by core from one builder (`snapshot.build(engine, cfg, status)`). It holds the engine's `State`, the player's `Config` and the status privately; front ends call its methods (`value`, `isGiven`, `isConflicting`, `isHilighted`, `isSelected`, `inRegion`, `marks`, `canClear`, `canFill`, `cellFacts`, `selected()`, `isPencil()`, `status()`, `config()`) and never see `State`. The terminal's `render` takes it as its only drawing argument; the wasm boundary writes it as JSON (`wire.writeSnapshotJson`), with `config` inside. New drawing state is a snapshot method (ADR-0019). Which marks a cell shows comes from one method, `marks(row, col)`, so no front end derives the rule.
+_Avoid_: front ends working out the region or the selection; reading `State` or `Config` any other way to draw; a second wire twin; a new `render` argument per piece of state
 
 **Selected cell** (`GameEngine.selected`):
 Core's selected cell, or none; saved with the game and restored on load. A Navigate (terminal: `N e5`, `N up`; web and Android: arrow keys, Enter, Space, keyboard focus) or a tap on a cell (web and Android), a fill, clear or mark, and Undo or Redo of a single-cell change set it; Hint, a refused move, Solve and its Undo or Redo leave it; a Navigate to the selected cell (tap it again, `N e5`) and every load clear it. A Navigate to a cell selects it and lights its digit (an empty cell lights nothing), replacing any lit hilight; a Navigate to the selected cell deselects it, and with a hilight lit only ends the hilight. A Navigate to nowhere changes nothing, and a move ends a lit hilight and moves. Only a Navigate to a cell or a move ends a hilight; no other command does (a new game or a load clears it). The board remembers the last hilighted digit: entering it in a cell lights every cell holding it again, and entering another digit forgets it. Every front end marks it, Show Region or not; Show Region adds its row, column and box (ADR-0019).
 _Avoid_: a selection kept by the shell or the page; Hint reading its target from the selection
 
 **Event**:
-Output of `GameEngine.exec()` after a gameplay command — `.ok` carries a `BoardView`, optional message, and `is_quit`; `.error_msg` carries a reason string. Native `Sudoku` draws the result as a **Frame** built from the engine and the event's message. The wasm boundary serializes the same semantics as JSON (`boundary.zig` / `glue.js`). **Status copy is Event-sourced only**: `.ok.msg` → web status bar; `.error_msg` → acknowledgement modal (native `showError` analogue).
+Output of `GameEngine.exec()` after a gameplay command — `.ok` carries a `BoardView`, optional message, and `is_quit`; `.error_msg` carries a reason string. Native `Sudoku` draws the result as a **GameSnapshot** built from the engine and the event's message. The wasm boundary serializes the same semantics as JSON (`boundary.zig` / `glue.js`). **Status copy is Event-sourced only**: `.ok.msg` → web status bar; `.error_msg` → acknowledgement modal (native `showError` analogue).
 _Avoid_: Payload (ambiguous), State dump
 
 **Command**:
@@ -122,7 +122,7 @@ Engine picks the cell by locked ranking (issue #48): **(a) blocker** (name it) �
 _Avoid_: treating `hint` as always needing a named cell; answering a hint from local constraints alone
 
 **Targeted mode** (`hint` with `{row, col}`):
-User names the cell — native: `hint e5`; web and Android: the selected cell, read from core's frame and sent as the command's target. The command carries its target; core never takes it from the selection. Engine answers that cell's solution-consistent digit (or the no-solution status).
+User names the cell — native: `hint e5`; web and Android: the selected cell, read from core's snapshot and sent as the command's target. The command carries its target; core never takes it from the selection. Engine answers that cell's solution-consistent digit (or the no-solution status).
 _Avoid_: "hint at position", implying local-constraint derivation; a permanent auto-selected cell that silently forces targeted mode
 
 ### Pencil marks
@@ -144,8 +144,8 @@ _Avoid_: a front-end-held switch flag; reading "mode" as the Auto Pencil setting
 Placing a digit (player fill or Solve) replaces the cell's marks and removes that digit's mark from every cell in its row, column and box — one mask operation per plane (`clearPeerMarks`). Undo restores both. Hint never writes, so it leaves marks alone; Clear on a marked empty cell removes all its marks (`clearable`).
 _Avoid_: having a front end remove marks itself
 
-**`drawnMarks`**:
-Every empty cell always draws its marks; there is no Show Pencil Marks setting and no `marks_visible`. Core's `Frame.drawnMarks()` says which: Auto Pencil on draws the board's candidates less the player's strikes plus the player's additions (`Board.autoMarksAt`); Auto Pencil off draws the player's own marks; a cell holding a digit draws none. Pencil only decides what a digit does (edit a mark instead of filling) and never what is drawn. The terminal always draws its large board (3×5 cells; the styled renderers draw marks in their own colour, unlike a player's digit or a dim given, and leave an unset mark blank; plain `ascii` shows `·`). Front ends draw what core hands them.
+**`marks`** (`GameSnapshot.marks(row, col)`):
+Every empty cell always draws its marks; there is no Show Pencil Marks setting and no `marks_visible`. Core's `GameSnapshot.marks` says which: Auto Pencil on draws the board's candidates less the player's strikes plus the player's additions (`Board.autoMarksAt`); Auto Pencil off draws the player's own marks; a cell holding a digit draws none. Pencil only decides what a digit does (edit a mark instead of filling) and never what is drawn. The terminal always draws its large board (3×5 cells; the styled renderers draw marks in their own colour, unlike a player's digit or a dim given, and leave an unset mark blank; plain `ascii` shows `·`). Front ends draw what core hands them.
 _Avoid_: front ends deciding which marks to draw; a page that draws marks itself
 
 ### Undo history
@@ -313,15 +313,15 @@ _Avoid_: Engine (engine is a runtime object)
 ### WASM Wire (`wasm/wire.zig`, `wasm/boundary.zig`, `entry_wasm.zig`)
 
 **Config JSON**:
-The Config on the wire, in the same shape as `config.json`'s `config` object: bools, choices by name (`"easy"`, `"info"`, `"dark"`). `getConfig()`, the host config, `persist_config` and `bootstrapHostConfig` all use it; `renderers` stays off the wire.
+The Config on the wire, in the same shape as `config.json`'s `config` object: bools, choices by name (`"easy"`, `"info"`, `"dark"`). the snapshot's `config`, the host config, `persist_config` and `bootstrapHostConfig` all use it; `renderers` stays off the wire.
 _Avoid_: passing puzzle bytes across the boundary; numeric choice values; per-field wire structs
 
-**GameSnapshot**:
-JSON-serializable display twin of the **Frame** (`GameSnapshot.fromFrame`) — per-cell `value`, `given`, `conflict`, `clearable`, `fillable`, `marks`; `is_pencil`, `selected` (`{row, col}` or null) and `region` (cell indices or null). A cell's `marks` are the ones `Frame.drawnMarks()` draws there, already 0 for a cell that draws none. Returned by `getState()` and embedded in successful `exec` responses. DOM shell renders from this shape.
+**Snapshot JSON**:
+The **GameSnapshot** as the wasm boundary writes it (`wire.writeSnapshotJson`), not a second type — per-cell `value`, `given`, `conflict`, `clearable`, `fillable`, `marks`; `is_pencil`, `selected` (`{row, col}` or null) and `region` (cell indices or null) and `config` (the **Config JSON**). A cell's `marks` are the ones `GameSnapshot.marks` draws there, already 0 for a cell that draws none. Returned by `getSnapshot()` and embedded in successful `exec` responses. DOM shell renders from this shape.
 _Avoid_: duplicating SaveFormat fields in JS; a page that re-derives which cells show marks
 
 **entry_wasm**:
-Second entry point (not `entry_native.zig`). Exports structured API: `init`, `exec`, `getLegend`, `getConfig`, `getConfigTable`, `getState`, `toSaveFormat`, `toPuzzle`, and the core flow (`commandStart` / `flowNext` / `flowRead`, and `flowFail` when the web side cannot carry a flow on). JSON strings in linear memory (NUL-terminated); SUD0 bytes for save/load. Contract tested by `glue.test.mjs`.
+Second entry point (not `entry_native.zig`). Exports structured API: `init`, `exec`, `getLegend`, `getConfigTable`, `getSnapshot`, `toSaveFormat`, `toPuzzle`, and the core flow (`commandStart` / `flowNext` / `flowRead`, and `flowFail` when the web side cannot carry a flow on). JSON strings in linear memory (NUL-terminated); SUD0 bytes for save/load. Contract tested by `glue.test.mjs`.
 _Avoid_: `step(line)`, `page_bytes_out`, or other REPL imports (removed — see ADR-0010)
 
 **glue.js**:
@@ -404,4 +404,4 @@ _Avoid_: board floor (the board's minimum width is one of its parts, not the con
 
 ## Architectural Decisions
 
-See `docs/adr/` for numbered ADRs as cross-cutting decisions are recorded (e.g., ADR-0010 structured wasm boundary, ADR-0011 layer ownership, ADR-0014 persistent settings and in-app editing, ADR-0013 Android entry options, ADR-0019 core owns the selection and the frame, ADR-0023 core owns the status line).
+See `docs/adr/` for numbered ADRs as cross-cutting decisions are recorded (e.g., ADR-0010 structured wasm boundary, ADR-0011 layer ownership, ADR-0014 persistent settings and in-app editing, ADR-0013 Android entry options, ADR-0019 core owns the selection and the snapshot, ADR-0023 core owns the status line).

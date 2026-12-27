@@ -1,4 +1,4 @@
-# ADR-0019 — Core owns the selected cell; every front end draws core's frame
+# ADR-0019 — Core owns the selected cell; every front end draws core's snapshot
 
 Status: accepted
 Date: 2026-11-07
@@ -17,10 +17,10 @@ The terminal's `Facade.render(view, status, selection, marks_visible)` took one 
 - **What leaves it alone:** Hint, a refused move, Solve and its Undo or Redo, and settings and file commands other than loading.
 - **What clears it:** a Navigate to the selected cell (tapping it again, `N e5`) and starting a fresh board (New, Import, Paste).
 - **`navigate` is the only selection command.** It keeps the status line and changes no settings. The saved game holds the selected cell, so with Auto Save on each one is written at once, like any other change to the game; `toggle_pencil_mode` is written the same way, for the pencil flag. Nothing is left for a closing app to flush.
-- **Hint carries its own target;** core never takes it from the selection. The terminal's bare `hint` and Menu → Hint are board-wide, `hint E5` is about E5. Web and Android send the selected cell, read from core's frame.
-- **The frame** (`src/core/frame.zig`) is one draw's state, from one builder, `frame.build(engine, status)`: the board, the status line, the selected cell, its region (`conflict.unitsMask` while Show Region is on) and `is_pencil`.
-  - **Terminal:** `Facade.render(frame)` takes it as its only drawing argument.
-  - **Web and Android:** the wasm snapshot is serialized from it (`GameSnapshot.fromFrame`), with `selected` and `region` (cell indices).
+- **Hint carries its own target;** core never takes it from the selection. The terminal's bare `hint` and Menu → Hint are board-wide, `hint E5` is about E5. Web and Android send the selected cell, read from core's snapshot.
+- **The snapshot** (`GameSnapshot`, `src/core/snapshot.zig`) is one draw's state, from one builder, `snapshot.build(engine, cfg, status)`; it holds `State` and `Config` privately and answers through methods: the board, the status line, the selected cell, its region (`conflict.unitsMask` while Show Region is on) and `is_pencil`.
+  - **Terminal:** `Facade.render(snapshot)` takes it as its only drawing argument.
+  - **Web and Android:** the wasm boundary writes the same type as JSON (`wire.writeSnapshotJson`), with `selected`, `region` (cell indices) and `config`.
 
 ## Consequences
 
