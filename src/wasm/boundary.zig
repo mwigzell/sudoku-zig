@@ -289,7 +289,7 @@ pub fn writeEventJson(out: OutBuffer, ev: event_mod.Event, engine: *game_engine.
             const frame = snapshot_mod.build(engine, cfg, data.status);
             try std.Io.Writer.writeAll(&jw.writer, "{\"ok\":true,\"is_quit\":");
             try std.Io.Writer.print(&jw.writer, "{any},\"msg\":", .{data.is_quit});
-            if (frame.status.text) |m| {
+            if (frame.status().text) |m| {
                 try writeJsonString(&jw.writer, m);
                 try std.Io.Writer.writeAll(&jw.writer, ",");
             } else {
@@ -508,7 +508,7 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
         },
         .show_game => |g| {
             try std.Io.Writer.writeAll(w, ",\"text\":");
-            try writeOptionalJsonString(w, g.frame.status.text);
+            try writeOptionalJsonString(w, g.frame.status().text);
             try std.Io.Writer.writeAll(w, ",\"file\":");
             const file_locator = if (g.file) |f| f.locator else null;
             try writeOptionalJsonString(w, file_locator);
@@ -519,7 +519,7 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try std.Io.Writer.writeAll(w, ",\"config\":");
             try config_store.writeConfigJson(w, g.config);
             if (g.loaded) try std.Io.Writer.writeAll(w, ",\"loaded\":true");
-            if (g.frame.status.life == .preserve) {
+            if (g.frame.status().life == .preserve) {
                 try std.Io.Writer.writeAll(w, ",\"status_life\":\"preserve\"");
             }
         },
@@ -1531,7 +1531,7 @@ test "step JSON carries the tag and its payload" {
     shown.show_game.loaded = true;
     try writeStepJson(out, shown);
     try std.testing.expect(std.mem.endsWith(u8, out.finishJson(), ",\"loaded\":true}"));
-    shown.show_game.frame.status.life = .preserve;
+    shown.show_game.frame = shown.show_game.frame.withLife(.preserve);
     try writeStepJson(out, shown);
     try std.testing.expect(std.mem.endsWith(u8, out.finishJson(), ",\"status_life\":\"preserve\"}"));
     try writeStepJson(out, .{ .import_puzzle = null });

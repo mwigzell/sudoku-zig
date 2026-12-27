@@ -290,7 +290,7 @@ const StepDescriber = struct {
     /// `show_game`: the status line and whether the game was replaced. The file it is bound to is a platform's.
     pub fn describeShowGame(self: *StepDescriber, event: *TranscriptEvent, game: flow_mod.step.ShowGame) Error!void {
         const recorder = self.recorder;
-        event.status = if (game.frame.status.text) |s| (if (s.len == 0) null else try recorder.text(s)) else null;
+        event.status = if (game.frame.status().text) |s| (if (s.len == 0) null else try recorder.text(s)) else null;
         event.loaded = if (game.loaded) true else null;
     }
 
@@ -400,11 +400,11 @@ const Recorder = struct {
 
     /// Keeps the status line, selection and region the board was last drawn with, for the final state.
     pub fn render(self: *Recorder, frame: facade_mod.GameSnapshot) !void {
-        self.last_status = if (frame.status.text) |m| (if (m.len == 0) null else self.text(m) catch return error.System) else null;
-        self.last_selected = if (frame.selected) |s| .{ .row = s.row, .col = s.col } else null;
-        self.last_region = if (frame.region) |mask| self.regionCells(mask) catch return error.System else null;
+        self.last_status = if (frame.status().text) |m| (if (m.len == 0) null else self.text(m) catch return error.System) else null;
+        self.last_selected = if (frame.selected()) |s| .{ .row = s.row, .col = s.col } else null;
+        self.last_region = self.regionCells(frame) catch return error.System;
         self.last_hilight = self.hilightCells(frame) catch return error.System;
-        self.last_is_pencil = frame.is_pencil;
+        self.last_is_pencil = frame.isPencil();
     }
 
     /// The indices of the cells `frame` draws hilighted, in board order; null when none.
@@ -418,11 +418,15 @@ const Recorder = struct {
         return if (cells.items.len == 0) null else cells.items;
     }
 
-    /// The indices of the cells `mask` shades, in board order.
-    fn regionCells(self: *Recorder, mask: board.CellMask) ![]const usize {
+    /// The indices of the cells `frame` shades as the selected cell's region, in board order; null when none.
+    fn regionCells(self: *Recorder, frame: facade_mod.GameSnapshot) !?[]const usize {
         var cells: std.ArrayListUnmanaged(usize) = .empty;
-        for (0..board.CELL_COUNT) |i| if (mask & board.indexBit(i) != 0) try cells.append(self.arena, i);
-        return cells.items;
+        for (0..board.CELL_COUNT) |i| {
+            const row: u4 = @intCast(i / board.DIMENSION_SIZE);
+            const col: u4 = @intCast(i % board.DIMENSION_SIZE);
+            if (frame.inRegion(row, col)) try cells.append(self.arena, i);
+        }
+        return if (cells.items.len == 0) null else cells.items;
     }
 
     /// The legend is read from the engine at the end, not from the screen.
@@ -779,9 +783,13 @@ fn finalState(arena: std.mem.Allocator, app: *shell.Sudoku, recorder: *Recorder)
     const cfg = app.cfg;
     // The marks the board is drawn with: one source for the whole board, so a divergence in the
     // drawing rule cannot hide in a cell no probe names.
-    const drawn = snapshot_mod.build(&app.engine, cfg, game_engine.Status.none).drawnMarks();
+    const drawn = snapshot_mod.build(&app.engine, cfg, game_engine.Status.none);
     const marks = try arena.alloc(board.MarkSet, board.CELL_COUNT);
-    for (drawn, marks) |set, *out| out.* = set;
+    for (marks, 0..) |*out, i| {
+        const row: u4 = @intCast(i / board.DIMENSION_SIZE);
+        const col: u4 = @intCast(i % board.DIMENSION_SIZE);
+        out.* = drawn.marks(row, col);
+    }
     return .{
         .cells = cells,
         .givens = givens,
@@ -933,13 +941,13 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
     const view = app.engine.eventBoard();
     // Probes read the marks the board is drawn with, the same source `final` reports, so a probe
     // and the final state can never mean two different rules.
-    const drawn = snapshot_mod.build(&app.engine, app.cfg, game_engine.Status.none).drawnMarks();
+    const drawn = snapshot_mod.build(&app.engine, app.cfg, game_engine.Status.none);
     for (expect.probes) |p| {
         const row: u4 = @intCast(p.row);
         const col: u4 = @intCast(p.col);
         try std.testing.expectEqual(cell.rawToCellValue(p.value), view.get(row, col));
         try std.testing.expectEqual(p.given, view.isGiven(row, col));
-        if (p.marks) |want| try std.testing.expectEqual(want, drawn[@as(usize, row) * board.DIMENSION_SIZE + @as(usize, col)]);
+        if (p.marks) |want| try std.testing.expectEqual(want, drawn.marks(row, col));
     }
     // The final state's own `marks` array is the field the transcript carries; pin a literal value
     // so the field is proven populated, not only compared arm against arm.

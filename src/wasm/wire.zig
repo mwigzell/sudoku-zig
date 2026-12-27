@@ -2,8 +2,6 @@
 const std = @import("std");
 const board = @import("../core/board/board.zig");
 const puzzle_gen = @import("../core/puzzle_gen/mod.zig");
-const clear_command = @import("../core/engine/clear.zig");
-const fill_command = @import("../core/engine/fill.zig");
 const event = @import("../core/event.zig");
 const snapshot_mod = @import("../core/snapshot.zig");
 const cell_label = @import("../core/cell_label.zig");
@@ -31,33 +29,42 @@ pub const WireSnapshot = struct {
     selected: ?event.CellCoord,
     region: ?board.CellMask,
 
-    /// Snapshot what `frame` draws; a cell's `marks` are the ones `drawnMarks` draws there.
+    /// Snapshot what `frame` draws; a cell's `marks` are the ones `marks` draws there.
     pub fn fromFrame(frame: snapshot_mod.GameSnapshot) WireSnapshot {
         var snap: WireSnapshot = .{
             .cells = undefined,
-            .is_pencil = frame.is_pencil,
-            .selected = frame.selected,
-            .region = frame.region,
+            .is_pencil = frame.isPencil(),
+            .selected = frame.selected(),
+            .region = regionMask(frame),
         };
-        const view = frame.board;
-        const drawn = frame.drawnMarks();
         for (0..board.DIMENSION_SIZE) |r_u| {
             const row: u4 = @intCast(r_u);
             for (0..board.DIMENSION_SIZE) |c_u| {
                 const col: u4 = @intCast(c_u);
                 const idx = @as(usize, @intCast(row)) * board.DIMENSION_SIZE + @as(usize, @intCast(col));
                 snap.cells[idx] = .{
-                    .value = @backingInt(view.get(row, col)),
-                    .given = view.isGiven(row, col),
-                    .conflict = view.isConflictingRowCol(row, col),
-                    .clearable = clear_command.canClear(view, row, col),
-                    .fillable = fill_command.canFill(view, row, col),
-                    .marks = drawn[idx],
+                    .value = @backingInt(frame.value(row, col)),
+                    .given = frame.isGiven(row, col),
+                    .conflict = frame.isConflicting(row, col),
+                    .clearable = frame.canClear(row, col),
+                    .fillable = frame.canFill(row, col),
+                    .marks = frame.marks(row, col),
                     .hilight = frame.isHilighted(row, col),
                 };
             }
         }
         return snap;
+    }
+
+    /// The cells `frame` shades as the selected cell's region; null when none.
+    fn regionMask(frame: snapshot_mod.GameSnapshot) ?board.CellMask {
+        var mask: board.CellMask = 0;
+        for (0..board.CELL_COUNT) |i| {
+            const row: u4 = @intCast(i / board.DIMENSION_SIZE);
+            const col: u4 = @intCast(i % board.DIMENSION_SIZE);
+            if (frame.inRegion(row, col)) mask |= board.indexBit(i);
+        }
+        return if (mask == 0) null else mask;
     }
 
     /// What cell `idx` (row * 9 + col) shows, for its spoken label: its own state plus the selection and region.
@@ -162,13 +169,12 @@ pub fn deserializeSnapshot(allocator: std.mem.Allocator, json_text: []const u8) 
 }
 
 test "WireSnapshot captures value given conflict clearable fillable from the frame's board" {
-    var b = try board.fromPuzzle(puzzle_gen.PuzzleGen.default());
-    try b.setCell(0, 2, .seven);
-    b.refreshConflictsForCell(0, 2);
-    try b.setCell(0, 3, .seven);
-    b.refreshConflictsForCell(0, 3);
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
+    defer engine.deinit();
+    _ = engine.exec(.{ .fill = .{ .row = 0, .col = 2, .digit = .seven } });
+    _ = engine.exec(.{ .fill = .{ .row = 0, .col = 3, .digit = .seven } });
 
-    const snap = WireSnapshot.fromFrame(.{ .board = b.asView(), .is_pencil = true });
+    const snap = WireSnapshot.fromFrame(snapshot_mod.build(&engine, config.Config.default(), event.Status.none));
     const idx = @as(usize, 0) * board.DIMENSION_SIZE + @as(usize, 2);
     try std.testing.expectEqual(@as(u8, 7), snap.cells[idx].value);
     try std.testing.expect(!snap.cells[idx].given);
@@ -190,9 +196,11 @@ test "WireSnapshot captures value given conflict clearable fillable from the fra
 }
 
 test "WireSnapshot flags the cells holding the hilighted digit" {
-    var b = try board.fromPuzzle(puzzle_gen.PuzzleGen.default());
-    _ = b.hilightDigit(b.asView().get(0, 0));
-    const snap = WireSnapshot.fromFrame(.{ .board = b.asView() });
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
+    defer engine.deinit();
+    // Selecting A1 hilights its digit.
+    _ = engine.exec(.{ .navigate = .{ .cell = .{ .row = 0, .col = 0 } } });
+    const snap = WireSnapshot.fromFrame(snapshot_mod.build(&engine, config.Config.default(), event.Status.none));
     try std.testing.expect(snap.cells[0].hilight);
     const empty_idx = @as(usize, 0) * board.DIMENSION_SIZE + @as(usize, 5);
     try std.testing.expect(!snap.cells[empty_idx].hilight);
@@ -204,16 +212,15 @@ test "WireSnapshot flags the cells holding the hilighted digit" {
 }
 
 test "WireSnapshot JSON round-trip preserves cells, selection and region" {
-    var b = try board.fromPuzzle(puzzle_gen.PuzzleGen.medium());
-    try b.setCell(1, 2, .five);
-    b.refreshConflictsForCell(1, 2);
+    var cfg = config.Config.default();
+    cfg.show_region = true;
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.medium(), cfg);
+    defer engine.deinit();
+    _ = engine.exec(.{ .fill = .{ .row = 1, .col = 2, .digit = .five } });
+    engine.setSelected(.{ .row = 1, .col = 2 });
+    engine.setPencil(true);
 
-    const original = WireSnapshot.fromFrame(.{
-        .board = b.asView(),
-        .is_pencil = true,
-        .selected = .{ .row = 1, .col = 2 },
-        .region = conflict.unitsMask(1, 2),
-    });
+    const original = WireSnapshot.fromFrame(snapshot_mod.build(&engine, cfg, event.Status.none));
     const json = try serializeSnapshot(std.testing.allocator, original);
     defer std.testing.allocator.free(json);
 
@@ -223,13 +230,13 @@ test "WireSnapshot JSON round-trip preserves cells, selection and region" {
 }
 
 test "WireSnapshot JSON gives each cell core's label, with the selection and region applied" {
-    var b = try board.fromPuzzle(puzzle_gen.PuzzleGen.medium());
-    try b.setCell(1, 2, .five);
-    const snap = WireSnapshot.fromFrame(.{
-        .board = b.asView(),
-        .selected = .{ .row = 1, .col = 2 },
-        .region = conflict.unitsMask(1, 2),
-    });
+    var cfg = config.Config.default();
+    cfg.show_region = true;
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.medium(), cfg);
+    defer engine.deinit();
+    _ = engine.exec(.{ .fill = .{ .row = 1, .col = 2, .digit = .five } });
+    engine.setSelected(.{ .row = 1, .col = 2 });
+    const snap = WireSnapshot.fromFrame(snapshot_mod.build(&engine, cfg, event.Status.none));
     const json = try serializeSnapshot(std.testing.allocator, snap);
     defer std.testing.allocator.free(json);
 
@@ -247,10 +254,13 @@ test "WireSnapshot JSON gives each cell core's label, with the selection and reg
 }
 
 test "WireSnapshot JSON writes null selection and region when nothing is selected" {
-    const b = try board.fromPuzzle(puzzle_gen.PuzzleGen.medium());
-    const json = try serializeSnapshot(std.testing.allocator, WireSnapshot.fromFrame(.{ .board = b.asView() }));
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.medium(), config.Config.default());
+    defer engine.deinit();
+    const snap = WireSnapshot.fromFrame(snapshot_mod.build(&engine, config.Config.default(), event.Status.none));
+    const json = try serializeSnapshot(std.testing.allocator, snap);
     defer std.testing.allocator.free(json);
     try std.testing.expect(std.mem.endsWith(u8, json, ",\"selected\":null,\"region\":null}"));
 }
 
-const conflict = @import("../core/board/conflict.zig");
+const config = @import("../core/config.zig");
+const game_engine = @import("../core/engine/game_engine.zig");

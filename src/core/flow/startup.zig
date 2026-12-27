@@ -374,7 +374,7 @@ test "startup with nothing to restore and no auto new shows the idle board" {
     defer h.deinit();
     var f = h.flow(.{ .auto_restore = true, .auto_new = false, .difficulty = .easy }, null);
     const shown = f.next(.start);
-    try std.testing.expectEqualStrings(startup_policy.IDLE_STARTUP_STATUS, shown.show_game.frame.status.text.?);
+    try std.testing.expectEqualStrings(startup_policy.IDLE_STARTUP_STATUS, shown.show_game.frame.status().text.?);
     try std.testing.expect(shown.show_game.file == null);
     try std.testing.expectEqual(Step.done, f.next(.ack));
 }
@@ -453,7 +453,7 @@ test "startup restore of a solved game asks, and New game writes the new game" {
     try std.testing.expectEqualStrings(startup_policy.RESTORE_SOLVED_TITLE, asked.prompt_message.title);
     try std.testing.expectEqual(puzzle_gen.Difficulty.easy, f.next(.{ .pressed = step_mod.QUESTION_OK }).generate_game);
     const shown = generatedThenContinue(&f, open_line);
-    try std.testing.expect(shown.show_game.frame.status.text != null);
+    try std.testing.expect(shown.show_game.frame.status().text != null);
     // The generated game is written when its board is acknowledged, before any move.
     const first = f.next(.ack).autosave;
     try std.testing.expectEqualStrings("/data/game.sud", first.target.locator);
@@ -545,7 +545,7 @@ test "startup restore failure shows idle, asks to delete, then forgets the file"
         var f = h.flow(restore_opts, test_file);
         _ = f.next(.start);
         const shown = f.next(.{ .read = .{ .failed = "readAll: FileNotFound" } });
-        try std.testing.expectEqualStrings(startup_policy.IDLE_STARTUP_STATUS, shown.show_game.frame.status.text.?);
+        try std.testing.expectEqualStrings(startup_policy.IDLE_STARTUP_STATUS, shown.show_game.frame.status().text.?);
         const asked = f.next(.ack);
         try std.testing.expectEqualStrings(RESTORE_FAILED_TITLE, asked.prompt_message.title);
         try std.testing.expectEqualStrings(std.fmt.comptimePrint(RESTORE_FAILED_FMT, .{"game.sud"}), asked.prompt_message.text);
@@ -651,7 +651,7 @@ test "startup new cancelled shows the idle board" {
     var f = h.flow(.{ .auto_restore = false, .auto_new = true, .difficulty = .easy }, null);
     _ = f.next(.start);
     const shown = f.next(.{ .generated = .cancelled });
-    try std.testing.expectEqualStrings(startup_policy.IDLE_STARTUP_STATUS, shown.show_game.frame.status.text.?);
+    try std.testing.expectEqualStrings(startup_policy.IDLE_STARTUP_STATUS, shown.show_game.frame.status().text.?);
     try std.testing.expectEqual(Step.done, f.next(.ack));
 }
 
@@ -663,7 +663,7 @@ test "startup new: Cancel on the ready puzzle shows the idle board" {
     const offered = f.next(.{ .generated = .{ .line = open_line } });
     try std.testing.expect(offered.generated_ready.dialog.cancel);
     const shown = f.next(.{ .pressed = step_mod.GENERATED_CANCEL });
-    try std.testing.expectEqualStrings(startup_policy.IDLE_STARTUP_STATUS, shown.show_game.frame.status.text.?);
+    try std.testing.expectEqualStrings(startup_policy.IDLE_STARTUP_STATUS, shown.show_game.frame.status().text.?);
     try std.testing.expectEqual(Step.done, f.next(.ack));
 }
 

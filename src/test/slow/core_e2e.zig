@@ -100,15 +100,15 @@ test "core_e2e: given_auto_pencil_on_when_pencil_digit_typed_then_candidate_is_s
     try sudoku.showGame();
 
     // Act and assert: marks draw before Pencil is pressed; the first digit strikes, the second adds back.
-    const before = snapshot_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none).drawnMarks();
-    try std.testing.expectEqual(all_digits, before[0]);
+    const before = snapshot_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none);
+    try std.testing.expectEqual(all_digits, before.marks(0, 0));
     try std.testing.expect(!try sudoku.turn()); // P
     try std.testing.expect(!try sudoku.turn()); // strike
-    const struck = snapshot_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none).drawnMarks();
-    try std.testing.expectEqual(all_digits & ~one, struck[0]);
+    const struck = snapshot_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none);
+    try std.testing.expectEqual(all_digits & ~one, struck.marks(0, 0));
     try std.testing.expect(!try sudoku.turn()); // add back
-    const added = snapshot_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none).drawnMarks();
-    try std.testing.expectEqual(all_digits, added[0]);
+    const added = snapshot_mod.build(&sudoku.engine, sudoku.cfg, game_engine.Status.none);
+    try std.testing.expectEqual(all_digits, added.marks(0, 0));
     try std.testing.expect(try sudoku.turn());
 }
 

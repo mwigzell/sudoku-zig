@@ -17,8 +17,7 @@ pub const PlainStyler = struct {
     /// One text line of board row `row_idx` in the large board (the marks core draws).
     pub fn formatLargeLine(self: *PlainStyler, row_idx: usize, line: usize, frame: GameSnapshot, buf: []u8) ![]u8 {
         _ = self;
-        const drawn = frame.drawnMarks();
-        return largeLine(row_idx, line, frame, &drawn, false, buf);
+        return largeLine(row_idx, line, frame, false, buf);
     }
 };
 
@@ -104,9 +103,8 @@ const LARGE_CELL_TEXT_MAX = 2 + @as(usize, board.BOX_DIMENSION) * LARGE_SLOT_MAX
 /// Line `line` of the cell at (row, col): the `marks` core draws there, for that line of the 3×3
 /// grid; when `styled` a mark is coloured and an unset one blank, when plain an unset one is `·`.
 /// A filled cell shows only its digit, in the middle of the middle line.
-fn largeCellText(view: board.Board.BoardView, marks: board.MarkSet, row: u4, col: u4, line: usize, styled: bool, out: *[LARGE_CELL_TEXT_MAX]u8) []const u8 {
+fn largeCellText(value: cell.CellValue, marks: board.MarkSet, line: usize, styled: bool, out: *[LARGE_CELL_TEXT_MAX]u8) []const u8 {
     const unset = if (styled) UNSET_MARK_STYLED else UNSET_MARK;
-    const value = view.get(row, col);
     if (value != .zero) {
         const shown: u8 = if (line == LARGE_CELL_LINES / 2) cell.displayChar(value) else ' ';
         return std.fmt.bufPrint(out, "  {c}  ", .{shown}) catch unreachable;
@@ -138,10 +136,9 @@ const STYLE_MAX = SELECT_ON.len + HILIGHT_FG.len + DIM_ON.len;
 /// otherwise the selection, region or hilight shading, a hilighted digit's foreground, and
 /// givens dimmed. The result lives in `out`.
 fn largeCellStyle(frame: GameSnapshot, row: u4, col: u4, out: *[STYLE_MAX]u8) []const u8 {
-    const view = frame.board;
-    const value = view.get(row, col);
-    const given = view.isGiven(row, col) and value != .zero;
-    if (!given and value != .zero and view.isConflictingRowCol(row, col)) return CONFLICT_ON;
+    const value = frame.value(row, col);
+    const given = frame.isGiven(row, col) and value != .zero;
+    if (!given and value != .zero and frame.isConflicting(row, col)) return CONFLICT_ON;
     const shading = Shading.at(frame, row, col);
     var w: std.Io.Writer = .fixed(out);
     // The writer's buffer holds the longest prefix, so these writes cannot run out of room.
@@ -161,8 +158,8 @@ const LINE_PREFIX_MAX = 1 + BORDER.len;
 const BORDER = "│";
 
 /// One text line of board row `row_idx` in the large board; the row number sits on the
-/// middle line. `drawn` is core's `GameSnapshot.drawnMarks`; `styled` adds the ANSI cell styling.
-fn largeLine(row_idx: usize, line: usize, frame: GameSnapshot, drawn: []const board.MarkSet, styled: bool, buf: []u8) ![]u8 {
+/// middle line. `styled` adds the ANSI cell styling; the marks are the ones core draws.
+fn largeLine(row_idx: usize, line: usize, frame: GameSnapshot, styled: bool, buf: []u8) ![]u8 {
     var w: std.Io.Writer = .fixed(buf);
     const row: u4 = @intCast(row_idx);
     if (line == LARGE_CELL_LINES / 2) try w.print("{d}│", .{row_idx + 1}) else try w.writeAll(" │");
@@ -172,7 +169,7 @@ fn largeLine(row_idx: usize, line: usize, frame: GameSnapshot, drawn: []const bo
         var style_buf: [STYLE_MAX]u8 = undefined;
         const style = if (styled) largeCellStyle(frame, row, col, &style_buf) else "";
         try w.writeAll(style);
-        try w.writeAll(largeCellText(frame.board, drawn[@as(usize, @intCast(row)) * board.DIMENSION_SIZE + c], row, col, line, styled, &text_buf));
+        try w.writeAll(largeCellText(frame.value(row, col), frame.marks(row, col), line, styled, &text_buf));
         if (style.len > 0) try w.writeAll(RESET);
         if (c % board.BOX_DIMENSION == board.BOX_DIMENSION - 1) try w.writeAll("│");
     }
@@ -180,23 +177,35 @@ fn largeLine(row_idx: usize, line: usize, frame: GameSnapshot, drawn: []const bo
     return w.buffered();
 }
 
+const fixture_mod = @import("../../test/support/snapshot_fixture.zig");
+const config_mod = @import("../../core/config.zig");
+
+/// A fixture over a blank board; Show Region as given, the player's own marks drawn.
+fn blankFixture(show_region: bool) !fixture_mod.Fixture {
+    var cfg = config_mod.Config.default();
+    cfg.show_region = show_region;
+    cfg.auto_pencil = false;
+    return fixture_mod.Fixture.init(cfg);
+}
+
 test "large board: a marked empty cell shows its marks in place, a filled cell only its digit" {
-    var b = board.Board.init();
-    b.toggleMark(0, 0, .one);
-    b.toggleMark(0, 0, .five);
-    b.toggleMark(0, 0, .nine);
-    try b.setCell(0, 1, .seven);
-    const view = b.asView();
+    var fx = try blankFixture(false);
+    defer fx.deinit();
+    fx.board().toggleMark(0, 0, .one);
+    fx.board().toggleMark(0, 0, .five);
+    fx.board().toggleMark(0, 0, .nine);
+    try fx.board().setCell(0, 1, .seven);
+    const snap = fx.snapshot();
     var buf: [512]u8 = undefined;
     var plain = PlainStyler{};
     const empty_box = " ···  ···  ··· │";
     try std.testing.expectEqualStrings(
         " │ 1··       ··· │" ++ empty_box ++ empty_box ++ "\n",
-        try plain.formatLargeLine(0, 0, .{ .board = view }, &buf),
+        try plain.formatLargeLine(0, 0, snap, &buf),
     );
     try std.testing.expectEqualStrings(
         "1│ ·5·   7   ··· │" ++ empty_box ++ empty_box ++ "\n",
-        try plain.formatLargeLine(0, 1, .{ .board = view }, &buf),
+        try plain.formatLargeLine(0, 1, snap, &buf),
     );
 }
 
@@ -211,8 +220,7 @@ pub const AnsiStyler = struct {
     /// One text line of board row `row_idx` in the large board, styled like formatRow's cells.
     pub fn formatLargeLine(self: *AnsiStyler, row_idx: usize, line: usize, frame: GameSnapshot, buf: []u8) ![]u8 {
         _ = self;
-        const drawn = frame.drawnMarks();
-        return largeLine(row_idx, line, frame, &drawn, true, buf);
+        return largeLine(row_idx, line, frame, true, buf);
     }
 };
 
@@ -221,22 +229,18 @@ pub const AnsiStyler = struct {
 // ---------------------------------------------------------------------------
 
 test "AnsiStyler wraps given digits in dim CSI codes" {
-    var givens_row = [_]u8{
-        5, 3, 0, 0, 7, 0, 0, 0, 0,
-    };
-    var rest: [72]u8 = undefined;
-    @memset(&rest, 0);
-
     var flat: [81]u8 = undefined;
+    @memset(&flat, 0);
+    const givens_row = [_]u8{ 5, 3, 0, 0, 7, 0, 0, 0, 0 };
     @memcpy(flat[0..9], &givens_row);
-    @memcpy(flat[9..], &rest);
 
-    var b = try board.fromFlat(flat, .{});
-    const view = b.asView();
+    var fx = try blankFixture(false);
+    defer fx.deinit();
+    fx.board().* = try board.fromFlat(flat, .{});
 
     var buf: [1024]u8 = undefined;
     var styler = AnsiStyler{};
-    const line = try styler.formatLargeLine(0, 1, .{ .board = view }, &buf);
+    const line = try styler.formatLargeLine(0, 1, fx.snapshot(), &buf);
 
     const dim_count = std.mem.count(u8, line, DIM_ON);
     const reset_count = std.mem.count(u8, line, RESET);
@@ -244,36 +248,31 @@ test "AnsiStyler wraps given digits in dim CSI codes" {
     try std.testing.expectEqual(@as(usize, 3), reset_count);
 }
 
-// Conflicts live in board.conflict_bits which is accessible via Board.isConflicting(idx).
-// BoardView will need isConflictingRowCol(row, col) to expose that through the read-only seam.
-
 test "AnsiStyler: conflicting non-given cell gets distinct ANSI wrapping" {
-    var b = board.Board.init();
+    var fx = try blankFixture(false);
+    defer fx.deinit();
     // Put same digit in two non-given cells on row 0 -> conflict
-    try b.setCell(0, 1, .five); // index 1
-    try b.setCell(0, 5, .five); // index 5 — duplicates with index 1
-    b.validate();
-    const view = b.asView();
+    try fx.board().setCell(0, 1, .five); // index 1
+    try fx.board().setCell(0, 5, .five); // index 5 — duplicates with index 1
+    fx.board().validate();
 
     var buf: [1024]u8 = undefined;
     var styler = AnsiStyler{};
-    const line = try styler.formatLargeLine(0, 1, .{ .board = view }, &buf);
+    const line = try styler.formatLargeLine(0, 1, fx.snapshot(), &buf);
 
     // Row 0 should contain reverse-video (CONFLICT_ON) markers for the conflicting cells.
     const conflict_count = std.mem.count(u8, line, CONFLICT_ON);
     try std.testing.expectEqual(@as(usize, 2), conflict_count);
 }
 
-const conflict = @import("../../core/board/conflict.zig");
-
 test "AnsiStyler: peer region cells get region background when selection set" {
-    var b = board.Board.init();
-    const view = b.asView();
-    const frame = GameSnapshot{ .board = view, .selected = .{ .row = 4, .col = 4 }, .region = conflict.unitsMask(4, 4) };
+    var fx = try blankFixture(true);
+    defer fx.deinit();
+    fx.select(4, 4);
 
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
-    const line = try ansi.formatLargeLine(4, 1, frame, &buf);
+    const line = try ansi.formatLargeLine(4, 1, fx.snapshot(), &buf);
 
     const region_count = std.mem.count(u8, line, REGION_ON);
     try std.testing.expect(region_count >= 5);
@@ -281,53 +280,50 @@ test "AnsiStyler: peer region cells get region background when selection set" {
     try std.testing.expectEqual(@as(usize, 1), select_count);
 }
 
-/// A board with a 7 in A1 and C1 and a conflict-free 3 in B1, hilighting 7.
-fn hilightBoard() !board.Board {
-    var b = board.Board.init();
-    try b.setCell(0, 0, .seven);
-    try b.setCell(0, 2, .seven);
-    try b.setCell(0, 1, .three);
-    return b;
+/// A fixture with a 7 in A1 and C1 and a conflict-free 3 in B1.
+fn hilightFixture(show_region: bool) !fixture_mod.Fixture {
+    var fx = try blankFixture(show_region);
+    try fx.board().setCell(0, 0, .seven);
+    try fx.board().setCell(0, 2, .seven);
+    try fx.board().setCell(0, 1, .three);
+    return fx;
 }
 
 test "AnsiStyler: hilighted digits get the hilight background and foreground, other cells none" {
-    var b = try hilightBoard();
-    _ = b.hilightDigit(.seven);
+    var fx = try hilightFixture(false);
+    defer fx.deinit();
+    _ = fx.board().hilightDigit(.seven);
     // Conflict flags are not refreshed, so the sevens draw as plain player digits.
-    const frame = GameSnapshot{ .board = b.asView() };
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
-    const line = try ansi.formatLargeLine(0, 1, frame, &buf);
+    const line = try ansi.formatLargeLine(0, 1, fx.snapshot(), &buf);
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, line, HILIGHT_ON));
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, line, HILIGHT_FG));
-    b.clearHilight();
-    const none = try ansi.formatLargeLine(0, 1, .{ .board = b.asView() }, &buf);
+    fx.board().clearHilight();
+    const none = try ansi.formatLargeLine(0, 1, fx.snapshot(), &buf);
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, none, HILIGHT_ON));
 }
 
 test "AnsiStyler: the selection shade covers the hilight tint, the digit keeps its hilight foreground" {
-    var b = try hilightBoard();
-    _ = b.hilightDigit(.seven);
-    const frame = GameSnapshot{
-        .board = b.asView(),
-        .selected = .{ .row = 0, .col = 0 },
-        .region = conflict.unitsMask(0, 0),
-    };
+    var fx = try hilightFixture(true);
+    defer fx.deinit();
+    _ = fx.board().hilightDigit(.seven);
+    fx.select(0, 0);
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
-    const line = try ansi.formatLargeLine(0, 1, frame, &buf);
+    const line = try ansi.formatLargeLine(0, 1, fx.snapshot(), &buf);
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, line, SELECT_ON));
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, line, HILIGHT_ON));
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, line, HILIGHT_FG));
 }
 
 test "large board, styled: hilighted cells carry the hilight style" {
-    var b = try hilightBoard();
-    _ = b.hilightDigit(.seven);
-    const frame = GameSnapshot{ .board = b.asView() };
+    var fx = try hilightFixture(false);
+    defer fx.deinit();
+    _ = fx.board().hilightDigit(.seven);
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
-    const top = try ansi.formatLargeLine(0, 0, frame, &buf);
+    const top = try ansi.formatLargeLine(0, 0, fx.snapshot(), &buf);
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, top, HILIGHT_ON));
 }
 
@@ -338,21 +334,24 @@ test "the region and selected-cell greys are clearly apart, the selected cell li
 }
 
 test "large board, styled, Show Region off: only the selected cell is shaded" {
-    var b = board.Board.init();
-    const frame = GameSnapshot{ .board = b.asView(), .selected = .{ .row = 0, .col = 0 } };
+    var fx = try blankFixture(false);
+    defer fx.deinit();
+    fx.select(0, 0);
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
-    const top = try ansi.formatLargeLine(0, 0, frame, &buf);
+    const top = try ansi.formatLargeLine(0, 0, fx.snapshot(), &buf);
     try std.testing.expect(std.mem.count(u8, top, SELECT_ON) > 0);
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, top, REGION_ON));
 }
 
 test "large board, styled: marks in their own colour, no dots, empty and filled cells unshaded outside the region" {
-    var b = board.Board.init();
-    b.toggleMark(0, 0, .one);
-    try b.setCell(0, 1, .seven);
-    // Auto Pencil is off in this frame, so core draws the board's own marks.
-    const frame = GameSnapshot{ .board = b.asView(), .selected = .{ .row = 4, .col = 4 }, .region = conflict.unitsMask(4, 4) };
+    // Auto Pencil is off in this fixture, so core draws the board's own marks.
+    var fx = try blankFixture(true);
+    defer fx.deinit();
+    fx.board().toggleMark(0, 0, .one);
+    try fx.board().setCell(0, 1, .seven);
+    fx.select(4, 4);
+    const frame = fx.snapshot();
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
 
@@ -377,17 +376,19 @@ test "AnsiStyler: given cell takes precedence over conflict styling" {
     flat[0] = 5; // row 0, col 0 — given
     flat[5] = 5; // row 0, col 5 — given (conflicts with col 0)
 
-    var b = try board.fromFlat(flat, .{});
-    b.validate();
+    var fx = try blankFixture(false);
+    defer fx.deinit();
+    fx.board().* = try board.fromFlat(flat, .{});
+    fx.board().validate();
 
     // Both should be flagged as conflicting by Board.
-    try std.testing.expect(b.isConflicting(0));
-    try std.testing.expect(b.isConflicting(5));
+    const snap = fx.snapshot();
+    try std.testing.expect(snap.isConflicting(0, 0));
+    try std.testing.expect(snap.isConflicting(0, 5));
 
-    const view = b.asView();
     var buf: [1024]u8 = undefined;
     var styler = AnsiStyler{};
-    const line = try styler.formatLargeLine(0, 1, .{ .board = view }, &buf);
+    const line = try styler.formatLargeLine(0, 1, snap, &buf);
 
     // Since both cells are givens, they should be styled with DIM_ON (not CONFLICT_ON).
     const dim_count = std.mem.count(u8, line, DIM_ON);

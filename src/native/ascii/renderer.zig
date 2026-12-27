@@ -134,9 +134,9 @@ pub fn AsciiRenderer(StylerType: type) type {
         /// box-drawing borders between 3x3 boxes. A non-null status is drawn as plain lines
         /// below the grid — non-blocking, no input read.
         pub fn render(self: *@This(), frame: facade.GameSnapshot) anyerror!void {
-            self.pencil_on = frame.is_pencil;
+            self.pencil_on = frame.isPencil();
             try self.drawLargeBoard(frame);
-            if (frame.status.text) |msg| try self.drawText(msg);
+            if (frame.status().text) |msg| try self.drawText(msg);
         }
 
         /// The board: each cell a block of lines showing its pencil marks.
@@ -549,14 +549,17 @@ test "showLegend: Pencil is shaded while the last frame had Pencil on, and only 
         .new = false,
         .save_as = false,
     };
-    const b = board.Board.init();
+    var fx = try fixture_mod.Fixture.init(config.Config.default());
+    defer fx.deinit();
+    fx.engine.setPencil(true);
 
-    try renderer.render(.{ .board = b.asView(), .is_pencil = true });
+    try renderer.render(fx.snapshot());
     try renderer.showLegend(cmds);
     try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), lit) != null);
 
     aw.writer.end = 0;
-    try renderer.render(.{ .board = b.asView(), .is_pencil = false });
+    fx.engine.setPencil(false);
+    try renderer.render(fx.snapshot());
     try renderer.showLegend(cmds);
     try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), "(P)encil") != null);
     try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), styler.AnsiStyler.TOGGLE_ON) == null);
@@ -599,8 +602,10 @@ test "render: renders with digits placed" {
     @memcpy(flat[0..27], &givens_row);
     @memcpy(flat[27..], &rest);
 
-    const b = try board.fromFlat(flat, .{});
-    try renderer.render(.{ .board = b.asView() });
+    var fx = try fixture_mod.Fixture.init(config.Config.default());
+    defer fx.deinit();
+    fx.board().* = try board.fromFlat(flat, .{});
+    try renderer.render(fx.snapshot());
 
     const contents = aw.writer.buffered();
     try std.testing.expect(std.mem.indexOf(u8, contents, "3") != null);
@@ -1352,9 +1357,13 @@ test "render: the board is the large one, three lines per row" {
         .{ .stdin = input_source.StdinSource.initStdin(std.testing.allocator, std.testing.io) },
     );
 
-    var b = board.Board.init();
-    b.toggleMark(8, 8, .nine);
-    try renderer.render(.{ .board = b.asView() });
+    // Auto Pencil off, so the board draws the player's own mark.
+    var cfg = config.Config.default();
+    cfg.auto_pencil = false;
+    var fx = try fixture_mod.Fixture.init(cfg);
+    defer fx.deinit();
+    fx.board().toggleMark(8, 8, .nine);
+    try renderer.render(fx.snapshot());
 
     const contents = aw.writer.buffered();
     try std.testing.expect(std.mem.startsWith(u8, contents, LARGE_COLUMN_HEADER ++ LARGE_TOP_BORDER));
@@ -1377,14 +1386,15 @@ test "render: no region shading when selection is null" {
         .{ .stdin = input_source.StdinSource.initStdin(std.testing.allocator, std.testing.io) },
     );
 
-    const b = board.Board.init();
-    try renderer.render(.{ .board = b.asView() });
+    var fx = try fixture_mod.Fixture.init(config.Config.default());
+    defer fx.deinit();
+    try renderer.render(fx.snapshot());
 
     const contents = aw.writer.buffered();
     try std.testing.expect(std.mem.indexOf(u8, contents, region_on) == null);
 }
 
-const conflict = @import("../../core/board/conflict.zig");
+const fixture_mod = @import("../../test/support/snapshot_fixture.zig");
 
 test "render: region shading when selection provided" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
@@ -1398,8 +1408,12 @@ test "render: region shading when selection provided" {
         .{ .stdin = input_source.StdinSource.initStdin(std.testing.allocator, std.testing.io) },
     );
 
-    const b = board.Board.init();
-    try renderer.render(.{ .board = b.asView(), .selected = .{ .row = 4, .col = 4 }, .region = conflict.unitsMask(4, 4) });
+    var cfg = config.Config.default();
+    cfg.show_region = true;
+    var fx = try fixture_mod.Fixture.init(cfg);
+    defer fx.deinit();
+    fx.select(4, 4);
+    try renderer.render(fx.snapshot());
 
     const contents = aw.writer.buffered();
     try std.testing.expect(std.mem.indexOf(u8, contents, region_on) != null);

@@ -442,7 +442,7 @@ const DeterministicFacade = struct {
     /// Records render calls from Sudoku.handleEvent for deterministic branch tests.
     pub fn render(self: *@This(), frame: facade_mod.GameSnapshot) !void {
         self.render_calls += 1;
-        self.last_render_msg = frame.status.text;
+        self.last_render_msg = frame.status().text;
     }
 
     /// Records legend refreshes from successful event handling, keeping the last one shown.
@@ -860,7 +860,7 @@ test "integrated e2e - .ascii renderer kind renders plain unstyled grid" {
     const transport = file_transport.NativeTransport.make(std.testing.io);
     var sudoku = try Sudoku.init(cfg, facade, transport, host.writer(), null);
     defer sudoku.deinit();
-    try sudoku.renderer.render(.{ .board = sudoku.engine.state.board.asView() });
+    try sudoku.renderer.render(snapshot_mod.build(&sudoku.engine, cfg, game_engine.Status.none));
 
     const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
     try std.testing.expect(std.mem.indexOf(u8, contents, "A    B    C  │  D    E    F") != null);

@@ -5,7 +5,7 @@ const ascii_renderer = @import("renderer.zig");
 const styler = @import("styler.zig");
 const input_source = @import("../../native/input_source.zig");
 const facade = @import("../../core/renderer/facade.zig");
-const board = @import("../../core/board/board.zig");
+const fixture_mod = @import("../../test/support/snapshot_fixture.zig");
 const legend = @import("../../core/renderer/legend.zig");
 const command = @import("../../core/command.zig");
 const config = @import("../../core/config.zig");
@@ -215,8 +215,9 @@ test "integrated e2e - prodBranch renders real grid into in-memory writer" {
     var fac = try Alloc.makeFacade(&session, .ansi);
     defer fac.deinit();
 
-    const b = board.Board.init();
-    try fac.render(.{ .board = b.asView() });
+    var fx = try fixture_mod.Fixture.init(config.Config.default());
+    defer fx.deinit();
+    try fac.render(fx.snapshot());
 
     const contents = std.Io.Writer.buffered(&session.writer.mock.writer);
     try std.testing.expect(std.mem.indexOf(u8, contents, "A    B    C  │  D    E    F  │  G    H    I") != null);
