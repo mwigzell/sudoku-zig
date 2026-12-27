@@ -103,6 +103,12 @@ function makePadControls() {
 
   playPad.syncPlayPad(pad, {}, {}, null, true);
   assert.equal(pad.pencil.attrs["aria-pressed"], "true", "Pencil shows core's Pencil");
+
+  playPad.syncPlayPad(pad, {}, { auto_pencil: true }, null);
+  assert.ok(pad.digits.every((key) => key.attrs["data-auto-pencil"] === "true"), "digits carry core's Auto Pencil on");
+  assert.equal(pad.clear.attrs["data-auto-pencil"], undefined, "Clear is not sized by Auto Pencil");
+  playPad.syncPlayPad(pad, {}, { auto_pencil: false }, null);
+  assert.ok(pad.digits.every((key) => key.attrs["data-auto-pencil"] === "false"), "digits carry core's Auto Pencil off");
 }
 
 // ── wired to a real game: pad and menus run the same commands and always show the same state ──

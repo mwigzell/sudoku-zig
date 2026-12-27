@@ -88,6 +88,10 @@
          the board); landscape sets 0.7 of it. 1rem at least. */
       --pad-font-ratio: 0.0464;
       --pad-font: max(1rem, calc(var(--board-size) * var(--pad-font-ratio)));
+      /* Pad digit keys only: a multiple of the pad font in normal mode, a fraction of that while Auto Pencil is on. */
+      --pad-digit-grow: 1.5;
+      --pad-digit-auto-pencil-scale: 0.5;
+      --pad-digit-font: calc(var(--pad-font) * var(--pad-digit-grow));
       /* Menu text follows the pad key size but stops growing at this size: on a big window the board, and with it the
          pad font, grows far past what a menu needs. A phone sits on the pad font's 1rem floor and is unchanged. */
       --menu-font-max: 1.125rem;
@@ -601,6 +605,15 @@
 
     .play-pad-btn:disabled {
       opacity: 0.45;
+    }
+
+    /* Digit keys only (set from core's Auto Pencil by play_pad.js); the command keys and Clear keep --pad-font. */
+    .play-pad-btn[data-auto-pencil="false"] {
+      font-size: var(--pad-digit-font);
+    }
+
+    .play-pad-btn[data-auto-pencil="true"] {
+      font-size: calc(var(--pad-digit-font) * var(--pad-digit-auto-pencil-scale));
     }
 
     /* A pad key's icon: drawn from core's icon id, one text line tall so a key keeps the height its label had. */

@@ -21,6 +21,9 @@ const PAD_COMMAND_TAGS = {
 /** The setting the Auto Pencil key flips: its field in core's config table. */
 const PAD_AUTO_PENCIL_FIELD = "auto_pencil";
 
+/** Attribute on each digit key mirroring core's `config.auto_pencil`; `page.html` sizes the digit from it. */
+const DIGIT_AUTO_PENCIL_ATTR = "data-auto-pencil";
+
 /** `data-play-key` of the Clear button; the other cell keys are digits. */
 const CLEAR_KEY = "0";
 
@@ -86,7 +89,12 @@ export function dressPlayPad(controls, commandTable, configTable) {
  * @param {boolean} pencilMode Core's Pencil.
  */
 export function syncPlayPad(controls, legend, config, selectedCell, pencilMode) {
-  for (const key of controls.digits) key.disabled = selectedCell?.fillable !== true;
+  // The digit keys carry core's Auto Pencil so the page's CSS can set their size; the web holds no state of its own.
+  const autoPencil = config?.auto_pencil === true ? "true" : "false";
+  for (const key of controls.digits) {
+    key.disabled = selectedCell?.fillable !== true;
+    key.setAttribute(DIGIT_AUTO_PENCIL_ATTR, autoPencil);
+  }
   if (controls.clear) controls.clear.disabled = selectedCell?.clearable !== true;
   if (controls.undo) controls.undo.disabled = !legend[PAD_UNDO];
   if (controls.redo) controls.redo.disabled = !legend[PAD_REDO];
