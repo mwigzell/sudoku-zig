@@ -32,10 +32,11 @@ pub fn countSolutions(b: board.Board, limit: usize) SolveError!usize {
 /// watcher hears about it about once a second on a phone.
 pub const WATCH_INTERVAL: u64 = 100_000;
 
-/// A long search's progress hook: `tick` gets the nodes visited so far every `WATCH_INTERVAL`
-/// nodes; returning `error.Stopped` abandons the search.
+/// A long search's progress hook: `tick` gets the nodes visited so far every `interval` nodes
+/// (`WATCH_INTERVAL` unless a test shortens it); returning `error.Stopped` abandons the search.
 pub const Watch = struct {
     ctx: ?*anyopaque,
+    interval: u64 = WATCH_INTERVAL,
     tick: *const fn (ctx: ?*anyopaque, nodes: u64) error{Stopped}!void,
 };
 
@@ -58,11 +59,12 @@ const CountRun = struct {
     nodes: u64 = 0,
     watch: ?Watch,
 
-    /// Count one visited node and call the watcher every `WATCH_INTERVAL` nodes.
+    /// Count one visited node and call the watcher every `Watch.interval` nodes.
     fn visit(self: *CountRun) error{Stopped}!void {
         self.nodes += 1;
-        if (self.nodes % WATCH_INTERVAL != 0) return;
-        if (self.watch) |w| try w.tick(w.ctx, self.nodes);
+        const w = self.watch orelse return;
+        if (self.nodes % w.interval != 0) return;
+        try w.tick(w.ctx, self.nodes);
     }
 };
 
@@ -208,11 +210,14 @@ test "countSolutions stops at limit for ambiguous partials" {
     try std.testing.expect(n >= 2);
 }
 
+/// A short interval keeps the watcher test fast; production uses `WATCH_INTERVAL`.
+const TEST_INTERVAL: u64 = 100;
+
 /// Test watcher: counts its ticks in `ctx` and stops the search at the second.
 fn stopAtSecondTick(ctx: ?*anyopaque, nodes: u64) error{Stopped}!void {
     const ticks: *u64 = @ptrCast(@alignCast(ctx.?));
     ticks.* += 1;
-    std.debug.assert(nodes == ticks.* * WATCH_INTERVAL); // ticks arrive exactly one interval apart
+    std.debug.assert(nodes == ticks.* * TEST_INTERVAL); // ticks arrive exactly one interval apart
     if (ticks.* == 2) return error.Stopped;
 }
 
@@ -221,7 +226,7 @@ test "a watched count ticks every WATCH_INTERVAL nodes and a Stopped tick abando
     line[0] = '1';
     const b = try board.fromPuzzle(&line);
     var ticks: u64 = 0;
-    const watch = Watch{ .ctx = &ticks, .tick = stopAtSecondTick };
+    const watch = Watch{ .ctx = &ticks, .interval = TEST_INTERVAL, .tick = stopAtSecondTick };
     try std.testing.expectError(error.Stopped, countSolutionsWatched(b, 1_000_000, watch));
     try std.testing.expectEqual(@as(u64, 2), ticks);
 }
