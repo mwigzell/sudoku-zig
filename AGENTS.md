@@ -47,6 +47,8 @@ For this repo's shared-core architecture, **policy centralization is mandatory**
 - **One log line per event.** Do not log the same event twice (e.g. an adapter logging a failure reason core already logs, or two sinks writing one line to the same host log).
 - Do **not** duplicate or fork policy in a front end "for convenience". If a front end appears to need custom behavior, extract or extend a shared seam instead.
 - **Text ownership follows the behaviour.** Whoever implements a behaviour writes the words the user sees for it. For engine, flow and generation behaviour that is core: adapters show core's text and pass their technical reason (`err.message`, Zig error names) to core for the log, never into a dialog. A platform writes text only for what it alone implements (e.g. web boot failure before wasm loads). Dialog and status text is always full sentences.
+- **One vehicle from core to every front end.** Anything core tells a front end to draw with (state, settings such as `color_blind` and `theme`, flags) travels in one type to terminal, web and Android: `GameSnapshot` (#234). Never add a native-only or wasm-only supply path, and never have a front end read Config to draw (Config is for Settings menus). Before writing code that hands core data to front ends, name the one shared route in the plan; if none exists, stop and tell the owner first. Do not call a second path "precedent".
+- **Native is never out of scope for core -> front end communication.** The issue "Front ends" section may mark native out of scope for a front end's *own* code (e.g. the terminal has no pad buttons), with a reason. That never limits what core sends: core's values always reach native through the same vehicle as web and Android.
 
 ## Zig version & stdlib notes
 
