@@ -220,7 +220,7 @@ pub const PuzzleGen = struct {
                 const col: u4 = @intCast(@mod(idx_usize, 9));
                 puzzle.given_bits &= ~board.indexBit(idx_usize);
                 puzzle.setCell(row, col, cell.CellValue.zero) catch unreachable;
-                puzzle.refreshConflictsForCell(row, col);
+                puzzle.refreshPlacedCell(row, col);
                 step +%= 1;
                 const g_now = countGivensBoard(&puzzle);
                 if (step == 1 or step % 8 == 0 or step == to_clear.len) {
@@ -274,7 +274,7 @@ pub const PuzzleGen = struct {
                 const saved_val = puzzle.getCellValue(row, col);
                 puzzle.given_bits &= ~board.indexBit(idx_usize);
                 puzzle.setCell(row, col, cell.CellValue.zero) catch unreachable;
-                puzzle.refreshConflictsForCell(row, col);
+                puzzle.refreshPlacedCell(row, col);
                 step +%= 1;
                 const givens_now = countGivensBoard(&puzzle);
                 try reportProgress(progress, progress_ctx, .{ .carve = .{
@@ -287,7 +287,7 @@ pub const PuzzleGen = struct {
                 if (solutions != 1) {
                     puzzle.setCell(row, col, saved_val) catch unreachable;
                     puzzle.given_bits |= board.indexBit(idx_usize);
-                    puzzle.refreshConflictsForCell(row, col);
+                    puzzle.refreshPlacedCell(row, col);
                 }
             }
             const givens = countGivensBoard(&puzzle);

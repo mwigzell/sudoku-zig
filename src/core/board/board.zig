@@ -480,9 +480,10 @@ pub const Board = struct {
         conflict.validate(self);
     }
 
-    /// Incremental conflict refresh after mutating cell at (row, col).
-    pub fn refreshConflictsForCell(self: *Board, row: u4, col: u4) void {
-        conflict.refreshConflictsForCell(self, row, col);
+    /// Search-speed conflict refresh: only the flag of the cell at (row, col) is right afterwards;
+    /// see `conflict.refreshPlacedCell`. Anything that draws or reports conflicts calls `validate`.
+    pub fn refreshPlacedCell(self: *Board, row: u4, col: u4) void {
+        conflict.refreshPlacedCell(self, row, col);
     }
 
     /// True when every cell is filled and no conflict bits are set.

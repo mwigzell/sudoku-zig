@@ -34,6 +34,8 @@ explanation below says why each command is in the case.
 | [`given_settings_when_warning_changed_then_config_persists`](#given_settings_when_warning_changed_then_config_persists) | Settings solvability-warning change persists. |
 | [`given_settings_when_auto_flags_changed_then_config_persists`](#given_settings_when_auto_flags_changed_then_config_persists) | Settings auto startup/save flags persist. |
 | [`given_import_when_exported_then_round_trip_matches`](#given_import_when_exported_then_round_trip_matches) | Import then Export writes back the same one-line puzzle. |
+| [`given_long_history_when_a_fill_kills_the_board_then_it_is_marked_within_the_time_budget`](#given_long_history_when_a_fill_kills_the_board_then_it_is_marked_within_the_time_budget) | A killing fill is named and drawn with a red `!`, quickly, after a long history. |
+| [`given_two_clashing_digits_when_another_cell_is_filled_then_both_conflict_markers_stay`](#given_two_clashing_digits_when_another_cell_is_filled_then_both_conflict_markers_stay) | A conflict marker survives a fill elsewhere. |
 | [`given_a_game_when_new_with_puzzle_then_board_replaced_history_cleared`](#given_a_game_when_new_with_puzzle_then_board_replaced_history_cleared) | New with an explicit puzzle replaces the board and clears history. |
 | [`given_a_game_when_new_without_puzzle_then_generates_at_difficulty`](#given_a_game_when_new_without_puzzle_then_generates_at_difficulty) | New without a puzzle generates one at the chosen difficulty. |
 | [`given_open_when_ok_status_then_non_blocking_next_line_is_command`](#given_open_when_ok_status_then_non_blocking_next_line_is_command) | An ok status is non-blocking; the next line is read as a command. |
@@ -301,6 +303,34 @@ quit
 A bare `fill` speaks an error status; the empty line is the user's ack Enter; `quit` ends the loop.
 The story is the error status acks — Enter is consumed by the ack and does not leak back to the
 parser as a command. The assertion is the ack is consumed and the loop ends cleanly.
+
+### `given_long_history_when_a_fill_kills_the_board_then_it_is_marked_within_the_time_budget`
+
+```
+m → Import → <known board>
+fill <30 correct digits>
+fill <a digit that fits but leaves no solution>
+```
+
+Solvability Warning on. The known board is the hard fixture; the 30 fills are its own solution, so
+the history is long, and the last fill is one the test proved has no completion. The story is the
+terminal names the fill that killed the board and answers quickly. The assertion is core names that
+cell, the frame draws the red `!` once, and the killing turn stays under the time budget — a search
+that re-solves the whole history on every fill takes several times as long and fails it.
+
+### `given_two_clashing_digits_when_another_cell_is_filled_then_both_conflict_markers_stay`
+
+```
+m → Import → <known board>
+fill <cell> d
+fill <cell in another box of the same row> d
+fill <cell in the first one's column> e
+```
+
+The two digits clash through their row alone, so the fill in the column of the first is the one an
+incremental refresh would wipe. The story is a conflict marker stays while the player plays
+elsewhere. The assertion is two flags after the clash and after the next fill, and the frame draws
+as many conflict styles both times.
 
 ## Not use cases
 

@@ -162,12 +162,14 @@ export function cellClasses(row, col, cell) {
 export function boardCellDescriptors(snapshot) {
   const region = new Set(snapshot.region ?? []);
   const selected = snapshot.selected ?? null;
+  const dead = snapshot.dead_cell ?? null;
   return snapshot.cells.map((cell, index) => {
     const row = Math.floor(index / GRID_SIZE);
     const col = index % GRID_SIZE;
     const classes = cellClasses(row, col, cell);
     if (selected?.row === row && selected?.col === col) classes.push("selected");
     if (region.has(index)) classes.push("region");
+    if (dead?.row === row && dead?.col === col) classes.push("dead");
     return {
       row,
       col,

@@ -1,5 +1,5 @@
 // Backtracking solver over empty cells on a Board copy. Placed digits stay.
-// Candidate pruning uses setCell + refreshConflictsForCell — same path as play.
+// Candidate pruning uses setCell + refreshPlacedCell: the placed cell's own conflict flag is all it reads.
 const std = @import("std");
 const board = @import("board/board.zig");
 const cell = @import("board/cell.zig");
@@ -68,6 +68,22 @@ const CountRun = struct {
     }
 };
 
+/// Put `val` (or `.zero` to lift it) in (row, col) and refresh the cell's conflict flag.
+fn putDigit(work: *board.Board, row: u4, col: u4, val: cell.CellValue) void {
+    work.setCell(row, col, val) catch unreachable;
+    work.refreshPlacedCell(row, col);
+}
+
+/// Try `val` in the empty cell (row, col): true and left in place when it clashes with no peer,
+/// false and lifted again when it does.
+fn tryPlace(work: *board.Board, row: u4, col: u4, val: cell.CellValue) bool {
+    putDigit(work, row, col, val);
+    const idx: usize = @as(usize, @intCast(row)) * board.DIMENSION_SIZE + @as(usize, @intCast(col));
+    if (!work.isConflicting(idx)) return true;
+    putDigit(work, row, col, .zero);
+    return false;
+}
+
 fn countSearch(work: *board.Board, run: *CountRun) error{Stopped}!void {
     if (run.count >= run.limit) return;
     try run.visit();
@@ -77,17 +93,9 @@ fn countSearch(work: *board.Board, run: *CountRun) error{Stopped}!void {
     };
     var digit: u8 = 1;
     while (digit <= 9) : (digit += 1) {
-        const val = cell.rawToCellValue(digit);
-        work.setCell(slot.row, slot.col, val) catch unreachable;
-        work.refreshConflictsForCell(slot.row, slot.col);
-        if (work.isConflicting(slot.idx)) {
-            work.setCell(slot.row, slot.col, .zero) catch unreachable;
-            work.refreshConflictsForCell(slot.row, slot.col);
-            continue;
-        }
+        if (!tryPlace(work, slot.row, slot.col, cell.rawToCellValue(digit))) continue;
         try countSearch(work, run);
-        work.setCell(slot.row, slot.col, .zero) catch unreachable;
-        work.refreshConflictsForCell(slot.row, slot.col);
+        putDigit(work, slot.row, slot.col, .zero);
         if (run.count >= run.limit) return;
     }
 }
@@ -96,17 +104,9 @@ fn search(work: *board.Board) bool {
     const slot = nextEmptyMRV(work) orelse return true;
     var digit: u8 = 1;
     while (digit <= 9) : (digit += 1) {
-        const val = cell.rawToCellValue(digit);
-        work.setCell(slot.row, slot.col, val) catch unreachable;
-        work.refreshConflictsForCell(slot.row, slot.col);
-        if (work.isConflicting(slot.idx)) {
-            work.setCell(slot.row, slot.col, .zero) catch unreachable;
-            work.refreshConflictsForCell(slot.row, slot.col);
-            continue;
-        }
+        if (!tryPlace(work, slot.row, slot.col, cell.rawToCellValue(digit))) continue;
         if (search(work)) return true;
-        work.setCell(slot.row, slot.col, .zero) catch unreachable;
-        work.refreshConflictsForCell(slot.row, slot.col);
+        putDigit(work, slot.row, slot.col, .zero);
     }
     return false;
 }
@@ -121,15 +121,9 @@ fn candidateCount(work: *board.Board, row: u4, col: u4) u8 {
     var n: u8 = 0;
     var digit: u8 = 1;
     while (digit <= 9) : (digit += 1) {
-        const val = cell.rawToCellValue(digit);
-        work.setCell(row, col, val) catch unreachable;
-        work.refreshConflictsForCell(row, col);
-        const idx: usize = @as(usize, @intCast(row)) * board.DIMENSION_SIZE + @as(usize, @intCast(col));
-        if (!work.isConflicting(idx)) {
-            n += 1;
-        }
-        work.setCell(row, col, .zero) catch unreachable;
-        work.refreshConflictsForCell(row, col);
+        if (!tryPlace(work, row, col, cell.rawToCellValue(digit))) continue;
+        n += 1;
+        putDigit(work, row, col, .zero);
     }
     return n;
 }

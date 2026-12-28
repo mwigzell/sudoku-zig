@@ -26,7 +26,7 @@ fn writeCellJson(w: *std.Io.Writer, snap: snapshot_mod.GameSnapshot, row: u4, co
 }
 
 /// Write `snap` as the JSON every web reader draws from: the cells, the Pencil switch, the
-/// selection, the region as cell indices (JS numbers cannot hold 81 bits), and the player's Config.
+/// selection, the fill that killed the board, the region as cell indices (JS numbers cannot hold 81 bits), and the player's Config.
 pub fn writeSnapshotJson(w: *std.Io.Writer, snap: snapshot_mod.GameSnapshot) !void {
     try std.Io.Writer.writeAll(w, "{\"cells\":[");
     for (0..board.CELL_COUNT) |i| {
@@ -38,6 +38,10 @@ pub fn writeSnapshotJson(w: *std.Io.Writer, snap: snapshot_mod.GameSnapshot) !vo
     try std.Io.Writer.print(w, "],\"is_pencil\":{any},\"selected\":", .{snap.isPencil()});
     if (snap.selected()) |sel| {
         try std.Io.Writer.print(w, "{{\"row\":{d},\"col\":{d}}}", .{ sel.row, sel.col });
+    } else try std.Io.Writer.writeAll(w, "null");
+    try std.Io.Writer.writeAll(w, ",\"dead_cell\":");
+    if (snap.deadCell()) |dead| {
+        try std.Io.Writer.print(w, "{{\"row\":{d},\"col\":{d}}}", .{ dead.row, dead.col });
     } else try std.Io.Writer.writeAll(w, "null");
     try std.Io.Writer.writeAll(w, ",\"region\":");
     try writeRegionJson(w, snap);
@@ -126,7 +130,7 @@ test "snapshot JSON carries the selection, the region and the Config" {
     const json = try jsonOf(&engine, cfg);
     defer std.testing.allocator.free(json);
 
-    try std.testing.expect(std.mem.indexOf(u8, json, "\"selected\":{\"row\":1,\"col\":2},\"region\":[0,1,2,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, json, "\"selected\":{\"row\":1,\"col\":2},\"dead_cell\":null,\"region\":[0,1,2,") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, ",\"config\":{\"difficulty\":") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "},\"complete_digits\":") != null);
     try std.testing.expect(std.mem.endsWith(u8, json, "}"));
@@ -153,6 +157,22 @@ test "snapshot JSON gives each cell core's label, with the selection and region 
     try std.testing.expect(std.mem.indexOf(u8, w.buffered(), cell_label.IN_REGION_TEXT) != null);
 }
 
+test "snapshot JSON names the dead fill only while Solvability Warnings are on" {
+    var cfg = config.Config.default();
+    cfg.warn_solvability = true;
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.medium(), cfg);
+    defer engine.deinit();
+    engine.state.dead_cell = .{ .row = 3, .col = 4 };
+    const on = try jsonOf(&engine, cfg);
+    defer std.testing.allocator.free(on);
+    try std.testing.expect(std.mem.indexOf(u8, on, "\"dead_cell\":{\"row\":3,\"col\":4}") != null);
+
+    cfg.warn_solvability = false;
+    const off = try jsonOf(&engine, cfg);
+    defer std.testing.allocator.free(off);
+    try std.testing.expect(std.mem.indexOf(u8, off, "\"dead_cell\":null") != null);
+}
+
 test "snapshot JSON ends with the mask of digits with nothing left to place" {
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.medium(), config.Config.default());
     defer engine.deinit();
@@ -168,5 +188,5 @@ test "snapshot JSON writes null selection and region when nothing is selected" {
     defer engine.deinit();
     const json = try jsonOf(&engine, config.Config.default());
     defer std.testing.allocator.free(json);
-    try std.testing.expect(std.mem.indexOf(u8, json, "],\"is_pencil\":false,\"selected\":null,\"region\":null,\"config\":{") != null);
+    try std.testing.expect(std.mem.indexOf(u8, json, "],\"is_pencil\":false,\"selected\":null,\"dead_cell\":null,\"region\":null,\"config\":{") != null);
 }

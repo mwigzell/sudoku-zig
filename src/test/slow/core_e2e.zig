@@ -14,6 +14,7 @@ const hint_command = @import("../../core/engine/hint.zig");
 const game_info = @import("../../core/game_info.zig");
 const help_catalog = @import("../../core/help/catalog.zig");
 const logic = @import("../../core/logic.zig");
+const solver = @import("../../core/solver.zig");
 const event = @import("../../core/event.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const snapshot_mod = @import("../../core/snapshot.zig");
@@ -1468,4 +1469,260 @@ test "core_e2e: given_pencil_used_when_help_opened_then_the_contents_list_pencil
     var want_buf: [64]u8 = undefined;
     const want = try std.fmt.bufPrint(&want_buf, "Help:\n  1) {s}\n", .{entry.title});
     try std.testing.expect(std.mem.indexOf(u8, contents, want) != null);
+}
+
+/// Where the known board is staged for import. The absolute path drifts the transport's data dir
+/// to /tmp, so the import's autosave lands in `KNOWN_BOARD_AUTOSAVE`.
+const KNOWN_BOARD_PATH = "/tmp/sudoku_e2e_known_board.txt";
+const KNOWN_BOARD_AUTOSAVE = "/tmp/sudoku.sud";
+
+/// The terminal answers that import the staged board: Menu, Import, the file path.
+const IMPORT_KNOWN_BOARD = [_][]const u8{ "m", "3", KNOWN_BOARD_PATH };
+
+/// Writes the hard fixture where `IMPORT_KNOWN_BOARD` reads it, so the scenario's board is known.
+fn stageKnownBoard() !void {
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    try transport.write(transport.context, KNOWN_BOARD_PATH, puzzle_gen.PuzzleGen.hard());
+}
+
+/// Removes the staged board and the autosave its import wrote.
+fn unstageKnownBoard() void {
+    const io = std.testing.io;
+    std.Io.Dir.deleteFileAbsolute(io, KNOWN_BOARD_PATH) catch |err| std.log.info("expected: no staged board to remove ({s})", .{@errorName(err)});
+    std.Io.Dir.deleteFileAbsolute(io, KNOWN_BOARD_AUTOSAVE) catch |err| std.log.info("expected: no autosave to remove ({s})", .{@errorName(err)});
+}
+
+/// A fill the e2e scenarios type: the cell and the digit.
+const Move = struct {
+    row: u4,
+    col: u4,
+    digit: u8,
+
+    /// The terminal command that plays this move, e.g. `fill C4 7`, written into `buf`.
+    fn command(self: Move, buf: *[16]u8) ![]const u8 {
+        const col_letter: u8 = 'A' + @as(u8, self.col);
+        return std.fmt.bufPrint(buf, "fill {c}{d} {d}", .{ col_letter, @as(u8, self.row) + 1, self.digit });
+    }
+};
+
+/// Does `move` fit its empty cell on `b` with no conflict anywhere on the board?
+fn fitsCleanly(b: board.Board, move: Move) !bool {
+    var trial = b;
+    try trial.setCell(move.row, move.col, cell.rawToCellValue(move.digit));
+    trial.validate();
+    return trial.conflict_bits == 0;
+}
+
+/// How many times `needle` appears in `haystack`.
+fn countOf(haystack: []const u8, needle: []const u8) usize {
+    return std.mem.count(u8, haystack, needle);
+}
+
+/// Plays `moves` on `engine`, as the player would before the move under test.
+fn playMoves(engine: *game_engine.GameEngine, moves: []const Move) void {
+    for (moves) |m| {
+        const digit = cell.rawToCellValue(m.digit);
+        _ = engine.exec(.{ .fill = .{ .row = m.row, .col = m.col, .digit = digit } });
+    }
+}
+
+/// Upper bound for the turn that plays a board-killing fill after a long history. The warning's
+/// search of a dead board costs a few tens of milliseconds in a debug build; replaying the whole
+/// history once cost several hundred, so a slip back to that fails here.
+const SOLVABILITY_TURN_BUDGET_MS: i64 = 200;
+
+/// Fills in the history before the killing fill: the cost that once grew with it.
+const LONG_HISTORY_FILLS: usize = 30;
+
+/// The first empty cells of `b`, each with its solution digit: a long run of correct play.
+fn correctFills(b: board.Board, solution: [board.CELL_COUNT]u8, out: []Move) usize {
+    var n: usize = 0;
+    for (0..board.CELL_COUNT) |idx| {
+        if (n == out.len) break;
+        const row: u4 = @intCast(idx / board.DIMENSION_SIZE);
+        const col: u4 = @intCast(idx % board.DIMENSION_SIZE);
+        if (b.getCellValue(row, col) != .zero) continue;
+        out[n] = .{ .row = row, .col = col, .digit = solution[idx] };
+        n += 1;
+    }
+    return n;
+}
+
+/// The first fill on `b` that clashes with nothing yet leaves the board with no solution.
+fn findKillingMove(b: board.Board, solution: [board.CELL_COUNT]u8) !?Move {
+    for (0..board.CELL_COUNT) |idx| {
+        const row: u4 = @intCast(idx / board.DIMENSION_SIZE);
+        const col: u4 = @intCast(idx % board.DIMENSION_SIZE);
+        if (b.getCellValue(row, col) != .zero) continue;
+        for (1..board.DIMENSION_SIZE + 1) |d| {
+            const move = Move{ .row = row, .col = col, .digit = @intCast(d) };
+            if (move.digit == solution[idx] or !try fitsCleanly(b, move)) continue;
+            var trial = b;
+            try trial.setCell(row, col, cell.rawToCellValue(move.digit));
+            if ((try solver.solve(trial)) == .none) return move;
+        }
+    }
+    return null;
+}
+
+test "core_e2e: given_long_history_when_a_fill_kills_the_board_then_it_is_marked_within_the_time_budget" {
+    const cfg: config.Config = .{
+        .difficulty = .hard,
+        .renderers = .{ .preferred = .ansi, .fallback = .ansi },
+        .log_level = .info,
+        .auto_save = false,
+        .warn_solvability = true,
+    };
+    // Arrange: a known board, a long run of correct fills, then a fill known to kill it.
+    var probe = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.hard(), cfg);
+    defer probe.deinit();
+    const solution = (try solver.solve(probe.state.board)).solution;
+    var prefix: [LONG_HISTORY_FILLS]Move = undefined;
+    const prefix_len = correctFills(probe.state.board, solution, &prefix);
+    try std.testing.expectEqual(LONG_HISTORY_FILLS, prefix_len);
+    playMoves(&probe, prefix[0..prefix_len]);
+    const killer = (try findKillingMove(probe.state.board, solution)) orelse return error.TestFailed;
+
+    try stageKnownBoard();
+    defer unstageKnownBoard();
+    var command_bufs: [LONG_HISTORY_FILLS + 1][16]u8 = undefined;
+    var responses: [IMPORT_KNOWN_BOARD.len + LONG_HISTORY_FILLS + 1][]const u8 = undefined;
+    @memcpy(responses[0..IMPORT_KNOWN_BOARD.len], &IMPORT_KNOWN_BOARD);
+    const fills = responses[IMPORT_KNOWN_BOARD.len..];
+    for (prefix[0..prefix_len], 0..) |m, i| fills[i] = try m.command(&command_bufs[i]);
+    fills[prefix_len] = try killer.command(&command_bufs[prefix_len]);
+
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku.deinit();
+    try sudoku.showGame();
+    _ = try sudoku.turn(); // import the known board
+    for (0..prefix_len) |_| _ = try sudoku.turn();
+    const before = std.Io.Writer.buffered(&host.session.writer.mock.writer).len;
+
+    // Act: the killing fill, timed.
+    const started = std.Io.Timestamp.now(std.testing.io, .awake);
+    _ = try sudoku.turn();
+    const elapsed_ms = started.durationTo(std.Io.Timestamp.now(std.testing.io, .awake)).toMilliseconds();
+    const frame = std.Io.Writer.buffered(&host.session.writer.mock.writer)[before..];
+
+    // Assert: core names the killing cell, the terminal draws its red `!`, and the turn was quick.
+    const named = sudoku.engine.state.dead_cell orelse return error.TestFailed;
+    try std.testing.expectEqual(killer.row, named.row);
+    try std.testing.expectEqual(killer.col, named.col);
+    try std.testing.expectEqual(@as(usize, 1), countOf(frame, styler_t.deadMarkColor(false)));
+    try std.testing.expect(elapsed_ms < SOLVABILITY_TURN_BUDGET_MS);
+}
+
+/// Two clashing digits in one row, and a clean fill that shares a column with one of them.
+const ConflictPlan = struct {
+    first: Move,
+    second: Move,
+    elsewhere: Move,
+};
+
+/// A `ConflictPlan` on `b`: `second` clashes with `first` through the row alone, and `elsewhere`
+/// (another row, the column of `first`) fits cleanly once both are down. That fill is the one that
+/// once wiped the flags of the clashing pair.
+fn findConflictPlan(b: board.Board) !?ConflictPlan {
+    for (0..board.DIMENSION_SIZE) |r| {
+        const row: u4 = @intCast(r);
+        for (0..board.DIMENSION_SIZE) |c1| {
+            for (c1 + 1..board.DIMENSION_SIZE) |c2| {
+                const col1: u4 = @intCast(c1);
+                const col2: u4 = @intCast(c2);
+                // Different boxes: the clash is then seen through the row alone.
+                if (c1 / board.BOX_DIMENSION == c2 / board.BOX_DIMENSION) continue;
+                if (b.getCellValue(row, col1) != .zero or b.getCellValue(row, col2) != .zero) continue;
+                for (1..board.DIMENSION_SIZE + 1) |d| {
+                    const first = Move{ .row = row, .col = col1, .digit = @intCast(d) };
+                    const second = Move{ .row = row, .col = col2, .digit = @intCast(d) };
+                    if (!try fitsCleanly(b, first)) continue;
+                    if (try clashingPair(b, first, second) == null) continue;
+                    if (try cleanFillInColumn(b, first, second)) |elsewhere| {
+                        return .{ .first = first, .second = second, .elsewhere = elsewhere };
+                    }
+                }
+            }
+        }
+    }
+    return null;
+}
+
+/// `b` with `first` and `second` down, when exactly those two cells then carry a conflict flag.
+fn clashingPair(b: board.Board, first: Move, second: Move) !?board.Board {
+    var trial = b;
+    try trial.setCell(first.row, first.col, cell.rawToCellValue(first.digit));
+    try trial.setCell(second.row, second.col, cell.rawToCellValue(second.digit));
+    trial.validate();
+    if (@popCount(trial.conflict_bits) != 2) return null;
+    return trial;
+}
+
+/// An empty cell in another row of `first`'s column, and a digit for it that adds no conflict.
+fn cleanFillInColumn(b: board.Board, first: Move, second: Move) !?Move {
+    const pair = (try clashingPair(b, first, second)) orelse return null;
+    for (0..board.DIMENSION_SIZE) |r| {
+        const row: u4 = @intCast(r);
+        if (row == first.row or pair.getCellValue(row, first.col) != .zero) continue;
+        for (1..board.DIMENSION_SIZE + 1) |e| {
+            const move = Move{ .row = row, .col = first.col, .digit = @intCast(e) };
+            var trial = pair;
+            try trial.setCell(move.row, move.col, cell.rawToCellValue(move.digit));
+            trial.validate();
+            if (@popCount(trial.conflict_bits) == 2) return move;
+        }
+    }
+    return null;
+}
+
+test "core_e2e: given_two_clashing_digits_when_another_cell_is_filled_then_both_conflict_markers_stay" {
+    const cfg: config.Config = .{
+        .difficulty = .hard,
+        .renderers = .{ .preferred = .ansi, .fallback = .ansi },
+        .log_level = .info,
+        .auto_save = false,
+    };
+    // Arrange: a known board, a clashing pair in one row, and a clean fill in the column of one.
+    var probe = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.hard(), cfg);
+    defer probe.deinit();
+    const plan = (try findConflictPlan(probe.state.board)) orelse return error.TestFailed;
+    try stageKnownBoard();
+    defer unstageKnownBoard();
+    var bufs: [3][16]u8 = undefined;
+    const responses = IMPORT_KNOWN_BOARD ++ [_][]const u8{
+        try plan.first.command(&bufs[0]),
+        try plan.second.command(&bufs[1]),
+        try plan.elsewhere.command(&bufs[2]),
+    };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku.deinit();
+    try sudoku.showGame();
+    const out = &host.session.writer.mock.writer;
+
+    // Act and assert: the first digit clashes with nothing; the second marks both cells.
+    _ = try sudoku.turn(); // import the known board
+    _ = try sudoku.turn();
+    try std.testing.expectEqual(@as(usize, 0), sudoku.engine.state.board.conflict_bits);
+    var seen = std.Io.Writer.buffered(out).len;
+    _ = try sudoku.turn();
+    try std.testing.expectEqual(@as(usize, 2), @popCount(sudoku.engine.state.board.conflict_bits));
+    const clash_marks = countOf(std.Io.Writer.buffered(out)[seen..], styler_t.CONFLICT_ON);
+    try std.testing.expect(clash_marks > 0);
+
+    // A fill elsewhere keeps both markers, in the flags and on the screen: the frame draws as many.
+    seen = std.Io.Writer.buffered(out).len;
+    _ = try sudoku.turn();
+    try std.testing.expectEqual(@as(usize, 2), @popCount(sudoku.engine.state.board.conflict_bits));
+    const kept_marks = countOf(std.Io.Writer.buffered(out)[seen..], styler_t.CONFLICT_ON);
+    try std.testing.expectEqual(clash_marks, kept_marks);
 }

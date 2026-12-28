@@ -42,23 +42,20 @@ pub fn validate(b: *board.Board) void {
     b.conflict_bits = mask;
 }
 
-/// Incremental conflict refresh after mutating cell at (row, col).
-/// Clears only the affected row+col+box bits and re-detects those 3 scopes.
-pub fn refreshConflictsForCell(b: *board.Board, row: u4, col: u4) void {
+/// Search-speed conflict refresh after placing or removing the digit at (row, col): the flag of that
+/// cell is right, nothing else is promised. It clears the flags of the cell's row, column and box
+/// and re-detects only those three scopes, so a cell there that clashes through another scope loses
+/// its flag. Only a caller that reads just the placed cell's flag (the solver) may use it; anything
+/// that draws or reports conflicts calls `validate`.
+pub fn refreshPlacedCell(b: *board.Board, row: u4, col: u4) void {
     const umask = unitsMask(row, col);
     b.conflict_bits &= ~umask;
 
     var new_mask: board.CellMask = 0;
-
-    // Row
     const rv = board.Board.asRow(row);
     new_mask |= validator.Validator.flagScopeConflicts(&b.cells, &rv.indices);
-
-    // Column
     const cv = board.Board.asCol(col);
     new_mask |= validator.Validator.flagScopeConflicts(&b.cells, &cv.indices);
-
-    // Box
     const xv = board.Board.asBoxOf(row, col);
     new_mask |= validator.Validator.flagScopeConflicts(&b.cells, &xv.indices);
 
@@ -103,7 +100,7 @@ test "Board: conflict bits start clear and can be set/cleared individually" {
 }
 
 // ---------------------------------------------------------------------------
-// Integration tests — validate() and refreshConflictsForCell()
+// Integration tests — validate() and refreshPlacedCell()
 // ---------------------------------------------------------------------------
 
 test "Board: validate flags row duplicates" {
@@ -167,7 +164,7 @@ test "Board: validate flags cell when conflicting in multiple scopes" {
     try std.testing.expect(b.isConflicting(27));
 }
 
-test "Board: refreshConflictsForCell updates only affected scopes" {
+test "Board: refreshPlacedCell updates only affected scopes" {
     var b = board.Board.init();
     // Set up conflicts in row 0: five at (0,0) and (0,5)
     try b.setCell(0, 0, .five);
@@ -186,7 +183,7 @@ test "Board: refreshConflictsForCell updates only affected scopes" {
 
     // Now change cell (0,0) from five to one — removes its row conflict with (0,5)
     b.cells[0].value = .one;
-    refreshConflictsForCell(&b, 0, 0);
+    refreshPlacedCell(&b, 0, 0);
 
     // Row-0 conflicts resolved: cells 0 and 5 should no longer be conflicting
     try std.testing.expect(!b.isConflicting(0));
@@ -197,7 +194,7 @@ test "Board: refreshConflictsForCell updates only affected scopes" {
     try std.testing.expect(b.isConflicting(43));
 }
 
-test "Board: refreshConflictsForCell creates new conflict" {
+test "Board: refreshPlacedCell creates new conflict" {
     var b = board.Board.init();
     // Set up: row 0 has five at (0,3); row 4 has three at (4,1) and (4,7)
     try b.setCell(0, 3, .five);
@@ -213,7 +210,7 @@ test "Board: refreshConflictsForCell creates new conflict" {
 
     // Now make (0,5) also five → creates row-0 conflict for both (0,3) and (0,5)
     b.cells[5].value = .five;
-    refreshConflictsForCell(&b, 0, 5);
+    refreshPlacedCell(&b, 0, 5);
 
     // New conflict pair flagged in row 0
     try std.testing.expect(b.isConflicting(3)); // (0,3) now conflicts with (0,5)
@@ -224,7 +221,7 @@ test "Board: refreshConflictsForCell creates new conflict" {
     try std.testing.expect(b.isConflicting(43));
 }
 
-test "Board: refreshConflictsForCell does not touch unrelated cells" {
+test "Board: refreshPlacedCell does not touch unrelated cells" {
     var b = board.Board.init();
     // Conflicts in row 2: eight at (2,0) and (2,5)
     try b.setCell(2, 0, .eight);
@@ -241,7 +238,7 @@ test "Board: refreshConflictsForCell does not touch unrelated cells" {
 
     // Change an unrelated cell in col 7: set (1,7) to nine
     b.cells[16].value = .nine; // flat index 1*9+7 = 16
-    refreshConflictsForCell(&b, 1, 7);
+    refreshPlacedCell(&b, 1, 7);
 
     // Row-2 conflicts untouched
     try std.testing.expect(b.isConflicting(18));

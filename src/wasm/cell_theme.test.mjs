@@ -87,3 +87,24 @@ function cellRule(className) {
     assert.notEqual(mark, given, `${selector} --mark-fg differs from --given-fg`);
   }
 }
+
+// The dead-fill mark follows the Color Blind setting: its stroke is a theme variable, every theme
+// defines it, and each Color Blind block overrides it with a colour that is not the standard red.
+{
+  const rule = html.match(/\.cell\.dead::after \{([\s\S]*?)\n\s*\}/)?.[1];
+  assert.ok(rule, "page.html has the .cell.dead::after rule");
+  assert.match(rule, /var\(--dead-stroke\)/, "the dead-fill stroke reads --dead-stroke");
+  assert.doesNotMatch(rule, /#[0-9a-fA-F]{3,8}\b|rgb\(/, "the dead-fill stroke carries no literal colour");
+  const colorBlind = {
+    dark: html.match(/:root\[data-color-blind="on"\]:not\(\[data-theme="light"\]\) \{([\s\S]*?)\n\s*\}/)?.[1],
+    light: html.match(/:root\[data-color-blind="on"\]\[data-theme="light"\] \{([\s\S]*?)\n\s*\}/)?.[1],
+  };
+  const standard = { dark: themeBlock(":root"), light: themeBlock('\\[data-theme="light"\\]') };
+  for (const theme of ["dark", "light"]) {
+    assert.ok(colorBlind[theme], `page.html has the ${theme} Color Blind block`);
+    const plain = varValue(standard[theme], "dead-stroke");
+    const blind = varValue(colorBlind[theme], "dead-stroke");
+    assert.notEqual(blind, plain, `${theme} Color Blind overrides --dead-stroke`);
+    assert.notEqual(blind, varValue(colorBlind[theme], "conflict-bg"), `${theme} --dead-stroke differs from the conflict colour`);
+  }
+}

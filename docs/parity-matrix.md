@@ -46,6 +46,8 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `probes` | Cell value and given flag after the steps. |
 | `selected` | The cell drawn as selected after the steps. |
 | `nothing_selected` | No cell is drawn as selected after the steps. |
+| `dead_cell` | The cell drawn as the fill that killed the board after the steps. |
+| `no_dead_cell` | No cell is drawn as the fill that killed the board after the steps. |
 
 ## Completeness
 
@@ -156,6 +158,10 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `export_failed` | An Export whose write fails shows core's error. |
 | `copy_failed` | A clipboard that cannot be written shows core's error. |
 | `undo_redo_and_targeted_hint` | Undo then Redo brings a move back; a hint on a chosen cell reports that cell. |
+| `warning_marks_the_fill_that_killed_the_board` | With Solvability Warnings on, the first fill after which the board has no solution is the cell drawn as the dead fill; an earlier safe fill is not. |
+| `clearing_the_dead_fill_removes_its_mark` | Clearing the fill that killed the board revives it, so the mark and the warning go. |
+| `a_cleared_dead_fill_is_not_blamed_for_a_later_one` | D1 kills the board and is cleared; F1 then kills it again, so F1 is marked, not D1. |
+| `warning_off_marks_no_dead_fill` | With Solvability Warnings off, the same killing fill is drawn with no mark. |
 | `settings_dialog_changes` | Each Settings change runs through core and stores the settings. |
 | `settings_persist_failed` | Settings that cannot be stored show core's error. |
 

@@ -167,6 +167,8 @@ export type GameSnapshot = {
   complete_digits: number;
   /** Core's selected cell, or null. */
   selected: { row: number; col: number } | null;
+  /** The fill that killed the board while the Solvability Warning shows, or null. */
+  dead_cell: { row: number; col: number } | null;
   /** Cell indices (`row * 9 + col`) Show Region shades around the selected cell; null when none are shaded. */
   region: number[] | null;
   /** The Config as core holds it. */

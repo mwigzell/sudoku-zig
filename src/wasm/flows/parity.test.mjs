@@ -726,6 +726,7 @@ function finalState(run, ui) {
     region: session.snapshot.region,
     hilight: hilightedCells(session.snapshot),
     is_pencil: session.snapshot.is_pencil,
+    dead_cell: session.snapshot.dead_cell,
     config: {
       difficulty: config.difficulty,
       log_level: config.log_level,
@@ -778,6 +779,8 @@ function checkExpect(expect, events, world, run, final) {
   if (expect.region) assert.deepEqual(run.session.snapshot.region, expect.region, "shaded region");
   if (expect.hilight) assert.deepEqual(hilightedCells(run.session.snapshot), expect.hilight, "hilighted cells");
   if (expect.nothing_hilighted) assert.equal(hilightedCells(run.session.snapshot), null, "nothing hilighted");
+  if (expect.dead_cell) assert.deepEqual(run.session.snapshot.dead_cell, expect.dead_cell, "dead fill cell");
+  if (expect.no_dead_cell) assert.equal(run.session.snapshot.dead_cell, null, "no dead fill cell");
 }
 
 const isSolved = (snapshot) => snapshot.cells.every((c) => c.value !== 0 && !c.conflict);

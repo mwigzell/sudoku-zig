@@ -1269,6 +1269,50 @@
       }
     },
     {
+      "name": "warning_marks_the_fill_that_killed_the_board",
+      "summary": "With Solvability Warnings on, the first fill after which the board has no solution is the cell drawn as the dead fill; an earlier safe fill is not.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
+        {"toggle_warn_solvability": true},
+        {"fill": {"row": 0, "col": 0, "digit": 4}},
+        {"fill": {"row": 0, "col": 1, "digit": 7}}
+      ],
+      "expect": {"errors": 0, "dead_cell": {"row": 0, "col": 1}}
+    },
+    {
+      "name": "clearing_the_dead_fill_removes_its_mark",
+      "summary": "Clearing the fill that killed the board revives it, so the mark and the warning go.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
+        {"toggle_warn_solvability": true},
+        {"fill": {"row": 0, "col": 1, "digit": 7}},
+        {"clear": {"row": 0, "col": 1}}
+      ],
+      "expect": {"errors": 0, "no_dead_cell": true}
+    },
+    {
+      "name": "a_cleared_dead_fill_is_not_blamed_for_a_later_one",
+      "summary": "D1 kills the board and is cleared; F1 then kills it again, so F1 is marked, not D1.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
+        {"toggle_warn_solvability": true},
+        {"fill": {"row": 0, "col": 3, "digit": 4}},
+        {"clear": {"row": 0, "col": 3}},
+        {"fill": {"row": 0, "col": 5, "digit": 4}}
+      ],
+      "expect": {"errors": 0, "dead_cell": {"row": 0, "col": 5}}
+    },
+    {
+      "name": "warning_off_marks_no_dead_fill",
+      "summary": "With Solvability Warnings off, the same killing fill is drawn with no mark.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
+        {"fill": {"row": 0, "col": 0, "digit": 4}},
+        {"fill": {"row": 0, "col": 1, "digit": 7}}
+      ],
+      "expect": {"errors": 0, "no_dead_cell": true}
+    },
+    {
       "name": "settings_dialog_changes",
       "summary": "Each Settings change runs through core and stores the settings.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",

@@ -103,6 +103,13 @@ pub const GameSnapshot = struct {
         return self._state.selected;
     }
 
+    /// The fill that killed the board, while Solvability Warnings are on and the warning shows;
+    /// null otherwise. Core decides it; every front end only draws the mark.
+    pub fn deadCell(self: GameSnapshot) ?event.CellCoord {
+        if (!self._cfg.warn_solvability) return null;
+        return self._state.dead_cell;
+    }
+
     /// The Pencil switch (the pad's Pencil button); the terminal keeps no switch. It makes a
     /// digit edit a mark instead of filling; it does not show or hide marks.
     pub fn isPencil(self: GameSnapshot) bool {

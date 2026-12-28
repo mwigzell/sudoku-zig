@@ -31,6 +31,9 @@ pub const State = struct {
     is_pencil: bool = false,
     /// Where the puzzle came from; set by New, Import and Paste, read back from a saved file.
     source: GameSource = .unknown,
+    /// The fill that killed the board, set when the Solvability Warning is raised and dropped when
+    /// another status replaces it. Derived from the history; never saved.
+    dead_cell: ?event.CellCoord = null,
 };
 
 // Io-free codec round-trip over State (seam: save_format takes/returns State)

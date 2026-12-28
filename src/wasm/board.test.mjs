@@ -54,6 +54,15 @@ assert.equal(boardMod.formatDigit({ value: 9 }), "9");
   assert.ok(desc[1].classes.includes("empty"));
 }
 
+{
+  const cells = Array(81).fill({ value: 0, given: false, conflict: false });
+  const dead = boardMod.boardCellDescriptors({ cells, dead_cell: { row: 1, col: 2 } });
+  assert.ok(dead[11].classes.includes("dead"));
+  assert.equal(dead.filter((d) => d.classes.includes("dead")).length, 1);
+  const none = boardMod.boardCellDescriptors({ cells, dead_cell: null });
+  assert.equal(none.filter((d) => d.classes.includes("dead")).length, 0);
+}
+
 // ── framed board ──
 
 assert.equal(boardMod.FRAME_SIZE, 11);

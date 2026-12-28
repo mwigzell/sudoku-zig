@@ -30,6 +30,14 @@ pub const HIDDEN_COL_FMT = "{s} takes {c}: the only place for {c} in column {c}.
 /// Hint for the only cell in its box that takes the digit: cell, digit, digit.
 pub const HIDDEN_BOX_FMT = "{s} takes {c}: the only place for {c} in that box." ++ SEE_HELP;
 
+/// The words every no-solution sentence above shares.
+const NO_SOLUTION_PHRASE = "no solution";
+
+/// Does `status` carry one of the no-solution sentences (the Solvability Warning or a hint's)?
+pub fn mentionsNoSolution(status: []const u8) bool {
+    return std.mem.indexOf(u8, status, NO_SOLUTION_PHRASE) != null;
+}
+
 /// Append a no-solution sentence after a probe finds no completion (`.ok.status` fragment).
 pub fn appendNoSolutionMsg(engine: *game_engine.GameEngine, sentence: []const u8) void {
     engine.appendPendingStatus(sentence);

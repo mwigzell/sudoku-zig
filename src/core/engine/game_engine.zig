@@ -33,6 +33,7 @@ const pencil_command = @import("pencil.zig");
 const bookmark_command = @import("bookmark.zig");
 const navigate_command = @import("navigate.zig");
 const solver = @import("../solver.zig");
+const dead_cell = @import("dead_cell.zig");
 pub const MutationEntry = mutation_history.MutationEntry;
 pub const MutationHistory = mutation_history.MutationHistory;
 pub const Error = error{System};
@@ -337,7 +338,9 @@ pub const GameEngine = struct {
             if (std.mem.indexOf(u8, existing, sentence) != null) return;
         }
         const solved = self.probeSolvability() orelse return;
-        if (solved == .none) hint_command.appendNoSolutionMsg(self, sentence);
+        if (solved != .none) return;
+        hint_command.appendNoSolutionMsg(self, sentence);
+        self.state.dead_cell = dead_cell.firstDeadFill(self.state.board, &self.state.history);
     }
 
     /// When Solvability Warnings are turned on over a board that is already dead, append the
@@ -357,7 +360,13 @@ pub const GameEngine = struct {
                 return self.finishOkEvent(self.state.board.asView(), false, null);
             },
             .startup_restore => {
-                if (self.state.status.optional()) |persisted| self.appendPendingStatus(persisted);
+                if (self.state.status.optional()) |persisted| {
+                    self.appendPendingStatus(persisted);
+                    // The mark is not saved; a restored warning finds its fill again from the history.
+                    if (hint_command.mentionsNoSolution(persisted)) {
+                        self.state.dead_cell = dead_cell.firstDeadFill(self.state.board, &self.state.history);
+                    }
+                }
                 return self.finishOkEvent(self.state.board.asView(), false, null);
             },
         }
@@ -380,6 +389,8 @@ pub const GameEngine = struct {
         if (wrote) |msg| {
             self.state.status.reset();
             self.state.status.append(msg);
+            // The mark lives as long as a no-solution sentence is the durable status.
+            if (!hint_command.mentionsNoSolution(msg)) self.state.dead_cell = null;
         }
         const text = self.state.status.optional();
         const status = if (wrote != null or displaced) event.Status.set(text) else event.Status.preserve(text);
@@ -455,7 +466,9 @@ pub const GameEngine = struct {
 
     /// Finalize `.ok` after one cell edit, including conflict/solvability/win messages.
     pub fn finishOkAfterCellEdit(self: *@This(), row: u4, col: u4) Event {
-        self.state.board.refreshConflictsForCell(row, col);
+        // A full recompute: the incremental refresh would drop the flag of a cell that clashes through a
+        // scope it does not re-scan (two digits in one row, then a fill in one of their columns).
+        self.state.board.validate();
         self.state.board.followEdit(self.state.board.getCellValue(row, col));
         const view = self.state.board.asView();
         if (view.isConflictingRowCol(row, col)) {
@@ -2147,4 +2160,20 @@ test "a hint survives a deselect, a select replaces it, and a new game replaces 
 
     const started = engine.newFromOneLinePuzzle(puzzle_gen.PuzzleGen.hard());
     try std.testing.expectEqualStrings(NEW_GAME_STARTED_MSG, started.ok.status.text.?);
+}
+
+test "a fill elsewhere keeps the conflict flags of two player digits that clash in another row" {
+    var engine = try GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
+    defer engine.deinit();
+    engine.state.board = board.Board.init();
+    // A1 and A2 clash in row A; the next fill shares A1's column but not row A, so its own
+    // row, column and box scopes never see that clash.
+    _ = execTest(&engine, .{ .fill = .{ .row = 0, .col = 0, .digit = .five } });
+    _ = execTest(&engine, .{ .fill = .{ .row = 0, .col = 1, .digit = .five } });
+    try std.testing.expect(engine.state.board.isConflicting(0));
+    try std.testing.expect(engine.state.board.isConflicting(1));
+
+    _ = execTest(&engine, .{ .fill = .{ .row = 3, .col = 0, .digit = .seven } });
+    try std.testing.expect(engine.state.board.isConflicting(0));
+    try std.testing.expect(engine.state.board.isConflicting(1));
 }

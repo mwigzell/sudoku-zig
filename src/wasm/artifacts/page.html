@@ -31,6 +31,7 @@
       --given-fg-lit: #ffffff;
       --player-fg-lit: #c4e4ff;
       --conflict-bg: #3a1f24;
+      --dead-stroke: #e53935;
       --hilight-bg: #807100;
       --overlay-bg: rgb(27 32 40);
       --overlay-border: rgb(86 97 113);
@@ -168,6 +169,7 @@
       --given-fg-lit: #000000;
       --player-fg-lit: #1a3fa8;
       --conflict-bg: #fef2f2;
+      --dead-stroke: #e53935;
       --hilight-bg: #ffd92e;
       --overlay-bg: rgb(244 247 252);
       --overlay-border: rgb(141 155 176);
@@ -186,6 +188,7 @@
     :root[data-color-blind="on"]:not([data-theme="light"]) {
       --status-error: #e69f00;
       --conflict-bg: #d55e00;
+      --dead-stroke: #f0e442;
       --hilight-bg: #0072b2;
       --selection-ring: #56b4e9;
       --region-tint: rgba(86, 180, 233, 0.22);
@@ -198,6 +201,7 @@
       --player-fg: #0072b2;
       --player-fg-lit: #004c75;
       --conflict-bg: #d55e00;
+      --dead-stroke: #882255;
       --hilight-bg: #56b4e9;
       --selection-ring: #0072b2;
       --region-tint: rgba(0, 114, 178, 0.16);
@@ -1172,6 +1176,21 @@
 
     .cell.conflict {
       background: var(--conflict-bg);
+    }
+
+    /* The fill that killed the board: a thick red stroke from the bottom-left to the top-right corner,
+       an overlay so no cell background hides it. "to bottom right" puts the gradient's middle line
+       through those two corners; it is a shape, so it reads without colour. */
+    .cell.dead {
+      position: relative;
+    }
+
+    .cell.dead::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image: linear-gradient(to bottom right, transparent calc(50% - 2px), var(--dead-stroke) calc(50% - 2px), var(--dead-stroke) calc(50% + 2px), transparent calc(50% + 2px));
     }
 
     /* Hilight Digit: a tint under the region shade, selection ring and conflict, and the lit digit levels. */

@@ -156,6 +156,10 @@ const Expect = struct {
     hilight: ?[]const usize = null,
     /// Nothing is drawn hilighted after the steps.
     nothing_hilighted: ?bool = null,
+    /// The cell drawn as the fill that killed the board after the steps; a golden literal.
+    dead_cell: ?CellAt = null,
+    /// No cell is drawn as the fill that killed the board after the steps.
+    no_dead_cell: ?bool = null,
 };
 
 /// What a scenario presses on the generated-puzzle offer; the offer's buttons are not a yes/no question.
@@ -364,6 +368,8 @@ const Final = struct {
     hilight: ?[]const usize,
     /// The Pencil switch the board was last drawn with.
     is_pencil: bool,
+    /// The cell the board was last drawn as the fill that killed it; null when none.
+    dead_cell: ?CellAt,
     config: FinalConfig,
 };
 
@@ -383,6 +389,7 @@ const Recorder = struct {
     last_selected: ?CellAt = null,
     last_region: ?[]const usize = null,
     last_hilight: ?[]const usize = null,
+    last_dead_cell: ?CellAt = null,
     last_is_pencil: bool = false,
     /// The entry id the last `show_help` step named, null when it named none.
     last_help_focus: ?[]const u8 = null,
@@ -405,6 +412,7 @@ const Recorder = struct {
         self.last_region = self.regionCells(snapshot) catch return error.System;
         self.last_hilight = self.hilightCells(snapshot) catch return error.System;
         self.last_is_pencil = snapshot.isPencil();
+        self.last_dead_cell = if (snapshot.deadCell()) |d| .{ .row = d.row, .col = d.col } else null;
     }
 
     /// The indices of the cells `snapshot` draws hilighted, in board order; null when none.
@@ -802,6 +810,7 @@ fn finalState(arena: std.mem.Allocator, app: *shell.Sudoku, recorder: *Recorder)
         .region = recorder.last_region,
         .hilight = recorder.last_hilight,
         .is_pencil = recorder.last_is_pencil,
+        .dead_cell = recorder.last_dead_cell,
         .config = .{
             .difficulty = @tagName(cfg.difficulty),
             .log_level = @tagName(cfg.log_level),
@@ -963,6 +972,8 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
     if (expect.region) |want| try std.testing.expectEqualSlices(usize, want, recorder.last_region orelse return error.RegionNotShaded);
     if (expect.hilight) |want| try std.testing.expectEqualSlices(usize, want, recorder.last_hilight orelse return error.NothingHilighted);
     if (expect.nothing_hilighted != null) try std.testing.expectEqual(@as(?[]const usize, null), recorder.last_hilight);
+    if (expect.dead_cell) |want| try std.testing.expectEqual(@as(?CellAt, want), recorder.last_dead_cell);
+    if (expect.no_dead_cell != null) try std.testing.expectEqual(@as(?CellAt, null), recorder.last_dead_cell);
 }
 
 /// Every command reaches core in some scenario, or is named as one no flow runs for.
