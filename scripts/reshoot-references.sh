@@ -13,6 +13,9 @@ SETTLE_MS=5000
 SERVER_WAIT_S=1
 RIGHT_CONFIG="$SCRIPTS_DIR/shot-hostcfg-right.json"
 LEFT_CONFIG="$SCRIPTS_DIR/shot-hostcfg-left.json"
+MINIMUM_CONFIG="$SCRIPTS_DIR/shot-hostcfg-minimum-right.json"
+# Optional first argument: shoot only the images whose file name contains it (e.g. "minimum").
+ONLY="${1:-}"
 
 # One image per line: "<file name> <width> <height> <host config>". Portrait ignores handedness.
 IMAGES=(
@@ -23,6 +26,8 @@ IMAGES=(
   "layout-landscape-compressed-720x360-right.png 720 360 $RIGHT_CONFIG"
   "layout-landscape-uncompressed-720x520-left.png 720 520 $LEFT_CONFIG"
   "layout-landscape-uncompressed-720x520-right.png 720 520 $RIGHT_CONFIG"
+  "layout-portrait-compressed-360x568-minimum.png 360 568 $MINIMUM_CONFIG"
+  "layout-landscape-compressed-720x360-right-minimum.png 720 360 $MINIMUM_CONFIG"
 )
 
 TMP_DIR="$(mktemp -d /tmp/reshoot.XXXXXX)"
@@ -41,6 +46,7 @@ trap cleanup EXIT
 
 for entry in "${IMAGES[@]}"; do
   read -r name width height host_config <<<"$entry"
+  if [ -n "$ONLY" ] && [[ "$name" != *"$ONLY"* ]]; then continue; fi
   node "$SCRIPTS_DIR/shot-server.mjs" "$host_config" >"$TMP_DIR/server.log" 2>&1 &
   SERVER_PID=$!
   sleep "$SERVER_WAIT_S"

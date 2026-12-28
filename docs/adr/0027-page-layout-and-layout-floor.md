@@ -14,7 +14,7 @@ Records the layout constraints for portrait and landscape. The shade vocabulary,
 - **The status bar shows two lines in portrait only when the page has a full line of spare height, otherwise one;** in landscape it is always one line. The page measures the spare height rather than guessing from the window size.
 - **Dropdowns and dialogs stay inside the viewport**, scrolling inside themselves when taller than the space. The page itself does not scroll.
 - **The game box has no outline of its own.** Parts inside line up exactly with its edges; each part draws its own line.
-- **The plate is a share of the board, and a phone has none.** The game box's own background shows around the parts as a share of the board on a tablet, and not at all on a phone (apart from the landscape separator).
+- **The plate is a share of the board, and a phone has almost none.** The game box's own background shows around the parts as a share of the board on a tablet, and on a phone only as a thin edge above and below the game (apart from the landscape separator).
 - **The game box has no aspect ratio.** Its width is its columns; a wider window leaves the box as it is and the extra width is window background, on web and Android alike.
 - **Android text and display scaling is not part of this layout.**
 

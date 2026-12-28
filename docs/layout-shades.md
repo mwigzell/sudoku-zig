@@ -252,6 +252,48 @@ The game box has no aspect ratio of its own. Its width is its columns: F, the bo
 extra width is A either side, the box centred. The pad has five key rows (`--pad-rows`); a sixth would need its key placement
 added as well.
 
+## Minimum Layout
+
+The `minimum_layout` setting (Config, default off) gives a phone the largest grid. It only acts when the page's phone
+query is true (see Compact and expanded), and it drops the legend gutter (B, the row and column labels) in both
+orientations; in landscape it also drops the status bar (D) and its F bands, and greys Hint, whose reasons show in the
+status bar. The board's play grid takes the whole frame. Prompts still render. The sequences below are the phone ones
+with the layers removed.
+
+### Portrait
+
+Vertical: no gutter rows above and below the board (F is the phone's thin edge; with spare height the F bands between
+the parts show as in Portrait):
+
+```
+A, F, M, C ×9, D, P, E, P, E, P, E, P, F, A
+```
+
+Horizontal: no gutter columns beside the board:
+
+```
+A, C ×9, A
+```
+
+Reference render: `docs/assets/layout-portrait-compressed-360x568-minimum.png`.
+
+### Landscape
+
+The pad column is unchanged. Through the board's column there is no gutter and no status bar, so the board takes the
+whole height less the thin edge above and below:
+
+```
+A, F, C ×9, F, A
+```
+
+Horizontal, at board level (right-handed, as drawn; left-handed swaps the columns):
+
+```
+A, P, E, P, E, P, E, F, C ×9, A
+```
+
+Reference render (right-handed only): `docs/assets/layout-landscape-compressed-720x360-right-minimum.png`.
+
 ## Lines
 
 Set in `page.html`; the colours are placeholders the owner picks later.
