@@ -851,7 +851,7 @@ test "getCommandInput: fill A1 5 returns valid Fill" {
             try std.testing.expectEqual(@as(u4, 0), cmd.fill.col);
             try std.testing.expectEqual(cell.CellValue.five, cmd.fill.digit);
         },
-        .menu => return error.TestFailed,
+        .menu, .auto_pencil => return error.TestFailed,
         .error_msg => |msg| {
             try std.testing.expect(std.ascii.eqlIgnoreCase(msg, "")); // should not be an error
         },
@@ -895,7 +895,7 @@ test "getCommandInput: EOF returns Quit" {
         .valid => |cmd| {
             try std.testing.expectEqualStrings(@tagName(cmd), "quit");
         },
-        .menu => return error.TestFailed,
+        .menu, .auto_pencil => return error.TestFailed,
         .error_msg => {
             try std.testing.expect(false); // should map to quit, not an error
         },

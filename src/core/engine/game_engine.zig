@@ -153,6 +153,7 @@ pub const GameEngine = struct {
         return Legend{
             .fill = true,
             .pencil = true,
+            .auto_pencil = true,
             .clear = true,
             .hint = true,
             .quit = true,

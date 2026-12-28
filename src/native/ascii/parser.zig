@@ -77,6 +77,8 @@ fn dispatchToParser(cmd_name: []const u8, it: anytype) ParseCommandResult {
     }
     // The Pencil switch; a mark is made with Pencil on, then fill.
     if (std.ascii.eqlIgnoreCase(cmd_name, "pencil")) return .{ .valid = Command.toggle_pencil_mode };
+    // The Auto Pencil switch; the shell turns it into the one set_config that flips the setting.
+    if (std.ascii.eqlIgnoreCase(cmd_name, cm.AUTO_PENCIL_NAME)) return .auto_pencil;
     if (std.ascii.eqlIgnoreCase(cmd_name, "clear")) {
         const coord_s = it.next() orelse return .{ .error_msg = CLEAR_USAGE_MSG };
         return parseClear(coord_s);
@@ -536,6 +538,13 @@ test "Commands table: tag-name mapping" {
 test "pencil: bare p toggles the Pencil switch" {
     try std.testing.expectEqual(Command.toggle_pencil_mode, parse("p").valid);
     try std.testing.expectEqual(Command.toggle_pencil_mode, parse("Pencil").valid);
+}
+
+test "autopencil: the typed word, or a prefix that no other command shares, switches Auto Pencil" {
+    const names = [_][]const u8{ "Fill", "Pencil", cm.AUTO_PENCIL_NAME, "Undo" };
+    try std.testing.expect(parseWithCommands("AutoPencil", &names) == .auto_pencil);
+    try std.testing.expect(parseWithCommands("a", &names) == .auto_pencil);
+    try std.testing.expect(parseWithCommands("p", &names).valid == .toggle_pencil_mode);
 }
 
 test "getName returns correct display name for each tag" {

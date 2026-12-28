@@ -95,7 +95,7 @@ pub const Command = union(CommandTag) {
     game_info: void,
 };
 
-pub const ParseResultTag = enum { valid, error_msg, menu };
+pub const ParseResultTag = enum { valid, error_msg, menu, auto_pencil };
 
 /// Result of reading one terminal line.
 pub const ParseCommandResult = union(ParseResultTag) {
@@ -104,6 +104,9 @@ pub const ParseCommandResult = union(ParseResultTag) {
     /// The player opened the Menu and backed out without a pick: the shell shows the game again.
     /// Terminal-only; it never becomes a core command.
     menu: void,
+    /// The player typed the AutoPencil word. Terminal-only: the shell turns it into one `set_config` that
+    /// flips `auto_pencil`, the same command the web pad sends.
+    auto_pencil: void,
 };
 
 // ---------------------------------------------------------------------------
@@ -128,11 +131,19 @@ pub const Facts = struct {
 };
 
 /// One command's entry: its `face` (label, typed word, icon, aria name, Help link) and its `facts`. `tag` is
-/// null for a word that never becomes a core command (the terminal's Menu).
+/// null for a word that never becomes a core command (the terminal's Menu and AutoPencil), which names its row
+/// in the command table JSON with `untagged_key`.
 pub const CommandTableEntry = struct {
     tag: ?CommandTag,
     face: Face,
     facts: Facts = .{},
+    /// The row's key in the command table JSON when `tag` is null.
+    untagged_key: []const u8 = "",
+
+    /// The row's key in the command table JSON: the tag's name, or `untagged_key`.
+    pub fn key(self: CommandTableEntry) []const u8 {
+        return if (self.tag) |tag| @tagName(tag) else self.untagged_key;
+    }
 
     /// The word the player types for this command; every command entry has one.
     pub fn typed(self: CommandTableEntry) []const u8 {
@@ -142,6 +153,9 @@ pub const CommandTableEntry = struct {
 
 /// The typed word that opens the terminal Menu.
 pub const MENU_NAME = "Menu";
+
+/// The typed word that switches Auto Pencil on and off in the terminal.
+pub const AUTO_PENCIL_NAME = "AutoPencil";
 
 /// Help entry for the keys of the play pad.
 const HELP_PAD = "play_pad";
@@ -183,7 +197,7 @@ pub const Commands = &[_]CommandTableEntry{
         .face = Face.init("Redo", .{ .typed = "Redo", .icon = icons.redo, .help = HELP_PAD }),
         .facts = .{ .triggers_autosave = true, .help_term = "Redo" },
     },
-    .{ .tag = null, .face = Face.init("Menu", .{ .typed = MENU_NAME }) },
+    .{ .tag = null, .untagged_key = "menu", .face = Face.init("Menu", .{ .typed = MENU_NAME }) },
     // The saved game holds the pencil flag, so changing it is written at once.
     .{
         .tag = .toggle_pencil_mode,
@@ -212,6 +226,16 @@ pub const Commands = &[_]CommandTableEntry{
         .tag = .navigate,
         .face = Face.init("Navigate", .{ .typed = "Navigate", .help = "select" }),
         .facts = .{ .triggers_autosave = true },
+    },
+    // A typed word for the Auto Pencil setting: no tag of its own, since the change is `set_config`.
+    .{
+        .tag = null,
+        .untagged_key = "auto_pencil",
+        .face = Face.init("Auto Pencil", .{
+            .typed = AUTO_PENCIL_NAME,
+            .icon = icons.auto_pencil,
+            .help = "pencil",
+        }),
     },
 };
 
@@ -394,8 +418,9 @@ test "getName returns correct display name for each tag" {
 
 test "comptime invariant: CommandTag covers terminal line plus session and config commands" {
     const enum_field_count = @typeInfo(CommandTag).@"enum".field_names.len;
-    // Commands (the tagless Menu word counts one, set_config and save_guard add two) + SessionCommands cover all CommandTag variants.
-    try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len + 1);
+    // Commands (the tagless Menu and AutoPencil words count two, set_config and save_guard add two) + SessionCommands
+    // cover all CommandTag variants.
+    try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len);
 }
 
 test "every command row has a label and a typed word" {

@@ -885,7 +885,7 @@ fn writeCommandRow(s: *std.json.Stringify, key: []const u8, typed: ?[]const u8, 
 }
 
 /// Core's command table as JSON (`getCommandTable`): `{rows}`, one `{tag, typed, label, icon, aria, help}`
-/// per command row, then per menu-only entry (`typed` null); `tag` is `menu` for the terminal's tagless Menu word.
+/// per command row, then per menu-only entry (`typed` null); `tag` is `menu` or `auto_pencil` for the terminal's tagless words.
 pub fn writeCommandTableJson(out: OutBuffer) !void {
     var mutable = out;
     out.reset();
@@ -896,8 +896,7 @@ pub fn writeCommandTableJson(out: OutBuffer) !void {
     try s.objectField("rows");
     try s.beginArray();
     for (command.Commands ++ command.SessionCommands) |entry| {
-        const key = if (entry.tag) |tag| @tagName(tag) else "menu";
-        try writeCommandRow(&s, key, entry.typed(), entry.face);
+        try writeCommandRow(&s, entry.key(), entry.typed(), entry.face);
     }
     for (command.MenuOnly) |entry| try writeCommandRow(&s, entry.key, null, entry.face);
     try s.endArray();

@@ -7,6 +7,7 @@ const styler = @import("../ascii/styler.zig");
 const game_engine = @import("../../core/engine/game_engine.zig");
 const file_transport = @import("file_transport.zig");
 const config = @import("../../core/config.zig");
+const config_table = @import("../../core/config_table.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const command = @import("../../core/command.zig");
 const game_info = @import("../../core/game_info.zig");
@@ -351,6 +352,12 @@ pub const Sudoku = struct {
                 try self.showGameWithStatus(self.engine.durableStatus());
                 return false;
             },
+            // AutoPencil is the Settings row's flip, sent as the same set_config the web pad sends.
+            .auto_pencil => {
+                const flip = config_table.toggle(self.cfg, config_table.row("auto_pencil"));
+                try self.runCommandFlow(.{ .set_config = flip });
+                return false;
+            },
             .valid => |cmd| {
                 try self.runCommandFlow(cmd);
                 // Quit's flow ends only once core's guard let it go: saved, or Don't save.
@@ -522,6 +529,24 @@ test "backing out of the Menu draws the game again and changes nothing" {
     _ = try app.turn();
     try std.testing.expectEqual(renders_before + 1, facade_impl.render_calls);
     try std.testing.expectEqual(history_before, app.engine.state.history.count());
+}
+
+test "typing AutoPencil flips the Auto Pencil setting through set_config, each time" {
+    const steps = [_]command.ParseCommandResult{ .auto_pencil, .auto_pencil };
+    var facade_impl = DeterministicFacade{ .steps = &steps };
+    var transport_impl = MemoryTransport.init(std.testing.allocator);
+    defer transport_impl.deinit();
+    var out = std.Io.Writer.Allocating.init(std.testing.allocator);
+    defer out.deinit();
+    var cfg = config.Config.default();
+    cfg.auto_pencil = true;
+    var app = try Sudoku.init(cfg, facade_impl.asFacade(), transport_impl.asTransport(), &out.writer, null);
+    defer app.deinit();
+
+    _ = try app.turn();
+    try std.testing.expect(!app.cfg.auto_pencil);
+    _ = try app.turn();
+    try std.testing.expect(app.cfg.auto_pencil);
 }
 
 /// Runs `cmd` with no path through a scripted shell whose player answers nothing at the text question;

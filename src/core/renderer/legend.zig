@@ -34,53 +34,34 @@ pub const Legend = struct {
     solve: bool = false,
     /// Terminal line: the Pencil switch (web and Android show it as the Pencil button).
     pencil: bool = false,
+    /// Terminal line: the Auto Pencil switch (web and Android show it as the Auto Pencil button).
+    auto_pencil: bool = false,
     /// Game Info: on while a game is loaded, so there are facts to show.
     game_info: bool = false,
 
-    /// Fill `names` with main-line terminal commands (play loop + menu entry).
+    /// Fill `names` with main-line terminal commands (play loop + menu entry), in the order of the pad bar:
+    /// Fill, Clear, Undo, Redo, Pencil, AutoPencil, Hint, then Menu, Navigate, Bookmark, Rewind and Quit.
     pub fn getNames(self: Legend, names: *[command.Commands.len][]const u8) usize {
         var count: usize = 0;
-        if (self.fill) {
-            names[count] = command.getName(.fill);
-            count += 1;
-        }
-        if (self.pencil) {
-            names[count] = command.getName(.toggle_pencil_mode);
-            count += 1;
-        }
-        if (self.clear) {
-            names[count] = command.getName(.clear);
-            count += 1;
-        }
-        if (self.hint) {
-            names[count] = command.getName(.hint);
-            count += 1;
-        }
-        if (self.quit) {
-            names[count] = command.getName(.quit);
-            count += 1;
-        }
-        if (self.undo) {
-            names[count] = command.getName(.undo);
-            count += 1;
-        }
-        if (self.redo) {
-            names[count] = command.getName(.redo);
-            count += 1;
-        }
-        // Bookmark is always offered: pinning the position you are on is always possible.
-        names[count] = command.getName(.bookmark);
-        count += 1;
+        // Bookmark and Navigate are always offered: pinning and moving work on any board.
         // Rewind joins the line only when a bookmark sits behind the current move.
-        if (self.rewind) {
-            names[count] = command.getName(.rewind);
-            count += 1;
-        }
-        // Navigate is always offered: moving the selection works on any board.
-        names[count] = command.getName(.navigate);
-        count += 1;
-        if (self.menu) {
-            names[count] = command.MENU_NAME;
+        const offers = [_]struct { on: bool, name: []const u8 }{
+            .{ .on = self.fill, .name = command.getName(.fill) },
+            .{ .on = self.clear, .name = command.getName(.clear) },
+            .{ .on = self.undo, .name = command.getName(.undo) },
+            .{ .on = self.redo, .name = command.getName(.redo) },
+            .{ .on = self.pencil, .name = command.getName(.toggle_pencil_mode) },
+            .{ .on = self.auto_pencil, .name = command.AUTO_PENCIL_NAME },
+            .{ .on = self.hint, .name = command.getName(.hint) },
+            .{ .on = self.menu, .name = command.MENU_NAME },
+            .{ .on = true, .name = command.getName(.navigate) },
+            .{ .on = true, .name = command.getName(.bookmark) },
+            .{ .on = self.rewind, .name = command.getName(.rewind) },
+            .{ .on = self.quit, .name = command.getName(.quit) },
+        };
+        for (offers) |offer| {
+            if (!offer.on) continue;
+            names[count] = offer.name;
             count += 1;
         }
         return count;
@@ -96,6 +77,7 @@ fn mainLineLegend(rewind: bool) Legend {
     return .{
         .fill = true,
         .pencil = true,
+        .auto_pencil = true,
         .clear = true,
         .hint = true,
         .quit = true,
@@ -133,11 +115,21 @@ test "getNames: main line offers menu not session commands" {
         .save_as = true,
     }).getNames(&names);
     try std.testing.expectEqual(@as(usize, 8), count);
-    try std.testing.expectEqualStrings("Pencil", names[1]);
-    try std.testing.expectEqualStrings("Hint", names[3]);
-    try std.testing.expectEqualStrings("Bookmark", names[5]);
-    try std.testing.expectEqualStrings("Navigate", names[6]);
-    try std.testing.expectEqualStrings("Menu", names[7]);
+    for ([_][]const u8{ "Fill", "Pencil", "Clear", "Hint", "Quit", "Bookmark", "Navigate", "Menu" }) |wanted| {
+        try std.testing.expect(hasName(names[0..count], wanted));
+    }
+    try std.testing.expect(!hasName(names[0..count], "AutoPencil"));
+}
+
+test "getNames: the line follows the pad bar, with Menu, Navigate, Bookmark, Rewind and Quit after Hint" {
+    var names: [command.Commands.len][]const u8 = undefined;
+    const count = mainLineLegend(true).getNames(&names);
+    const expected = [_][]const u8{
+        "Fill", "Clear", "Undo",     "Redo",     "Pencil", "AutoPencil",
+        "Hint", "Menu",  "Navigate", "Bookmark", "Rewind", "Quit",
+    };
+    try std.testing.expectEqual(expected.len, count);
+    for (expected, names[0..count]) |want, got| try std.testing.expectEqualStrings(want, got);
 }
 
 test "getNames: Bookmark is always offered, Rewind only when it can act" {
@@ -145,13 +137,10 @@ test "getNames: Bookmark is always offered, Rewind only when it can act" {
     const offered = mainLineLegend(true).getNames(&names);
     try std.testing.expect(hasName(names[0..offered], "Bookmark"));
     try std.testing.expect(hasName(names[0..offered], "Rewind"));
-    // Rewind reads next to Undo and Redo, ahead of the Menu entry that stays last.
-    try std.testing.expectEqualStrings("Rewind", names[8]);
-    try std.testing.expectEqualStrings("Menu", names[offered - 1]);
 
     const plain = mainLineLegend(false).getNames(&names);
     try std.testing.expectEqual(offered - 1, plain);
     try std.testing.expect(hasName(names[0..plain], "Bookmark"));
     try std.testing.expect(!hasName(names[0..plain], "Rewind"));
-    try std.testing.expectEqualStrings("Menu", names[plain - 1]);
+    try std.testing.expect(hasName(names[0..plain], "Menu"));
 }
