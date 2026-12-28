@@ -2,12 +2,13 @@
 // memory-check.mjs — a long play session on the Android emulator, driven through the WebView's DevTools socket;
 // prints process memory, wasm memory, open fds and loopback CLOSE_WAIT sockets every few games.
 //
-// Usage: node scripts/memory-check.mjs [games] [--no-autosave] [--every=N] [--smaps=DIR]   (debug APK, one emulator)
+// Usage: node scripts/memory-check.mjs [games] [--no-autosave] [--every=N] [--smaps=DIR]   (debug APK; the emulator comes from android-emulator-start.sh)
 // --smaps=DIR writes the app's /proc/<pid>/smaps at every checkpoint, to diff mappings between them.
 // It clears the app and deletes the default save file first, so it refuses to run on a real device.
 
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const APP = "com.wigzell.sudoku_zig";
 const DEFAULT_SAVE_FILE = "/sdcard/Download/Sudoku/sudoku.sud";
@@ -56,17 +57,14 @@ const LOOPBACK_HEX = "0100007F:";
 const adb = (...args) => execFileSync("adb", args, { encoding: "utf8", maxBuffer: ADB_MAX_OUTPUT }).trim();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Exactly one device (the one `ANDROID_SERIAL` names, when set; adb then targets it too), and it is an emulator. */
-function requireOneEmulator() {
-  const serial = process.env.ANDROID_SERIAL;
-  const devices = adb("devices")
-    .split("\n")
-    .slice(1)
-    .filter((l) => l.endsWith("\tdevice") && (!serial || l.startsWith(`${serial}\t`)));
-  if (devices.length !== 1) throw new Error(`expected exactly one connected device, found ${devices.length}`);
-  if (adb("shell", "getprop", "ro.kernel.qemu") !== "1" && !devices[0].startsWith("emulator-")) {
-    throw new Error("refusing to run on a real device: the check clears the app and deletes its default save file");
-  }
+/** The emulator-start script: the one place that names the target and refuses anything but an emulator. */
+const START_SCRIPT = fileURLToPath(new URL("./android-emulator-start.sh", import.meta.url));
+
+/** Target the agent's emulator (or the one `ANDROID_SERIAL` names), started if it is not up; adb then targets it too. */
+function selectEmulator() {
+  const serial = execFileSync(START_SCRIPT, ["--serial"], { encoding: "utf8" }).trim();
+  execFileSync(START_SCRIPT, ["--ensure"], { stdio: "inherit" });
+  process.env.ANDROID_SERIAL = serial;
 }
 
 /** Launch a cleared app with no default save file, so no startup prompt or picker interrupts the session; returns its pid once the WebView's DevTools socket is up. */
@@ -301,7 +299,7 @@ async function main() {
   const option = (name) => args.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
   const every = Number(option("every") ?? CHECK_EVERY_GAMES);
   const smapsDir = option("smaps");
-  requireOneEmulator();
+  selectEmulator();
   const pid = await launchFreshApp();
   const cdp = await connectPage(pid);
   try {

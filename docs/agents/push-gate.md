@@ -25,7 +25,7 @@ The device lane is the **full** suite, never a `-Dtest-filter` run: a filtered r
 which is what an issue's own steps prove for the Android change they make, not what a release requires.
 The device lane starts its own emulator — `scripts/android-emulator-start.sh` — and waits until its boot
 animation has stopped, then resets it to the defined state (accessibility off, font scale 1.0, app data
-cleared; never a wipe of userdata) and runs the suite. `ANDROID_SERIAL` names which device when several are attached; a device that fails to
+cleared; never a wipe of userdata) and runs the suite. `ANDROID_SERIAL=emulator-<port>` (and `ANDROID_AVD`) override the target, read by the start script; a device that fails to
 boot **fails** the gate, and a run is never skipped.
 `zig build verify` stays device-free — the release gate is the only place the toolchain reaches a device.
 The memory lane reuses the emulator the device lane started and left up.

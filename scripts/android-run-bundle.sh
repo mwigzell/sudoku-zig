@@ -33,11 +33,10 @@ source "$ROOT/scripts/android-sdk-tools.sh"
 JAVA="$(jdk_tool java)"
 resolve_bundletool "$ROOT"
 
-DEVICES="$("$ADB" devices | awk 'NR > 1 && $2 == "device" {print $1}')"
-if [[ "$(echo "$DEVICES" | grep -c .)" -ne 1 ]]; then
-  echo "error: expected exactly one connected device or emulator (adb devices)" >&2
-  exit 1
-fi
+# The target is the agent's emulator (or the one ANDROID_SERIAL names), started when it is not up; never a phone.
+START="$ROOT/scripts/android-emulator-start.sh"
+DEVICES="$("$START" --serial)"
+"$START" --ensure
 export ANDROID_SERIAL="$DEVICES"
 # An emulator is used only once its boot animation has stopped, however it was started.
 source "$ROOT/scripts/android-emulator-ready.sh"

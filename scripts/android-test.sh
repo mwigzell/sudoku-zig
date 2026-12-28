@@ -97,15 +97,9 @@ done < <(find "$OUT/classes" -name '*.class' -print)
 sign_debug_apk "$OUT/aligned.apk" "$OUT/sudoku-test.apk"
 
 # ── device: always the agent's own emulator, never a physical device. It is started when it is not up; back up the app's data, set the user's default save file aside, restore on exit ──
-AGENT_SERIAL="emulator-5556"
-if [[ -n "${ANDROID_SERIAL:-}" && "$ANDROID_SERIAL" != emulator-* ]]; then
-  echo "error: ANDROID_SERIAL=$ANDROID_SERIAL is not an emulator; this suite runs only on the agent's emulator ($AGENT_SERIAL), never on a phone" >&2
-  exit 1
-fi
-SERIAL="${ANDROID_SERIAL:-$AGENT_SERIAL}"
-if ! "$ADB" devices | awk 'NR > 1 && $2 == "device" {print $1}' | grep -qxF -- "$SERIAL"; then
-  "$ROOT/scripts/android-emulator-start.sh"
-fi
+START="$ROOT/scripts/android-emulator-start.sh"
+SERIAL="$("$START" --serial)"
+"$START" --ensure
 # adb itself targets this serial, so every call below reaches the device the evidence names.
 export ANDROID_SERIAL="$SERIAL"
 # An emulator is used only once its boot animation has stopped, however it was started.
