@@ -58,11 +58,11 @@ function decisionFile(number: string): string {
   return join(PROJECT.docs.decisions, name);
 }
 
-test("AGENTS.md carries the standing rule: a parity-observed contract change declares a step-scoped window", () => {
+test("AGENTS.md carries the standing rule: an arm-specific step skips parity, shared behaviour never does", () => {
   states(PROJECT.standards.file, [
-    [/Parity window/u, "an issue declares a `## Parity window`"],
-    [/ready-for-agent/u, "the window is what lets such an issue be readied for an agent"],
-    [/zig build verify/u, "the plain gate is what a step outside the window runs"],
+    [/Arm-specific changes/u, "the arm-specific changes rule"],
+    [/never skip parity/u, "parity is never skipped for behaviour every arm shares"],
+    [/zig build verify/u, "the plain gate is what accepts the issue"],
   ]);
   // The definition of which issues need a window lives in the glossary, not in AGENTS.md.
   states("CONTEXT.md", [
@@ -70,12 +70,11 @@ test("AGENTS.md carries the standing rule: a parity-observed contract change dec
   ]);
 });
 
-test("the tracker doc makes the window a triage gate and takes it away when the issue closes", () => {
+test("the tracker doc says an arm-specific step skips the parity tests and final acceptance has them on", () => {
   states(TRACKER, [
-    [/## Parity window/u, "the window has a section of its own"],
-    [/ready-for-agent/u, "the window decides whether an issue reaches `ready-for-agent`"],
-    [/not `ready-for-agent`|is not ready|no window/u, "an issue that needs one and lacks it is not ready"],
-    [/[Cc]lose[sd]?\b.*(window|section)|(window|section).*clos/u, "the window is removed, or marked closed, when the issue closes"],
+    [/## Arm-specific changes/u, "arm-specific changes have a section of their own"],
+    [/parity scenario/u, "shared behaviour gets a parity scenario"],
+    [/plain `zig build verify` with parity on/u, "final acceptance runs the plain gate with parity on"],
   ]);
 });
 

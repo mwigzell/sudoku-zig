@@ -85,7 +85,7 @@ Open issues and triage live on **GitHub** (`gh issue list`, `gh issue view N`). 
 Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
 
 - **Every `/triage`** walks the player's screen (`docs/agents/triage-labels.md`, "Before `ready-for-agent`"): controls, states and each pair, per front end in scope, plus the ADR-0018 check on saved data. An issue moves to `ready-for-agent` only when every pair is answered in the issue.
-- **Parity window**: an issue whose steps change a contract parity observes declares a `## Parity window` in its body, naming the steps the check is off for. Triage does not move such an issue to `ready-for-agent` without one, and the window goes — deleted, or marked closed — when the issue closes. See `docs/agents/issue-tracker.md` ("Parity window").
+- **Arm-specific changes**: validate a step that changes one arm without the parity tests; whenever all arms implement the same core criteria, add a parity scenario; never skip parity for shared behaviour. See `docs/agents/issue-tracker.md` ("Arm-specific changes").
 
 - **Issue lifecycle**: triage labels above are pre-work roles only. When acceptance criteria are verified, tick the boxes and close the GitHub issue — on the working branch, without waiting for a merge to `main` and without asking. If something blocks closing, state the blocker in one line.
 - **Front ends**: every issue names native, web and Android, each in scope or out of scope with a reason. An issue closes only when every in-scope front end meets the acceptance criteria. See `docs/agents/issue-tracker.md` ("Front ends in every issue").
@@ -109,7 +109,7 @@ Single-context. `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/
 
 `npm run sandcastle -- --issue N` runs an issue's `## Steps` through one agent per step and leaves a branch for a human to accept or drop. The harness never closes an issue, never ticks acceptance criteria, and the agent never accepts or drops a run. See `docs/agents/sandcastle.md`.
 
-A **parity window** is the one sanctioned way to run a cross-arm refactor. Definitions of **Parity** and **Parity window** live in `CONTEXT.md`; see also `docs/agents/sandcastle.md` and ADR-0022 §3.
+Definitions of **Parity** live in `CONTEXT.md`; see also `docs/agents/sandcastle.md` and ADR-0022 §3.
 
 ### Native renderer facade seam
 
@@ -158,6 +158,7 @@ The `Facade` vtable (`src/core/renderer/facade.zig`, ADR-0009) is the **terminal
 11. **Android-only behaviour ships its device test.** A change to the Android-only surface (`src/android/jni_host.zig`, `src/entry_android.zig`, the bootstrap Java, the WebView bridge) is provable by a scenario in `src/android/test/FileBridgeTest.java`: either an existing method already covers the behaviour, or the change adds or updates one in the same commit — and the commit says what was run. `zig build verify` cannot reach that suite — it needs a connected device, which the gate does not have — so a device run is evidence, not the artifact: the scenario is what keeps the behaviour. **The required set is derived at closeout, and that is not a triage guess:** methods the branch adds or changes, an optional `## Android scenarios` section names, and the pinned smoke when the branch changes none. A branch that changes that surface with no scenario does not close (`no scenario names this change`), and a scenario that cannot exist says why, in the issue. See "Android scenarios" in `docs/agents/issue-tracker.md`.
 12. **One place builds a struct**: a struct that carries domain meaning is a class in infancy and has one constructor on the struct (`init`, or a named one such as `GameWrite.named`); every site calls it. No struct literal of such a type is repeated across callers, and a helper that builds one lives on the struct, not in a flow or a module. Constructors stay pure (rule 5).
 13. **New allocations are leak-checked.** A change to a `src/**/*.zig` file that adds an allocation call (`alloc`, `create`, `dupe`, `allocPrint`, `initCapacity`, `toOwnedSlice`, ...) adds a `std.testing.allocator` test in the same diff, or a `leak-checked-by: <test name>` comment naming the existing test that already reaches it. `zig build verify` runs these tests and the runner fails a test that leaks; `scripts/verify-standards.sh` flags the change that has neither. Android memory growth is checked separately by the release gate's memory lane.
+14. **Every colour core asks a front end to draw has a Color Blind value on every front end.** A new mark, tint or state colour (conflict, hilight, dead-fill mark, ...) goes into the terminal `Palette` (`src/native/ascii/styler.zig`) and the web theme blocks (`page.html`: `:root`, light, and both `data-color-blind` blocks) in the same change. Each arm has a test that the Color Blind value differs from the standard one. A mark that is also a shape (`!`, a diagonal) keeps the shape, but the colour still follows the setting.
 
 ### Test / SUT colocated (Ziglings 105 style)
 - Test blocks are colocated with the code being tested.
@@ -258,6 +259,7 @@ Classic menubar: **mousedown** menu title → drag → **mouseup** on item. Impl
 zig build test
 or
 zig test src/entry_native.zig -lc
+- **Capture first, read after.** Every `zig build` / `zig test` run writes its full output to a file (`> /tmp/x.log 2>&1` or `tee`) before anything greps or tails it. Never pipe a run straight into `grep`/`tail`/`head`: a failure's error text is lost and the run has to be repeated. Do not start a run you are not ready to read the failure of.
 - don't pass --summary it does nothing
 - for full console output (not server-mode) use the `zig test` form above
 - **`zig build verify` is the gate and runs every test.** A test counts as passing only from a run whose output shows its name.

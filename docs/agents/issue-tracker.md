@@ -55,7 +55,7 @@ An issue that a sandcastle run steps through writes its steps in a `## Steps` se
 - The host ticks a step by changing `- [ ]` to `- [x]`, and touches nothing else in the body. The agents never write to the issue, never label it and never close it.
 - A numbered list (`1. …`), `### Step N:` headings, or prose in that section cannot be ticked without rewriting the author's words, so `npm run sandcastle:plan -- --issue N` refuses the issue with the reason and no run starts.
 - Acceptance criteria stay checkboxes under their own heading, written `- [ ] **AC1.** …`. They are judged once, against the whole branch, at the end of the run — never per step.
-- **Number every step and every criterion** (`**1.**`, `**AC1.**`) and cite them by number in issues, parity windows and chat. The number goes inside the checkbox bullet: a `1. [ ]` list shows as a bare checkbox on GitHub and the planner refuses it.
+- **Number every step and every criterion** (`**1.**`, `**AC1.**`) and cite them by number in issues and chat. The number goes inside the checkbox bullet: a `1. [ ]` list shows as a bare checkbox on GitHub and the planner refuses it.
 - Write the step's text as the work to be done now: the implementer performs it as written and stops there. A step that needs a later step to make sense is two steps.
 - **Open each step with a bold lead phrase** that carries its subject and verb (`**Core tracks a dirty flag.**`, `**Android Back asks when dirty.**`), so the list reads as a summary of the work.
 - **Then say what and why.** The step's sentences say what is done, in plain words, and why it is needed (`Why: ...`). No shorthand that only the author can decode: a reader who has not seen the conversation must understand the step.
@@ -63,19 +63,9 @@ An issue that a sandcastle run steps through writes its steps in a `## Steps` se
 
 Triage fixes the step shape while it is already editing the body.
 
-## Parity window
-Cross-front-end parity compares the arms **against each other**, so an issue whose steps change a contract parity observes — a `CommandTag`, a flow `Step` kind, a fixture `expect` field, a runner step — cannot go green one arm at a time: the first arm is red because the other still speaks the old contract. Such an issue declares the hole instead of hiding it, in a section of its own:
+## Arm-specific changes
 
-```markdown
-## Parity window
-off for steps 1–4 (#141) — `zig build verify -Dparity=off -Dparity-off-issue=141`
-parity is back on from step 5; final acceptance is plain `zig build verify`
-```
-
-- The gate is off for a named range of the issue's own steps, and the section names the issue the window belongs to as `(#N)`. The shape `plan.mts` reads, and what it refuses, is pinned in `docs/agents/sandcastle.md` ("The parity window").
-- **Triage gate:** an issue that changes a parity-observed contract and carries no window is not ready for a run — it is not `ready-for-agent`, because the first step would come back red on work that is correct. A window that names a closed or unknown issue is refused as well.
-- Every other step runs plain `zig build verify`, and the whole-branch review always does: the section says from which step parity is back on, and that claim is what the run proves.
-- The window goes with the issue: when the issue closes, the section is deleted or marked `closed`, so a later run cannot inherit a hole that has already been paid for.
+An issue's steps cover native, web and Android. A step that changes one arm is validated without the parity tests: run that arm's own tests, not the cross-arm parity comparison. Whenever all arms implement the same core criteria, add a parity scenario for it; parity tests are never skipped for a behaviour every arm shares. Final acceptance is plain `zig build verify` with parity on.
 
 ## Android scenarios
 
