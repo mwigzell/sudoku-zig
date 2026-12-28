@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { openShell, setColorBlind, setHandedness, startSession } from "./shell_fit/browser.mjs";
 import { landscapeFitFailures, landscapeOverlayFailures, resizeFailures } from "./shell_fit/landscape.mjs";
 import { collectPageErrors, drainPageErrors, measure, scrollDownAndRead } from "./shell_fit/measure.mjs";
+import { minimumLayoutFailures } from "./shell_fit/minimum_layout.mjs";
 import { pageStateFailures } from "./shell_fit/page_state.mjs";
 import { boardFloorFailures, portraitFitFailures, portraitOverlayFailures } from "./shell_fit/portrait.mjs";
 import { VIEWPORTS, isLandscape } from "./shell_fit/viewports.mjs";
@@ -96,6 +97,10 @@ try {
     }
   }
   for (const failure of await paletteLayoutFailures()) {
+    failedViewports += 1;
+    report.push(`  - ${failure}`);
+  }
+  for (const failure of await minimumLayoutFailures(cdp, url)) {
     failedViewports += 1;
     report.push(`  - ${failure}`);
   }

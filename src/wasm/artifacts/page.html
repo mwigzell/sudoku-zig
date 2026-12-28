@@ -58,6 +58,8 @@
       /* Outer F band as a share of the board: 8px at the 266px floor board. */
       /* 1 asks Android to hide its system bars; the phone block turns it on in landscape. */
       --system-bars-hidden: 0;
+      /* 1 when the status bar is not shown (Minimum Layout on a phone in landscape); theme.js greys Hint from it. */
+      --status-hidden: 0;
       --f-outer-ratio: 0.03;
       /* The F bars are the tablet defaults, shares of the board; the one phone block (see "Phone detection") sets them to 0.
          Portrait: F beside the board, status bar and pad. */
@@ -1275,6 +1277,26 @@
         :root {
           --system-bars-hidden: 1;
         }
+
+        /* Minimum Layout: the status bar goes too, and the board takes its height. */
+        html[data-minimum-layout="on"] {
+          --status-hidden: 1;
+        }
+
+        html[data-minimum-layout="on"] #status-bar {
+          display: none;
+        }
+      }
+
+      /* Minimum Layout: no legend gutter (layer B); the board's play grid takes the whole frame. */
+      html[data-minimum-layout="on"] .board-frame {
+        grid-template-columns: 0 repeat(9, 1fr) 0;
+        grid-template-rows: 0 repeat(9, 1fr) 0;
+      }
+
+      html[data-minimum-layout="on"] .gutter-cell,
+      html[data-minimum-layout="on"] .label-cell {
+        display: none;
       }
 
       @media (orientation: portrait) {
@@ -1899,7 +1921,7 @@
       }
       window.addEventListener("resize", queueFit);
       // Handedness moves the columns without resizing the box, so the attribute's change is its own trigger.
-      new MutationObserver(queueFit).observe(document.documentElement, { attributes: true, attributeFilter: ["data-handedness"] });
+      new MutationObserver(queueFit).observe(document.documentElement, { attributes: true, attributeFilter: ["data-handedness", "data-minimum-layout"] });
       // The titles take core's words after boot, which changes the row's width without resizing anything observed.
       const menuTitles = document.getElementById("menu-titles");
       if (menuTitles) new MutationObserver(queueFit).observe(menuTitles, { childList: true, subtree: true });

@@ -137,4 +137,25 @@ function makeThemeBtn() {
   assert.equal(themeMod.syncSystemBarsHidden(/** @type {any} */ ({})), false, "outside Android nothing is called");
 }
 
+// Minimum Layout is mirrored onto the page; Hint is off only while the page says the status bar is hidden.
+{
+  const html = { dataset: {} };
+  const page = asFake({ documentElement: html, defaultView: {} });
+  themeMod.applyThemeFromConfig({ theme: "dark", minimum_layout: true }, page);
+  assert.equal(html.dataset.minimumLayout, "on");
+  themeMod.applyThemeFromConfig({ theme: "dark", minimum_layout: false }, page);
+  assert.equal(html.dataset.minimumLayout, undefined);
+
+  let cssValue = "0";
+  const win = /** @type {any} */ ({
+    document: { documentElement: {} },
+    getComputedStyle: () => ({ getPropertyValue: () => cssValue }),
+  });
+  const legend = { hint: true, undo: true };
+  assert.equal(themeMod.legendForLayout(legend, win), legend, "status shown: core's legend as it is");
+  cssValue = " 1";
+  assert.deepEqual(themeMod.legendForLayout(legend, win), { hint: false, undo: true }, "status hidden: Hint off only");
+  assert.equal(legend.hint, true, "core's legend is not changed");
+}
+
 console.log("theme.test.mjs OK");

@@ -21,6 +21,7 @@ const DEFAULT_CONFIG = {
   auto_save: false,
   always_replace: true,
   auto_pencil: true,
+  minimum_layout: false,
   color_blind: false,
 };
 

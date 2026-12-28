@@ -150,14 +150,17 @@ export function wireSudokuApp({
   board.setStatus(statusBar, "");
   statusBarMod.wireStatusOverflow(statusBar, win);
 
-  const menuBar = menuBarMod.wireMenuBar(menuControls, session, root);
+  // Hint is off while the page hides the status bar (a hint's reason shows there); core's legend otherwise.
+  const legendOf = (/** @type {Record<string, boolean>} */ legend) =>
+    theme.legendForLayout(legend, /** @type {Window & typeof globalThis} */ (win));
+  const menuBar = menuBarMod.wireMenuBar(menuControls, session, root, win, legendOf);
   /** @type {import("./types").BoardSelection | undefined} */
   let selection;
   const syncPad = () => {
     const sel = selection?.getSelection();
     const cell = sel ? session.snapshot?.cells?.[board.cellIndex(sel.row, sel.col)] ?? null : null;
     const snap = session.snapshot;
-    playPad.syncPlayPad(padControls, session.legend, snap?.config, cell, snap?.is_pencil === true, snap?.complete_digits);
+    playPad.syncPlayPad(padControls, legendOf(session.legend), snap?.config, cell, snap?.is_pencil === true, snap?.complete_digits);
   };
   /** Menu bar and pad show the same legend and config, so they always redraw together. */
   const syncControls = () => {
@@ -165,6 +168,14 @@ export function wireSudokuApp({
     syncPad();
   };
   syncPad();
+  // Rotating the phone or switching Minimum Layout changes whether the status bar shows, which moves Hint.
+  win.addEventListener?.("resize", syncControls);
+  if (root.documentElement && typeof win.MutationObserver === "function") {
+    new win.MutationObserver(syncControls).observe(root.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-minimum-layout"],
+    });
+  }
 
   // Menu → Help and F1 send core the Help command; core's `show_help` step opens this viewer, listing first
   // the entry core names for what the player last used.

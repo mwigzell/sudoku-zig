@@ -88,11 +88,38 @@ export function applyColorBlind(on, root) {
 }
 
 /**
+ * Mirror core's `minimum_layout` setting onto `html[data-minimum-layout]`, which the page's phone block keys on.
+ * @param {boolean} on
+ * @param {HTMLElement} root
+ */
+export function applyMinimumLayout(on, root) {
+  if (on) root.dataset.minimumLayout = "on";
+  else delete root.dataset.minimumLayout;
+}
+
+/** The page's CSS variable that says the status bar is not shown: 1 on a phone in landscape with Minimum Layout on. */
+export const STATUS_HIDDEN_PROPERTY = "--status-hidden";
+
+/**
+ * Core's legend with Hint off while the status bar is hidden, because a hint's reason shows there. The page's one
+ * phone query decides, through the CSS variable; this only reads the answer.
+ * @param {Record<string, boolean>} legend core's legend
+ * @param {Window & typeof globalThis} [win]
+ * @returns {Record<string, boolean>} the legend to draw the controls from
+ */
+export function legendForLayout(legend, win = /** @type {Window & typeof globalThis} */ (globalThis)) {
+  const style = win?.getComputedStyle?.(win.document.documentElement);
+  if (style?.getPropertyValue(STATUS_HIDDEN_PROPERTY).trim() !== "1") return legend;
+  return { ...legend, hint: false };
+}
+
+/**
  * @param {import("../types").Config} config
  * @param {Document} [root]
  */
 export function applyThemeFromConfig(config, root = document) {
   applyColorBlind(config?.color_blind === true, root.documentElement);
+  applyMinimumLayout(config?.minimum_layout === true, root.documentElement);
   applyTheme(themeFromConfig(config), root.documentElement, root.defaultView ?? /** @type {Window & typeof globalThis} */ (globalThis));
 }
 

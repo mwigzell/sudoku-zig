@@ -398,8 +398,9 @@ export function wireMenuDropdowns(root = document) {
  * @param {import("../types").WebSession} session
  * @param {Document} [root]
  * @param {typeof globalThis} [win] where the platform lists its extra Help rows
+ * @param {(legend: Record<string, boolean>) => Record<string, boolean>} [legendOf] the legend the items draw from; core's by default
  */
-export function wireMenuBar(controls, session, root, win = globalThis) {
+export function wireMenuBar(controls, session, root, win = globalThis, legendOf = (legend) => legend) {
   const dropdowns = root ? wireMenuDropdowns(root) : null;
   const helpPanel = root?.querySelector("#menu-help-panel");
   if (root && helpPanel) appendPlatformRows(helpPanel, platformMenuRows(win), root);
@@ -408,7 +409,7 @@ export function wireMenuBar(controls, session, root, win = globalThis) {
   if (root) nameMenuIcons(root, session.commandTable);
   if (root) labelMenuTitles(root, session.commandTable);
   const sync = () => {
-    syncMenuBar(session.legend, controls);
+    syncMenuBar(legendOf(session.legend), controls);
     syncAutoSave(controls, session.snapshot.config, session.configTable);
   };
   sync();

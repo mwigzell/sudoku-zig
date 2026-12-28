@@ -71,6 +71,14 @@ export function setColorBlind(on) {
 }
 
 /**
+ * Set Minimum Layout in the served host config; it is read at each page boot.
+ * @param {boolean} on the Config value the next page boots with
+ */
+export function setMinimumLayout(on) {
+  HOST_CONFIG.config.minimum_layout = on;
+}
+
+/**
  * Find an executable on PATH without shelling out.
  * @param {string} name file name to look for
  * @returns {string | null} absolute path when found and executable

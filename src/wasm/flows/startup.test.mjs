@@ -22,6 +22,7 @@ const PLAYER_CONFIG = {
   auto_save: false,
   always_replace: true,
   auto_pencil: false,
+  minimum_layout: false,
   color_blind: false,
 };
 
