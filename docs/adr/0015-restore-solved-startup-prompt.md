@@ -1,6 +1,5 @@
 # ADR-0015 — Restore-solved startup prompt policy
 
-Status: accepted (amended: the question is a core `ask` step, not the New Game dialog)
 Date: 2026-10-24
 
 ## Context

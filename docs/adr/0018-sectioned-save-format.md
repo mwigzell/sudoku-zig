@@ -1,6 +1,5 @@
 # ADR-0018 — Sectioned SUD0 save format
 
-Status: accepted
 Date: 2026-11-05
 
 ## Context

@@ -1,6 +1,5 @@
 # ADR-0001 — terminal-first proves architecture before WASM browser
 
-Status: accepted
 Date: 2026-07-10
 
 ## Context

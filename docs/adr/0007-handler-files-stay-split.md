@@ -1,6 +1,5 @@
 # ADR-0007 — GameEngine handler files stay split
 
-Status: accepted
 Date: 2026-08-11
 
 ## Context

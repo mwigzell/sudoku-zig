@@ -1,6 +1,5 @@
 # ADR-0003 — Abstractions are a design decision, not a consumer count
 
-Status: superseded (rewritten 2026-12)
 Date: 2026-07-10
 
 ## Context

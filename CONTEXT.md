@@ -29,29 +29,29 @@ For web-shell JS modules, prefer explicit JSDoc typing to improve hover/help and
 ### Board Layer
 
 **Board**:
-The outermost domain object holding the mutable game state: grid topology, timer, and derived conflict marks. Owns a Grid.
+The one domain object holding the mutable game state: the 81 cells in flat row-major storage plus the masks derived from them (clues, conflicts, box digits, pencil marks). Every change goes through Board's own mutation methods, which keep the derived data in step (ADR-0006).
 _Avoid_: Puzzle (that is the 81-character text Export and Import carry), GameState (implies framework)
 
 **Cell**:
-A single position on the board holding a value (empty or digit 1–9), locked/given flag, pencil marks (empty cells only), and per-cell conflict flags. Total: 81 cells across the full board.
+A single position on the board. A `Cell` holds only its value (empty or digit 1–9); whether it is a given, its pencil marks and its conflict flag live on Board as masks. Total: 81 cells across the full board.
 _Avoid_: Tile, space, slot
 
 ### Grid Topology
 
 **Box**:
-The canonical owner of Cell[3][3]. Each Box knows its (boxRow, boxCol) position in the 3×3 meta-grid, which determines global (row, col) for each of its cells. Boxes contain; other structures derive.
+A computed view: given `(boxRow, boxCol)` in the 3×3 meta-grid, the nine cell indices are worked out on demand. A Box owns no cells; Board does.
 _Avoid_: Region, square, block (unless used alongside "Box" as synonym)
 
-**Grid**:
-Immutable topology engine defining how 81 cells relate to one another — which belong together as a row, column, or Box. Contains the authoritative box[3][3] arrangement and provides RowView and ColView lenses across that owned data. The Grid never mutates; Board does.
-_Avoid_: Layout matrix (implies rendering concern), Table
+**BoardView**:
+A read-only borrowed lens over Board, handed to code that reads the board, instead of a copy of the cells.
+_Avoid_: Snapshot (that is core's **GameSnapshot**), copy of the cells
 
 **RowView**:
-A computed lens across three Boxes sharing a horizontal band, yielding 9 cell references corresponding to a global row index 0–8. Not an owned array — it assembles references from the Boxes that own the cells.
+A computed lens over one global row index 0–8, yielding its 9 cells from Board's flat storage. Not an owned array.
 _Avoid_: Row slice (implies copying)
 
 **ColView**:
-A computed lens across three Boxes sharing a vertical band, yielding 9 cell references corresponding to a global column index 0–8. Like RowView, not an owned array.
+A computed lens over one global column index 0–8, yielding its 9 cells from Board's flat storage. Like RowView, not an owned array.
 _Avoid_: Column slice (implies copying)
 
 ### Rendering & Interaction
@@ -321,7 +321,7 @@ The **GameSnapshot** as the wasm boundary writes it (`wire.writeSnapshotJson`), 
 _Avoid_: duplicating SaveFormat fields in JS; a page that re-derives which cells show marks
 
 **entry_wasm**:
-Second entry point (not `entry_native.zig`). Exports structured API: `init`, `exec`, `getLegend`, `getConfigTable`, `getSnapshot`, `toSaveFormat`, `toPuzzle`, and the core flow (`commandStart` / `flowNext` / `flowRead`, and `flowFail` when the web side cannot carry a flow on). JSON strings in linear memory (NUL-terminated); SUD0 bytes for save/load. Contract tested by `glue.test.mjs`.
+Second entry point (not `entry_native.zig`). Exports the structured API (the export list is in `src/entry_wasm.zig`). JSON strings in linear memory (NUL-terminated); SUD0 bytes for save/load. Contract tested by `glue.test.mjs`.
 _Avoid_: `step(line)`, `page_bytes_out`, or other REPL imports (removed — see ADR-0010)
 
 **glue.js**:

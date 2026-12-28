@@ -1,6 +1,5 @@
 # ADR-0024 — Core e2e cases: the player's use cases, driven through the terminal
 
-Status: accepted
 Date: 2026-11-20
 Related: `docs/testing/core-e2e-cases.md` (the case list), `docs/agents/verify-slow.md` (the gate that runs them), `docs/zig-testing.md` (the testing guide), ADR-0002 (command/event/test seam)
 

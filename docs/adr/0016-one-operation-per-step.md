@@ -1,6 +1,5 @@
 # ADR-0016 — One operation per flow step
 
-Status: accepted
 Date: 2026-11-02
 
 ## Context

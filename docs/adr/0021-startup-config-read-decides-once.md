@@ -1,6 +1,5 @@
 # ADR-0021 — A startup Config read refuses anything but a missing file
 
-Status: accepted
 Date: 2026-11-14
 Related: ADR-0014 (settings file), ADR-0020 (`config.json` and the config table)
 

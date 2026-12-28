@@ -1,6 +1,5 @@
 # ADR-0009 — Facade Make(CT) comptime construction stays as-is
 
-Status: accepted
 Date: 2026-08-11
 
 ## Context

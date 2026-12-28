@@ -1,6 +1,5 @@
 # ADR-0008 — ReaderSource is the terminal I/O seam; no interceptor layer
 
-Status: accepted
 Date: 2026-08-11
 
 ## Context

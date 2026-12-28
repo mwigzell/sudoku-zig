@@ -1,6 +1,5 @@
 # ADR-0002 — Command → Event seam as the single test boundary
 
-Status: accepted
 Date: 2026-07-10
 
 ## Context

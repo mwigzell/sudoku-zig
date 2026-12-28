@@ -1,6 +1,5 @@
 # ADR-0019 — Core owns the selected cell; every front end draws core's snapshot
 
-Status: accepted
 Date: 2026-11-07
 Supersedes: ADR-0011's "Cursor / selection memo" row
 

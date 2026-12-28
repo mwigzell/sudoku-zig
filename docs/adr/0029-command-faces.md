@@ -1,6 +1,5 @@
 # ADR-0029 — Core owns the face of every command and setting
 
-Status: accepted.
 Date: 2026-12-24
 
 ## Decision

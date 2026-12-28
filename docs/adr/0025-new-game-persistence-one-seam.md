@@ -1,6 +1,5 @@
 # ADR-0025 — New-game persistence is one shared core seam
 
-Status: proposed
 Date: 2026-11-27
 
 ## Context

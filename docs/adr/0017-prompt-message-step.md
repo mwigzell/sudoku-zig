@@ -1,6 +1,5 @@
 # ADR-0017 — One typed prompt for every message the player must answer
 
-Status: accepted
 Date: 2026-11-03
 
 ## Context

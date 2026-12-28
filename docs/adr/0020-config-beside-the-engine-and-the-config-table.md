@@ -1,6 +1,5 @@
 # ADR-0020 — Config beside the engine, one config table, `config.json`
 
-Status: accepted
 Date: 2026-11-07
 Supersedes: ADR-0014's "Authority and runtime copy", "Persistence file" and native menu seam; ADR-0009's per-pref `getCommandInput` scalars
 

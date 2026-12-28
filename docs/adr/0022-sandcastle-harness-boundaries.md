@@ -1,6 +1,5 @@
 # ADR-0022 — Sandcastle harness boundaries
 
-Status: accepted
 Date: 2026-11-17
 Related: issue #141 (parity window), `docs/agents/sandcastle.md` (operating manual), `AGENTS.md` ("Sandcastle runs")
 

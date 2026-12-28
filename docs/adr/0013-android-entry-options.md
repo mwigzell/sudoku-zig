@@ -1,6 +1,5 @@
 # ADR-0013 — Android entry options (APK host, WebView + wasm, EGL)
 
-Status: accepted
 Date: 2026-09-24
 
 ## Context

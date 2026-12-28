@@ -77,6 +77,13 @@ Everything (menubar, board, status, pad) sits inside the game box. The plate nev
 from the board. Lines (outer outline, inner matrix outline, cell lines, heavier region lines) are decided
 separately.
 
+## Layout floor
+
+The layout floor is the device minimum: 360x720 portrait and 720x360 landscape (1dp = 1 CSS px on Android). The
+layout is designed for exactly that and for anything larger; nothing smaller is calculated, and a viewport below it is
+not supported. The floor is those two sizes, not a derived board size or pixel count (an earlier derived floor was an
+unprobed estimate). The digit font floor stays. Android text and display scaling is not part of this layout.
+
 ## Game box
 
 One box, drawn with no outline of its own (the pad has its own). Portrait is a single container with the parts stacked.

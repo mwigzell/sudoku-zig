@@ -1,6 +1,5 @@
 # ADR-0028 — Behaviour only one platform has lives in that platform's adapter
 
-Status: accepted.
 Date: 2026-12-20
 
 ## Decision

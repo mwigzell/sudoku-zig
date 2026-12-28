@@ -1,6 +1,5 @@
 # ADR-0023 — Core owns the status line; a command speaks or stays silent
 
-Status: accepted
 Date: 2026-11-19
 Related: ADR-0019 (core owns the selected cell; every front end draws core's snapshot), ADR-0011 (layer ownership)
 
