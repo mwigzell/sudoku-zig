@@ -705,6 +705,13 @@ function hilightedCells(snapshot) {
   return lit.length ? lit : null;
 }
 
+/** The indices (row * 9 + col) of the cells the page draws as conflicting, givens included, or null when none. */
+function conflictingCells(snapshot) {
+  const bad = [];
+  snapshot.cells.forEach((c, i) => c.conflict && bad.push(i));
+  return bad.length ? bad : null;
+}
+
 /** The game once the steps are done, in the native transcript's terms. */
 function finalState(run, ui) {
   const { game, session } = run;
@@ -779,6 +786,7 @@ function checkExpect(expect, events, world, run, final) {
   if (expect.region) assert.deepEqual(run.session.snapshot.region, expect.region, "shaded region");
   if (expect.hilight) assert.deepEqual(hilightedCells(run.session.snapshot), expect.hilight, "hilighted cells");
   if (expect.nothing_hilighted) assert.equal(hilightedCells(run.session.snapshot), null, "nothing hilighted");
+  if (expect.conflicts) assert.deepEqual(conflictingCells(run.session.snapshot), expect.conflicts, "conflicting cells");
   if (expect.dead_cell) assert.deepEqual(run.session.snapshot.dead_cell, expect.dead_cell, "dead fill cell");
   if (expect.no_dead_cell) assert.equal(run.session.snapshot.dead_cell, null, "no dead fill cell");
 }

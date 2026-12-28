@@ -508,6 +508,16 @@
       }
     },
     {
+      "name": "a_digit_clashing_with_a_given_marks_both",
+      "summary": "A fill that repeats a given's digit in its row marks the fill and the given as conflicting.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [{"fill": {"row": 0, "col": 0, "digit": 3}}],
+      "expect": {
+        "errors": 0,
+        "conflicts": [0, 2]
+      }
+    },
+    {
       "name": "mark_selects_cell",
       "summary": "In Pencil mode a digit selects the cell it marks.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",

@@ -46,6 +46,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `probes` | Cell value and given flag after the steps. |
 | `selected` | The cell drawn as selected after the steps. |
 | `nothing_selected` | No cell is drawn as selected after the steps. |
+| `conflicts` | The cells (board order) drawn as conflicting after the steps, givens included. |
 | `dead_cell` | The cell drawn as the fill that killed the board after the steps. |
 | `no_dead_cell` | No cell is drawn as the fill that killed the board after the steps. |
 
@@ -83,6 +84,7 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `solve_undo_restores_marks` | Undo of a Solve empties the cells it filled and puts back the marks it cleared. |
 | `hint_leaves_marks` | A hint on a marked cell leaves its marks as they were. |
 | `select_deselect_writes_the_game` | Selecting and deselecting a cell runs through core and writes the game file each time, with Auto Save on, because the saved game holds the selection. |
+| `a_digit_clashing_with_a_given_marks_both` | A fill that repeats a given's digit in its row marks the fill and the given as conflicting. |
 | `fill_selects_cell_and_shades_region` | A fill selects its cell; with Show Region on, its row, column and box are shaded. |
 | `entering_a_dismissed_hilights_digit_lights_it_again` | After a hilight ends by selecting an empty cell, entering the same digit hilights every cell holding it, the new one too. |
 | `navigate_end_leaves_a_lit_hilight_and_the_selection_alone` | A navigate to nowhere (a tap on empty space) changes nothing: the hilight stays lit and the cell stays selected. |

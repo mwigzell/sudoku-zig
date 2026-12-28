@@ -156,6 +156,8 @@ const Expect = struct {
     hilight: ?[]const usize = null,
     /// Nothing is drawn hilighted after the steps.
     nothing_hilighted: ?bool = null,
+    /// The cells (indices, board order) drawn as conflicting after the steps, givens included; a golden literal.
+    conflicts: ?[]const usize = null,
     /// The cell drawn as the fill that killed the board after the steps; a golden literal.
     dead_cell: ?CellAt = null,
     /// No cell is drawn as the fill that killed the board after the steps.
@@ -389,6 +391,7 @@ const Recorder = struct {
     last_selected: ?CellAt = null,
     last_region: ?[]const usize = null,
     last_hilight: ?[]const usize = null,
+    last_conflicts: ?[]const usize = null,
     last_dead_cell: ?CellAt = null,
     last_is_pencil: bool = false,
     /// The entry id the last `show_help` step named, null when it named none.
@@ -411,8 +414,20 @@ const Recorder = struct {
         self.last_selected = if (snapshot.selected()) |s| .{ .row = s.row, .col = s.col } else null;
         self.last_region = self.regionCells(snapshot) catch return error.System;
         self.last_hilight = self.hilightCells(snapshot) catch return error.System;
+        self.last_conflicts = self.conflictCells(snapshot) catch return error.System;
         self.last_is_pencil = snapshot.isPencil();
         self.last_dead_cell = if (snapshot.deadCell()) |d| .{ .row = d.row, .col = d.col } else null;
+    }
+
+    /// The indices of the cells `snapshot` draws as conflicting, in board order; null when none.
+    fn conflictCells(self: *Recorder, snapshot: facade_mod.GameSnapshot) !?[]const usize {
+        var cells: std.ArrayListUnmanaged(usize) = .empty;
+        for (0..board.CELL_COUNT) |i| {
+            const row: u4 = @intCast(i / board.DIMENSION_SIZE);
+            const col: u4 = @intCast(i % board.DIMENSION_SIZE);
+            if (snapshot.isConflicting(row, col)) try cells.append(self.arena, i);
+        }
+        return if (cells.items.len == 0) null else cells.items;
     }
 
     /// The indices of the cells `snapshot` draws hilighted, in board order; null when none.
@@ -972,6 +987,7 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
     if (expect.region) |want| try std.testing.expectEqualSlices(usize, want, recorder.last_region orelse return error.RegionNotShaded);
     if (expect.hilight) |want| try std.testing.expectEqualSlices(usize, want, recorder.last_hilight orelse return error.NothingHilighted);
     if (expect.nothing_hilighted != null) try std.testing.expectEqual(@as(?[]const usize, null), recorder.last_hilight);
+    if (expect.conflicts) |want| try std.testing.expectEqualSlices(usize, want, recorder.last_conflicts orelse return error.NothingConflicting);
     if (expect.dead_cell) |want| try std.testing.expectEqual(@as(?CellAt, want), recorder.last_dead_cell);
     if (expect.no_dead_cell != null) try std.testing.expectEqual(@as(?CellAt, null), recorder.last_dead_cell);
 }

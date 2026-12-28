@@ -62,6 +62,8 @@ const Palette = struct {
     hilight_bg: []const u8,
     /// Foreground of a hilighted digit.
     hilight_fg: []const u8,
+    /// Background of the selected cell when it holds the hilighted digit: the hilight with a light blend of the selection grey.
+    hilight_selected_bg: []const u8,
     /// Style of a conflicting player digit.
     conflict: []const u8,
     /// Foreground of the `!` on the fill that killed the board.
@@ -71,6 +73,7 @@ const Palette = struct {
     const standard = Palette{
         .hilight_bg = HILIGHT_ON,
         .hilight_fg = HILIGHT_FG,
+        .hilight_selected_bg = "\x1b[48;5;101m",
         .conflict = CONFLICT_ON,
         .dead = DEAD_RED,
     };
@@ -81,6 +84,7 @@ const Palette = struct {
     const color_blind = Palette{
         .hilight_bg = "\x1b[48;5;25m",
         .hilight_fg = "\x1b[38;5;231m",
+        .hilight_selected_bg = "\x1b[48;5;67m",
         .conflict = "\x1b[48;5;166m",
         .dead = DEAD_YELLOW,
     };
@@ -91,7 +95,10 @@ const Palette = struct {
     }
 
     /// Bytes of the longest hilight background over both palettes.
-    const HILIGHT_BG_MAX: usize = @max(standard.hilight_bg.len, color_blind.hilight_bg.len);
+    const HILIGHT_BG_MAX: usize = @max(
+        @max(standard.hilight_bg.len, color_blind.hilight_bg.len),
+        @max(standard.hilight_selected_bg.len, color_blind.hilight_selected_bg.len),
+    );
     /// Bytes of the longest hilight foreground over both palettes.
     const HILIGHT_FG_MAX: usize = @max(standard.hilight_fg.len, color_blind.hilight_fg.len);
 };
@@ -103,8 +110,10 @@ const Shading = struct {
     selected: bool,
     hilight: bool,
 
-    /// The background code: the selection wins over the region, and both over the hilight.
+    /// The background code: the selection wins over the region, and both over the hilight,
+    /// except that a selected hilighted cell shows the two blended so it still reads as lit.
     fn background(self: Shading, palette: Palette) []const u8 {
+        if (self.selected and self.hilight) return palette.hilight_selected_bg;
         if (self.selected) return SELECT_ON;
         if (self.region) return REGION_ON;
         if (self.hilight) return palette.hilight_bg;
@@ -206,14 +215,14 @@ fn deadColorAt(snapshot: GameSnapshot, row: u4, col: u4) ?[]const u8 {
 const BACKGROUND_MAX: usize = @max(@max(SELECT_ON.len, REGION_ON.len), Palette.HILIGHT_BG_MAX);
 /// Bytes of the longest style prefix: the longest background, the hilight foreground and dim.
 const STYLE_MAX: usize = BACKGROUND_MAX + Palette.HILIGHT_FG_MAX + DIM_ON.len;
-/// ANSI codes for a whole large cell: a conflicting entry takes the palette's conflict style,
-/// otherwise the selection, region or hilight shading, a hilighted digit's foreground, and
+/// ANSI codes for a whole large cell: a conflicting digit, given or not, takes the palette's conflict
+/// style, otherwise the selection, region or hilight shading, a hilighted digit's foreground, and
 /// givens dimmed. The result lives in `out`.
 fn largeCellStyle(snapshot: GameSnapshot, row: u4, col: u4, out: *[STYLE_MAX]u8) []const u8 {
     const palette = Palette.of(snapshot);
     const value = snapshot.value(row, col);
     const given = snapshot.isGiven(row, col) and value != .zero;
-    if (!given and value != .zero and snapshot.isConflicting(row, col)) return palette.conflict;
+    if (value != .zero and snapshot.isConflicting(row, col)) return palette.conflict;
     const shading = Shading.at(snapshot, row, col);
     var w: std.Io.Writer = .fixed(out);
     // The writer's buffer holds the longest prefix, so these writes cannot run out of room.
@@ -407,17 +416,26 @@ test "AnsiStyler: hilighted digits get the hilight background and foreground, ot
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, none, HILIGHT_ON));
 }
 
-test "AnsiStyler: the selection shade covers the hilight tint, the digit keeps its hilight foreground" {
-    var fx = try hilightFixture(true);
+test "AnsiStyler: a selected hilighted cell blends the hilight with the selection grey" {
+    var fx = try hilightFixture(false);
     defer fx.deinit();
     _ = fx.board().hilightDigit(.seven);
     fx.select(0, 0);
     var buf: [1024]u8 = undefined;
     var ansi = AnsiStyler{};
     const line = try ansi.formatLargeLine(0, 1, fx.snapshot(), &buf);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, line, SELECT_ON));
-    try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, line, HILIGHT_ON));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, line, Palette.standard.hilight_selected_bg));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, line, HILIGHT_ON));
+    try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, line, SELECT_ON));
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, line, HILIGHT_FG));
+}
+
+test "Color Blind: the blend of hilight and selection differs from the standard one" {
+    const standard = Palette.standard.hilight_selected_bg;
+    const blind = Palette.color_blind.hilight_selected_bg;
+    try std.testing.expect(!std.mem.eql(u8, standard, blind));
+    try std.testing.expect(!std.mem.eql(u8, blind, Palette.color_blind.hilight_bg));
+    try std.testing.expect(!std.mem.eql(u8, blind, SELECT_ON));
 }
 
 test "large board, styled: hilighted cells carry the hilight style" {
@@ -550,19 +568,18 @@ test "large board, styled: marks in their own colour, no dots, empty and filled 
     try std.testing.expectEqual(@as(usize, 8), std.mem.count(u8, selected_row, REGION_ON));
 }
 
-test "AnsiStyler: given cell takes precedence over conflict styling" {
+test "AnsiStyler: a conflicting given is marked like a conflicting player digit" {
     var flat: [81]u8 = undefined;
     @memset(&flat, 0);
-    // Row 0: givens at col 0 and col 5 both with value 5 — they conflict but are givens.
-    flat[0] = 5; // row 0, col 0 — given
-    flat[5] = 5; // row 0, col 5 — given (conflicts with col 0)
+    // Row 0: givens at col 0 and col 5 both with value 5, so they conflict.
+    flat[0] = 5;
+    flat[5] = 5;
 
     var fx = try blankFixture(false);
     defer fx.deinit();
     fx.board().* = try board.fromFlat(flat, .{});
     fx.board().validate();
 
-    // Both should be flagged as conflicting by Board.
     const snap = fx.snapshot();
     try std.testing.expect(snap.isConflicting(0, 0));
     try std.testing.expect(snap.isConflicting(0, 5));
@@ -571,11 +588,7 @@ test "AnsiStyler: given cell takes precedence over conflict styling" {
     var styler = AnsiStyler{};
     const line = try styler.formatLargeLine(0, 1, snap, &buf);
 
-    // Since both cells are givens, they should be styled with DIM_ON (not CONFLICT_ON).
-    const dim_count = std.mem.count(u8, line, DIM_ON);
-    try std.testing.expectEqual(@as(usize, 2), dim_count);
-
-    // No conflict markers — given-cell styling takes precedence.
+    // The terminal marks a conflict as web does: core flags the cell, the given or not.
     const conflict_count = std.mem.count(u8, line, CONFLICT_ON);
-    try std.testing.expectEqual(@as(usize, 0), conflict_count);
+    try std.testing.expectEqual(@as(usize, 2), conflict_count);
 }
