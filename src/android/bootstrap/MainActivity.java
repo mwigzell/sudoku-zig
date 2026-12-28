@@ -336,7 +336,11 @@ public final class MainActivity extends Activity {
         super.onBackPressed();
     }
 
-    /** Back before Android 13; later versions use the callback `onCreate` registers. */
+    /**
+     * Back before Android 13; later versions use the callback `onCreate` registers.
+     * Deprecated since API 33 but still the only Back hook on API 30-32 (minSdk is 30).
+     */
+    @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
         sendBackToPage();
