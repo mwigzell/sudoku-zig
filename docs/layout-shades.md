@@ -110,7 +110,7 @@ together; a larger window is a tablet and gets the F bars. Each sequence below t
 
 Phone is a mode of the page, not a landscape or portrait property: it is how the page tells a phone from a tablet, in either
 orientation. The rules aimed at a phone exist to give the board's cells and digits the most room, at the expense of F if
-need be (no page margin, no outer F bars, F as the window color, no F below the menubar in portrait).
+need be (no page margin, no outer F bars but a thin edge above and below the game, F as the window color, no F below the menubar in portrait).
 
 On a phone, F is drawn in the window's own color (`--plate-bg` is `--page-bg`), so it reads as window, not plate. In
 landscape a phone keeps one F, the separator between the board and the pad column (0.15 of the board). With the window
@@ -125,8 +125,12 @@ Where F shows, it is a share of the board's size, so it scales with the board. T
 |---|---|---|
 | Portrait, beside the board (`--f-side-ratio`) | 0.03 of the board | 0 |
 | Portrait, below the menubar | up to 0.03 of the board, from the spare height | 0 |
-| Portrait, below the board, the status bar and the pad | up to 0.03 of the board, from the spare height | same |
-| Landscape, outer columns (`--f-h-ratio`) and rows (`--f-v-ratio`) | 0.03 of the board | 0 |
+| Portrait, below the board and the status bar | up to 0.03 of the board, from the spare height | same |
+| Portrait, below the pad | up to 0.03 of the board, from the spare height | 0.01 of the board (`--f-edge-ratio`), spare height or not |
+| Portrait, above the menubar | 0 | 0.01 of the board (`--f-edge-ratio`) |
+| Landscape, outer columns (`--f-h-ratio`) | 0.03 of the board | 0 |
+| Landscape, outer rows above and below the game (`--f-outer-v-ratio`) | 0.03 of the board | 0.01 of the board (`--f-edge-ratio`) |
+| Landscape, row under the board (`--f-v-ratio`) | 0.03 of the board | 0 |
 | Landscape, between the board and the pad column (`--f-mid-ratio`) | 0.03 of the board | 0.15 of the board |
 
 The four portrait bands, below the menubar, the board, the status bar and the pad, share the spare height (what the

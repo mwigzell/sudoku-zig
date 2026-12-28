@@ -4,7 +4,7 @@ import { openShell } from "./browser.mjs";
 import { sharedFitFailures } from "./fit_common.mjs";
 import { BAR_SELECTORS, EDGE_TOLERANCE_PX, drainPageErrors, measureBoardFloor } from "./measure.mjs";
 import { measureOverlays, overlayBoxFailures } from "./overlays.mjs";
-import { F_PER_BOARD, PORTRAIT_FLOOR, TABLET_MIN_SHORT_SIDE_PX } from "./viewports.mjs";
+import { F_PER_BOARD, PHONE_EDGE_PER_BOARD, PORTRAIT_FLOOR, TABLET_MIN_SHORT_SIDE_PX } from "./viewports.mjs";
 
 /** Side gutter phones keep between the screen edge and the board, status bar and pad. */
 const COMPACT_GUTTER_PX = 8;
@@ -42,6 +42,15 @@ function portraitGapFailures(layout, board, bands) {
     } else if (bands && Math.abs(gap - expected) > EDGE_TOLERANCE_PX) {
       failures.push(`F between the ${parts} is ${gap.toFixed(1)}px; expected ${expected.toFixed(1)}px`);
     }
+  }
+  // A phone keeps a thin F above the menubar and below the pad, spare height or not.
+  if (phone) {
+    const edge = PHONE_EDGE_PER_BOARD * board.width;
+    const above = bar.top - app.top;
+    const under = app.bottom - pad.bottom;
+    if (Math.abs(above - edge) > EDGE_TOLERANCE_PX) failures.push(`F above the menubar is ${above.toFixed(1)}px; expected ${edge.toFixed(1)}px`);
+    if (Math.abs(under - edge) > EDGE_TOLERANCE_PX) failures.push(`F below the play pad is ${under.toFixed(1)}px; expected ${edge.toFixed(1)}px`);
+    return failures;
   }
   const below = app.bottom - pad.bottom;
   if (below > cap + EDGE_TOLERANCE_PX) {

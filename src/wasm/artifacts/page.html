@@ -69,8 +69,14 @@
       --f-h-ratio: var(--f-outer-ratio);
       --f-mid-ratio: var(--f-outer-ratio);
       --f-v-ratio: var(--f-outer-ratio);
+      /* Landscape: the F rows above the menubar and board and below the status bar (a phone keeps only a thin edge). */
+      --f-outer-v-ratio: var(--f-outer-ratio);
       /* Portrait: the share of an F band kept below the menubar. */
       --f-menu-ratio: 1;
+      /* Phone only: a thin F kept above and below the game so it stays off the screen's edge (the phone block sets it). */
+      --f-edge-ratio: 0;
+      /* Portrait: 1 when the F below the pad takes a share of the spare height, 0 on a phone (only its thin edge). */
+      --f-bottom-spare: 1;
       --f-side: calc(var(--board-size) * var(--f-side-ratio));
       /* Padding inside the pad (and the gap in landscape), a share of the board: 0.35rem at the floor board. */
       --pad-space-ratio: 0.021;
@@ -1266,6 +1272,10 @@
         --f-v-ratio: 0;
         /* A phone has no F below the menubar, even with spare height. */
         --f-menu-ratio: 0;
+        /* Thin F above and below the game, always there (portrait: top and under the pad; landscape: the outer rows). */
+        --f-edge-ratio: 0.01;
+        --f-outer-v-ratio: var(--f-edge-ratio);
+        --f-bottom-spare: 0;
         /* The separator between the board and the pad column, so the pad reads as its own container. */
         --f-mid-ratio: 0.15;
         /* F looks like the window on a phone, so the separator truly splits the two containers. */
@@ -1276,6 +1286,12 @@
       @media (orientation: landscape) {
         :root {
           --system-bars-hidden: 1;
+        }
+
+        /* The bars are hidden here, yet the WebView still reports the navigation bar as a bottom safe-area inset; honouring it
+           leaves a band under the game. The thin F edge is the only bottom clearance a phone in landscape keeps. */
+        body {
+          padding-bottom: var(--page-inset);
         }
 
         /* Minimum Layout: the status bar goes too, and the board takes its height. */
@@ -1318,6 +1334,8 @@
         --f-v: max(0px, min(calc(var(--board-size) * var(--f-outer-ratio)), var(--f-spare)));
         /* The F below the menubar, which a phone turns off. */
         --f-below-menu: calc(var(--f-v) * var(--f-menu-ratio));
+        /* The F below the pad: the spare-height band, or on a phone only the thin edge. */
+        --f-bottom: max(calc(var(--f-v) * var(--f-bottom-spare)), calc(var(--board-size) * var(--f-edge-ratio)));
       }
 
       body {
@@ -1334,8 +1352,9 @@
         box-sizing: border-box;
         position: relative;
         background: var(--plate-bg);
-        /* F below the pad. */
-        padding-bottom: var(--f-v);
+        /* F above the menubar (a phone's thin edge) and below the pad (the spare-height band, or a phone's edge). */
+        padding-top: calc(var(--board-size) * var(--f-edge-ratio));
+        padding-bottom: var(--f-bottom);
       }
 
       #menu-bar {
@@ -1389,6 +1408,7 @@
         --f-h: calc(var(--board-size) * var(--f-h-ratio));
         --f-mid: calc(var(--board-size) * var(--f-mid-ratio));
         --f-v: calc(var(--board-size) * var(--f-v-ratio));
+        --f-outer-v: calc(var(--board-size) * var(--f-outer-v-ratio));
       }
 
       /* The game box: shell and play area dissolve so the menubar, board, pad and status bar are one grid. */
@@ -1398,7 +1418,7 @@
            Left-handed mirrors the tracks (below). The F rows above, under and below the board are 0 while the height is compact. */
         grid-template-columns: var(--f-h) var(--pad-min-width) var(--f-mid) auto var(--f-h);
         /* Control column: menubar over the pad; the board spans both rows. */
-        grid-template-rows: var(--f-v) auto minmax(0, 1fr) var(--f-v) auto var(--f-v);
+        grid-template-rows: var(--f-outer-v) auto minmax(0, 1fr) var(--f-v) auto var(--f-outer-v);
         align-content: start;
         /* The box is as wide as its columns; the window background A is the rest. */
         width: fit-content;
@@ -1802,8 +1822,8 @@
       const fMid = cssNumber(rootStyle, "--f-mid-ratio");
       return width / (1 + ratio + 2 * fHRatio + fMid);
     }
-    /** Vertical F bands counted in the board's height: above the board, under it, and below the status bar. */
-    const F_V_BANDS = 3;
+    /** Outer vertical F bands counted in the board's height: above the board and below the status bar. */
+    const F_OUTER_V_BANDS = 2;
     const landscape = window.matchMedia("(orientation: landscape)");
     let appliedSize = "";
     function applyBoardSize() {
@@ -1826,14 +1846,17 @@
       // Portrait: the box hugs its parts, so the room is the page less what is not the play area (the menubar);
       // its F bands use only spare height, so the board never shrinks for them. Landscape: F above, under and below
       // the board, a share of it.
-      const fVRatio = landscape.matches ? cssNumber(rootStyle, "--f-v-ratio") : 0;
+      // Landscape F rows: the outer two and the one under the board.
+      const fVRatio = landscape.matches
+        ? F_OUTER_V_BANDS * cssNumber(rootStyle, "--f-outer-v-ratio") + cssNumber(rootStyle, "--f-v-ratio")
+        : 0;
       const chromeY = app.getBoundingClientRect().height - playArea.getBoundingClientRect().height;
       const sizeByHeight = landscape.matches
-        ? (roomForBox - blockOf(statusBar)) / (1 + F_V_BANDS * fVRatio)
+        ? (roomForBox - blockOf(statusBar)) / (1 + fVRatio)
         // F bands that scale with the board: above the board, below the pad, and the pad's top margin (which
         // replaces one of the pad's inner gaps counted in padPerBoard).
         : (roomForBox - chromeY - blockOf(statusBar)) /
-          (1 + padPerBoard + F_V_BANDS * fVRatio - padGapRatio);
+          (1 + padPerBoard + fVRatio - padGapRatio);
       const fSideRatio = cssNumber(rootStyle, "--f-side-ratio");
       const sizeByWidth = landscape.matches
         ? boardForWidth(box.width)

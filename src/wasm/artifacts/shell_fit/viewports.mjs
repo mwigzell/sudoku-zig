@@ -39,6 +39,9 @@ export const TABLET_MIN_SHORT_SIDE_PX = 500;
 /** An F band on a tablet as a fraction of the board (--f-outer-ratio in the page's CSS). */
 export const F_PER_BOARD = 0.03;
 
+/** The thin F a phone keeps above and below the game, as a fraction of the board (--f-edge-ratio in the page's CSS). */
+export const PHONE_EDGE_PER_BOARD = 0.01;
+
 /**
  * Whether a window is landscape; a square window counts as portrait, as the page does.
  * @param {{ width: number, height: number }} viewport window size

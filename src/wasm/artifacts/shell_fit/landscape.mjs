@@ -5,7 +5,7 @@ import { openShell } from "./browser.mjs";
 import { sharedFitFailures } from "./fit_common.mjs";
 import { EDGE_TOLERANCE_PX, drainPageErrors } from "./measure.mjs";
 import { measureOverlays, overlayBoxFailures } from "./overlays.mjs";
-import { F_PER_BOARD, LANDSCAPE_FLOOR, TABLET_MIN_SHORT_SIDE_PX } from "./viewports.mjs";
+import { F_PER_BOARD, LANDSCAPE_FLOOR, PHONE_EDGE_PER_BOARD, TABLET_MIN_SHORT_SIDE_PX } from "./viewports.mjs";
 
 /** Share of the room a landscape board must take, in the dimension that limits it. */
 const LANDSCAPE_FILL_MIN = 0.8;
@@ -72,6 +72,12 @@ function landscapeFailures(layout, board, handedness) {
     failures.push(`band between the board and the pad is ${between.toFixed(1)}px; it must be F (${midBand.toFixed(1)}px)`);
   }
   const app = layout.regions["#app"];
+  // F rows above the box's content and below the status bar: the tablet band, or a phone's thin edge.
+  const edge = (tablet ? F_PER_BOARD : PHONE_EDGE_PER_BOARD) * board.width;
+  const above = Math.min(bar.top, board.top) - app.top;
+  const underStatus = app.bottom - status.bottom;
+  if (Math.abs(above - edge) > slack) failures.push(`F above the box is ${above.toFixed(1)}px; expected ${edge.toFixed(1)}px`);
+  if (Math.abs(underStatus - edge) > slack) failures.push(`F below the status bar is ${underStatus.toFixed(1)}px; expected ${edge.toFixed(1)}px`);
   const outerLeft = (rightHanded ? pad.left : board.left) - app.left;
   const outerRight = app.right - (rightHanded ? board.right : pad.right);
   if (Math.abs(outerLeft - band) > slack) failures.push("band left of the box's first column is not F");
