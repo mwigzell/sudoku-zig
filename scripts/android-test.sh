@@ -96,20 +96,15 @@ done < <(find "$OUT/classes" -name '*.class' -print)
 "$ZIPALIGN" -f 4 "$OUT/unaligned.apk" "$OUT/aligned.apk"
 sign_debug_apk "$OUT/aligned.apk" "$OUT/sudoku-test.apk"
 
-# ── device: ANDROID_SERIAL names the one to use; otherwise exactly one; back up the app's data, set the user's default save file aside, restore on exit ──
-DEVICES="$("$ADB" devices | awk 'NR > 1 && $2 == "device" {print $1}')"
-if [[ -n "${ANDROID_SERIAL:-}" ]]; then
-  if ! grep -qxF -- "$ANDROID_SERIAL" <<<"$DEVICES"; then
-    echo "error: ANDROID_SERIAL=$ANDROID_SERIAL is not a connected device or emulator (adb devices); start one with scripts/android-emulator-start.sh" >&2
-    exit 1
-  fi
-  SERIAL="$ANDROID_SERIAL"
-else
-  if [[ "$(echo "$DEVICES" | grep -c .)" -ne 1 ]]; then
-    echo "error: expected exactly one connected device or emulator, or ANDROID_SERIAL naming one (adb devices); start one with scripts/android-emulator-start.sh" >&2
-    exit 1
-  fi
-  SERIAL="$DEVICES"
+# ── device: always the agent's own emulator, never a physical device. It is started when it is not up; back up the app's data, set the user's default save file aside, restore on exit ──
+AGENT_SERIAL="emulator-5556"
+if [[ -n "${ANDROID_SERIAL:-}" && "$ANDROID_SERIAL" != emulator-* ]]; then
+  echo "error: ANDROID_SERIAL=$ANDROID_SERIAL is not an emulator; this suite runs only on the agent's emulator ($AGENT_SERIAL), never on a phone" >&2
+  exit 1
+fi
+SERIAL="${ANDROID_SERIAL:-$AGENT_SERIAL}"
+if ! "$ADB" devices | awk 'NR > 1 && $2 == "device" {print $1}' | grep -qxF -- "$SERIAL"; then
+  "$ROOT/scripts/android-emulator-start.sh"
 fi
 # adb itself targets this serial, so every call below reaches the device the evidence names.
 export ANDROID_SERIAL="$SERIAL"
