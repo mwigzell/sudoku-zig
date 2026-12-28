@@ -118,6 +118,7 @@ const app_rows = [_]Row{
     .{ .field = "auto_save", .face = Face.init("Auto Save", .{}), .kind = .on_off },
     .{ .field = "always_replace", .face = Face.init("Always Replace Default File", .{}), .kind = .on_off },
     .{ .field = "auto_pencil", .face = Face.init("Auto Pencil", .{ .icon = icons.auto_pencil, .help = "pencil" }), .kind = .on_off },
+    .{ .field = "minimum_layout", .face = Face.init("Minimum Layout", .{}), .kind = .on_off },
     .{ .field = "show_region", .face = Face.init("Show Region", .{ .icon = icons.region, .help = "menu_view" }), .kind = .on_off },
     .{ .field = "color_blind", .face = Face.init("Color-blind palette", .{}), .kind = .on_off },
 };

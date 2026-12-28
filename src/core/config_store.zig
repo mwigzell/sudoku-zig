@@ -336,6 +336,7 @@ fn nonDefaultConfig() config.Config {
         .auto_save = true,
         .always_replace = false,
         .auto_pencil = true,
+        .minimum_layout = true,
         .color_blind = true,
         .test_probe = true,
     };
@@ -413,7 +414,7 @@ test "the config object writes bools as bools and choices by name" {
     var w = std.Io.Writer.fixed(&buf);
     try writeConfigJson(&w, nonDefaultConfig());
     try std.testing.expectEqualStrings(
-        "{\"difficulty\":\"hard\",\"log_level\":\"warn\",\"theme\":\"light\",\"handedness\":\"right\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":false,\"auto_pencil\":true,\"color_blind\":true,\"test_probe\":true}",
+        "{\"difficulty\":\"hard\",\"log_level\":\"warn\",\"theme\":\"light\",\"handedness\":\"right\",\"show_region\":true,\"warn_solvability\":true,\"auto_restore\":true,\"auto_new\":true,\"auto_save\":true,\"always_replace\":false,\"auto_pencil\":true,\"minimum_layout\":true,\"color_blind\":true,\"test_probe\":true}",
         w.buffered(),
     );
 }
@@ -421,7 +422,7 @@ test "the config object writes bools as bools and choices by name" {
 test "a field this app does not know is ignored; the known fields and the current file still load" {
     const newer =
         \\{"config":{"difficulty":"hard","log_level":"warn","theme":"light","show_region":true,"warn_solvability":true,
-        \\"auto_restore":true,"auto_new":true,"auto_save":true,"always_replace":false,"auto_pencil":true,"show_marks":false,"color_blind":true,"test_probe":true,"from_a_newer_app":{"x":[1,2]}},
+        \\"auto_restore":true,"auto_new":true,"auto_save":true,"always_replace":false,"auto_pencil":true,"minimum_layout":true,"show_marks":false,"color_blind":true,"test_probe":true,"from_a_newer_app":{"x":[1,2]}},
         \\"also_newer":1,"locator":"/games/a.sud"}
     ;
     try expectSavedFieldsEqual(nonDefaultConfig(), try loadBytes(std.testing.allocator, newer));
@@ -454,6 +455,7 @@ const BOOL_DEFAULTS = [_]BoolDefault{
     .{ .name = "auto_save", .default = true },
     .{ .name = "always_replace", .default = true },
     .{ .name = "auto_pencil", .default = true },
+    .{ .name = "minimum_layout", .default = false },
     .{ .name = "color_blind", .default = false },
 };
 
@@ -470,6 +472,7 @@ test "a config file with no members gets every field's default" {
     try std.testing.expect(cfg.always_replace);
     try std.testing.expect(cfg.auto_pencil);
     try std.testing.expect(!cfg.color_blind);
+    try std.testing.expect(!cfg.minimum_layout);
 }
 
 test "a file lacking one switch gets that switch's default while the others keep their saved value" {

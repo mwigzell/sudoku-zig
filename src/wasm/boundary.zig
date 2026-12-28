@@ -1113,8 +1113,11 @@ test "the step table JSON lists every step the handler interface covers" {
     }
 }
 
+/// Room for the whole config table JSON in a test; grows with the rows.
+const CONFIG_TABLE_TEST_CAP = 4096;
+
 test "the config table JSON lists every row with its label and choices" {
-    var buf: [2048]u8 = undefined;
+    var buf: [CONFIG_TABLE_TEST_CAP]u8 = undefined;
     var len: u32 = 0;
     const out: OutBuffer = .{ .buf = &buf, .len = &len };
     try writeConfigTableJson(out);
@@ -1159,7 +1162,7 @@ test "the command table JSON lists every command row with its typed word, label 
 
 test "the test-only Config field crosses the wire: in the table, set by set_config, written and read back" {
     const field = "test_probe";
-    var buf: [2048]u8 = undefined;
+    var buf: [CONFIG_TABLE_TEST_CAP]u8 = undefined;
     var len: u32 = 0;
     const out: OutBuffer = .{ .buf = &buf, .len = &len };
     try writeConfigTableJson(out);

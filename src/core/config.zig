@@ -52,6 +52,9 @@ pub const Config = struct {
     /// The marks are the board's candidates plus the player's strikes and additions, rather than
     /// the player's own notes.
     auto_pencil: bool = true,
+    /// Largest grid for the expert: drops the legend gutter and, on a phone in landscape, the status bar.
+    /// Native hides the status.
+    minimum_layout: bool = false,
     /// Colour-blind-safe palette for the web shell's hue-bearing colours. Native draws no palette.
     color_blind: bool = false,
     /// Exists only in test builds, to prove a new field needs no production code beyond this struct and the config table.
@@ -86,5 +89,6 @@ test "config.default produces valid config" {
     if (!cfg.auto_save) return error.TestFailed;
     if (!cfg.auto_pencil) return error.TestFailed;
     if (cfg.color_blind) return error.TestFailed;
+    if (cfg.minimum_layout) return error.TestFailed;
     if (!cfg.always_replace) return error.TestFailed;
 }
