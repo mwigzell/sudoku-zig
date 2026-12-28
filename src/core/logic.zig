@@ -116,22 +116,3 @@ test "rating leaves the board it was given untouched" {
     _ = rate(b);
     try std.testing.expectEqual(before, countEmpties(b));
 }
-
-// Calibration set (`docs/rating-baseline.md`): puzzles from the Kaggle "3 million Sudoku puzzles with
-// ratings" set (CC0) across the levels of its own rating. `singles_left` is this module's baseline; a new
-// technique in `rate` moves it, and the column is then regenerated.
-const RATED_PUZZLES = @embedFile("../test/fixtures/rated_puzzles.csv");
-
-test "the calibration set keeps its singles baseline" {
-    var lines = std.mem.splitScalar(u8, RATED_PUZZLES, '\n');
-    _ = lines.next(); // header
-    while (lines.next()) |line| {
-        if (line.len == 0) continue;
-        var fields = std.mem.splitScalar(u8, line, ',');
-        _ = fields.next(); // the source's own rating, kept for comparison only
-        const puzzle = fields.next() orelse return error.TestFailed;
-        const expected = try std.fmt.parseInt(usize, fields.next() orelse return error.TestFailed, 10);
-        const b = try board.fromPuzzle(puzzle);
-        try std.testing.expectEqual(expected, rate(b).left());
-    }
-}

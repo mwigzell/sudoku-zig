@@ -9,9 +9,9 @@ kept so a new technique in `rate` can be compared with it.
   set's own difficulty. Levels 1–6: 200 each, evenly spaced through the level's rating. Levels 7 and 8: every
   puzzle the set has (93 and 7). Level 9 and 10 do not exist in the set; level 0 (singles solve it) is not in
   the file.
-- **Pinned by:** the test "the calibration set keeps its singles baseline" in `src/core/logic.zig`, which
-  re-rates every row and compares it with the `singles_left` column. After a technique changes `rate`, the
-  test fails; regenerate the column and replace the table below to see the shift.
+- **Pinned by:** the test "rating baseline: the calibration set keeps its singles baseline" in
+  `src/test/slow/rating_baseline.zig`, run by `zig build verify-slow` (not `verify`). It re-rates every row
+  and compares it with the `singles_left` column. After a technique changes `rate`, the test fails; regenerate the column and replace the table below to see the shift.
 
 ## Cells left when singles stall, by the set's level
 

@@ -1,4 +1,4 @@
 {
-  "budget_seconds": 80.0,
+  "budget_seconds": 15.0,
   "notes": "Timing policy for zig build verify-slow-run. last_seconds/recorded_at are stored locally in .zig-cache/verify-slow-timing-local.json."
 }

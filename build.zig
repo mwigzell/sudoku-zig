@@ -245,6 +245,9 @@ pub fn build(b: *std.Build) void {
     const run_e2e_tests = b.addSystemCommand(&.{
         "zig", "test", "src/entry_verify_slow.zig", "-lc", "--test-filter", "core_e2e",
     });
+    const run_rating_tests = b.addSystemCommand(&.{
+        "zig", "test", "src/entry_verify_slow.zig", "-lc", "--test-filter", "rating baseline",
+    });
     const e2e_step = b.step("verify-slow-e2e", "Terminal e2e suite (core_e2e) alone, no generator");
     e2e_step.dependOn(&run_e2e_tests.step);
     const puzzle_gen_step = b.step("verify-slow-puzzle-gen", "Live generator properties (puzzle_gen live) alone, no e2e");
@@ -254,9 +257,10 @@ pub fn build(b: *std.Build) void {
     const trials_step = b.step("trials", "Manual: Medium and Hard live generation trials (slow, random cost; in no gate)");
     trials_step.dependOn(&run_trials.step);
 
-    const verify_slow_run_step = b.step("verify-slow-run", "Internal: costly tests (puzzle_gen live, core_e2e)");
+    const verify_slow_run_step = b.step("verify-slow-run", "Internal: costly tests (puzzle_gen live, core_e2e, rating baseline)");
     verify_slow_run_step.dependOn(&run_slow_tests.step);
     verify_slow_run_step.dependOn(&run_e2e_tests.step);
+    verify_slow_run_step.dependOn(&run_rating_tests.step);
 
     const verify_slow_gate = b.addSystemCommand(&.{ "bash", "scripts/verify-slow-gate.sh" });
     const verify_slow_step = b.step("verify-slow", "Slow gate: verify-slow-run + timing (docs/verify-slow-timing.json)");
