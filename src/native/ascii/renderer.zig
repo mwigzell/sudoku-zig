@@ -132,10 +132,11 @@ pub fn AsciiRenderer(StylerType: type) type {
 
         /// Draw core's snapshot: the large board, each cell holding the marks core draws, with
         /// box-drawing borders between 3x3 boxes. A non-null status is drawn as plain lines
-        /// below the grid — non-blocking, no input read.
+        /// below the grid — non-blocking, no input read. Minimum Layout (core's Config) leaves the status out.
         pub fn render(self: *@This(), snapshot: facade.GameSnapshot) anyerror!void {
             self.pencil_on = snapshot.isPencil();
             try self.drawLargeBoard(snapshot);
+            if (snapshot.config().minimum_layout) return;
             if (snapshot.status().text) |msg| try self.drawText(msg);
         }
 
@@ -563,6 +564,29 @@ test "showLegend: Pencil is shaded while the last draw had Pencil on, and only t
     try renderer.showLegend(cmds);
     try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), "(P)encil") != null);
     try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), styler.AnsiStyler.TOGGLE_ON) == null);
+}
+
+test "render: the status shows unless Minimum Layout is on, and the board always does" {
+    const io = std.testing.io;
+    const status_text = "status text under the board";
+    for ([_]bool{ false, true }) |minimum| {
+        var aw = Io.Writer.Allocating.init(std.testing.allocator);
+        defer aw.deinit();
+        var s = styler.PlainStyler{};
+        const source: input_source.ReaderSource = .{ .stdin = input_source.StdinSource.initStdin(std.testing.allocator, io) };
+        var renderer = AsciiRenderer(styler.PlainStyler).init(std.testing.allocator, &aw.writer, &s, source);
+
+        var cfg = config.Config.default();
+        cfg.minimum_layout = minimum;
+        var fx = try fixture_mod.Fixture.init(cfg);
+        defer fx.deinit();
+        const shown = snapshot_mod.build(&fx.engine, cfg, core_event.Status.set(status_text));
+        try renderer.render(shown);
+
+        const has_status = std.mem.indexOf(u8, aw.writer.buffered(), status_text) != null;
+        try std.testing.expectEqual(!minimum, has_status);
+        try std.testing.expect(std.mem.indexOf(u8, aw.writer.buffered(), LARGE_BOTTOM_BORDER) != null);
+    }
 }
 
 test "reportGenProgress: writes formatted line to session writer" {
@@ -1395,6 +1419,8 @@ test "render: no region shading when selection is null" {
 }
 
 const fixture_mod = @import("../../test/support/snapshot_fixture.zig");
+const snapshot_mod = @import("../../core/snapshot.zig");
+const core_event = @import("../../core/event.zig");
 
 test "render: region shading when selection provided" {
     var aw = Io.Writer.Allocating.init(std.testing.allocator);
