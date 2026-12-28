@@ -7,6 +7,9 @@ There are 100 front ends to this project that you cannot see. Do NOT code a solu
 - Issues: GitHub (`mwigzell/sudoku-zig`) — open work, triage labels, acceptance criteria
 - Source modules: `src/core/{board,engine,renderer}/` + `src/core/command.zig` — domain packages with co-located tests
 - Docs: `docs/adr/` (architectural decisions), other reference docs live under `docs/`
+  - **ADRs (Architecture Decision Records)** hold architecture: what was decided and why, ownership, seams, rules that bind every change, rejected alternatives. They are living, kept true, never historical, and carry no status. No design detail in them (names, shapes, paths, values).
+  - **Design docs** (`docs/*.md`, `CONTEXT.md`) hold design. They do not copy code detail.
+  - **The code is the truth.** Where a doc and the code differ, fix the doc.
 
 ## Shell working directory
 
