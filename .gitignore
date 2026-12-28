@@ -6,6 +6,7 @@ src/build_info.zig
 build.log
 kcov-out/
 third_party/bundletool/
+third_party/kaggle-sudoku-3m/*.csv
 src/wasm/artifacts/artifact.wasm
 
 # Agent scratch state (session notes), kept out of the repo
