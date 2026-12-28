@@ -110,6 +110,12 @@ pub const GameSnapshot = struct {
         return self._state.dead_cell;
     }
 
+    /// Is (row, col) the fill `deadCell` names?
+    pub fn isDeadCell(self: GameSnapshot, row: u4, col: u4) bool {
+        const dead = self.deadCell() orelse return false;
+        return dead.row == row and dead.col == col;
+    }
+
     /// The Pencil switch (the pad's Pencil button); the terminal keeps no switch. It makes a
     /// digit edit a mark instead of filling; it does not show or hide marks.
     pub fn isPencil(self: GameSnapshot) bool {

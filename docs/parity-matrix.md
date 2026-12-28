@@ -162,6 +162,9 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `clearing_the_dead_fill_removes_its_mark` | Clearing the fill that killed the board revives it, so the mark and the warning go. |
 | `a_cleared_dead_fill_is_not_blamed_for_a_later_one` | D1 kills the board and is cleared; F1 then kills it again, so F1 is marked, not D1. |
 | `warning_off_marks_no_dead_fill` | With Solvability Warnings off, the same killing fill is drawn with no mark. |
+| `undo_of_the_dead_fill_removes_its_mark` | Undo takes back the fill that killed the board, so the mark goes with the warning. |
+| `redo_of_the_dead_fill_brings_its_mark_back` | Redo puts the killing fill back, so the warning and the mark return on the same cell. |
+| `a_loaded_dead_board_has_no_dead_fill_mark` | A puzzle that is dead when loaded, with no history, gets the warning but no mark. |
 | `settings_dialog_changes` | Each Settings change runs through core and stores the settings. |
 | `settings_persist_failed` | Settings that cannot be stored show core's error. |
 

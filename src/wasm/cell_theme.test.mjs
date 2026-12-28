@@ -94,6 +94,9 @@ function cellRule(className) {
   const rule = html.match(/\.cell\.dead::after \{([\s\S]*?)\n\s*\}/)?.[1];
   assert.ok(rule, "page.html has the .cell.dead::after rule");
   assert.match(rule, /var\(--dead-stroke\)/, "the dead-fill stroke reads --dead-stroke");
+  // `to bottom right` paints a stripe rising from the lower left to the upper right (checked in a browser).
+  assert.match(rule, /linear-gradient\(to bottom right,/, "the dead-fill stroke is the rising diagonal");
+  assert.match(rule, /var\(--dead-half-width\)/, "the stroke's thickness is the named variable");
   assert.doesNotMatch(rule, /#[0-9a-fA-F]{3,8}\b|rgb\(/, "the dead-fill stroke carries no literal colour");
   const colorBlind = {
     dark: html.match(/:root\[data-color-blind="on"\]:not\(\[data-theme="light"\]\) \{([\s\S]*?)\n\s*\}/)?.[1],

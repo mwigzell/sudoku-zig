@@ -1313,6 +1313,40 @@
       "expect": {"errors": 0, "no_dead_cell": true}
     },
     {
+      "name": "undo_of_the_dead_fill_removes_its_mark",
+      "summary": "Undo takes back the fill that killed the board, so the mark goes with the warning.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
+        {"toggle_warn_solvability": true},
+        {"fill": {"row": 0, "col": 0, "digit": 4}},
+        {"fill": {"row": 0, "col": 1, "digit": 7}},
+        {"undo": true}
+      ],
+      "expect": {"errors": 0, "no_dead_cell": true}
+    },
+    {
+      "name": "redo_of_the_dead_fill_brings_its_mark_back",
+      "summary": "Redo puts the killing fill back, so the warning and the mark return on the same cell.",
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "steps": [
+        {"toggle_warn_solvability": true},
+        {"fill": {"row": 0, "col": 0, "digit": 4}},
+        {"fill": {"row": 0, "col": 1, "digit": 7}},
+        {"undo": true},
+        {"redo": true}
+      ],
+      "expect": {"errors": 0, "dead_cell": {"row": 0, "col": 1}}
+    },
+    {
+      "name": "a_loaded_dead_board_has_no_dead_fill_mark",
+      "summary": "A puzzle that is dead when loaded, with no history, gets the warning but no mark.",
+      "puzzle_line": "003421600900375001001896400008102900700504108006708200002609500800203009005017300",
+      "steps": [
+        {"toggle_warn_solvability": true}
+      ],
+      "expect": {"errors": 0, "no_dead_cell": true}
+    },
+    {
       "name": "settings_dialog_changes",
       "summary": "Each Settings change runs through core and stores the settings.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",

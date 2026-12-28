@@ -340,7 +340,22 @@ pub const GameEngine = struct {
         const solved = self.probeSolvability() orelse return;
         if (solved != .none) return;
         hint_command.appendNoSolutionMsg(self, sentence);
+        self.markDeadFill();
+        self.appendDeadFillSentence();
+    }
+
+    /// Find the fill that killed the board and keep it for every front end to draw. The one place
+    /// the mark is set: a fresh warning and a restored one both come here.
+    fn markDeadFill(self: *@This()) void {
         self.state.dead_cell = dead_cell.firstDeadFill(self.state.board, &self.state.history);
+    }
+
+    /// Name the killing fill in words, so a front end that cannot draw the mark still says where.
+    fn appendDeadFillSentence(self: *@This()) void {
+        const culprit = self.state.dead_cell orelse return;
+        var label: [2]u8 = undefined;
+        const cell_label = board.formatCellLabel(&label, culprit.row, culprit.col);
+        self.appendPendingStatusFmt(hint_command.DEAD_FILL_FMT, .{cell_label});
     }
 
     /// When Solvability Warnings are turned on over a board that is already dead, append the
@@ -364,7 +379,7 @@ pub const GameEngine = struct {
                     self.appendPendingStatus(persisted);
                     // The mark is not saved; a restored warning finds its fill again from the history.
                     if (hint_command.mentionsNoSolution(persisted)) {
-                        self.state.dead_cell = dead_cell.firstDeadFill(self.state.board, &self.state.history);
+                        self.markDeadFill();
                     }
                 }
                 return self.finishOkEvent(self.state.board.asView(), false, null);
@@ -389,7 +404,8 @@ pub const GameEngine = struct {
         if (wrote) |msg| {
             self.state.status.reset();
             self.state.status.append(msg);
-            // The mark lives as long as a no-solution sentence is the durable status.
+            // The mark is announced by a no-solution sentence and lives exactly as long as one is the
+            // durable status (the warning, its restored copy, or a hint on the same dead board).
             if (!hint_command.mentionsNoSolution(msg)) self.state.dead_cell = null;
         }
         const text = self.state.status.optional();

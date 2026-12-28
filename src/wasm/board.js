@@ -160,6 +160,13 @@ export function cellClasses(row, col, cell) {
  * @param {import("./types").GameSnapshot} snapshot
  */
 export function boardCellDescriptors(snapshot) {
+  /**
+   * Is `coord` (core's `{row, col}`, or null) the cell at (row, col)?
+   * @param {import("./types").CellCoord | null} coord
+   * @param {number} row
+   * @param {number} col
+   */
+  const isAt = (coord, row, col) => coord?.row === row && coord?.col === col;
   const region = new Set(snapshot.region ?? []);
   const selected = snapshot.selected ?? null;
   const dead = snapshot.dead_cell ?? null;
@@ -167,9 +174,9 @@ export function boardCellDescriptors(snapshot) {
     const row = Math.floor(index / GRID_SIZE);
     const col = index % GRID_SIZE;
     const classes = cellClasses(row, col, cell);
-    if (selected?.row === row && selected?.col === col) classes.push("selected");
+    if (isAt(selected, row, col)) classes.push("selected");
     if (region.has(index)) classes.push("region");
-    if (dead?.row === row && dead?.col === col) classes.push("dead");
+    if (isAt(dead, row, col)) classes.push("dead");
     return {
       row,
       col,

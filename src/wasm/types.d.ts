@@ -157,6 +157,9 @@ export type FlowStart =
 /** Generating dialog text from core (`getGenText`): title, overall state and the carving method's label. */
 export type GenText = { title: string; busy: string; done: string; cancelling: string; fast_strip: string; dig_hole: string };
 
+/** A cell of the board, as core reports it. */
+export type CellCoord = { row: number; col: number };
+
 /** Board snapshot as wasm `getSnapshot` and `show_game` report it. */
 export type GameSnapshot = {
   /** Per cell; `marks` are exactly the marks core draws there (bit `k` = digit `k + 1`), already 0 for a cell that draws none. */
@@ -166,9 +169,9 @@ export type GameSnapshot = {
   /** Digits with nothing left to place, core's `complete_digits` (bit `k` = digit `k + 1`); the pad greys their keys. */
   complete_digits: number;
   /** Core's selected cell, or null. */
-  selected: { row: number; col: number } | null;
+  selected: CellCoord | null;
   /** The fill that killed the board while the Solvability Warning shows, or null. */
-  dead_cell: { row: number; col: number } | null;
+  dead_cell: CellCoord | null;
   /** Cell indices (`row * 9 + col`) Show Region shades around the selected cell; null when none are shaded. */
   region: number[] | null;
   /** The Config as core holds it. */

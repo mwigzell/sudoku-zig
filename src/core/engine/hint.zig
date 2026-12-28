@@ -10,6 +10,8 @@ const hint_logic = @import("hint_logic.zig");
 
 pub const no_solution_msg = "There is no solution from here. Try Undo.";
 pub const load_no_solution_msg = "This puzzle has no solution.";
+/// Follows the Solvability Warning when core knows the fill that killed the board; `{s}` is its cell.
+pub const DEAD_FILL_FMT = "It stopped being solvable at the fill in {s}.";
 pub const puzzle_complete_msg = "The puzzle is complete.";
 /// Targeted hint when the board has no solution; `{s}` is the cell.
 pub const NO_SOLUTION_AT_FMT = "{s} has no solution from here. Try Undo.";

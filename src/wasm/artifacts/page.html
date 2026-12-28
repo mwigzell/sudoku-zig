@@ -1183,6 +1183,8 @@
        through those two corners; it is a shape, so it reads without colour. */
     .cell.dead {
       position: relative;
+      /* Half the stroke's thickness: the stroke is 4px across. */
+      --dead-half-width: 2px;
     }
 
     .cell.dead::after {
@@ -1190,7 +1192,7 @@
       position: absolute;
       inset: 0;
       pointer-events: none;
-      background-image: linear-gradient(to bottom right, transparent calc(50% - 2px), var(--dead-stroke) calc(50% - 2px), var(--dead-stroke) calc(50% + 2px), transparent calc(50% + 2px));
+      background-image: linear-gradient(to bottom right, transparent calc(50% - var(--dead-half-width)), var(--dead-stroke) calc(50% - var(--dead-half-width)), var(--dead-stroke) calc(50% + var(--dead-half-width)), transparent calc(50% + var(--dead-half-width)));
     }
 
     /* Hilight Digit: a tint under the region shade, selection ring and conflict, and the lit digit levels. */

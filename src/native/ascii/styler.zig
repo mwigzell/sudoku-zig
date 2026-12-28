@@ -72,7 +72,7 @@ const Palette = struct {
         .hilight_bg = HILIGHT_ON,
         .hilight_fg = HILIGHT_FG,
         .conflict = CONFLICT_ON,
-        .dead = "\x1b[38;5;196m",
+        .dead = DEAD_RED,
     };
 
     /// The Color Blind palette: Wong blue hilight with a white digit, a Wong orange conflict, so
@@ -82,7 +82,7 @@ const Palette = struct {
         .hilight_bg = "\x1b[48;5;25m",
         .hilight_fg = "\x1b[38;5;231m",
         .conflict = "\x1b[48;5;166m",
-        .dead = "\x1b[38;5;226m",
+        .dead = DEAD_YELLOW,
     };
 
     /// The palette `snapshot` asks for: the Color Blind setting in its Config picks it.
@@ -139,6 +139,10 @@ const LARGE_CELL_TEXT_MAX = 2 + @as(usize, board.BOX_DIMENSION) * LARGE_SLOT_MAX
 
 /// Top line of a filled cell core says killed the board: a `!` in the top-right slot, clear of the digit.
 const DEAD_CORNER = "   ! ";
+/// Foreground of the dead-fill `!` in the standard palette: red.
+const DEAD_RED = "\x1b[38;5;196m";
+/// Foreground of the dead-fill `!` in the Color Blind palette: Wong yellow.
+const DEAD_YELLOW = "\x1b[38;5;226m";
 /// The styled corner: the `!` in the palette's dead colour, so the shape carries it where colour does not.
 const DEAD_CORNER_STYLED_FMT = "   {s}!" ++ MARK_OFF ++ " ";
 
@@ -149,14 +153,23 @@ pub fn deadMarkColor(color_blind: bool) []const u8 {
 
 /// Line `line` of the cell at (row, col): the `marks` core draws there, for that line of the 3×3
 /// grid; when `styled` a mark is coloured and an unset one blank, when plain an unset one is `·`.
-/// A filled cell shows only its digit, in the middle of the middle line. `dead_color` is the code the
-/// dead-fill `!` takes when `styled`.
-fn largeCellText(value: cell.CellValue, marks: board.MarkSet, dead: bool, dead_color: []const u8, line: usize, styled: bool, out: *[LARGE_CELL_TEXT_MAX]u8) []const u8 {
+/// A filled cell shows only its digit, in the middle of the middle line. `dead_color` is non-null on
+/// the fill that killed the board: its top line then carries the `!`, in that code when `styled`.
+fn largeCellText(
+    value: cell.CellValue,
+    marks: board.MarkSet,
+    dead_color: ?[]const u8,
+    line: usize,
+    styled: bool,
+    out: *[LARGE_CELL_TEXT_MAX]u8,
+) []const u8 {
     const unset = if (styled) UNSET_MARK_STYLED else UNSET_MARK;
     if (value != .zero) {
-        if (dead and line == 0) {
-            if (!styled) return DEAD_CORNER;
-            return std.fmt.bufPrint(out, DEAD_CORNER_STYLED_FMT, .{dead_color}) catch unreachable;
+        if (dead_color) |color| {
+            if (line == 0) {
+                if (!styled) return DEAD_CORNER;
+                return std.fmt.bufPrint(out, DEAD_CORNER_STYLED_FMT, .{color}) catch unreachable;
+            }
         }
         const shown: u8 = if (line == LARGE_CELL_LINES / 2) cell.displayChar(value) else ' ';
         return std.fmt.bufPrint(out, "  {c}  ", .{shown}) catch unreachable;
@@ -182,10 +195,11 @@ fn largeCellText(value: cell.CellValue, marks: board.MarkSet, dead: bool, dead_c
     return out[0 .. len + 1];
 }
 
-/// Is (row, col) the fill core says killed the board?
-fn isDead(snapshot: GameSnapshot, row: u4, col: u4) bool {
-    const dead = snapshot.deadCell() orelse return false;
-    return dead.row == row and dead.col == col;
+/// The code the `!` takes on (row, col) when that cell is the fill core says killed the board;
+/// null for every other cell.
+fn deadColorAt(snapshot: GameSnapshot, row: u4, col: u4) ?[]const u8 {
+    if (!snapshot.isDeadCell(row, col)) return null;
+    return Palette.of(snapshot).dead;
 }
 
 /// Bytes of the longest background: the greys or the longest hilight.
@@ -230,7 +244,9 @@ fn largeLine(row_idx: usize, line: usize, snapshot: GameSnapshot, styled: bool, 
         var style_buf: [STYLE_MAX]u8 = undefined;
         const style = if (styled) largeCellStyle(snapshot, row, col, &style_buf) else "";
         try w.writeAll(style);
-        try w.writeAll(largeCellText(snapshot.value(row, col), snapshot.marks(row, col), isDead(snapshot, row, col), Palette.of(snapshot).dead, line, styled, &text_buf));
+        const marks = snapshot.marks(row, col);
+        const dead_color = deadColorAt(snapshot, row, col);
+        try w.writeAll(largeCellText(snapshot.value(row, col), marks, dead_color, line, styled, &text_buf));
         if (style.len > 0) try w.writeAll(RESET);
         if (c % board.BOX_DIMENSION == board.BOX_DIMENSION - 1) try w.writeAll("│");
     }
@@ -463,6 +479,8 @@ test "Color Blind: the dead-fill ! takes the Color Blind colour, not red, and st
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, top, Palette.standard.dead));
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, top, "!"));
     try std.testing.expect(!std.mem.eql(u8, deadMarkColor(true), deadMarkColor(false)));
+    try std.testing.expect(!std.mem.eql(u8, Palette.color_blind.dead, Palette.color_blind.conflict));
+    try std.testing.expect(!std.mem.eql(u8, Palette.color_blind.dead, Palette.color_blind.hilight_fg));
 }
 
 test "Color Blind: the plain styler draws the same text for both settings" {

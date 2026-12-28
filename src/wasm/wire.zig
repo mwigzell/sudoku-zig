@@ -25,8 +25,15 @@ fn writeCellJson(w: *std.Io.Writer, snap: snapshot_mod.GameSnapshot, row: u4, co
     try std.Io.Writer.writeAll(w, "\"}");
 }
 
+/// Write a cell coordinate as `{"row":R,"col":C}`, or `null` when there is none.
+fn writeCoordJson(w: *std.Io.Writer, coord: ?event.CellCoord) !void {
+    const at = coord orelse return std.Io.Writer.writeAll(w, "null");
+    try std.Io.Writer.print(w, "{{\"row\":{d},\"col\":{d}}}", .{ at.row, at.col });
+}
+
 /// Write `snap` as the JSON every web reader draws from: the cells, the Pencil switch, the
-/// selection, the fill that killed the board, the region as cell indices (JS numbers cannot hold 81 bits), and the player's Config.
+/// selection, the fill that killed the board, the region as cell indices (JS numbers cannot
+/// hold 81 bits), and the player's Config.
 pub fn writeSnapshotJson(w: *std.Io.Writer, snap: snapshot_mod.GameSnapshot) !void {
     try std.Io.Writer.writeAll(w, "{\"cells\":[");
     for (0..board.CELL_COUNT) |i| {
@@ -36,13 +43,9 @@ pub fn writeSnapshotJson(w: *std.Io.Writer, snap: snapshot_mod.GameSnapshot) !vo
         try writeCellJson(w, snap, row, col);
     }
     try std.Io.Writer.print(w, "],\"is_pencil\":{any},\"selected\":", .{snap.isPencil()});
-    if (snap.selected()) |sel| {
-        try std.Io.Writer.print(w, "{{\"row\":{d},\"col\":{d}}}", .{ sel.row, sel.col });
-    } else try std.Io.Writer.writeAll(w, "null");
+    try writeCoordJson(w, snap.selected());
     try std.Io.Writer.writeAll(w, ",\"dead_cell\":");
-    if (snap.deadCell()) |dead| {
-        try std.Io.Writer.print(w, "{{\"row\":{d},\"col\":{d}}}", .{ dead.row, dead.col });
-    } else try std.Io.Writer.writeAll(w, "null");
+    try writeCoordJson(w, snap.deadCell());
     try std.Io.Writer.writeAll(w, ",\"region\":");
     try writeRegionJson(w, snap);
     try std.Io.Writer.writeAll(w, ",\"config\":");
