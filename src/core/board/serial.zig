@@ -42,7 +42,7 @@ pub fn fromFlat(flat: [81]u8, opts: FlatOpts) Error!board.Board {
             mask |= board.indexBit(i);
             const row: u4 = @intCast(@divTrunc(i, board.DIMENSION_SIZE));
             const col: u4 = @intCast(@mod(i, board.DIMENSION_SIZE));
-            b.updateDigitBits(row, col, .zero, cell.rawToCellValue(v));
+            b.updateDigitBits(row, col);
         }
     }
     b.given_bits = if (opts.given_bits) |explicit| explicit else mask;

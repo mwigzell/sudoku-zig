@@ -211,14 +211,21 @@ pub const Board = struct {
             @as(u4, @intCast(@divTrunc(@as(usize, @intCast(col)), BOX_DIMENSION)));
     }
 
-    /// Update the digit-bitmask for the box containing cell at (row, col).
-    /// Remove bit for `old_val`, add bit for `new_val`. Idempotent when old==new.
-    pub fn updateDigitBits(self: *Board, row: u4, col: u4, old_val: CellValue, new_val: CellValue) void {
+    /// Recompute the digit bitmask of the box holding (row, col) from its cells. Call after the cell
+    /// changed: a box may hold a digit twice (a conflict), so removing one copy must keep the bit.
+    pub fn updateDigitBits(self: *Board, row: u4, col: u4) void {
         const box_idx: usize = @intCast(Board.cellToBoxIndex(row, col));
-        const old_bit = Board.digitToBit(old_val);
-        const new_bit = Board.digitToBit(new_val);
-        if (old_bit != 0) self.digit_bits[box_idx] &= ~old_bit;
-        if (new_bit != 0) self.digit_bits[box_idx] |= new_bit;
+        const first_row = (row / BOX_DIMENSION) * BOX_DIMENSION;
+        const first_col = (col / BOX_DIMENSION) * BOX_DIMENSION;
+        var bits: u32 = 0;
+        for (0..BOX_DIMENSION) |dr| {
+            for (0..BOX_DIMENSION) |dc| {
+                const r = first_row + @as(u4, @intCast(dr));
+                const c = first_col + @as(u4, @intCast(dc));
+                bits |= Board.digitToBit(self.getCellValue(r, c));
+            }
+        }
+        self.digit_bits[box_idx] = bits;
     }
 
     /// Return the value at (row, col).
@@ -351,17 +358,15 @@ pub const Board = struct {
     pub fn setCell(self: *Board, row: u4, col: u4, val: CellValue) Error!void {
         if (self.isGiven(row, col)) return error.IsGiven;
         const idx: usize = @as(usize, @intCast(row)) * DIMENSION_SIZE + @as(usize, @intCast(col));
-        const old_val = self.cells[idx].value;
         self.cells[idx].value = val;
-        self.updateDigitBits(row, col, old_val, val);
+        self.updateDigitBits(row, col);
     }
     /// Reset a cell at (row, col) to empty and clear its given-bit.
     fn clearCell(self: *Board, row: u4, col: u4) void {
         const idx: usize = @as(usize, @intCast(row)) * DIMENSION_SIZE + @as(usize, @intCast(col));
-        const old_val = self.cells[idx].value;
         self.cells[idx].value = .zero;
         self.given_bits &= ~cellBit(row, col);
-        self.updateDigitBits(row, col, old_val, .zero);
+        self.updateDigitBits(row, col);
     }
 
     /// The pencil marks in (row, col), one bit per digit.
@@ -629,6 +634,17 @@ test "Board: completeDigits names the digits present in all nine boxes" {
     // Clearing one 5 makes the digit incomplete again.
     try b.setCell(8, 8, .zero);
     try std.testing.expectEqual(@as(u32, 0), b.completeDigits());
+}
+
+test "Board: removing one of two copies of a digit in a box keeps the box's bit" {
+    var b = Board.init();
+    try b.setCell(0, 0, .six);
+    try b.setCell(0, 1, .six);
+    try b.setCell(0, 1, .zero);
+    const six_bit = @as(u32, 1) << (@backingInt(CellValue.six) - 1);
+    try std.testing.expectEqual(six_bit, b.digit_bits[0]);
+    try b.setCell(0, 0, .zero);
+    try std.testing.expectEqual(@as(u32, 0), b.digit_bits[0]);
 }
 
 test "Board: init sets all box digit bitmasks to zero" {
