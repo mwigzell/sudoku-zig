@@ -178,7 +178,7 @@ const REPLACE_ASK = ["ask", coreText.REPLACE_CONFIRM_TITLE, fillText(coreText.RE
 // While Auto Save is on the legend offers no Save, so no front end sends one.
 {
   const core = await loadCoreFlow({ autoSave: true });
-  assert.equal(core.getLegend().save, false);
+  assert.equal(core.getSnapshot().legend.save, false);
 }
 
 // A picker the user closed ends quietly; a failed write shows core's sentence and only logs the thrown message.

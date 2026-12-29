@@ -556,8 +556,5 @@ export function wirePlayLoop(
     getSnapshot() {
       return session.snapshot;
     },
-    getLegend() {
-      return session.legend;
-    },
   };
 }

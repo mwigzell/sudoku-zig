@@ -51,7 +51,6 @@ async function bookmarkGame() {
   const status = { textContent: coreText.NEW_GAME_STARTED_MSG, className: "" };
   const session = {
     snapshot: game.getSnapshot(),
-    legend: game.getLegend(),
   };
   const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake(status) });
   const boardEl = makeMockBoard();
@@ -74,7 +73,7 @@ async function bookmarkGame() {
   const { game, session, status, runMenu, move } = await bookmarkGame();
 
   // ── no bookmark: Rewind is greyed, and a rewind that is not offered changes and says nothing ──
-  assert.equal(session.legend.rewind, false, "no bookmark means Rewind is not offered");
+  assert.equal(session.snapshot.legend.rewind, false, "no bookmark means Rewind is not offered");
   const atStart = JSON.stringify(boardCells(session.snapshot));
   status.textContent = "keep";
   assert.equal(runMenu("rewind").handled, false);
@@ -85,7 +84,7 @@ async function bookmarkGame() {
   assert.equal((await runMenu("bookmark").done).kind, stepRunner.OUTCOME_DONE);
   assert.equal(status.textContent, fillText(coreText.BOOKMARK_SET_FMT, 0));
   const atBookmark = JSON.stringify(boardCells(session.snapshot));
-  assert.equal(session.legend.rewind, false, "a bookmark at the pointer leaves nothing to rewind to");
+  assert.equal(session.snapshot.legend.rewind, false, "a bookmark at the pointer leaves nothing to rewind to");
   status.textContent = "keep";
   assert.equal(runMenu("rewind").handled, false);
   assert.equal(status.textContent, "keep");
@@ -96,15 +95,14 @@ async function bookmarkGame() {
   await move({ action: "toggle_pencil_mode" });
   await move({ action: "fill", row: 0, col: 3, digit: 6 });
   assert.notEqual(session.snapshot.cells[3].marks, 0, "the pinned board draws pencil marks");
-  assert.equal(session.legend.rewind, true);
+  assert.equal(session.snapshot.legend.rewind, true);
 
   // ── save and reopen: the file's bookmark becomes the live one, with no re-pinning ──
   const saved = game.toSaveFormat();
   assert.equal(saved.ok, true);
   openAs(game, "bookmark.sud");
   session.snapshot = game.getSnapshot();
-  session.legend = game.getLegend();
-  assert.equal(session.legend.rewind, true, "the reopened game offers Rewind without a new bookmark");
+  assert.equal(session.snapshot.legend.rewind, true, "the reopened game offers Rewind without a new bookmark");
 
   // ── Rewind returns to the bookmarked move in one step, board and marks included ──
   const rewound = runMenu("rewind");
@@ -112,22 +110,22 @@ async function bookmarkGame() {
   await rewound.done;
   assert.equal(status.textContent, fillText(coreText.REWOUND_FMT, 0));
   assert.equal(JSON.stringify(boardCells(session.snapshot)), atBookmark);
-  assert.equal(session.legend.rewind, false);
-  assert.equal(session.legend.redo, true);
+  assert.equal(session.snapshot.legend.rewind, false);
+  assert.equal(session.snapshot.legend.redo, true);
 
   // ── Redo still replays the undone moves one at a time ──
   assert.equal((await move({ action: "redo" })).kind, stepRunner.OUTCOME_DONE);
   assert.equal(session.snapshot.cells[2].value, 4);
   assert.equal(session.snapshot.cells[3].marks, 0, "only the first undone move is back");
-  assert.equal(session.legend.redo, true);
-  assert.equal(session.legend.rewind, true);
+  assert.equal(session.snapshot.legend.redo, true);
+  assert.equal(session.snapshot.legend.rewind, true);
 
   // ── Bookmarking again moves the bookmark; a new move after it leaves it usable ──
   await runMenu("bookmark").done;
   assert.equal(status.textContent, fillText(coreText.BOOKMARK_SET_FMT, 1));
-  assert.equal(session.legend.rewind, false);
+  assert.equal(session.snapshot.legend.rewind, false);
   await move({ action: "fill", row: 0, col: 6, digit: 6 });
-  assert.equal(session.legend.rewind, true, "the bookmark stays usable after a new move");
+  assert.equal(session.snapshot.legend.rewind, true, "the bookmark stays usable after a new move");
 }
 
 console.log("bookmark_flow.test.mjs OK");

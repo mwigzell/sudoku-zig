@@ -93,7 +93,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
 // ── legend flags ──
 {
-  const legend = game.getLegend();
+  const legend = game.getSnapshot().legend;
   assert.equal(legend.fill, true);
   assert.equal(legend.quit, true);
   assert.equal(legend.undo, false, "fresh game should not offer undo");
@@ -173,7 +173,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.equal(res.is_quit, false);
   assert.equal(res.snapshot.cells[idx].value, 3);
 
-  const legend = game.getLegend();
+  const legend = game.getSnapshot().legend;
   assert.equal(legend.undo, true, "fill should enable undo");
   assert.equal(legend.redo, false, "fill alone should not enable redo");
 }
@@ -194,14 +194,14 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.equal(undo.ok, true, `undo failed: ${JSON.stringify(undo)}`);
   assert.equal(undo.snapshot.cells[idx].value, 0);
 
-  let legend = game.getLegend();
+  let legend = game.getSnapshot().legend;
   assert.equal(legend.redo, true, "undo should enable redo");
 
   const redo = game.exec({ action: "redo" });
   assert.equal(redo.ok, true, `redo failed: ${JSON.stringify(redo)}`);
   assert.equal(redo.snapshot.cells[idx].value, digit);
 
-  legend = game.getLegend();
+  legend = game.getSnapshot().legend;
   assert.equal(legend.undo, true);
   assert.equal(legend.redo, false, "redo should consume redo availability");
 }
@@ -338,13 +338,10 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
   const result = startNewGame(game, EASY_FIXTURE, "medium");
   assert.equal(result.loaded, true);
-  // The game is shown before its first autosave binds the default file, so only a later read names it.
-  const { file_label: shownLabel, ...shown } = withoutClock(result.snapshot);
-  const { file_label: boundLabel, ...now } = withoutClock(game.getSnapshot());
-  assert.deepEqual(shown, now);
-  assert.equal(shownLabel, coreText.UNSAVED_FILE_LABEL);
-  assert.equal(boundLabel, coreText.DEFAULT_SAVE_FILE);
-  assert.deepEqual(result.snapshot.legend, game.getLegend());
+  assert.deepEqual(withoutClock(result.snapshot), withoutClock(game.getSnapshot()));
+  // The autosave that bound the default file is followed by a show naming it.
+  assert.equal(result.snapshot.file_label, coreText.DEFAULT_SAVE_FILE);
+  assert.deepEqual(result.snapshot.legend, game.getSnapshot().legend);
   assert.deepEqual(result.snapshot.config, game.getSnapshot().config);
   assert.notEqual(result.snapshot.cells[idx].value, 7, "new clears player fill");
   assert.notDeepEqual(result.snapshot, fill.snapshot, "new replaces board");

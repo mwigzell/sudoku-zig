@@ -537,7 +537,6 @@ async function launch(platform, cfg, world, ui) {
   const recorder = recordSteps(game);
   const boot = {
     snapshot: game.getSnapshot(),
-    legend: game.getLegend(),
     config_table: game.getConfigTable(),
     command_table: game.getCommandTable(),
     startup_save_path: world.current ? CURRENT_FILE : null,
@@ -726,7 +725,7 @@ function finalState(run, ui) {
   const { game, session } = run;
   const line = game.toPuzzle();
   assert.equal(line.ok, true);
-  const legend = game.getLegend();
+  const legend = game.getSnapshot().legend;
   const config = game.getSnapshot().config;
   return compact({
     cells: new TextDecoder().decode(line.bytes),
@@ -771,7 +770,7 @@ function checkExpect(expect, events, world, run, final) {
     assert.deepEqual(answers, [expect.forget], "what the forget answered");
   }
   for (const [key, want] of Object.entries(expect.settings ?? {})) assert.equal(world.settings?.[key], want, `stored ${key}`);
-  const legend = run.game.getLegend();
+  const legend = run.game.getSnapshot().legend;
   if (expect.legend?.undo !== undefined) assert.equal(legend.undo, expect.legend.undo, "legend undo");
   if (expect.legend?.redo !== undefined) assert.equal(legend.redo, expect.legend.redo, "legend redo");
   if (expect.legend?.rewind !== undefined) assert.equal(legend.rewind, expect.legend.rewind, "legend rewind");

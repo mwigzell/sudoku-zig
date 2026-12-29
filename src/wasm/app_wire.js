@@ -161,7 +161,7 @@ export function wireSudokuApp({
     const sel = selection?.getSelection();
     const cell = sel ? session.snapshot?.cells?.[board.cellIndex(sel.row, sel.col)] ?? null : null;
     const snap = session.snapshot;
-    playPad.syncPlayPad(padControls, legendOf(session.legend), snap?.config, cell, snap?.is_pencil === true, snap?.complete_digits);
+    playPad.syncPlayPad(padControls, legendOf(session.snapshot.legend), snap?.config, cell, snap?.is_pencil === true, snap?.complete_digits);
   };
   /** Menu bar and pad show the same legend and config, so they always redraw together. */
   const syncControls = () => {

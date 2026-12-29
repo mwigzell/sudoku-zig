@@ -119,13 +119,26 @@ pub const CommandFlow = struct {
     info_text: [game_info.MAX_TEXT_LEN]u8 = undefined,
     /// The time the Time dialog shows, held until the player answers it.
     time_text: stopwatch_mod.TimeText = .{},
+    /// The session's `rebinds` count when the game was last shown: a different count at the end of the flow
+    /// means a write bound the game to a file after it was shown.
+    shown_rebinds: u32 = 0,
+    /// The status line of the last show, kept for the show that follows a late file binding.
+    shown_status: Status = Status.none,
+    /// The step that ends the flow, held while the game is shown again with its new file.
+    pending_end: Step = .done,
 
-    const Phase = enum { start, guarding, gathering, writing, showing, won_showing, won, generating_after_win, offering, viewing, timing, resolving_new, writing_new, persisting, autosaving, clearing, finished };
+    const Phase = enum { start, guarding, rebinding, gathering, writing, showing, won_showing, won, generating_after_win, offering, viewing, timing, resolving_new, writing_new, persisting, autosaving, clearing, finished };
     const Write = union(enum) { save: SaveFlow, @"export": ExportFlow };
 
     /// Run `cmd` on `engine` under `cfg`; `session` is the file the follow-up autosave writes.
     pub fn init(engine: *game_engine.GameEngine, session: *FileSession, cfg: *config.Config, cmd: command.Command) CommandFlow {
-        return .{ .engine = engine, .session = session, .cfg = cfg, .cmd = cmd };
+        return .{
+            .engine = engine,
+            .session = session,
+            .cfg = cfg,
+            .cmd = cmd,
+            .shown_rebinds = session.rebinds,
+        };
     }
 
     /// Answer the last step; returns the next step (`.start` first).
@@ -138,6 +151,10 @@ pub const CommandFlow = struct {
                 return self.startGuard();
             },
             .guarding => return self.continueGuard(input),
+            .rebinding => {
+                if (input != .ack) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
+                return self.end(self.pending_end);
+            },
             .viewing => {
                 if (input != .ack) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
                 return self.show(self.engine.unchanged());
@@ -446,10 +463,10 @@ pub const CommandFlow = struct {
                     // Draw the solved board first, then show the win dialog over it: the
                     // `.won_showing` phase turns the board's ack into the dialog step.
                     self.phase = .won_showing;
-                    return step_mod.showGame(self.engine, self.cfg.*, ok.status, self.session.saveHandle());
+                    return self.showing(ok.status);
                 }
                 self.phase = .showing;
-                return step_mod.showGame(self.engine, self.cfg.*, ok.status, self.session.saveHandle());
+                return self.showing(ok.status);
             },
         }
     }
@@ -459,7 +476,14 @@ pub const CommandFlow = struct {
     /// with the win status line, so the reward and the durable record stay together.
     fn showWonBoard(self: *CommandFlow) Step {
         self.phase = .showing;
-        return step_mod.showGame(self.engine, self.cfg.*, Status.set(self.won_msg), self.session.saveHandle());
+        return self.showing(Status.set(self.won_msg));
+    }
+
+    /// The `show_game` step for the game as it stands, noting the file and status it shows.
+    fn showing(self: *CommandFlow, status: Status) Step {
+        self.shown_rebinds = self.session.rebinds;
+        self.shown_status = status;
+        return step_mod.showGame(self.engine, self.cfg.*, status, self.session.saveHandle());
     }
 
     fn startWrite(self: *CommandFlow, write: Write) Step {
@@ -513,7 +537,19 @@ pub const CommandFlow = struct {
         return step_mod.promptError(msg);
     }
 
+    /// End the flow with `terminal`. A write that bound the game to a file since it was shown first shows the
+    /// game again, so every front end names the file; the status line stays as it was.
     fn finish(self: *CommandFlow, terminal: Step) Step {
+        const quiet_end = terminal == .done or terminal == .show_status;
+        if (quiet_end and self.session.rebinds != self.shown_rebinds) {
+            self.pending_end = terminal;
+            self.phase = .rebinding;
+            return self.showing(Status.preserve(self.shown_status.text));
+        }
+        return self.end(terminal);
+    }
+
+    fn end(self: *CommandFlow, terminal: Step) Step {
         self.phase = .finished;
         // A status shown outside the engine covers the durable line: the next show of it is news.
         if (terminal == .show_status) self.engine.displaceStatus();
@@ -525,6 +561,16 @@ const testing = std.testing;
 const puzzle_gen = @import("../puzzle_gen/mod.zig");
 const save_handle = @import("../save_handle.zig");
 const SaveHandle = save_handle.SaveHandle;
+const save_defaults = @import("../save_defaults.zig");
+
+/// Test helper: answer `input` with a write that bound the game to a file; core shows the game again, now named,
+/// and the flow ends with the step the answer to that show reaches.
+fn endsAfterReshow(flow: *CommandFlow, input: step_mod.Input) !Step {
+    const reshown = flow.next(input);
+    try testing.expect(reshown == .show_game);
+    try testing.expect(!reshown.show_game.loaded);
+    return flow.next(.ack);
+}
 
 /// Test helper: the platform reports a generated puzzle and the player presses Continue.
 fn generateAndContinue(flow: *CommandFlow) Step {
@@ -551,6 +597,30 @@ test "a config change shows the new setting, then persists it, and does not auto
     try testing.expect(flow.next(.{ .persisted = .ok }) == .done);
 }
 
+test "the first autosave binds the game to a file, so the game is shown again under that file's name" {
+    var cfg = config.Config.default();
+    cfg.auto_save = true;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .fill = .{ .row = 0, .col = 0, .digit = .four } });
+
+    const first = flow.next(.start).show_game;
+    try testing.expectEqualStrings(save_defaults.UNSAVED_FILE_LABEL, first.snapshot.fileLabel());
+    _ = flow.next(.ack);
+    _ = flow.next(.{ .default_target = SaveHandle.other("sudoku.sud") });
+    const again = flow.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }).show_game;
+    try testing.expectEqualStrings("sudoku.sud", again.snapshot.fileLabel());
+    try testing.expect(again.snapshot.status().life == .preserve);
+    try testing.expect(flow.next(.ack) == .done);
+
+    // A later autosave to the same file binds nothing new, so nothing is shown again.
+    var second = CommandFlow.init(&engine, &session, &cfg, .{ .fill = .{ .row = 0, .col = 1, .digit = .eight } });
+    _ = second.next(.start);
+    _ = second.next(.ack);
+    try testing.expect(second.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
+}
+
 test "a move shows the board and the edited cell, then autosaves to the default target" {
     var cfg = config.Config.default();
     cfg.auto_save = true;
@@ -566,7 +636,7 @@ test "a move shows the board and the edited cell, then autosaves to the default 
     const default_answer: step_mod.Input = .{ .default_target = SaveHandle.other("sudoku.sud") };
     const written = flow.next(default_answer).autosave;
     try testing.expectEqualStrings("sudoku.sud", written.target.locator);
-    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
+    try testing.expect(try endsAfterReshow(&flow, .{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
 }
 
 test "a select shows its own sentence as news; a deselect shows the line it left as preserved" {
@@ -700,7 +770,7 @@ test "a rewind that acts autosaves the rewound game" {
     const default_answer: step_mod.Input = .{ .default_target = SaveHandle.other("sudoku.sud") };
     const written = flow.next(default_answer).autosave;
     try testing.expectEqualStrings("sudoku.sud", written.target.locator);
-    try testing.expect(flow.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
+    try testing.expect(try endsAfterReshow(&flow, .{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
 }
 
 test "a rejected command shows the engine's error and nothing else" {
@@ -1013,7 +1083,8 @@ test "new with autosave on and no current file asks for the default target, then
     const default_answer: step_mod.Input = .{ .default_target = SaveHandle.other("sudoku.sud") };
     const written = flow.next(default_answer).autosave;
     try testing.expectEqualStrings("sudoku.sud", written.target.locator);
-    const wrote = flow.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } });
+    // The game was shown before the write named its file, so it is shown again, then the saved-to line.
+    const wrote = try endsAfterReshow(&flow, .{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } });
     try testing.expectEqualStrings(std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"}), wrote.show_status);
     try testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, session.write_context);
 }
@@ -1075,9 +1146,40 @@ test "save with no current file asks for the default target, writes it and repor
     try testing.expectEqualStrings("sudoku.sud", written.target.locator);
     const expected = std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"sudoku.sud"});
     const wrote: step_mod.Wrote = .{ .ok = SaveHandle.other("sudoku.sud") };
-    try testing.expectEqualStrings(expected, flow.next(.{ .wrote = wrote }).show_status);
+    const reported = try endsAfterReshow(&flow, .{ .wrote = wrote });
+    try testing.expectEqualStrings(expected, reported.show_status);
     try testing.expect(flow.next(.ack) == .done);
     try testing.expectEqualStrings("sudoku.sud", session.saveHandle().?.locator);
+}
+
+test "save as: a write that reports a target binds the game to it and shows the game under its name" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    session.setSaveHandle(SaveHandle.other("game.sud"));
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .save_as = .{ .path = null } });
+    _ = flow.next(.start);
+    const wrote: step_mod.Wrote = .{ .ok = SaveHandle.other("other.sud") };
+    const reshown = flow.next(.{ .wrote = wrote }).show_game;
+    try testing.expectEqualStrings("other.sud", reshown.snapshot.fileLabel());
+    try testing.expectEqualStrings("other.sud", session.saveHandle().?.locator);
+}
+
+test "save as: a write that reports only a name leaves the bound file and shows no game again" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    session.setSaveHandle(SaveHandle.other("game.sud"));
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .save_as = .{ .path = null } });
+    _ = flow.next(.start);
+    const exported = flow.next(.{ .wrote = .{ .unbound = "other.sud" } });
+    const expected = std.fmt.comptimePrint(@import("../file_policy.zig").SAVED_TO_FMT, .{"other.sud"});
+    try testing.expectEqualStrings(expected, exported.show_status);
+    try testing.expectEqualStrings("game.sud", session.saveHandle().?.locator);
 }
 
 test "save as suggests the current file; export and copy hand over the puzzle" {

@@ -132,7 +132,6 @@ async function runStartupScenario({ config = {}, currentFile = null, answers = [
   const statusEl = { textContent: "", className: "" };
   const boot = {
     snapshot: game.getSnapshot(),
-    legend: game.getLegend(),
     config_table: game.getConfigTable(),
     command_table: game.getCommandTable(),
     startup_save_path: currentFile ? HOST_CURRENT_FILE : null,

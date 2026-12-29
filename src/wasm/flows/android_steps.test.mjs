@@ -20,7 +20,7 @@ const NEW_NAME_BUTTON = 0;
  */
 async function autosaveGame(file = {}) {
   const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([4, 2]) }) }, { autoSave: true, config: { always_replace: false }, ...file });
-  const session = { legend: {}, snapshot: { cells: [] }, config: { auto_save: true } };
+  const session = { snapshot: { cells: [], legend: {} }, config: { auto_save: true } };
   return { game, session };
 }
 
@@ -153,7 +153,7 @@ for (const bound of ["", "sudoku.sud"]) {
 {
   // Save writes the bound file through the bridge; Save As always asks the bridge for a new file.
   const game = await withCoreFlow({ toSaveFormat: () => ({ ok: true, bytes: new Uint8Array([1]) }) }, { opened: "bound.sud" });
-  const session = { legend: { save: true, save_as: true }, snapshot: { cells: [] } };
+  const session = { snapshot: { cells: [], legend: { save: true, save_as: true } } };
   const saves = [];
   const bridge = {
     save: (_b64, name) => {
@@ -270,7 +270,7 @@ console.log("android_steps.test.mjs OK");
   // a game shown without a load remembers nothing.
   const target = { locator: "bridge.sud", is_default: false, scheme: "media_store", uri: "content://media/external/file/9" };
   const game = { getCurrentTarget: () => target, getCoreText: () => coreText };
-  const session = { legend: {}, snapshot: { cells: [] }, config: {} };
+  const session = { snapshot: { cells: [], legend: {} }, config: {} };
   const posts = [];
   const fetchFn = async (url, init) => {
     posts.push([url, init.headers["X-Sudoku-Filename"], init.headers["X-Sudoku-Folder"]]);

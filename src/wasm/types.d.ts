@@ -365,8 +365,6 @@ export type FlowHandlers = {
   showHelp: (step: Extract<FlowStep, { step: "show_help" }>) => void;
   showGameInfo: (step: Extract<FlowStep, { step: "show_game_info" }>) => number | Promise<number>;
   showStatus: (text: string) => void;
-  /** Called once a flow has ended, for what a late step changed (a write that bound the game to a file). */
-  flowEnded?: () => void | Promise<void>;
 };
 
 /** How a flow ended. */

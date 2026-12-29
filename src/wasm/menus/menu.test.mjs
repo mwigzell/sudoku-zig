@@ -89,7 +89,6 @@ async function editGame(config = {}) {
     game,
     session: {
       snapshot: game.getSnapshot(),
-      legend: game.getLegend(),
     },
   };
 }
@@ -160,7 +159,7 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
   redoBtn.id = "edit-redo";
   const { game, session } = await editGame();
   assert.equal(game.exec({ action: "fill", row: 0, col: 2, digit: 4 }).ok, true);
-  session.legend = game.getLegend();
+  session.snapshot = game.getSnapshot();
   const root = {
     querySelector() {
       return null;
@@ -197,8 +196,7 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
   const line = "003020600900305001001806400008102900700000008006708200002609500800203009005010300";
   let written = null;
   const session = {
-    legend: { [menuBar.LEGEND_WIRE_COPY]: true },
-    snapshot: { cells: [{ value: 3, given: false, conflict: false }] },
+    snapshot: { cells: [{ value: 3, given: false, conflict: false }], legend: { [menuBar.LEGEND_WIRE_COPY]: true } },
   };
   const game = await withCoreFlow({
     toPuzzle() {
@@ -222,8 +220,7 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
 // ── Copy clipboard denied → error modal; board unchanged ──
 {
   const session = {
-    legend: { [menuBar.LEGEND_WIRE_COPY]: true },
-    snapshot: { cells: [{ value: 2, given: true, conflict: false }] },
+    snapshot: { cells: [{ value: 2, given: true, conflict: false }], legend: { [menuBar.LEGEND_WIRE_COPY]: true } },
   };
   const before = JSON.stringify(session.snapshot);
   const prompts = promptDialogStub();
@@ -264,7 +261,7 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
 // ── Copy no-op when legend.copy is off ──
 {
   let called = false;
-  const session = { legend: {}, snapshot: { cells: [] } };
+  const session = { snapshot: { cells: [], legend: {} } };
   const game = { toPuzzle() { called = true; return { ok: true, bytes: new Uint8Array(81) }; } };
   const result = await menu.handleCopyPuzzle(asFake(game), asFake(session), webSteps.webSteps(asFake(game), asFake(session), { clipboard: asFake({ writeText: async () => {} }) }));
   assert.equal(result.handled, false);
@@ -274,7 +271,7 @@ function runEdit(action, game, session, { selection = { getSelection: () => null
 // ── wireEditMenu Copy click ──
 {
   const copyBtn = makeBtn();
-  const session = { snapshot: emptyState(), legend: { [menuBar.LEGEND_WIRE_COPY]: true } };
+  const session = { snapshot: { ...emptyState(), legend: { [menuBar.LEGEND_WIRE_COPY]: true } } };
   let written = null;
   const lineBytes = new TextEncoder().encode("1".repeat(81));
   const game = await withCoreFlow({
@@ -322,7 +319,7 @@ const clipboardWith = (text) => ({ readText: async () => text });
 {
   let readCalled = false;
   const { game } = await editGame();
-  const session = { legend: {} };
+  const session = { snapshot: { legend: {} } };
   const clipboard = { readText: async () => { readCalled = true; return GOLDEN_PUZZLE_LINE; } };
   const result = menu.handlePastePuzzle(game, asFake(session), webSteps.webSteps(game, asFake(session), { clipboard: asFake(clipboard) }));
   assert.equal(result.handled, false);
@@ -414,7 +411,7 @@ const clipboardWith = (text) => ({ readText: async () => text });
     asFake(root),
     {
       // The page's legend sync is what greys the Rewind item from core's flag.
-      syncLegend: () => menuBar.syncMenuBar(session.legend, { bookmark: bookmarkBtn, rewind: rewindBtn }),
+      syncLegend: () => menuBar.syncMenuBar(session.snapshot.legend, { bookmark: bookmarkBtn, rewind: rewindBtn }),
       steps: webSteps.webSteps(game, asFake(session), { statusEl: asFake(status), promptDialog: promptDialogStub() }),
       closeMenus: () => {
         closedMenus += 1;
@@ -437,7 +434,6 @@ const clipboardWith = (text) => ({ readText: async () => text });
   // One core move behind the bookmark turns the item on; the click rewinds in one step.
   assert.equal(game.exec({ action: "fill", row: 0, col: 2, digit: 4 }).ok, true);
   session.snapshot = game.getSnapshot();
-  session.legend = game.getLegend();
   edit.sync();
   assert.equal(rewindBtn.disabled, false);
   rewindBtn.click();

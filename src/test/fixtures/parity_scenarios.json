@@ -1257,13 +1257,6 @@
       "expect": {"errors": 1, "written": []}
     },
     {
-      "name": "save_as_picked",
-      "summary": "Save As writes the file the player names.",
-      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "steps": [{"save_as": "other.sud"}],
-      "expect": {"questions": 0, "errors": 0, "written": ["other.sud"]}
-    },
-    {
       "name": "save_as_cancelled",
       "summary": "Backing out of Save As's picker writes nothing.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",

@@ -165,7 +165,6 @@ async function runHint(game, board, selection, session, status) {
   boardMod.renderBoard(board, game.getSnapshot(), makeRenderElement());
   const session = {
     snapshot: game.getSnapshot(),
-    legend: game.getLegend(),
   };
   const status = { textContent: coreText.NEW_GAME_STARTED_MSG, className: "" };
   const steps = webSteps.webSteps(game, asFake(session), { statusEl: asFake(status) });
@@ -197,7 +196,6 @@ async function runHint(game, board, selection, session, status) {
   boardMod.renderBoard(board, game.getSnapshot(), makeRenderElement());
   const session = {
     snapshot: game.getSnapshot(),
-    legend: game.getLegend(),
   };
   const modal = { el: { hidden: true }, msgEl: { textContent: "" } };
   const status = { textContent: "", className: "" };

@@ -122,7 +122,7 @@ function wireNew(button, wiring, difficultyDialog) {
     runFileCommand(wiring, { action: NEW_COMMAND, difficulty });
   const newDialog = wireDifficultyDialog(difficultyDialog, startNewGame);
   button?.addEventListener("click", () => {
-    if (!session.legend.new) return;
+    if (!session.snapshot.legend.new) return;
     menuBar.closeAll?.();
     newDialog.open();
   });
@@ -137,7 +137,7 @@ function wireNew(button, wiring, difficultyDialog) {
  */
 function wireLoad(button, wiring, legendKey, command) {
   button?.addEventListener("click", async () => {
-    if (!wiring.session.legend[legendKey]) return;
+    if (!wiring.session.snapshot.legend[legendKey]) return;
     await runFileCommand(wiring, { action: command });
   });
 }
@@ -151,7 +151,7 @@ function wireLoad(button, wiring, legendKey, command) {
  */
 function wireSave(button, wiring, legendKey, command) {
   button?.addEventListener("click", async () => {
-    if (!wiring.session.legend[legendKey]) return;
+    if (!wiring.session.snapshot.legend[legendKey]) return;
     await runFileCommand(wiring, { action: command });
   });
 }
@@ -177,7 +177,7 @@ function wireAutoSave(button, wiring) {
  */
 function wireExport(button, wiring) {
   button?.addEventListener("click", async () => {
-    if (!wiring.session.legend[menuBarMod.LEGEND_WIRE_EXPORT]) return;
+    if (!wiring.session.snapshot.legend[menuBarMod.LEGEND_WIRE_EXPORT]) return;
     await stepRunner.runCommand(wiring.game, { action: EXPORT_COMMAND }, wiring.steps);
   });
 }
@@ -190,7 +190,7 @@ function wireExport(button, wiring) {
  */
 function wireGameInfo(button, label, wiring) {
   button?.addEventListener("click", async () => {
-    if (!wiring.session.legend[menuBarMod.LEGEND_WIRE_GAME_INFO]) return;
+    if (!wiring.session.snapshot.legend[menuBarMod.LEGEND_WIRE_GAME_INFO]) return;
     wiring.menuBar.closeAll?.();
     await runFileCommand(wiring, { action: GAME_INFO_COMMAND });
   });

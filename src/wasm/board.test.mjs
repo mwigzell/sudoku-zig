@@ -507,7 +507,7 @@ function cellsWith(board, name) {
   const game = await loadGame();
   startNewGame(game);
   /** @type {any} */
-  const session = { snapshot: game.getSnapshot(), legend: game.getLegend() };
+  const session = { snapshot: game.getSnapshot() };
   const board = makeMockBoard();
   const status = asFake({ textContent: "", className: "" });
   const outcome = handleEditAction(
@@ -542,7 +542,6 @@ async function playGame(config = {}) {
   /** @type {any} */
   const session = {
     snapshot: game.getSnapshot(),
-    legend: game.getLegend(),
   };
   return { game, session };
 }
@@ -653,7 +652,7 @@ function selectedAt(board, row, col) {
   assert.equal(session.snapshot.cells[boardMod.cellIndex(0, 2)].value, 4);
   assert.equal(digitOf(cellAt(board, 0, 2)), "4");
   assert.ok(cellAt(board, 0, 2).classList.contains("selected"), "a fill selects its cell in core");
-  assert.equal(session.legend.undo, true);
+  assert.equal(session.snapshot.legend.undo, true);
 }
 
 {

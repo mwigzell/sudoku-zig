@@ -10,7 +10,6 @@ export const CURRENT_FILE_DESKTOP_ID = "current-file-desktop";
 export function createWebSessionFromStartup(boot) {
   return {
     snapshot: boot.snapshot,
-    legend: boot.snapshot.legend,
     configTable: boot.config_table,
     commandTable: boot.command_table,
   };
@@ -31,7 +30,7 @@ export function showCurrentFileLabel(label, root = globalThis.document) {
 
 /**
  * A result snapshot; each field present replaces the session's.
- * @typedef {{ snapshot?: import("../types").GameSnapshot, legend?: Record<string, boolean>, msg?: string | null, statusLife?: string }} SessionOutcome
+ * @typedef {{ snapshot?: import("../types").GameSnapshot, msg?: string | null, statusLife?: string }} SessionOutcome
  */
 
 /**
@@ -41,10 +40,9 @@ export function showCurrentFileLabel(label, root = globalThis.document) {
  */
 export function applySessionOutcome(
   session,
-  { snapshot, legend },
+  { snapshot },
 ) {
   if (snapshot !== undefined) session.snapshot = snapshot;
-  if (legend !== undefined) session.legend = legend;
 }
 
 /**
@@ -56,8 +54,8 @@ export function applySessionOutcome(
 export function applySessionOutcomeStatus(
   session,
   statusEl,
-  { snapshot, legend, msg, statusLife },
+  { snapshot, msg, statusLife },
 ) {
-  applySessionOutcome(session, { snapshot, legend });
+  applySessionOutcome(session, { snapshot });
   if (statusEl) statusBar.showStepStatus(statusEl, { text: msg, status_life: statusLife });
 }

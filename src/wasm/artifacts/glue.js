@@ -170,11 +170,6 @@ export async function loadArtifact(wasmBytes, { now = () => Date.now() } = {}) {
       return readJson(exports.exec(SCRATCH, json.length));
     },
 
-    /** The legend is part of the snapshot; this reads it from there. */
-    getLegend() {
-      return readJson(exports.getSnapshot()).legend;
-    },
-
     getAbout() {
       return readJson(exports.getAbout());
     },

@@ -183,7 +183,6 @@ export function sharedSteps(ctx) {
     showGame: (step) => {
       sessionMod.applySessionOutcomeStatus(session, statusEl, {
         snapshot: step.snapshot,
-        legend: step.snapshot.legend,
         msg: step.text ?? null,
         statusLife: step.status_life,
       });
@@ -216,7 +215,5 @@ export function sharedSteps(ctx) {
     showStatus: (text) => {
       if (statusEl) statusBar.showStatusText(statusEl, text);
     },
-    // A write may have bound the game to a file after the board was shown; core's snapshot names it.
-    flowEnded: () => sessionMod.showCurrentFileLabel(game.getSnapshot().file_label),
   };
 }

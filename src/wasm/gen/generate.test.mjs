@@ -192,7 +192,7 @@ for (const [platform, makeSteps] of PLATFORMS) {
     shownRows = progressRowsEl._children.filter((c) => c.classList?._set?.has("gen-progress-row") && !c.hidden).map((c) => c.textContent);
     return "continue";
   };
-  const session = { legend: { new: true }, snapshot: game.getSnapshot() };
+  const session = { snapshot: game.getSnapshot() };
   const outcome = await stepRunner.runCommand(game, { action: "new", difficulty: "easy" }, makeSteps(game, session, { generatingModal: modal }));
   assert.equal(outcome.kind, stepRunner.OUTCOME_DONE, `${platform}: New finishes`);
   assert.ok(reported.length > 0, `${platform}: core reported progress`);

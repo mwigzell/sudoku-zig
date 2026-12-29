@@ -14,22 +14,21 @@ const sessionMod = /** @type {any} */ (sessionModule);
   };
   const session = sessionMod.createWebSessionFromStartup(ready);
   assert.equal(session.snapshot, ready.snapshot);
-  assert.equal(session.legend, ready.snapshot.legend);
+  assert.equal(session.snapshot.legend, ready.snapshot.legend);
   assert.equal(session.snapshot.config, ready.snapshot.config);
   assert.equal(session.configTable, ready.config_table);
 }
 
 {
   const session = {
-    snapshot: { cells: [], config: { theme: "dark" } },
-    legend: { save: false },
+    snapshot: { cells: [], config: { theme: "dark" }, legend: { save: false } },
   };
-  const nextSnapshot = { cells: [{ value: 2, given: false, conflict: false }] };
   const nextLegend = { save: true };
+  const nextSnapshot = { cells: [{ value: 2, given: false, conflict: false }], legend: nextLegend };
   nextSnapshot.config = session.snapshot.config;
-  sessionMod.applySessionOutcome(session, { snapshot: nextSnapshot, legend: nextLegend });
+  sessionMod.applySessionOutcome(session, { snapshot: nextSnapshot });
   assert.equal(session.snapshot, nextSnapshot);
-  assert.equal(session.legend, nextLegend);
+  assert.equal(session.snapshot.legend, nextLegend);
   assert.equal(session.snapshot.config.theme, "dark");
 }
 
@@ -42,8 +41,7 @@ const sessionMod = /** @type {any} */ (sessionModule);
     },
   };
   const session = {
-    snapshot: { cells: [] },
-    legend: {},
+    snapshot: { cells: [], legend: {} },
   };
   const nextSnapshot = { cells: [{ value: 7, given: false, conflict: false }] };
   sessionMod.applySessionOutcomeStatus(session, status, { snapshot: nextSnapshot, msg: "updated" });

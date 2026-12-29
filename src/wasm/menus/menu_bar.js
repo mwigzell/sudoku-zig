@@ -410,7 +410,7 @@ export function wireMenuBar(controls, session, root, win = globalThis, legendOf 
   if (root) nameMenuIcons(root, session.commandTable);
   if (root) labelMenuTitles(root, session.commandTable);
   const sync = () => {
-    syncMenuBar(legendOf(session.legend), controls);
+    syncMenuBar(legendOf(session.snapshot.legend), controls);
     syncAutoSave(controls, session.snapshot.config, session.configTable);
   };
   sync();

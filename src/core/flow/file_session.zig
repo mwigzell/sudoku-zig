@@ -47,6 +47,14 @@ const Slot = struct {
     }
 };
 
+/// Whether two handles are shown as the same file: both none, or the same display name. A platform may
+/// spell one file's locator differently before and after a write; what the player sees is the name.
+fn sameFile(a: ?SaveHandle, b: ?SaveHandle) bool {
+    const first = a orelse return b == null;
+    const second = b orelse return false;
+    return std.mem.eql(u8, first.displayName(), second.displayName());
+}
+
 pub const FileSession = struct {
     write_context: file_policy.WriteContext = .detached,
     /// The file autosave follows: its locator, scheme and whether it is the platform's default file.
@@ -56,6 +64,9 @@ pub const FileSession = struct {
     pending: Slot = .{},
     /// True while the game holds changes no write or load has covered; the guards read it.
     dirty: bool = false,
+    /// How many times the current file became a different one; a flow that shows the game compares it with the
+    /// count at its last show to learn the file moved since (a write bound the game to a file).
+    rebinds: u32 = 0,
 
     /// The file autosave follows; null until something is opened, restored or written.
     pub fn saveHandle(self: *const FileSession) ?SaveHandle {
@@ -64,6 +75,8 @@ pub const FileSession = struct {
 
     /// Replace the current file; a name too long to keep clears it.
     pub fn setSaveHandle(self: *FileSession, target: ?SaveHandle) void {
+        // Compared before the slot is overwritten: the held handle points into the slot's own buffer.
+        if (!sameFile(self.current.view(), target)) self.rebinds +%= 1;
         self.current.keep(target);
     }
 

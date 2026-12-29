@@ -87,7 +87,6 @@ export async function withCoreFlow(game, { opened = null, openedUri = null, newG
   game.flowNext = (input) => core.flowNext(input);
   game.flowFail = (reason) => core.flowFail(reason);
   game.getCurrentTarget = () => core.getCurrentTarget();
-  game.getSnapshot ??= () => core.getSnapshot();
   game.getCoreText = () => core.getCoreText();
   game.getStepTable = () => core.getStepTable();
   game.getCommandTable = () => core.getCommandTable();
@@ -110,7 +109,8 @@ function loadNow(game, action, answer) {
   let step = answer(first);
   let shown = null;
   while (step.step !== "done" && step.step !== "show_status" && step.step !== "prompt_message") {
-    if (step.step === "show_game") shown = step;
+    // The load's own show carries `loaded`; a later show of the same game (its file now bound) only brings a newer snapshot.
+    if (step.step === "show_game") shown = shown ? { ...shown, snapshot: step.snapshot } : step;
     const input = {
       show_game: { input: "ack" },
       generated_ready: { input: "pressed", index: step.continue },

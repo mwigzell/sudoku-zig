@@ -123,7 +123,7 @@ function makePadControls() {
   const game = await loadGame({ auto_pencil: false });
   startNewGame(game);
   /** @type {any} */
-  const session = { snapshot: game.getSnapshot(), legend: game.getLegend() };
+  const session = { snapshot: game.getSnapshot() };
   const status = asFake({ textContent: "", className: "" });
   const steps = webSteps.webSteps(game, session, { statusEl: status, promptDialog: promptDialogStub() });
   /** @type {any} */
@@ -138,8 +138,8 @@ function makePadControls() {
   const cellAt = ({ row, col }) => session.snapshot.cells[board.cellIndex(row, col)];
   const syncControls = () => {
     const sel = selection.getSelection();
-    menuBar.syncMenuBar(session.legend, menuControls);
-    playPad.syncPlayPad(pad, session.legend, session.snapshot.config, sel ? cellAt(sel) : null, session.snapshot.is_pencil);
+    menuBar.syncMenuBar(session.snapshot.legend, menuControls);
+    playPad.syncPlayPad(pad, session.snapshot.legend, session.snapshot.config, sel ? cellAt(sel) : null, session.snapshot.is_pencil);
   };
   const selectAndSync = (cell) => {
     selection.getSelection = () => cell;

@@ -31,7 +31,7 @@ export function syncEditMenu(legend, controls) {
  * @param {FlowHandlers} steps
  */
 export async function handleCopyPuzzle(game, session, steps) {
-  if (!session.legend[menuBar.LEGEND_WIRE_COPY]) return { handled: false };
+  if (!session.snapshot.legend[menuBar.LEGEND_WIRE_COPY]) return { handled: false };
   const outcome = await stepRunner.runCommand(game, { action: COPY_COMMAND }, steps);
   return { handled: true, ok: outcome.kind === stepRunner.OUTCOME_SHOW_STATUS };
 }
@@ -44,7 +44,7 @@ export async function handleCopyPuzzle(game, session, steps) {
  * @param {(step: ShowGameStep) => void} [onShown]
  */
 export function handlePastePuzzle(game, session, steps, onShown) {
-  if (!session.legend[menuBar.LEGEND_WIRE_PASTE]) return { handled: false };
+  if (!session.snapshot.legend[menuBar.LEGEND_WIRE_PASTE]) return { handled: false };
   return { handled: true, done: stepRunner.runCommand(game, { action: PASTE_COMMAND }, steps, onShown) };
 }
 
@@ -80,7 +80,7 @@ export function handleEditAction(
   createElement,
   { steps, onShown },
 ) {
-  if (action in session.legend && !session.legend[action]) return { handled: false };
+  if (action in session.snapshot.legend && !session.snapshot.legend[action]) return { handled: false };
   const payload = execPayloadForEditAction(action, selection);
   const done = board.runBoardCommand(game, payload, { boardEl, createElement, steps, onShown });
   return { handled: true, done };
@@ -118,7 +118,7 @@ export function wireEditMenu(
 
   const syncEdit = () => {
     if (syncLegend) syncLegend();
-    syncEditMenu(session.legend, controls);
+    syncEditMenu(session.snapshot.legend, controls);
   };
   syncEdit();
 

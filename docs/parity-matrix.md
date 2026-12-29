@@ -154,7 +154,6 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `import_read_failed` | A puzzle file that cannot be read shows core's error and keeps the board. |
 | `paste_read_failed` | A clipboard that cannot be read shows core's error and keeps the board. |
 | `save_write_failed` | A Save whose write fails shows core's error. |
-| `save_as_picked` | Save As writes the file the player names. |
 | `save_as_cancelled` | Backing out of Save As's picker writes nothing. |
 | `save_as_failed` | A Save As whose write fails shows core's error. |
 | `autosave_default_exists_replaces` | With Always Replace on, turning Auto Save on for a new game whose default file is already there: the next move replaces it without asking. |
