@@ -10,7 +10,8 @@ const logger = @import("core/logger.zig");
 const boundary = @import("wasm/boundary.zig");
 const wasm_clock = @import("wasm/clock.zig");
 const cancel_flag = @import("wasm/cancel_flag.zig");
-const CancelPoll = @import("core/cancel.zig").CancelPoll;
+const cancel = @import("core/cancel.zig");
+const CancelPoll = cancel.CancelPoll;
 const config_store = @import("core/config_store.zig");
 const config = @import("core/config.zig");
 const startup_config = @import("core/startup/config.zig");
@@ -134,17 +135,17 @@ export fn generatePuzzle(in_ptr: u32, in_len: u32) callconv(.c) u32 {
     gen_abort_requested = false;
     if (builtin.cpu.arch == .wasm32) {
         puzzle_gen.PuzzleGen.setPlayProgress(wasmGenProgress, null);
-        puzzle_gen.PuzzleGen.setPlayCancel(CancelPoll.init(wasmPlayAbortCheck, null));
+        cancel.install(CancelPoll.init(wasmPlayAbortCheck, null));
     }
     defer {
         if (builtin.cpu.arch == .wasm32) {
             puzzle_gen.PuzzleGen.setPlayProgress(null, null);
-            puzzle_gen.PuzzleGen.setPlayCancel(.{});
+            cancel.install(.{});
         }
     }
 
     const puzzle_str = puzzle_gen.PuzzleGen.generate(req.difficulty);
-    if (puzzle_gen.PuzzleGen.takePlayAborted()) {
+    if (cancel.takeCancelled()) {
         return exportError(out, "cancelled");
     }
     boundary.writeOkLineJson(out, puzzle_str) catch |err| return exportWriteFailed(out, err);

@@ -29,7 +29,8 @@ export async function prefetchWorkerScript(workerUrl, { fetchFn } = {}) {
   }
 }
 
-const CANCEL_TERMINATE_MS = 500;
+/** Backstop only: the Worker normally stops by itself when core's poll sees the cancel flag. */
+const CANCEL_TERMINATE_MS = 2000;
 
 /** The host's cancel flag for the running task: POST `1` cancels, `0` arms the next run; the Worker reads it with GET. */
 const CANCEL_URL = "/cancel";

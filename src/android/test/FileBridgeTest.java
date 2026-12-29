@@ -134,6 +134,9 @@ public final class FileBridgeTest {
     private static final Pattern RESTORE_FROM_CURRENT_FILE = Pattern.compile("restore read the current file");
     /** A line core's generator writes: core's own log lines reach logcat through the client log. */
     private static final Pattern CORE_GENERATION_LOG = Pattern.compile("client-log \\[puzzle_gen\\] generation started");
+    /** Core's own line when its cancel poll stopped a run; a Worker that was only terminated writes none. */
+    private static final Pattern CORE_GENERATION_STOPPED_LOG =
+        Pattern.compile("client-log \\[puzzle_gen\\] expected: generation stopped by the player");
     private static final Pattern JS_READY_LOG = Pattern.compile("client-log \\[startup\\] ready");
     private static final Pattern CONSOLE_COPY_LOG = Pattern.compile("JS console: .*client_log\\.js");
     private static final Pattern BOUNDS = Pattern.compile("\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]");
@@ -1074,6 +1077,23 @@ public final class FileBridgeTest {
         openMenu("File");
         need(By.res("file-new"), UI_WAIT_MS).click();
         need(By.text("Easy").clickable(true), UI_WAIT_MS).click();
+    }
+
+    @Test
+    public void cancelDuringGenerationIsHeardByCoreAndKeepsTheBoard() throws IOException {
+        launchApp();
+        startKnownGame();
+        sh("logcat -c\n");
+        openMenu("File");
+        need(By.res("file-new"), UI_WAIT_MS).click();
+        need(By.text("Hard").clickable(true), UI_WAIT_MS).click();
+        // Cancel only once core is running: before that no poll exists to hear it.
+        awaitLog(CORE_GENERATION_LOG);
+        need(By.res("generating-modal-cancel"), UI_WAIT_MS).click();
+
+        awaitLog(CORE_GENERATION_STOPPED_LOG);
+        assertTrue("the generating modal closed", device.wait(Until.gone(By.res("generating-modal-cancel")), UI_WAIT_MS));
+        assertEquals("Cancel kept the known board", KNOWN_GIVENS, filledCellCount());
     }
 
     @Test
