@@ -498,6 +498,24 @@ const createElement = (tag) => ({
   navigateTo() {},
 });
 
+/** Scenario answer naming the rightmost button, the one Enter chooses. */
+const ANSWER_DEFAULT = "default";
+/** Scenario answer naming the button that dismissing the prompt presses (the first when none does). */
+const ANSWER_DISMISS = "dismiss";
+
+/**
+ * The index of the button a scenario answer names: `default`, `dismiss`, or a button's label in lower case.
+ * @param {{ buttons: string[], default: number, dismiss?: number | null }} step
+ * @param {string} name
+ */
+function pressNamed(step, name) {
+  if (name === ANSWER_DEFAULT) return step.default;
+  if (name === ANSWER_DISMISS) return step.dismiss ?? 0;
+  const index = step.buttons.findIndex((label) => label.toLowerCase() === name.toLowerCase());
+  assert.ok(index >= 0, `scenario answer ${name} names no button of ${step.buttons}`);
+  return index;
+}
+
 /** A generating dialog answered from the scenario's `offer_answers` (Continue once they run out). */
 function scriptedModal(offerAnswers) {
   return { ...generatingModalStub(), waitForContinue: async () => offerAnswers.shift() ?? "continue" };
@@ -832,7 +850,7 @@ async function runScenario(scenario, platform) {
           return pressed;
         }
         if (step.buttons.length === 1) return step.default;
-        return (answers.shift() ?? true) ? step.default : (step.dismiss ?? 0);
+        return pressNamed(step, answers.shift() ?? ANSWER_DEFAULT);
       },
       dismiss() {},
     },

@@ -200,7 +200,8 @@ const Scenario = struct {
     files: []const SavedFile = &.{},
     puzzle_line: ?[]const u8 = null,
     world: World = .{},
-    answers: []const bool = &.{},
+    /// The button each question presses, in order: `default`, `dismiss`, or a button's label in lower case.
+    answers: []const []const u8 = &.{},
     /// The presses on each generated-puzzle offer in order; Continue once they run out.
     offer_answers: []const OfferAnswer = &.{},
     steps: []const Step = &.{},
@@ -393,11 +394,40 @@ const Final = struct {
 
 const Transcript = struct { name: []const u8, events: []const Event, final: Final };
 
+/// Scenario answer naming the rightmost button, the one Enter chooses.
+const ANSWER_DEFAULT: []const u8 = "default";
+/// Scenario answer naming the button that dismissing the prompt presses (the first when none does).
+const ANSWER_DISMISS: []const u8 = "dismiss";
+
+/// The index of the button a scenario answer names: `default`, `dismiss`, or a button's label in lower case.
+fn pressNamed(prompt: flow_mod.PromptMessage, name: []const u8) !usize {
+    if (std.mem.eql(u8, name, ANSWER_DEFAULT)) return prompt.defaultAnswer();
+    if (std.mem.eql(u8, name, ANSWER_DISMISS)) return prompt.dismissAnswer() orelse 0;
+    for (prompt.buttons, 0..) |label, i| {
+        if (std.ascii.eqlIgnoreCase(label, name)) return i;
+    }
+    return error.UnknownAnswer;
+}
+
+test "pressNamed picks default, dismiss and any button by its label" {
+    const three: flow_mod.PromptMessage = .{
+        .type = .warning,
+        .title = "t",
+        .text = "x",
+        .buttons = &.{ "Cancel", "Skip it", "Save" },
+        .cancel = 0,
+    };
+    try std.testing.expectEqual(@as(usize, 2), try pressNamed(three, ANSWER_DEFAULT));
+    try std.testing.expectEqual(@as(usize, 0), try pressNamed(three, ANSWER_DISMISS));
+    try std.testing.expectEqual(@as(usize, 1), try pressNamed(three, "skip it"));
+    try std.testing.expectError(error.UnknownAnswer, pressNamed(three, "nope"));
+}
+
 /// Records what one run showed and answers its prompts from the scenario.
 const Recorder = struct {
     arena: std.mem.Allocator,
     events: std.ArrayListUnmanaged(Event) = .empty,
-    answers: []const bool = &.{},
+    answers: []const []const u8 = &.{},
     answered: usize = 0,
     offer_answers: []const OfferAnswer = &.{},
     offers_answered: usize = 0,
@@ -476,7 +506,7 @@ const Recorder = struct {
         return if (cells.items.len == 0) null else cells.items;
     }
 
-    /// A question is answered from the scenario (yes, the default, when the answers run out); an error is acknowledged.
+    /// A question is answered from the scenario (the default button when the answers run out); an error is acknowledged.
     pub fn promptMessage(self: *Recorder, prompt: flow_mod.PromptMessage) !usize {
         // Time passes while the dialog the last press opened stays up.
         if (self.clock) |clock| clock.ms += self.dialog_ms;
@@ -488,12 +518,12 @@ const Recorder = struct {
         }
         if (prompt.buttons.len == 1) return 0;
         if (std.mem.eql(u8, prompt.title, puzzle_gen.GENERATING_TITLE)) return self.pressOffer(prompt);
-        var yes = true;
+        var name: []const u8 = ANSWER_DEFAULT;
         if (self.answered < self.answers.len) {
-            yes = self.answers[self.answered];
+            name = self.answers[self.answered];
             self.answered += 1;
         }
-        return if (yes) prompt.defaultAnswer() else prompt.dismissAnswer() orelse 0;
+        return pressNamed(prompt, name);
     }
 
     /// The offer's button the scenario presses next (Continue once its list runs out).

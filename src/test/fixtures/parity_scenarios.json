@@ -13,7 +13,7 @@
         "puzzle_line": "483921657967345821251876493548132976729504138136798245372689514814253769695417382",
         "moves": [{"row": 4, "col": 4, "digit": 6}]
       },
-      "answers": [false],
+      "answers": ["dismiss"],
       "steps": [{"clear": {"row": 4, "col": 4}}],
       "expect": {
         "questions": 1,
@@ -31,7 +31,7 @@
         "puzzle_line": "483921657967345821251876493548132976729504138136798245372689514814253769695417382",
         "moves": [{"row": 4, "col": 4, "digit": 6}]
       },
-      "answers": [true],
+      "answers": ["default"],
       "steps": [{"relaunch": true}],
       "expect": {"questions": 2, "solved_after_startup": false, "written": ["startup.sud"], "probes": []}
     },
@@ -176,7 +176,7 @@
       "summary": "Pasting a valid puzzle replaces the board with new givens and clears undo history.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "answers": [false],
+      "answers": ["dismiss"],
       "steps": [
         {"fill": {"row": 0, "col": 0, "digit": 4}},
         {"paste": "483921657967345821251876493548132976729564138136798245372689514814253769695417380"}
@@ -193,7 +193,7 @@
       "summary": "Pasting an invalid line shows an error and leaves the board and undo history as they were.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "answers": [false],
+      "answers": ["dismiss"],
       "steps": [
         {"fill": {"row": 8, "col": 8, "digit": 2}},
         {"paste": "48392165796734582125187649354813297672956413x136798245372689514814253769695417380"}
@@ -593,7 +593,7 @@
       "name": "paste_drops_selection",
       "summary": "Pasting a puzzle loads a new game with nothing selected.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "answers": [false],
+      "answers": ["dismiss"],
       "steps": [
         {"toggle_region": true},
         {"fill": {"row": 0, "col": 0, "digit": 4}},
@@ -609,7 +609,7 @@
       "name": "open_restores_selection",
       "summary": "Opening a saved game restores the selection the save was left with.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "answers": [false],
+      "answers": ["dismiss"],
       "steps": [
         {"toggle_region": true},
         {"fill": {"row": 0, "col": 0, "digit": 4}},
@@ -1035,7 +1035,7 @@
         "name": "mine.sud",
         "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
       },
-      "answers": [true],
+      "answers": ["default"],
       "expect": {"questions": 2, "written": ["mine.sud"], "probes": []}
     },
     {
@@ -1048,7 +1048,7 @@
           "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
         }
       ],
-      "answers": [false],
+      "answers": ["dismiss"],
       "expect": {"questions": 2, "written": [], "probes": []}
     },
     {
@@ -1075,7 +1075,7 @@
       "summary": "A current file that is no saved game: startup shows the empty board, asks, and deletes it on Delete.",
       "config": {"auto_restore": true},
       "current_file": {"name": "startup.sud", "corrupt": true},
-      "answers": [true],
+      "answers": ["default"],
       "expect": {"questions": 1, "forget": "forgotten"}
     },
     {
@@ -1084,7 +1084,7 @@
       "config": {"auto_restore": true},
       "current_file": {"name": "startup.sud", "corrupt": true},
       "world": {"settings_fail": true},
-      "answers": [true],
+      "answers": ["default"],
       "expect": {"questions": 1, "forget": "refused:settings_unreadable"}
     },
     {
@@ -1093,7 +1093,7 @@
       "config": {"auto_restore": true},
       "current_file": {"name": "startup.sud", "corrupt": true},
       "world": {"settings_unwritable": true},
-      "answers": [true],
+      "answers": ["default"],
       "expect": {"questions": 1, "forget": "refused:settings_unwritable"}
     },
     {
@@ -1101,7 +1101,7 @@
       "summary": "A current file that is no saved game: startup asks, and Keep forgets it without deleting.",
       "config": {"auto_restore": true},
       "current_file": {"name": "startup.sud", "corrupt": true},
-      "answers": [false],
+      "answers": ["dismiss"],
       "expect": {"questions": 1, "forget": "forgotten"}
     },
     {
@@ -1109,14 +1109,14 @@
       "summary": "A current file that is gone: startup reports the failed restore and asks whether to delete it.",
       "config": {"auto_restore": true},
       "current_file": {"name": "startup.sud", "missing": true},
-      "answers": [false],
+      "answers": ["dismiss"],
       "expect": {"questions": 1, "forget": "forgotten"}
     },
     {
       "name": "new_generated",
       "summary": "New generates a game at the chosen difficulty and replaces the board.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "answers": [false],
+      "answers": ["dismiss"],
       "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"new": "medium"}],
       "expect": {"questions": 2, "errors": 0, "legend": {"undo": false}}
     },
@@ -1132,7 +1132,7 @@
       "name": "new_generated_cancel",
       "summary": "New: Cancel on the generated puzzle drops it and keeps the board as it was.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "answers": [false],
+      "answers": ["dismiss"],
       "offer_answers": ["cancel"],
       "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"new": "medium"}],
       "expect": {"questions": 2, "errors": 0, "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]}
@@ -1142,7 +1142,7 @@
       "summary": "Cancelling generation keeps the board as it was.",
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "world": {"generate": "cancelled"},
-      "answers": [false],
+      "answers": ["dismiss"],
       "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"new": "easy"}],
       "expect": {"questions": 1, "errors": 0, "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]}
     },
@@ -1195,7 +1195,7 @@
       "summary": "With Auto Save off and unsaved changes, Import first asks that the game is not saved; Don't save writes nothing, then the import replaces the board.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "answers": [false],
+      "answers": ["dismiss"],
       "steps": [
         {"fill": {"row": 0, "col": 0, "digit": 4}},
         {"import": "530070000600195000098000060800060003400803001700020006060000280000419005000080079"}
@@ -1212,7 +1212,7 @@
       "summary": "With Auto Save off and unsaved changes, Open first asks that the game is not saved; Don't save writes nothing, then the opened game replaces the board.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "answers": [false],
+      "answers": ["dismiss"],
       "steps": [
         {"fill": {"row": 0, "col": 0, "digit": 4}},
         {"open": {"name": "game.sud", "puzzle_line": "530070000600195000098000060800060003400803001700020006060000280000419005000080079", "moves": [{"row": 0, "col": 3, "digit": 6}]}}
@@ -1229,7 +1229,7 @@
       "summary": "With Auto Save off and unsaved changes, New first asks that the game is not saved; Save writes the default file, then New generates a game.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
-      "answers": [true],
+      "answers": ["default"],
       "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"new": "medium"}],
       "expect": {"questions": 2, "errors": 0, "written": ["sudoku.sud"], "legend": {"undo": false}}
     },
@@ -1283,7 +1283,7 @@
       ],
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [{"toggle_auto_save": true}, {"fill": {"row": 0, "col": 0, "digit": 4}}],
-      "answers": [true],
+      "answers": ["default"],
       "expect": {"questions": 1, "written": ["sudoku.sud"]}
     },
     {
@@ -1311,7 +1311,7 @@
       ],
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "steps": [{"toggle_auto_save": true}, {"fill": {"row": 0, "col": 0, "digit": 4}}],
-      "answers": [false],
+      "answers": ["dismiss"],
       "expect": {"questions": 1, "written": [], "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]}
     },
     {
