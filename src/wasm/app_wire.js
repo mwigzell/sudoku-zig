@@ -110,7 +110,7 @@ function difficultyDialogFromDom(root, table) {
 
 /**
  * @typedef {Object} WiredSudokuApp
- * @property {(step: { text: string | null, file: string | null }) => void} showGame Redraw board, menus, status and file label from the session.
+ * @property {(step: { text: string | null }) => void} showGame Redraw board, menus, status and file label from the session.
  * @property {FlowHandlers} steps The platform's step handlers every flow runs with.
  * @property {() => void} startupFinished Boot calls it when the startup flow has ended; a file another app handed over opens only after.
  */
@@ -273,13 +273,13 @@ export function wireSudokuApp({
   settings.wireSettingsGear(root.querySelector("#settings-gear"), menuControls.settings);
 
   /** Redraw board, menus, status and file label after a flow shows the game. */
-  const showGame = (/** @type {{ text: string | null, file: string | null, status_life?: string }} */ step) => {
+  const showGame = (/** @type {{ text: string | null, status_life?: string }} */ step) => {
     board.renderBoard(boardEl, session.snapshot);
     syncControls();
     editMenu.sync();
     themeMenu.sync();
     statusBarMod.showStepStatus(statusBar, step);
-    sessionMod.showCurrentFileLabel(step.file, game.getCoreText().UNSAVED_FILE_LABEL, root);
+    sessionMod.showCurrentFileLabel(session.snapshot.file_label, root);
   };
 
   /** Settles when boot's startup flow has ended: a restore or a new game must not land over an incoming file. */

@@ -319,7 +319,7 @@ pub const Sudoku = struct {
         // The sentence takes the status slot: what the player loses at the next launch matters more
         // than the load's own words.
         if (not_remembered) |text| return self.showGameWithStatus(text);
-        try self.renderer.render(game.snapshot.withFile(game.file));
+        try self.renderer.render(game.snapshot);
     }
 
     /// The snapshot of the engine's game as it stands, labelled with the file the session is bound to.

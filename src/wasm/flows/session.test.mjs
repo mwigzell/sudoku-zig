@@ -47,7 +47,7 @@ const sessionMod = /** @type {any} */ (sessionModule);
   };
   const nextSnapshot = { cells: [{ value: 7, given: false, conflict: false }] };
   sessionMod.applySessionOutcomeStatus(session, status, { snapshot: nextSnapshot, msg: "updated" });
-  sessionMod.showCurrentFileLabel(null, coreText.UNSAVED_FILE_LABEL, root);
+  sessionMod.showCurrentFileLabel(coreText.UNSAVED_FILE_LABEL, root);
   assert.equal(session.snapshot, nextSnapshot);
   assert.equal(status.textContent, "updated");
   assert.equal(labels[sessionMod.CURRENT_FILE_DESKTOP_ID].textContent, coreText.UNSAVED_FILE_LABEL);
@@ -62,7 +62,7 @@ const sessionMod = /** @type {any} */ (sessionModule);
       return nodes[id] ?? null;
     },
   };
-  sessionMod.showCurrentFileLabel("alpha.sud", coreText.UNSAVED_FILE_LABEL, root);
+  sessionMod.showCurrentFileLabel("alpha.sud", root);
   assert.equal(nodes[sessionMod.CURRENT_FILE_DESKTOP_ID].textContent, "alpha.sud");
 }
 
@@ -80,9 +80,9 @@ const sessionMod = /** @type {any} */ (sessionModule);
     },
   };
   const root = { getElementById: () => node };
-  sessionMod.showCurrentFileLabel("alpha.sud", coreText.UNSAVED_FILE_LABEL, asFake(root));
-  sessionMod.showCurrentFileLabel("alpha.sud", coreText.UNSAVED_FILE_LABEL, asFake(root));
+  sessionMod.showCurrentFileLabel("alpha.sud", asFake(root));
+  sessionMod.showCurrentFileLabel("alpha.sud", asFake(root));
   assert.equal(writes, 1);
-  sessionMod.showCurrentFileLabel("beta.sud", coreText.UNSAVED_FILE_LABEL, asFake(root));
+  sessionMod.showCurrentFileLabel("beta.sud", asFake(root));
   assert.equal(writes, 2, "a different name is written");
 }

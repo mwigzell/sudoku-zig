@@ -86,6 +86,11 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
 const SOLVED_LINE = "483921657967345821251876493548132976729564138136798245372689514814253769695417382";
 const OPEN_LINE = "530070000600195000098000060800060003400803001700020006060000280000419005000080079";
 const WELCOME_STATUS = coreText.IDLE_STARTUP_STATUS;
+
+/** The file a shown game is bound to, by core's label for it; null where core's word for no file stands. */
+function boundFile(snapshot) {
+  return snapshot.file_label === coreText.UNSAVED_FILE_LABEL ? null : snapshot.file_label;
+}
 const HOST_CURRENT_FILE = "/current-file";
 /** The pointer route the page itself calls; `HOST_CURRENT_FILE` is core's path for the restore read. */
 const CLIENT_CURRENT_FILE = "./current-file";
@@ -153,7 +158,7 @@ async function runStartupScenario({ config = {}, currentFile = null, answers = [
     },
     generatedReady: async (step) => step.continue,
   };
-  const outcome = await startupMod.runStartupFlow(game, boot, steps, (step) => shown.push({ text: step.text, file: step.file }));
+  const outcome = await startupMod.runStartupFlow(game, boot, steps, (step) => shown.push({ text: step.text, file: boundFile(step.snapshot) }));
   return { game, session, outcome, calls, shown, asked, errors, generateCalls, fetchFn, statusEl };
 }
 

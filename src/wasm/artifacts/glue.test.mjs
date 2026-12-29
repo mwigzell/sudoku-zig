@@ -321,7 +321,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   const opened = openBytes(named, saved.bytes, "dead.sud");
   assert.ok((opened.text ?? "").includes(fillText(coreText.OPENED_FMT, "dead.sud")));
   assert.match(opened.text ?? "", /no solution/i);
-  assert.equal(opened.file, "dead.sud");
+  assert.equal(opened.snapshot.file_label, "dead.sud");
 }
 
 // ── New shows the fresh game for re-render ──
@@ -338,7 +338,12 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
   const result = startNewGame(game, EASY_FIXTURE, "medium");
   assert.equal(result.loaded, true);
-  assert.deepEqual(withoutClock(result.snapshot), withoutClock(game.getSnapshot()));
+  // The game is shown before its first autosave binds the default file, so only a later read names it.
+  const { file_label: shownLabel, ...shown } = withoutClock(result.snapshot);
+  const { file_label: boundLabel, ...now } = withoutClock(game.getSnapshot());
+  assert.deepEqual(shown, now);
+  assert.equal(shownLabel, coreText.UNSAVED_FILE_LABEL);
+  assert.equal(boundLabel, coreText.DEFAULT_SAVE_FILE);
   assert.deepEqual(result.snapshot.legend, game.getLegend());
   assert.deepEqual(result.snapshot.config, game.getSnapshot().config);
   assert.notEqual(result.snapshot.cells[idx].value, 7, "new clears player fill");

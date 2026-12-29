@@ -124,7 +124,6 @@ export async function writeGame(ctx, writeUserFile, name, { folder }) {
     showRefusal(ctx, hosted);
     return { ok: false, error: hosted.error };
   }
-  sessionMod.showCurrentFileLabel(written, ctx.game.getCoreText().UNSAVED_FILE_LABEL);
   const target = bridgeTarget ?? saveHandle.init(written, hosted.is_default === true);
   return { ok: true, name: written, target };
 }
@@ -195,7 +194,7 @@ export function sharedSteps(ctx) {
         handednessMod.applyHandednessFromConfig(step.snapshot.config, doc);
         themeMod.applyThemeFromConfig(step.snapshot.config, doc);
       }
-      sessionMod.showCurrentFileLabel(step.file, game.getCoreText().UNSAVED_FILE_LABEL);
+      sessionMod.showCurrentFileLabel(step.snapshot.file_label);
       stopwatchLabel.showStopwatch(step.snapshot.stopwatch);
     },
     generateGame: (difficulty) => {
@@ -217,5 +216,7 @@ export function sharedSteps(ctx) {
     showStatus: (text) => {
       if (statusEl) statusBar.showStatusText(statusEl, text);
     },
+    // A write may have bound the game to a file after the board was shown; core's snapshot names it.
+    flowEnded: () => sessionMod.showCurrentFileLabel(game.getSnapshot().file_label),
   };
 }

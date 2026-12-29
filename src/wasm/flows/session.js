@@ -17,15 +17,13 @@ export function createWebSessionFromStartup(boot) {
 }
 
 /**
- * Shows the file the displayed game belongs to in the menu-bar filename slot. The name comes from
- * core's `show_game.file` or from the target a write reports; the page keeps no copy of it.
- * @param {string | null} name null for a game with no file
- * @param {string} unsavedLabel core's label for a game with no file (`getCoreText().UNSAVED_FILE_LABEL`)
+ * Shows the file the displayed game belongs to in the menu-bar filename slot. The words are core's
+ * (`snapshot.file_label`); the page keeps no copy of them.
+ * @param {string} label the snapshot's file label
  * @param {Document} [root]
  */
-export function showCurrentFileLabel(name, unsavedLabel, root = globalThis.document) {
+export function showCurrentFileLabel(label, root = globalThis.document) {
   if (!root || typeof root.getElementById !== "function") return;
-  const label = typeof name === "string" && name.length > 0 ? name : unsavedLabel;
   const desktop = root.getElementById(CURRENT_FILE_DESKTOP_ID);
   // The slot is a live region: rewriting the same name on every redraw would make a screen reader repeat it.
   if (desktop && desktop.textContent !== label) desktop.textContent = label;

@@ -56,6 +56,8 @@ pub fn writeSnapshotJson(w: *std.Io.Writer, snap: snapshot_mod.GameSnapshot) !vo
     try writeStopwatchJson(w, snap);
     try std.Io.Writer.writeAll(w, ",\"legend\":");
     try writeLegendJson(w, snap.legend());
+    try std.Io.Writer.writeAll(w, ",\"file_label\":");
+    try std.json.Stringify.encodeJsonString(snap.fileLabel(), .{}, w);
     try std.Io.Writer.writeAll(w, "}");
 }
 
@@ -114,6 +116,7 @@ fn writeRegionJson(w: *std.Io.Writer, snap: snapshot_mod.GameSnapshot) !void {
 }
 
 const config = @import("../core/config.zig");
+const save_defaults = @import("../core/save_defaults.zig");
 const event = @import("../core/event.zig");
 const game_engine = @import("../core/engine/game_engine.zig");
 const puzzle_gen = @import("../core/puzzle_gen/mod.zig");
@@ -228,6 +231,16 @@ test "snapshot JSON carries the legend, with Rewind and Undo off on a fresh game
     defer std.testing.allocator.free(json);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"legend\":{\"fill\":true") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"undo\":false") != null);
+}
+
+test "snapshot JSON carries the file label, core's word for no file until one is bound" {
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.medium(), config.Config.default());
+    defer engine.deinit();
+    const json = try jsonOf(&engine, config.Config.default());
+    defer std.testing.allocator.free(json);
+    var buf: [48]u8 = undefined;
+    const needle = try std.fmt.bufPrint(&buf, "\"file_label\":\"{s}\"", .{save_defaults.UNSAVED_FILE_LABEL});
+    try std.testing.expect(std.mem.indexOf(u8, json, needle) != null);
 }
 
 test "snapshot JSON carries the mask of digits with nothing left to place" {

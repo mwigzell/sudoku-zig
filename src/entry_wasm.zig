@@ -264,7 +264,8 @@ export fn getStepTable() callconv(.c) u32 {
 export fn getSnapshot() callconv(.c) u32 {
     const out = outBuffer();
     const eng = engineOrError(out) orelse return returnJson(out);
-    boundary.writeSnapshotJson(out, snapshot_mod.build(eng, cfg, game_engine.Status.none)) catch |err| return exportWriteFailed(out, err);
+    const snapshot = snapshot_mod.build(eng, cfg, game_engine.Status.none);
+    boundary.writeSnapshotJson(out, snapshot.withFile(file_session.saveHandle())) catch |err| return exportWriteFailed(out, err);
     return returnJson(out);
 }
 

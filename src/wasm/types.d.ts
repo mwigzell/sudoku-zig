@@ -165,6 +165,8 @@ export type CellCoord = { row: number; col: number };
 
 /** Board snapshot as wasm `getSnapshot` and `show_game` report it. */
 export type GameSnapshot = {
+  /** The game's file as core words it: its base name, or core's word for a game with none. */
+  file_label: string;
   /** Per cell; `marks` are exactly the marks core draws there (bit `k` = digit `k + 1`), already 0 for a cell that draws none. */
   cells: Array<SnapshotCell>;
   /** The Pencil switch, read by the pad's Pencil button: core's `is_pencil`, not the Auto Pencil setting. */
@@ -273,7 +275,6 @@ export type FlowStep =
   | {
       step: "show_game";
       text: string | null;
-      file: string | null;
       snapshot: GameSnapshot;
       cell?: { row: number; col: number };
       loaded?: true;
@@ -364,6 +365,8 @@ export type FlowHandlers = {
   showHelp: (step: Extract<FlowStep, { step: "show_help" }>) => void;
   showGameInfo: (step: Extract<FlowStep, { step: "show_game_info" }>) => number | Promise<number>;
   showStatus: (text: string) => void;
+  /** Called once a flow has ended, for what a late step changed (a write that bound the game to a file). */
+  flowEnded?: () => void | Promise<void>;
 };
 
 /** How a flow ended. */

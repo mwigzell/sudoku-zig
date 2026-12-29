@@ -318,7 +318,7 @@ function startupRecorder({ read, generated, yes = false } = {}) {
       if (read instanceof Error) throw read;
       return read;
     },
-    showGame: (step) => log.push(["show", step.text, step.file]),
+    showGame: (step) => log.push(["show", step.text, step.snapshot.file_label]),
     promptMessage: (step) => recordPrompt(log, step, yes),
     generateGame: (difficulty) => {
       log.push(["generate", difficulty]);
@@ -355,7 +355,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
     ["ask", "Restore failed"],
     ["forget", "/current-file"],
   ]);
-  assert.equal(handlers.log[1][2], null);
+  assert.equal(handlers.log[1][2], coreText.UNSAVED_FILE_LABEL);
   assert.equal(handlers.log[3][2], false);
 }
 
@@ -381,7 +381,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
 
   const cancelled = startupRecorder({ generated: { ok: false, cancelled: true } });
   await stepRunner.runFlow(await loadGame({ auto_new: true }), { flow: stepRunner.FLOW_STARTUP }, cancelled);
-  assert.deepEqual(cancelled.log, [["generate", "easy"], ["show", WELCOME, null]]);
+  assert.deepEqual(cancelled.log, [["generate", "easy"], ["show", WELCOME, coreText.UNSAVED_FILE_LABEL]]);
 
   // Retry on the offered puzzle makes core ask for another one at the same difficulty.
   const choices = ["retry", "continue"];
@@ -399,7 +399,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const dropped = startupRecorder({ generated: { ok: true, line } });
   dropped.generatedReady = (step) => step.cancel;
   await stepRunner.runFlow(await loadGame({ auto_new: true }), { flow: stepRunner.FLOW_STARTUP }, dropped);
-  assert.deepEqual(dropped.log, [["generate", "easy"], ["show", WELCOME, null]]);
+  assert.deepEqual(dropped.log, [["generate", "easy"], ["show", WELCOME, coreText.UNSAVED_FILE_LABEL]]);
 
   // The page's Generating buttons are matched to core's offer by label, so their text must be core's labels.
   let offered = null;
@@ -489,7 +489,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   assert.deepEqual(opened, { kind: "done" });
   assert.deepEqual(picks, [null]);
   assert.equal(shown[0].loaded, true);
-  assert.equal(shown[0].file, "game.sud");
+  assert.equal(shown[0].snapshot.file_label, "game.sud");
   assert.equal(shown[0].text, fillText(coreText.OPENED_FMT, "game.sud"));
 
   // A pick answered with a name and no target labels the game by that name and adopts no file.
@@ -499,7 +499,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
     showGame: (step) => named.push(step),
     ...prompts,
   });
-  assert.equal(named[0].file, null);
+  assert.equal(named[0].snapshot.file_label, coreText.UNSAVED_FILE_LABEL);
   assert.equal(named[0].text, fillText(coreText.OPENED_FMT, "picked.sud"));
 
   const loadEnded = { kind: stepRunner.OUTCOME_SHOW_STATUS, text: coreText.LOAD_ENDED_STATUS };

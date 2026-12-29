@@ -259,7 +259,9 @@ function enqueueFlow(game, begin, handlers) {
  */
 async function driveFlow(begin, game, handlers) {
   try {
-    return await stepThrough(game, begin(), handlers);
+    const outcome = await stepThrough(game, begin(), handlers);
+    await handlers.flowEnded?.();
+    return outcome;
   } catch (err) {
     return failFlow(game, handlers, /** @type {Error | undefined} */ (err)?.message ?? String(err));
   }

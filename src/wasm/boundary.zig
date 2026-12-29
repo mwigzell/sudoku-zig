@@ -512,9 +512,6 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
         .show_game => |g| {
             try std.Io.Writer.writeAll(w, ",\"text\":");
             try writeOptionalJsonString(w, g.snapshot.status().text);
-            try std.Io.Writer.writeAll(w, ",\"file\":");
-            const file_locator = if (g.file) |f| f.locator else null;
-            try writeOptionalJsonString(w, file_locator);
             try std.Io.Writer.writeAll(w, ",\"snapshot\":");
             try wire.writeSnapshotJson(w, g.snapshot);
             if (g.loaded) try std.Io.Writer.writeAll(w, ",\"loaded\":true");
@@ -1486,7 +1483,9 @@ test "step JSON carries the tag and its payload" {
     var shown = flow.step.showGame(&shown_engine, config.Config.default(), game_engine.Status.none, SaveHandle.other("g.sud"));
     try writeStepJson(out, shown);
     const shown_json = out.finishJson();
-    try std.testing.expect(std.mem.startsWith(u8, shown_json, "{\"step\":\"show_game\",\"text\":null,\"file\":\"g.sud\",\"snapshot\":{"));
+    try std.testing.expect(std.mem.startsWith(u8, shown_json, "{\"step\":\"show_game\",\"text\":null,\"snapshot\":{"));
+    // The file travels in the snapshot, as the name core shows for it.
+    try std.testing.expect(std.mem.indexOf(u8, shown_json, "\"file_label\":\"g.sud\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, shown_json, ",\"legend\":{\"fill\":true") != null); // inside the snapshot
     try std.testing.expect(std.mem.indexOf(u8, shown_json, ",\"snapshot\":{\"cells\":") != null);
     try std.testing.expect(std.mem.indexOf(u8, shown_json, "\"selected\":{\"row\":1,\"col\":2}") != null);
