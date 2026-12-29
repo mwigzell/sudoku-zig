@@ -886,14 +886,15 @@
       }
     },
     {
-      "name": "background_and_foreground_change_no_board",
-      "summary": "Sending the app to the background and back pauses and resumes the stopwatch; the board, the move and the files stay as they were.",
+      "name": "stopwatch_pause_and_play_change_no_board",
+      "summary": "The stopwatch command pauses it, which leaves the Time dialog up until Play, and play resumes it; the board, the move and the files stay as they were.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
-      "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"app_background": true}, {"app_foreground": true}],
+      "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"stopwatch": "pause"}, {"stopwatch": "play"}],
       "expect": {
         "questions": 0,
+        "errors": 1,
         "written": [],
         "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]
       }
@@ -920,23 +921,22 @@
       }
     },
     {
-      "name": "the_stopwatch_does_not_count_in_the_background",
-      "summary": "Time spent in the background is not counted: the label after returning is the time before leaving plus what followed.",
+      "name": "the_stopwatch_holds_while_paused_by_the_stopwatch_command",
+      "summary": "Time that passes while the stopwatch command's Time dialog is up is not counted: the label after Play is the time before the pause plus what followed.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
       "steps": [
         {"advance_ms": 10000},
-        {"app_background": true},
-        {"advance_ms": 60000},
-        {"app_foreground": true},
+        {"stopwatch": "pause", "then_ms": 60000},
         {"advance_ms": 5000},
         {"fill": {"row": 0, "col": 0, "digit": 4}}
       ],
       "expect": {
         "questions": 0,
+        "errors": 1,
         "written": [],
-        "stopwatch_labels": ["[00:10]", "[00:10]", "[00:15]"],
+        "stopwatch_labels": ["[00:10]", "[00:15]"],
         "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]
       }
     },

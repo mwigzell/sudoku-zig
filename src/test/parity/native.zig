@@ -98,13 +98,14 @@ const Step = struct {
     help: ?bool = null,
     game_info: ?bool = null,
     time: ?bool = null,
-    app_background: ?bool = null,
-    app_foreground: ?bool = null,
+    /// `pause` or `play`: the stopwatch command.
+    stopwatch: ?[]const u8 = null,
     /// Moves the scenario's fake clock on; it is not a command.
     advance_ms: ?u64 = null,
     /// The button the next prompt presses, whatever its default (the Time dialog's Pause).
     press: ?usize = null,
-    /// Time the clock moves on while the dialog that button opens stays up.
+    /// Time the clock moves on while the dialog stays up: the one that button opens, or, with no press, the
+    /// one the command opens.
     then_ms: u64 = 0,
     new: ?[]const u8 = null,
     @"export": ?bool = null,
@@ -714,8 +715,10 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.help != null) return .{ .help = {} };
     if (step.game_info != null) return .{ .game_info = {} };
     if (step.time != null) return .{ .time = {} };
-    if (step.app_background != null) return .{ .app_background = {} };
-    if (step.app_foreground != null) return .{ .app_foreground = {} };
+    if (step.stopwatch) |name| {
+        const action = std.meta.stringToEnum(command.StopwatchAction, name) orelse return error.UnknownStopwatchAction;
+        return .{ .stopwatch = action };
+    }
     if (step.new) |name| return .{ .new = .{ .difficulty = std.meta.stringToEnum(config.Difficulty, name) orelse return error.UnknownDifficulty } };
     if (step.@"export" != null) return .{ .@"export" = .{ .path = null } };
     if (step.toggle_pencil_mode != null) return .{ .toggle_pencil_mode = {} };
@@ -984,6 +987,7 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
         recorder.text_reply = typedName(step);
         recorder.press_next = step.press;
         recorder.press_then_ms = step.then_ms;
+        recorder.dialog_ms = if (step.press == null) step.then_ms else 0;
         try Rig.run(&app, &recorder, try stepCommand(step, app.engine.eventBoard(), app.cfg));
     }
 

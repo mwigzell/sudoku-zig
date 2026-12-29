@@ -117,6 +117,8 @@ const JsonAction = struct {
     unit: ?[]const u8 = null,
     /// `open`: the file the host already holds (a file another app handed over); absent when core asks the player.
     path: ?[]const u8 = null,
+    /// `stopwatch`: `pause` or `play`.
+    state: ?[]const u8 = null,
 };
 
 /// Longest file reference an `open` action may carry (a content URI).
@@ -161,6 +163,12 @@ fn parseNavigate(action: JsonAction, row: ?u4, col: ?u4) !command.NavigateData {
     const r = row orelse return error.MissingField;
     const c = col orelse return error.MissingField;
     return .{ .cell = .{ .row = r, .col = c } };
+}
+
+/// A `stopwatch` action names what to do with the stopwatch: `pause` or `play`.
+fn parseStopwatch(action: JsonAction) !command.StopwatchAction {
+    const name = action.state orelse return error.MissingField;
+    return std.meta.stringToEnum(command.StopwatchAction, name) orelse error.InvalidStopwatchState;
 }
 
 /// The command a payload-less action names: every `void` command in `Command` answers to its own tag name,
@@ -223,8 +231,7 @@ pub fn parseAction(json_text: []const u8) !command.Command {
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "help")) return .{ .help = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "game_info")) return .{ .game_info = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "time")) return .{ .time = {} };
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "app_background")) return .{ .app_background = {} };
-    if (std.ascii.eqlIgnoreCase(parsed.value.action, "app_foreground")) return .{ .app_foreground = {} };
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "stopwatch")) return .{ .stopwatch = try parseStopwatch(parsed.value) };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "hint")) {
         if ((row == null) != (col == null)) return error.MissingField;
         return .{ .hint = .{ .row = row, .col = col } };

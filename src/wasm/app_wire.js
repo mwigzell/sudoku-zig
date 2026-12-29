@@ -300,9 +300,9 @@ export function wireSudokuApp({
     };
   }
 
-  // Core owns the stopwatch; the page asks for its text every second and reports when it is hidden or shown.
+  // Core owns the stopwatch; the page asks for its text every second and pauses it when the page is hidden.
   stopwatchLabel.startTick(game, root);
-  stopwatchLabel.wireLifecycle(root, (payload) => stepRunner.runCommand(game, payload, steps, showGame));
+  stopwatchLabel.wirePauseWhenHidden(root, (payload) => stepRunner.runCommand(game, payload, steps, showGame));
   shortcuts.wireShortcuts(root, win.navigator);
   backdrop.wireBackdrop(root, () => void board.navigateEnd(game, { boardEl, steps }));
   modalFocus.wireModalFocus(root);

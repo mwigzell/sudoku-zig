@@ -21,6 +21,8 @@ pub const MoveUnit = enum { cell, box };
 pub const MoveData = struct { direction: Direction, unit: MoveUnit = .cell };
 /// Where Navigate goes: to a named cell, one move from the selection, or nowhere (`none`).
 pub const NavigateData = union(enum) { cell: SelectData, move: MoveData, none: void };
+/// What a `stopwatch` command asks of the stopwatch from outside the Time dialog.
+pub const StopwatchAction = enum { pause, play };
 pub const HintData = struct {
     row: ?u4 = null,
     col: ?u4 = null,
@@ -66,10 +68,8 @@ pub const CommandTag = enum {
     game_info,
     /// Open the Time dialog: the stopwatch's time and its Pause or Play button.
     time,
-    /// The app left the screen: the stopwatch stops counting until it returns.
-    app_background,
-    /// The app came back: a stopwatch the background stopped resumes.
-    app_foreground,
+    /// Pause or resume the stopwatch from outside the Time dialog (the page was hidden).
+    stopwatch,
 };
 
 /// Command a player can issue to the game.
@@ -100,9 +100,8 @@ pub const Command = union(CommandTag) {
     help: void,
     game_info: void,
     time: void,
-    /// A lifecycle event from the host; a meta command with no name, key or typed form.
-    app_background: void,
-    app_foreground: void,
+    /// Pause or play the stopwatch; a meta command with no name, key or typed form.
+    stopwatch: StopwatchAction,
 };
 
 pub const ParseResultTag = enum { valid, error_msg, menu, auto_pencil };
@@ -321,12 +320,11 @@ const MetaEntry = struct {
     facts: Facts,
 };
 
-/// `set_config`, `save_guard` and the two lifecycle events: all run in the core command flow.
+/// `set_config`, `save_guard` and `stopwatch`: all run in the core command flow.
 const MetaCommands = &[_]MetaEntry{
     .{ .tag = .set_config, .facts = .{ .persists_config = true, .runs_in_flow = true } },
     .{ .tag = .save_guard, .facts = .{ .discards_game = true, .runs_in_flow = true } },
-    .{ .tag = .app_background, .facts = .{ .runs_in_flow = true } },
-    .{ .tag = .app_foreground, .facts = .{ .runs_in_flow = true } },
+    .{ .tag = .stopwatch, .facts = .{ .runs_in_flow = true } },
 };
 
 /// A menu entry that runs no core command: the front end carries it out (opening Settings or About).
@@ -410,9 +408,9 @@ pub const ExportFileResult = SaveFileResult;
 
 const std = @import("std");
 
-test "CommandTag enum has 26 variants" {
+test "CommandTag enum has 25 variants" {
     const info = @typeInfo(CommandTag).@"enum";
-    try std.testing.expectEqual(@as(usize, 26), info.field_names.len);
+    try std.testing.expectEqual(@as(usize, 25), info.field_names.len);
 }
 
 test "getName returns correct display name for each tag" {

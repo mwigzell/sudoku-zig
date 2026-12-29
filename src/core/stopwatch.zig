@@ -103,14 +103,12 @@ pub const Phase = enum {
 /// The stopwatch of one game. `committed_ms` is saved with the game; the rest describes the present run
 /// and is never saved, so a loaded game starts fresh from its committed time.
 pub const Stopwatch = struct {
-    /// Time counted up to the last pause, background, win or save; the file keeps it.
+    /// Time counted up to the last pause, win or save; the file keeps it.
     committed_ms: u64 = 0,
     /// The clock reading the running segment began at; null when nothing is counting.
     running_since: ?u64 = null,
     /// The player paused it in the Time dialog.
     paused: bool = false,
-    /// It was counting when the app went to the background, so coming back resumes it.
-    resume_on_foreground: bool = false,
 
     /// What the stopwatch is doing now.
     pub fn phase(self: Stopwatch) Phase {
@@ -136,7 +134,6 @@ pub const Stopwatch = struct {
     pub fn start(self: *Stopwatch, now: u64) void {
         self.running_since = now;
         self.paused = false;
-        self.resume_on_foreground = false;
     }
 
     /// Stop counting at `now`, keeping the time: a win.
@@ -144,7 +141,6 @@ pub const Stopwatch = struct {
         self.commit(now);
         self.running_since = null;
         self.paused = false;
-        self.resume_on_foreground = false;
     }
 
     /// The player's Pause: stop counting at `now` and hold until Play. Only a running stopwatch pauses.
@@ -153,20 +149,6 @@ pub const Stopwatch = struct {
         self.commit(now);
         self.running_since = null;
         self.paused = true;
-    }
-
-    /// The app went to the background: stop counting at `now`, and remember to resume if it was counting.
-    pub fn background(self: *Stopwatch, now: u64) void {
-        if (self.running_since == null) return;
-        self.commit(now);
-        self.running_since = null;
-        self.resume_on_foreground = true;
-    }
-
-    /// The app came back: resume from `now` only if the background pause interrupted a count.
-    pub fn foreground(self: *Stopwatch, now: u64) void {
-        if (!self.resume_on_foreground) return;
-        self.start(now);
     }
 
     /// Forget all time: a new game begins at zero.
@@ -261,26 +243,6 @@ test "pause holds the time and start resumes from it" {
     try std.testing.expectEqual(@as(u64, 4_000), sw.elapsedMs(50_000));
     sw.start(50_000);
     try std.testing.expectEqual(@as(u64, 7_000), sw.elapsedMs(53_000));
-}
-
-test "background resumes only a count it interrupted" {
-    var counting: Stopwatch = .{};
-    counting.start(0);
-    counting.background(2_000);
-    try std.testing.expectEqual(@as(u64, 2_000), counting.elapsedMs(30_000));
-    counting.foreground(30_000);
-    try std.testing.expectEqual(@as(u64, 3_000), counting.elapsedMs(31_000));
-
-    var paused: Stopwatch = .{};
-    paused.start(0);
-    paused.pause(2_000);
-    paused.background(3_000);
-    paused.foreground(9_000);
-    try std.testing.expectEqual(Phase.paused, paused.phase());
-
-    var stopped: Stopwatch = .{};
-    stopped.foreground(1_000);
-    try std.testing.expectEqual(Phase.stopped, stopped.phase());
 }
 
 test "commit folds the running segment and keeps counting" {

@@ -644,8 +644,10 @@ async function runStep(run, world, ui, step) {
   if (step.hint_at) return edit("hint", step.hint_at);
   if (step.solve) return edit("solve");
   if (step.time) return edit("time");
-  if (step.app_background) return edit("app_background");
-  if (step.app_foreground) return edit("app_foreground");
+  if (step.stopwatch) {
+    const payload = { action: "stopwatch", state: step.stopwatch };
+    return board.runBoardCommand(game, payload, { boardEl: ui.boardEl, createElement, steps });
+  }
   if (step.paste !== undefined) {
     world.clipboardText = step.paste;
     return menu.handlePastePuzzle(game, session, steps).done;
@@ -893,6 +895,7 @@ async function runScenario(scenario, platform) {
       }
       ui.pressNext = step.press ?? null;
       ui.thenMs = step.then_ms ?? 0;
+      ui.dialogMs = step.press === undefined ? (step.then_ms ?? 0) : 0;
       await runStep(run, world, ui, step);
     }
     const final = finalState(run, ui);

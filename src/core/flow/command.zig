@@ -295,6 +295,22 @@ pub const CommandFlow = struct {
         return .{ .prompt_message = time_dialog.prompt(view, &self.time_text) };
     }
 
+    /// Pause or play the stopwatch from outside the Time dialog. Pausing a counting stopwatch leaves the
+    /// Time dialog up, as Pause in the dialog does; any other request shows the game as it is.
+    fn setStopwatch(self: *CommandFlow, action: command.StopwatchAction) Step {
+        switch (action) {
+            .pause => {
+                if (self.engine.stopwatchView().phase != .running) return self.show(self.engine.unchanged());
+                self.engine.pauseStopwatch();
+                return self.timeDialog();
+            },
+            .play => {
+                self.engine.playStopwatch();
+                return self.show(self.engine.unchanged());
+            },
+        }
+    }
+
     /// A press in the Time dialog: Pause shows the dialog again paused; Play and OK return to the board.
     fn timed(self: *CommandFlow, input: Input) Step {
         const pressed = switch (input) {
@@ -342,15 +358,7 @@ pub const CommandFlow = struct {
             },
             .game_info => return self.gameInfo(),
             .time => return self.timeDialog(),
-            // Lifecycle events: the stopwatch stops or resumes, and the game is shown as it is.
-            .app_background => {
-                self.engine.backgroundStopwatch();
-                return self.show(self.engine.unchanged());
-            },
-            .app_foreground => {
-                self.engine.foregroundStopwatch();
-                return self.show(self.engine.unchanged());
-            },
+            .stopwatch => |action| return self.setStopwatch(action),
             // Quit has nothing to draw or write: the guard's verdict was its whole flow, and the shell ends the loop.
             .quit => return self.finish(.done),
             // Android Back: the guard's verdict is the whole flow, and the page goes back.
@@ -619,6 +627,31 @@ test "the first autosave binds the game to a file, so the game is shown again un
     _ = second.next(.start);
     _ = second.next(.ack);
     try testing.expect(second.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
+}
+
+test "the stopwatch command pauses a counting stopwatch behind the Time dialog and Play resumes it" {
+    var cfg = config.Config.default();
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+
+    // Before play starts nothing counts, so a pause shows the game as it is.
+    var idle = CommandFlow.init(&engine, &session, &cfg, .{ .stopwatch = .pause });
+    try testing.expect(idle.next(.start) == .show_game);
+
+    engine.beginPlay();
+    var pause = CommandFlow.init(&engine, &session, &cfg, .{ .stopwatch = .pause });
+    const dialog = pause.next(.start).prompt_message;
+    try testing.expectEqual(stopwatch_mod.Phase.paused, engine.stopwatchView().phase);
+    try testing.expectEqual(@as(usize, 1), dialog.buttons.len);
+    try testing.expect(pause.next(.{ .pressed = 0 }) == .show_game);
+    try testing.expectEqual(stopwatch_mod.Phase.running, engine.stopwatchView().phase);
+
+    // Play from outside the dialog resumes a paused stopwatch.
+    engine.pauseStopwatch();
+    var play = CommandFlow.init(&engine, &session, &cfg, .{ .stopwatch = .play });
+    try testing.expect(play.next(.start) == .show_game);
+    try testing.expectEqual(stopwatch_mod.Phase.running, engine.stopwatchView().phase);
 }
 
 test "a move shows the board and the edited cell, then autosaves to the default target" {

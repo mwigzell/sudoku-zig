@@ -243,16 +243,6 @@ pub const GameEngine = struct {
         if (self.state.stopwatch.phase() == .paused) self.state.stopwatch.start(self.clock.now());
     }
 
-    /// The app went to the background: the stopwatch stops counting.
-    pub fn backgroundStopwatch(self: *@This()) void {
-        self.state.stopwatch.background(self.clock.now());
-    }
-
-    /// The app came back: a stopwatch the background stopped counts again.
-    pub fn foregroundStopwatch(self: *@This()) void {
-        self.state.stopwatch.foreground(self.clock.now());
-    }
-
     /// Current durable status (restored from save and updated by command policy).
     pub fn durableStatus(self: *const @This()) ?[]const u8 {
         return self.state.status.optional();

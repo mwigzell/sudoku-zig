@@ -33,12 +33,12 @@ export function startTick(game, root = globalThis.document) {
 }
 
 /**
- * Tell core when the page is hidden or shown again; core pauses and resumes the stopwatch.
+ * Pause the stopwatch when the page is hidden; showing the page again does nothing, the Time dialog waits for Play.
  * @param {Document} root
  * @param {(payload: import("./types").ExecAction) => Promise<unknown> | unknown} send runs one command through the page's flow
  */
-export function wireLifecycle(root, send) {
+export function wirePauseWhenHidden(root, send) {
   root.addEventListener?.("visibilitychange", () => {
-    void send(root.hidden ? { action: "app_background" } : { action: "app_foreground" });
+    if (root.hidden) void send({ action: "stopwatch", state: "pause" });
   });
 }

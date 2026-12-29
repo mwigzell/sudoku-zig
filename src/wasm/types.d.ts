@@ -14,8 +14,7 @@ export type ExecAction =
   | { action: "save_guard" }
   | { action: "solve" }
   | { action: "time" }
-  | { action: "app_background" }
-  | { action: "app_foreground" }
+  | { action: "stopwatch"; state: "pause" | "play" }
   | { action: "hint"; row?: number; col?: number }
   | { action: "navigate"; row?: number; col?: number; direction?: "up" | "down" | "left" | "right"; unit?: "cell" | "box" }
   | { action: "set_config"; field: string; value: boolean | string }
