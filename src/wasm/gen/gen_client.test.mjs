@@ -88,19 +88,27 @@ function makeMockWorker() {
 
 {
   const MockWorker = makeMockWorker();
+  /** @type {string[]} */
+  const flagPosts = [];
   const { promise, cancel } = startGen({
     workerUrl: "/gen_worker.js",
     wasmBytes: new Uint8Array([0]),
     difficulty: 3,
     logLevel: 1,
     WorkerCtor: MockWorker,
+    fetchFn: asFake(async (url, init) => {
+      flagPosts.push(`${init?.method} ${url} ${init?.body}`);
+      return { ok: true };
+    }),
   });
   const worker = MockWorker.instances[0];
   cancel();
+  assert.deepEqual(flagPosts, ["POST /cancel 1"], "cancel sets the host flag the blocked Worker reads");
   assert.equal(worker.lastPost?.type, "cancel");
   assert.notEqual(worker.terminated, true, "cooperative cancel waits for ack or timeout");
   worker.emit({ type: "cancelled" });
   const out = await promise;
+  assert.deepEqual(flagPosts, ["POST /cancel 1", "POST /cancel 0"], "the end of the run clears the flag");
   assert.equal(worker.terminated, true);
   assert.equal(out.ok, false);
   assert.equal(out.cancelled, true);

@@ -31,6 +31,26 @@ export async function prefetchWorkerScript(workerUrl, { fetchFn } = {}) {
 
 const CANCEL_TERMINATE_MS = 500;
 
+/** The host's cancel flag for the running task: POST `1` cancels, `0` arms the next run; the Worker reads it with GET. */
+const CANCEL_URL = "/cancel";
+const CANCEL_SET = "1";
+const CANCEL_CLEAR = "0";
+
+/**
+ * Write the host's cancel flag.
+ * @param {string} value `CANCEL_SET` or `CANCEL_CLEAR`
+ * @param {typeof fetch | undefined} fetchFn
+ */
+async function postCancelFlag(value, fetchFn) {
+  const fetchImpl = fetchFn ?? globalThis.fetch;
+  if (!fetchImpl) return;
+  try {
+    await fetchImpl(CANCEL_URL, { method: "POST", body: value });
+  } catch (err) {
+    clientLog.clientLog("gen_client", "warn", "cancel_flag_failed", { value, reason: /** @type {Error} */ (err)?.message ?? String(err) });
+  }
+}
+
 /**
  * Start one worker generate; `{ promise, cancel }` for abort (cooperative + terminate).
  * @param {{ workerUrl: string, wasmBytes: Uint8Array, difficulty: string | undefined, logLevel: string | undefined, onProgress?: import("../types").GenProgressFn, WorkerCtor?: typeof Worker, fetchFn?: typeof fetch }} options
@@ -69,6 +89,8 @@ export function startGenInWorker({
     if (settled) return;
     settled = true;
     if (cancelTimer != null) clearTimeout(cancelTimer);
+    // A cancel leaves the host flag set; clearing it at the end of every run arms the next one.
+    if (cancelling) void postCancelFlag(CANCEL_CLEAR, fetchFn);
     resolveOuter?.(result);
   };
 
@@ -91,6 +113,7 @@ export function startGenInWorker({
       cancelImpl = () => {
         if (settled) return;
         cancelling = true;
+        void postCancelFlag(CANCEL_SET, fetchFn);
         worker?.postMessage({ type: "cancel" });
         cancelTimer = setTimeout(() => {
           if (!settled) {

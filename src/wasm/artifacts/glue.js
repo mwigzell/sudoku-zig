@@ -55,9 +55,10 @@ function randomSeed32() {
 
 /**
  * @param {BufferSource} wasmBytes the compiled artifact
- * @param {{ now?: () => number }} [options] `now`: the stopwatch's clock in ms; tests inject a fixed one
+ * @param {{ now?: () => number, cancelRequested?: () => boolean }} [options] `now`: the stopwatch's clock in ms; tests inject a fixed one.
+ *   `cancelRequested`: whether the player cancelled the running task; the Worker reads it from the host.
  */
-export async function loadArtifact(wasmBytes, { now = () => Date.now() } = {}) {
+export async function loadArtifact(wasmBytes, { now = () => Date.now(), cancelRequested = () => false } = {}) {
   /** @type {{ memory: WebAssembly.Memory } & Record<string, (...args: number[]) => number>} */
   let exports;
   /** @type {((level: import("../types").LogLevel, scope: string, text: string) => void) | null} */
@@ -73,6 +74,10 @@ export async function loadArtifact(wasmBytes, { now = () => Date.now() } = {}) {
       // The stopwatch's clock: core reads time only through this import.
       sudoku_now_ms() {
         return now();
+      },
+      // Core's cancel poll reads the player's Cancel through this import.
+      sudoku_cancel_requested() {
+        return cancelRequested() ? 1 : 0;
       },
       /** @param {number} level @param {number} scopePtr @param {number} scopeLen @param {number} textPtr @param {number} textLen */
       sudoku_log(level, scopePtr, scopeLen, textPtr, textLen) {

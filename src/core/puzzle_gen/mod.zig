@@ -7,6 +7,7 @@ const solver = @import("../solver.zig");
 const logic = @import("../logic.zig");
 const std = @import("std");
 const logger = @import("../logger.zig");
+const CancelPoll = @import("../cancel.zig").CancelPoll;
 
 const log = logger.Logger(.puzzle_gen);
 
@@ -55,8 +56,7 @@ pub const PuzzleGen = struct {
     threadlocal var generated_line: [81]u8 = undefined;
     threadlocal var play_progress_fn: ?GenProgressFn = null;
     threadlocal var play_progress_ctx: ?*anyopaque = null;
-    threadlocal var play_abort_fn: ?*const fn (?*anyopaque) bool = null;
-    threadlocal var play_abort_ctx: ?*anyopaque = null;
+    threadlocal var play_cancel: CancelPoll = .{};
     threadlocal var play_aborted: bool = false;
 
     /// Optional live feedback during `generate()` (wasm status bar, native stderr, etc.).
@@ -65,10 +65,10 @@ pub const PuzzleGen = struct {
         play_progress_ctx = ctx;
     }
 
-    /// Optional cooperative cancel (wasm worker / main gen); polled at progress boundaries.
-    pub fn setPlayAbort(callback: ?*const fn (?*anyopaque) bool, ctx: ?*anyopaque) void {
-        play_abort_fn = callback;
-        play_abort_ctx = ctx;
+    /// The cancel poll the next `generate()` obeys at its progress boundaries and inside long searches;
+    /// `.{}` means nothing can cancel it. Clears the aborted latch.
+    pub fn setPlayCancel(poll: CancelPoll) void {
+        play_cancel = poll;
         play_aborted = false;
     }
 
@@ -85,13 +85,9 @@ pub const PuzzleGen = struct {
     }
 
     fn checkPlayAbort() bool {
-        if (play_abort_fn) |cb| {
-            if (cb(play_abort_ctx)) {
-                play_aborted = true;
-                return true;
-            }
-        }
-        return false;
+        if (!play_cancel.requested()) return false;
+        play_aborted = true;
+        return true;
     }
 
     /// Fixed puzzles for deterministic tests (`GameEngine.init`, save-format tests, etc.).
@@ -766,25 +762,25 @@ test "puzzle_gen: generateInto and dig-hole honor cooperative abort quickly" {
     var prng_fast = std.Random.DefaultPrng.init(42);
     var prng_dig = std.Random.DefaultPrng.init(1337);
 
-    PuzzleGen.setPlayAbort(testAbortNow, null);
+    PuzzleGen.setPlayCancel(CancelPoll.init(testAbortNow, null));
     const fast = PuzzleGen.generateInto(.easy, prng_fast.random(), &out_fast, null, null);
     try std.testing.expectError(error.GenAborted, fast);
 
     const dig = PuzzleGen.generateIntoDigHole(.hard, prng_dig.random(), &out_dig, null, null);
     try std.testing.expectError(error.GenAborted, dig);
     try std.testing.expect(PuzzleGen.takePlayAborted());
-    PuzzleGen.setPlayAbort(null, null);
+    PuzzleGen.setPlayCancel(.{});
 }
 
 test "puzzle_gen: reportProgress and play abort paths latch aborted state" {
     var calls: usize = 0;
-    PuzzleGen.setPlayAbort(testAbortNow, null);
+    PuzzleGen.setPlayCancel(CancelPoll.init(testAbortNow, null));
     try std.testing.expectError(error.GenAborted, reportProgress(testProgressSink, @ptrCast(&calls), .round));
     try std.testing.expect(PuzzleGen.takePlayAborted());
 
     calls = 0;
     var abort_polls: usize = 0;
-    PuzzleGen.setPlayAbort(testAbortAfterOne, @ptrCast(&abort_polls));
+    PuzzleGen.setPlayCancel(CancelPoll.init(testAbortAfterOne, @ptrCast(&abort_polls)));
     try std.testing.expectError(
         error.GenAborted,
         reportProgress(testProgressSink, @ptrCast(&calls), .{ .attempt = .{ .n = 1, .max = 2 } }),
@@ -792,11 +788,11 @@ test "puzzle_gen: reportProgress and play abort paths latch aborted state" {
     try std.testing.expectEqual(@as(usize, 1), calls);
     try std.testing.expect(PuzzleGen.takePlayAborted());
     try std.testing.expect(!PuzzleGen.takePlayAborted());
-    PuzzleGen.setPlayAbort(null, null);
+    PuzzleGen.setPlayCancel(.{});
 }
 
 test "puzzle_gen: reportProgress without callback returns when abort is disabled" {
-    PuzzleGen.setPlayAbort(null, null);
+    PuzzleGen.setPlayCancel(.{});
     try reportProgress(null, null, .dig_hole);
 }
 
@@ -805,12 +801,12 @@ test "puzzle_gen: generateForPlay reports round and exits on cooperative abort" 
     var rounds: usize = 0;
     var abort_polls: usize = 0;
     PuzzleGen.setPlayProgress(testRoundEventCounter, @ptrCast(&rounds));
-    PuzzleGen.setPlayAbort(testAbortAfterTwo, @ptrCast(&abort_polls));
+    PuzzleGen.setPlayCancel(CancelPoll.init(testAbortAfterTwo, @ptrCast(&abort_polls)));
     PuzzleGen.generateForPlay(.hard, &out);
     try std.testing.expect(rounds >= 1);
     try std.testing.expect(PuzzleGen.takePlayAborted());
     PuzzleGen.setPlayProgress(null, null);
-    PuzzleGen.setPlayAbort(null, null);
+    PuzzleGen.setPlayCancel(.{});
 }
 
 test "puzzle_gen: the uniqueness row shows the positions searched once the count is running" {

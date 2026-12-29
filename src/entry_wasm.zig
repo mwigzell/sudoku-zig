@@ -9,6 +9,8 @@ const puzzle_gen = @import("core/puzzle_gen/mod.zig");
 const logger = @import("core/logger.zig");
 const boundary = @import("wasm/boundary.zig");
 const wasm_clock = @import("wasm/clock.zig");
+const cancel_flag = @import("wasm/cancel_flag.zig");
+const CancelPoll = @import("core/cancel.zig").CancelPoll;
 const config_store = @import("core/config_store.zig");
 const config = @import("core/config.zig");
 const startup_config = @import("core/startup/config.zig");
@@ -115,8 +117,9 @@ export fn requestGenAbort() callconv(.c) void {
     gen_abort_requested = true;
 }
 
+/// The generation's cancel poll: the page's direct request, or the player's Cancel on the host's flag.
 fn wasmPlayAbortCheck(_: ?*anyopaque) bool {
-    return gen_abort_requested;
+    return gen_abort_requested or cancel_flag.poll.requested();
 }
 
 /// Generate a puzzle line off the main engine (Web Worker entry); the payload is `{difficulty, log_level, seed}`.
@@ -131,12 +134,12 @@ export fn generatePuzzle(in_ptr: u32, in_len: u32) callconv(.c) u32 {
     gen_abort_requested = false;
     if (builtin.cpu.arch == .wasm32) {
         puzzle_gen.PuzzleGen.setPlayProgress(wasmGenProgress, null);
-        puzzle_gen.PuzzleGen.setPlayAbort(wasmPlayAbortCheck, null);
+        puzzle_gen.PuzzleGen.setPlayCancel(CancelPoll.init(wasmPlayAbortCheck, null));
     }
     defer {
         if (builtin.cpu.arch == .wasm32) {
             puzzle_gen.PuzzleGen.setPlayProgress(null, null);
-            puzzle_gen.PuzzleGen.setPlayAbort(null, null);
+            puzzle_gen.PuzzleGen.setPlayCancel(.{});
         }
     }
 

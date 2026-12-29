@@ -144,6 +144,24 @@ const CURRENT_FILE_EXISTS_PATH = "/current-file-exists";
 /// The host route that receives core's Config body and stores it in `config.json`.
 const CONFIG_PATH = "/config.json";
 
+/// The route of the cancel flag for the one running task: the page POSTs `1` to cancel and `0` to arm the next
+/// run, and the Worker, blocked inside one wasm call, reads it with GET. Transport only: core decides what a cancel means.
+const CANCEL_PATH = "/cancel";
+const CANCEL_SET = "1";
+const CANCEL_CLEAR = "0";
+/// The flag behind `CANCEL_PATH`; one cancelable task runs at a time.
+var cancel_flag = std.atomic.Value(bool).init(false);
+
+/// Serves `CANCEL_PATH`: a POST body of `1` sets the flag and anything else clears it; a GET reads it.
+fn answerCancel(w: *std.Io.Writer, method: []const u8, request: []const u8) ServeError!void {
+    if (std.mem.eql(u8, method, "POST")) {
+        const body = requestBody(request) orelse return ServeError.System;
+        cancel_flag.store(std.mem.eql(u8, body, CANCEL_SET), .release);
+    }
+    const answer = if (cancel_flag.load(.acquire)) CANCEL_SET else CANCEL_CLEAR;
+    try writeFull(w, "200 OK", "text/plain", answer);
+}
+
 fn requestBody(request: []const u8) ?[]const u8 {
     const sep = std.mem.indexOf(u8, request, "\r\n\r\n") orelse return null;
     return request[sep + 4 ..];
@@ -735,6 +753,10 @@ fn serveClient(io: std.Io, session: *Session, rt_router: *Router, client: net.St
     var w_buf: [4096]u8 = undefined;
     var w = client.writer(io, w_buf[0..]);
 
+    if (std.mem.eql(u8, req_path, CANCEL_PATH)) {
+        try answerCancel(&w.interface, method, request);
+        return;
+    }
     if (std.mem.eql(u8, method, "POST") and std.mem.eql(u8, req_path, CONFIG_PATH)) {
         const body = requestBody(request) orelse return ServeError.System;
         try applyConfigPost(io, session, body);
@@ -2433,4 +2455,36 @@ test "the uri header is read from a request and absent means a path target" {
     const without = "POST /current-file HTTP/1.1\r\nX-Sudoku-Filename: a.sud\r\n\r\nSUD0";
     try std.testing.expectEqualStrings("content://media/external/file/42", uriHeader(with_uri).?);
     try std.testing.expectEqual(@as(?[]const u8, null), uriHeader(without));
+}
+
+/// The body of the host's answer to one cancel-flag request, read from the writer the answer went to.
+fn cancelBody(method: []const u8, request: []const u8) ![]u8 {
+    var aw: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    errdefer aw.deinit();
+    try answerCancel(&aw.writer, method, request);
+    const reply = try aw.toOwnedSlice();
+    defer std.testing.allocator.free(reply);
+    const body = requestBody(reply) orelse return error.NoBody;
+    return std.testing.allocator.dupe(u8, body);
+}
+
+test "the cancel flag is set by a POST of 1, read by a GET and cleared by any other POST" {
+    const set_post = "POST /cancel HTTP/1.1\r\nContent-Length: 1\r\n\r\n1";
+    const clear_post = "POST /cancel HTTP/1.1\r\nContent-Length: 1\r\n\r\n0";
+    const read_get = "GET /cancel HTTP/1.1\r\n\r\n";
+
+    const armed = try cancelBody("GET", read_get);
+    defer std.testing.allocator.free(armed);
+    try std.testing.expectEqualStrings(CANCEL_CLEAR, armed);
+
+    const set = try cancelBody("POST", set_post);
+    defer std.testing.allocator.free(set);
+    try std.testing.expectEqualStrings(CANCEL_SET, set);
+    const read = try cancelBody("GET", read_get);
+    defer std.testing.allocator.free(read);
+    try std.testing.expectEqualStrings(CANCEL_SET, read);
+
+    const cleared = try cancelBody("POST", clear_post);
+    defer std.testing.allocator.free(cleared);
+    try std.testing.expectEqualStrings(CANCEL_CLEAR, cleared);
 }
