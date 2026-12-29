@@ -17,6 +17,8 @@ const logger = @import("../logger.zig");
 const SavePolicy = @import("../file_policy.zig").SavePolicy;
 
 const log = logger.Logger(.startup);
+const stopwatch_mod = @import("../stopwatch.zig");
+const time_dialog = @import("time_dialog.zig");
 
 const Step = step_mod.Step;
 const Input = step_mod.Input;
@@ -70,11 +72,14 @@ pub const StartupFlow = struct {
     phase: Phase = .start,
     /// The generated puzzle on offer in the Generating dialog.
     offer: step_mod.GeneratedOffer = .{},
+    /// The time the Time dialog shows, held until the player answers it.
+    time_text: stopwatch_mod.TimeText = .{},
 
     const Phase = enum {
         start,
         reading,
         showing_restored,
+        waiting_for_play,
         asking_solved,
         generating,
         offering_generated,
@@ -142,17 +147,13 @@ pub const StartupFlow = struct {
             },
             .showing_restored => {
                 if (input != .ack) return self.fail(UNEXPECTED_INPUT_MSG);
-                // The restore-solved question is how auto_new manifests when the win happened in a
-                // prior session: with auto_new off the win is already over, so just show the board.
-                if (!self.cfg.auto_new or !self.engine.state.board.isSolved()) return self.finish(.done);
-                self.phase = .asking_solved;
-                return step_mod.makeQuestion(
-                    .information,
-                    startup_policy.RESTORE_SOLVED_TITLE,
-                    startup_policy.RESTORE_SOLVED_PROMPT,
-                    startup_policy.RESTORE_SOLVED_OK_LABEL,
-                    startup_policy.RESTORE_SOLVED_CANCEL_LABEL,
-                );
+                if (self.engine.stopwatchView().phase == .paused) return self.askPlay();
+                return self.askSolved();
+            },
+            .waiting_for_play => {
+                if (input != .pressed) return self.fail(UNEXPECTED_INPUT_MSG);
+                self.engine.playStopwatch();
+                return self.askSolved();
             },
             .asking_solved => {
                 const yes = switch (input) {
@@ -267,6 +268,27 @@ pub const StartupFlow = struct {
         self.phase = .saving_new;
         const step = self.write.next(.start);
         return if (step_mod.isTerminal(step)) self.finish(step) else step;
+    }
+
+    /// A game saved paused comes up behind the Time dialog, which blocks the board until Play.
+    fn askPlay(self: *StartupFlow) Step {
+        self.phase = .waiting_for_play;
+        const view = self.engine.stopwatchView();
+        return .{ .prompt_message = time_dialog.prompt(view, &self.time_text) };
+    }
+
+    /// The restore-solved question is how auto_new manifests when the win happened in a prior session:
+    /// with auto_new off the win is already over, so just show the board.
+    fn askSolved(self: *StartupFlow) Step {
+        if (!self.cfg.auto_new or !self.engine.state.board.isSolved()) return self.finish(.done);
+        self.phase = .asking_solved;
+        return step_mod.makeQuestion(
+            .information,
+            startup_policy.RESTORE_SOLVED_TITLE,
+            startup_policy.RESTORE_SOLVED_PROMPT,
+            startup_policy.RESTORE_SOLVED_OK_LABEL,
+            startup_policy.RESTORE_SOLVED_CANCEL_LABEL,
+        );
     }
 
     fn showGame(self: *StartupFlow, phase: Phase, status: ?[]const u8) Step {
@@ -391,6 +413,25 @@ test "startup restore reads the file, shows the game and continues it" {
     try std.testing.expectEqual(Step.done, f.next(.ack));
     try std.testing.expectEqualStrings("/data/game.sud", h.session.saveHandle().?.locator);
     try std.testing.expectEqual(@import("../file_policy.zig").WriteContext.continuation, h.session.write_context);
+}
+
+test "startup restore of a game saved paused shows the Time dialog and Play resumes it" {
+    var h = try Harness.init();
+    defer h.deinit();
+    var source = try game_engine.GameEngine.init(open_line, config.Config.default());
+    defer source.deinit();
+    source.beginPlay();
+    source.pauseStopwatch();
+    const bytes = try source.toSaveFormat(std.testing.allocator);
+    defer std.testing.allocator.free(bytes);
+    var f = h.flow(restore_opts, test_file);
+    _ = f.next(.start);
+    try std.testing.expect(f.next(.{ .read = .{ .file = .{ .bytes = bytes } } }) == .show_game);
+    const dialog = f.next(.ack);
+    try std.testing.expect(dialog == .prompt_message);
+    try std.testing.expectEqual(@import("../stopwatch.zig").Phase.paused, h.engine.stopwatchView().phase);
+    try std.testing.expectEqual(Step.done, f.next(.{ .pressed = 0 }));
+    try std.testing.expectEqual(@import("../stopwatch.zig").Phase.running, h.engine.stopwatchView().phase);
 }
 
 test "startup restore keeps the default flag the platform remembered for the file" {

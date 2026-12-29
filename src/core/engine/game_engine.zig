@@ -218,11 +218,14 @@ pub const GameEngine = struct {
     }
 
     /// Start the stopwatch for a game that was just loaded and waits for the player's move; a game already
-    /// solved stays stopped. Every load calls this once the game is in place.
+    /// solved stays stopped, and a game saved paused stays paused until Play. Every load calls this once the
+    /// game is in place.
     pub fn beginPlay(self: *@This()) void {
         const now = self.clock.now();
         if (self.state.board.isSolved()) {
             self.state.stopwatch.stop(now);
+        } else if (self.state.stopwatch.paused) {
+            return;
         } else {
             self.state.stopwatch.start(now);
         }

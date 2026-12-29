@@ -37,10 +37,7 @@ pub const SectionTag = enum(u8) {
     marks = 5,
     bookmark = 6,
     selection = 7,
-    source = 8,
-    struck = 9,
-    added = 10,
-    elapsed = 11,
+    play = 8,
     _,
 };
 
@@ -83,63 +80,70 @@ comptime {
 const NIBBLE_BITS: u3 = 4;
 const NIBBLE_MASK: u8 = 0x0F;
 const MAX_CELL_VALUE: u8 = 9;
-/// Source section: one byte, the `GameSource` value.
+/// Play section, first field: one byte, the `GameSource` value.
 const SOURCE_SIZE: usize = 1;
-/// Elapsed section: the committed play time in milliseconds, one u64.
+/// Play section, second field: one byte of flags.
+const PLAY_FLAGS_SIZE: usize = 1;
+/// Play section, third field: the committed play time in milliseconds, one u64.
 const ELAPSED_SIZE: usize = @sizeOf(u64);
+/// Play flag: the stopwatch is paused.
+const PLAY_FLAG_PAUSED: u8 = 0b01;
+/// Play flag: the Auto Pencil struck and added planes follow the fixed fields.
+const PLAY_FLAG_AUTO_EDITS: u8 = 0b10;
+/// Bytes every play section holds before its optional Auto Pencil planes.
+const PLAY_FIXED_SIZE: usize = SOURCE_SIZE + PLAY_FLAGS_SIZE + ELAPSED_SIZE;
+/// The Auto Pencil planes a play section may add: struck, then added.
+const PLAY_AUTO_SIZE: usize = 2 * MARKS_SIZE;
 /// Sections every file holds: board, givens, history, status, marks and selection.
 const REQUIRED_SECTION_COUNT: u16 = 6;
 
-/// One Auto Pencil plane set as a file section, written only when the player made such an edit.
-const AutoSection = struct {
-    tag: SectionTag,
-    planes: *const [board.DIMENSION_SIZE]board.CellMask,
-
-    fn isUsed(self: AutoSection) bool {
-        for (self.planes) |plane| {
-            if (plane != 0) return true;
-        }
-        return false;
+/// Whether the player made an Auto Pencil edit: either plane set holds a bit.
+fn hasAutoEdits(self: *const state_mod.State) bool {
+    const edits = self.board.auto_edits;
+    for (edits.struck) |plane| {
+        if (plane != 0) return true;
     }
-};
-
-/// The state's two Auto Pencil sections, struck then added.
-fn autoSections(self: *const state_mod.State) [2]AutoSection {
-    return .{
-        .{ .tag = .struck, .planes = &self.board.auto_edits.struck },
-        .{ .tag = .added, .planes = &self.board.auto_edits.added },
-    };
-}
-
-/// Bytes the used Auto Pencil sections add to the file, prefixes included.
-fn autoSectionsSize(self: *const state_mod.State) usize {
-    var size: usize = 0;
-    for (autoSections(self)) |section| {
-        if (section.isUsed()) size += SECTION_PREFIX_SIZE + MARKS_SIZE;
+    for (edits.added) |plane| {
+        if (plane != 0) return true;
     }
-    return size;
+    return false;
 }
 
-/// Whether the file holds a source section: a game whose source is unknown omits it.
-fn hasSource(self: *const state_mod.State) bool {
-    return self.source != .unknown;
+/// Whether the file holds a play section: written only when the game has a known source, play time,
+/// a pause or Auto Pencil edits to say.
+fn hasPlay(self: *const state_mod.State) bool {
+    if (self.source != .unknown) return true;
+    if (self.stopwatch.committed_ms != 0) return true;
+    return self.stopwatch.paused or hasAutoEdits(self);
 }
 
-/// Whether the file holds an elapsed section: a game with no play time omits it.
-fn hasElapsed(self: *const state_mod.State) bool {
-    return self.stopwatch.committed_ms != 0;
+/// Bytes of the play section's payload.
+fn playPayloadSize(self: *const state_mod.State) usize {
+    const auto_size: usize = if (hasAutoEdits(self)) PLAY_AUTO_SIZE else 0;
+    return PLAY_FIXED_SIZE + auto_size;
+}
+
+/// Write the play section: source, flags, committed time, then the Auto Pencil planes when there are edits.
+fn writePlay(w: *ByteWriter, self: *const state_mod.State) void {
+    const has_auto = hasAutoEdits(self);
+    var flags: u8 = 0;
+    if (self.stopwatch.paused) flags |= PLAY_FLAG_PAUSED;
+    if (has_auto) flags |= PLAY_FLAG_AUTO_EDITS;
+    w.sectionPrefix(.play, playPayloadSize(self));
+    w.int(u8, @backingInt(self.source));
+    w.int(u8, flags);
+    w.int(u64, self.stopwatch.committed_ms);
+    if (!has_auto) return;
+    writeMarks(w, self.board.auto_edits.struck);
+    writeMarks(w, self.board.auto_edits.added);
 }
 
 /// Sections this state's file holds: the six every file has, plus the bookmark when the player pinned one
-/// and the source when it is known.
+/// and the play section when the game has something to say.
 fn sectionCount(self: *const state_mod.State) u16 {
     var count = REQUIRED_SECTION_COUNT;
     if (self.bookmark != null) count += 1;
-    if (hasSource(self)) count += 1;
-    if (hasElapsed(self)) count += 1;
-    for (autoSections(self)) |section| {
-        if (section.isUsed()) count += 1;
-    }
+    if (hasPlay(self)) count += 1;
     return count;
 }
 
@@ -206,9 +210,7 @@ pub fn toSaveFormat(self: *const state_mod.State, gpa: std.mem.Allocator) ![]u8 
         SECTION_PREFIX_SIZE + MARKS_SIZE +
         SECTION_PREFIX_SIZE + SELECTION_SIZE +
         (if (self.bookmark == null) 0 else SECTION_PREFIX_SIZE + POINTER_SIZE) +
-        (if (hasSource(self)) SECTION_PREFIX_SIZE + SOURCE_SIZE else 0) +
-        (if (hasElapsed(self)) SECTION_PREFIX_SIZE + ELAPSED_SIZE else 0) +
-        autoSectionsSize(self);
+        (if (hasPlay(self)) SECTION_PREFIX_SIZE + playPayloadSize(self) else 0);
     const buf = try gpa.alloc(u8, total);
     var w = ByteWriter{ .buf = buf };
 
@@ -242,21 +244,7 @@ pub fn toSaveFormat(self: *const state_mod.State, gpa: std.mem.Allocator) ![]u8 
         w.int(u16, bookmark);
     }
 
-    if (hasSource(self)) {
-        w.sectionPrefix(.source, SOURCE_SIZE);
-        w.int(u8, @backingInt(self.source));
-    }
-
-    if (hasElapsed(self)) {
-        w.sectionPrefix(.elapsed, ELAPSED_SIZE);
-        w.int(u64, self.stopwatch.committed_ms);
-    }
-
-    for (autoSections(self)) |section| {
-        if (!section.isUsed()) continue;
-        w.sectionPrefix(section.tag, MARKS_SIZE);
-        writeMarks(&w, section.planes.*);
-    }
+    if (hasPlay(self)) writePlay(&w, self);
 
     std.debug.assert(w.pos == total);
     return buf;
@@ -330,17 +318,19 @@ const ReadSections = struct {
     history: ?[]const u8 = null,
     status: []const u8 = &.{},
     marks: [board.DIMENSION_SIZE]board.CellMask = @splat(0),
-    /// The Auto Pencil edits; empty when the sections are absent (old files, or no edits).
+    /// The Auto Pencil edits; empty when the play section is absent (old files) or holds none.
     auto_edits: board.AutoEdits = .{},
     /// The bookmark's position in the file's entry list; renumbered once the entries are read.
     bookmark: ?u16 = null,
     /// The selected cell and pencil flag; defaults when the section is absent (old files).
     selected: ?event.CellCoord = null,
     is_pencil: bool = false,
-    /// Where the puzzle came from; unknown when the section is absent (old files) or holds a value this app lacks.
+    /// Where the puzzle came from; unknown when the play section is absent (old files) or holds a value this app lacks.
     source: state_mod.GameSource = .unknown,
-    /// The committed play time; zero when the section is absent (old files, or a game never played).
+    /// The committed play time; zero when the play section is absent (old files, or a game never played).
     elapsed_ms: u64 = 0,
+    /// The stopwatch was paused when the game was saved; false when the play section is absent.
+    paused: bool = false,
 };
 
 /// Deserialize a SUD0 buffer into a fresh State; the caller owns its history.
@@ -375,6 +365,7 @@ pub fn fromSaveFormat(gpa: std.mem.Allocator, buf: []const u8) Error!state_mod.S
     state.is_pencil = found.is_pencil;
     state.source = found.source;
     state.stopwatch.committed_ms = found.elapsed_ms;
+    state.stopwatch.paused = found.paused;
     return state;
 }
 
@@ -412,26 +403,28 @@ fn readSection(r: *ByteReader, found: *ReadSections) Error!void {
             }
             found.is_pencil = payload[1] != 0;
         },
-        .source => {
-            if (payload.len != SOURCE_SIZE) return error.InvalidSaveFile;
-            // A value a newer app wrote reads as unknown rather than refusing the game.
-            found.source = std.enums.fromInt(state_mod.GameSource, payload[0]) orelse .unknown;
-        },
-        .elapsed => {
-            if (payload.len != ELAPSED_SIZE) return error.InvalidSaveFile;
-            found.elapsed_ms = std.mem.readInt(u64, payload[0..ELAPSED_SIZE], .little);
-        },
-        .struck => {
-            if (payload.len != MARKS_SIZE) return error.InvalidSaveFile;
-            found.auto_edits.struck = try readMarks(payload[0..MARKS_SIZE]);
-        },
-        .added => {
-            if (payload.len != MARKS_SIZE) return error.InvalidSaveFile;
-            found.auto_edits.added = try readMarks(payload[0..MARKS_SIZE]);
-        },
+        .play => try readPlay(payload, found),
         // Written by a newer app: skip it so the rest of the game still opens.
         _ => {},
     }
+}
+
+/// The play section: source, flags, committed time, and the Auto Pencil planes when the flags say they follow.
+fn readPlay(payload: []const u8, found: *ReadSections) Error!void {
+    if (payload.len < PLAY_FIXED_SIZE) return error.InvalidSaveFile;
+    const flags = payload[SOURCE_SIZE];
+    const has_auto = flags & PLAY_FLAG_AUTO_EDITS != 0;
+    const auto_size: usize = if (has_auto) PLAY_AUTO_SIZE else 0;
+    if (payload.len != PLAY_FIXED_SIZE + auto_size) return error.InvalidSaveFile;
+    // A source value a newer app wrote reads as unknown rather than refusing the game.
+    found.source = std.enums.fromInt(state_mod.GameSource, payload[0]) orelse .unknown;
+    found.paused = flags & PLAY_FLAG_PAUSED != 0;
+    const elapsed = payload[SOURCE_SIZE + PLAY_FLAGS_SIZE ..][0..ELAPSED_SIZE];
+    found.elapsed_ms = std.mem.readInt(u64, elapsed, .little);
+    if (!has_auto) return;
+    const planes = payload[PLAY_FIXED_SIZE..];
+    found.auto_edits.struck = try readMarks(planes[0..MARKS_SIZE]);
+    found.auto_edits.added = try readMarks(planes[MARKS_SIZE..][0..MARKS_SIZE]);
 }
 
 /// Rebuild history from its section and renumber the bookmark, if any, the same way as the undo
@@ -1032,9 +1025,11 @@ test "a bookmark at move 0 is kept and one past the file's history is dropped" {
     try std.testing.expectEqual(@as(?u16, null), unplaced.bookmark);
 }
 
-/// Bytes of a source section carrying `value`, appended to `file`.
+/// A play section carrying source `value`, no flags and no time, appended to `file`.
 fn appendSourceSection(file: *std.ArrayList(u8), value: u8) !void {
-    try appendSection(file, @backingInt(SectionTag.source), &.{value});
+    var payload: [PLAY_FIXED_SIZE]u8 = @splat(0);
+    payload[0] = value;
+    try appendSection(file, @backingInt(SectionTag.play), &payload);
 }
 
 test "save round-trip keeps the game source" {
@@ -1095,6 +1090,50 @@ test "save round-trip keeps the committed play time" {
     var loaded = try fromSaveFormat(std.testing.allocator, buf);
     defer loaded.history.deinit();
     try std.testing.expectEqual(st.stopwatch.committed_ms, loaded.stopwatch.committed_ms);
+}
+
+test "a paused stopwatch is saved with its time and loads paused" {
+    var hist = mutation_history.MutationHistory.init(std.testing.allocator);
+    defer hist.deinit();
+    var st = state_mod.State{ .board = try board.fromPuzzle(_puzzle_gen.PuzzleGen.easy()), .history = hist };
+    st.stopwatch.committed_ms = 7_000;
+    st.stopwatch.paused = true;
+    const buf = try toSaveFormat(&st, std.testing.allocator);
+    defer std.testing.allocator.free(buf);
+    var loaded = try fromSaveFormat(std.testing.allocator, buf);
+    defer loaded.history.deinit();
+    try std.testing.expect(loaded.stopwatch.paused);
+    try std.testing.expectEqual(@as(u64, 7_000), loaded.stopwatch.committed_ms);
+}
+
+test "a paused stopwatch with no time still writes the play section" {
+    var hist = mutation_history.MutationHistory.init(std.testing.allocator);
+    defer hist.deinit();
+    var st = state_mod.State{ .board = try board.fromPuzzle(_puzzle_gen.PuzzleGen.easy()), .history = hist };
+    st.stopwatch.paused = true;
+    const buf = try toSaveFormat(&st, std.testing.allocator);
+    defer std.testing.allocator.free(buf);
+    try std.testing.expectEqual(REQUIRED_SECTION_COUNT + 1, std.mem.readInt(u16, buf[6..8], .little));
+}
+
+test "the game source, time, pause and Auto Pencil edits share one play section" {
+    var hist = mutation_history.MutationHistory.init(std.testing.allocator);
+    defer hist.deinit();
+    var st = state_mod.State{
+        .board = try board.fromPuzzle(_puzzle_gen.PuzzleGen.easy()),
+        .history = hist,
+        .source = .imported,
+    };
+    st.stopwatch.committed_ms = 1_000;
+    st.board.auto_edits.struck[0] = 0b10;
+    const buf = try toSaveFormat(&st, std.testing.allocator);
+    defer std.testing.allocator.free(buf);
+    try std.testing.expectEqual(REQUIRED_SECTION_COUNT + 1, std.mem.readInt(u16, buf[6..8], .little));
+    var loaded = try fromSaveFormat(std.testing.allocator, buf);
+    defer loaded.history.deinit();
+    try std.testing.expectEqual(state_mod.GameSource.imported, loaded.source);
+    try std.testing.expectEqual(@as(u64, 1_000), loaded.stopwatch.committed_ms);
+    try std.testing.expectEqualDeep(st.board.auto_edits, loaded.board.auto_edits);
 }
 
 test "a game with no play time writes no elapsed section and a file with none reads as zero" {

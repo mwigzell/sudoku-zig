@@ -240,7 +240,7 @@ pub const Commands = &[_]CommandTableEntry{
     .{
         .tag = .time,
         .face = Face.init("Time", .{ .typed = "Time", .help = "menu_view" }),
-        .facts = .{ .runs_in_flow = true, .help_term = "**Time**" },
+        .facts = .{ .runs_in_flow = true, .triggers_autosave = true, .help_term = "**Time**" },
     },
     // A typed word for the Auto Pencil setting: no tag of its own, since the change is `set_config`.
     .{
@@ -324,7 +324,7 @@ const MetaEntry = struct {
 const MetaCommands = &[_]MetaEntry{
     .{ .tag = .set_config, .facts = .{ .persists_config = true, .runs_in_flow = true } },
     .{ .tag = .save_guard, .facts = .{ .discards_game = true, .runs_in_flow = true } },
-    .{ .tag = .stopwatch, .facts = .{ .runs_in_flow = true } },
+    .{ .tag = .stopwatch, .facts = .{ .runs_in_flow = true, .triggers_autosave = true } },
 };
 
 /// A menu entry that runs no core command: the front end carries it out (opening Settings or About).
