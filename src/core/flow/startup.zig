@@ -430,7 +430,7 @@ test "startup restore keeps the bookmark, so Rewind is offered again" {
     _ = f.next(.start);
     const shown = f.next(.{ .read = .{ .file = .{ .bytes = bytes } } }).show_game;
     try std.testing.expectEqual(@as(?u16, 1), h.engine.state.bookmark);
-    try std.testing.expect(shown.legend.rewind);
+    try std.testing.expect(shown.snapshot.legend().rewind);
     try std.testing.expectEqual(Step.done, f.next(.ack));
 
     // The restored bookmark is usable, not just present: Rewind returns the bookmarked board.

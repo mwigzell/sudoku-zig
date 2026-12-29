@@ -27,6 +27,15 @@ export function boardCells(snapshot) {
   return snapshot.cells.map(({ label: _label, ...rest }) => rest);
 }
 
+/**
+ * A snapshot without its stopwatch: the real artifact reads the wall clock, so two reads of the same game
+ * differ by the time between them. A test asking whether two snapshots hold the same game compares these.
+ * @param {import("./types").GameSnapshot} snapshot
+ */
+export function withoutClock(snapshot) {
+  return { ...snapshot, stopwatch: null };
+}
+
 /** Core's config table, read from the real artifact. */
 export const configTable = textGame.getConfigTable();
 
@@ -40,8 +49,9 @@ export function fillText(fmt, ...args) {
 }
 
 /** A real wasm game bootstrapped like the host does; `config` overrides the defaults. */
-export async function loadGame(config = {}) {
-  const game = await glue.loadArtifact(wasmBytes);
+export async function loadGame(config = {}, now = () => 0) {
+  // A fixed clock by default: saves and snapshots of one game are the same bytes however long the test takes.
+  const game = await glue.loadArtifact(wasmBytes, { now });
   const boot = game.bootstrapHostConfig({
     difficulty: "easy",
     log_level: "info",

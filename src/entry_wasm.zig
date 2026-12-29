@@ -8,6 +8,7 @@ const snapshot_mod = @import("core/snapshot.zig");
 const puzzle_gen = @import("core/puzzle_gen/mod.zig");
 const logger = @import("core/logger.zig");
 const boundary = @import("wasm/boundary.zig");
+const wasm_clock = @import("wasm/clock.zig");
 const config_store = @import("core/config_store.zig");
 const config = @import("core/config.zig");
 const startup_config = @import("core/startup/config.zig");
@@ -102,6 +103,7 @@ export fn bootstrapHostConfig(in_ptr: u32, in_len: u32) callconv(.c) u32 {
     engine = game_engine.GameEngine.init(empty_puzzle_line[0..], cfg) catch |err| {
         return exportFailure(out, "engine init failed", err);
     };
+    engine.clock = wasm_clock.clock;
     have_engine = true;
 
     boundary.writeOkMsgJson(out, "engine ready") catch |err| return exportWriteFailed(out, err);
@@ -161,6 +163,8 @@ export fn init() callconv(.c) u32 {
     engine = game_engine.GameEngine.init(puzzle_str, cfg) catch |err| {
         return exportFailure(out, "engine init failed", err);
     };
+    engine.clock = wasm_clock.clock;
+    engine.beginPlay();
     have_engine = true;
     file_session.noteLoad(.new_game);
 
@@ -235,14 +239,6 @@ export fn getCoreText() callconv(.c) u32 {
     return returnJson(out);
 }
 
-/// Current command availability flags as JSON.
-export fn getLegend() callconv(.c) u32 {
-    const out = outBuffer();
-    const eng = engineOrError(out) orelse return returnJson(out);
-    boundary.writeLegendJson(out, eng.getLegend(cfg.auto_save)) catch |err| return exportWriteFailed(out, err);
-    return returnJson(out);
-}
-
 /// Core's config table as JSON: the rows the page builds its Settings dialog and labels from.
 export fn getConfigTable() callconv(.c) u32 {
     const out = outBuffer();
@@ -269,6 +265,14 @@ export fn getSnapshot() callconv(.c) u32 {
     const out = outBuffer();
     const eng = engineOrError(out) orelse return returnJson(out);
     boundary.writeSnapshotJson(out, snapshot_mod.build(eng, cfg, game_engine.Status.none)) catch |err| return exportWriteFailed(out, err);
+    return returnJson(out);
+}
+
+/// The stopwatch alone as JSON, for the page's per-second tick: no board is built or written.
+export fn getStopwatch() callconv(.c) u32 {
+    const out = outBuffer();
+    const eng = engineOrError(out) orelse return returnJson(out);
+    boundary.writeStopwatchJson(out, snapshot_mod.build(eng, cfg, game_engine.Status.none)) catch |err| return exportWriteFailed(out, err);
     return returnJson(out);
 }
 

@@ -73,7 +73,7 @@ flowchart TD
     Q --> HE["handleEvent: is_quit ends the loop"]
     H -- "any other command" --> RF["runCommandFlow(cmd)"]
     RF --> RUN["runFlow: Step -> platform work -> Input -> next(Input) ..."]
-    RUN --> SG["show_game step: renderer.render(frame), showLegend"]
+    RUN --> SG["show_game step: renderer.render(snapshot), legend drawn from the snapshot"]
     SG --> T
 ```
 

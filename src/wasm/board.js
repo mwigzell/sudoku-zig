@@ -528,7 +528,7 @@ export function wirePlayLoop(
   const runPlayInput = (key, code = "") =>
     handlePlayKey(game, frameEl, selection, key, createElement, code, {
       steps,
-      onShown: (step) => onLegendChange?.(step.legend),
+      onShown: (step) => onLegendChange?.(step.snapshot.legend),
     });
   playEl.addEventListener("keydown", (event) => {
     const outcome = runPlayInput(event.key, event.code);

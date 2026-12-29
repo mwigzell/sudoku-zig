@@ -8,6 +8,8 @@ const config_table = @import("../config_table.zig");
 const game_engine = @import("../engine/game_engine.zig");
 const game_info = @import("../game_info.zig");
 const hint_command = @import("../engine/hint.zig");
+const time_dialog = @import("time_dialog.zig");
+const stopwatch_mod = @import("../stopwatch.zig");
 const board = @import("../board/board.zig");
 const step_mod = @import("step.zig");
 const Status = @import("../event.zig").Status;
@@ -115,8 +117,10 @@ pub const CommandFlow = struct {
     offer: step_mod.GeneratedOffer = .{},
     /// The Game Info sentences the `show_game_info` step carries, held until the player answers it.
     info_text: [game_info.MAX_TEXT_LEN]u8 = undefined,
+    /// The time the Time dialog shows, held until the player answers it.
+    time_text: stopwatch_mod.TimeText = .{},
 
-    const Phase = enum { start, guarding, gathering, writing, showing, won_showing, won, generating_after_win, offering, viewing, resolving_new, writing_new, persisting, autosaving, clearing, finished };
+    const Phase = enum { start, guarding, gathering, writing, showing, won_showing, won, generating_after_win, offering, viewing, timing, resolving_new, writing_new, persisting, autosaving, clearing, finished };
     const Write = union(enum) { save: SaveFlow, @"export": ExportFlow };
 
     /// Run `cmd` on `engine` under `cfg`; `session` is the file the follow-up autosave writes.
@@ -139,6 +143,7 @@ pub const CommandFlow = struct {
                 return self.show(self.engine.unchanged());
             },
             .gathering => return self.gathered(input),
+            .timing => return self.timed(input),
             .writing => return self.continueWrite(input),
             .showing => {
                 if (input != .ack) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
@@ -266,6 +271,33 @@ pub const CommandFlow = struct {
         return .{ .show_game_info = text };
     }
 
+    /// The Time dialog for the stopwatch as it stands now.
+    fn timeDialog(self: *CommandFlow) Step {
+        self.phase = .timing;
+        const view = self.engine.stopwatchView();
+        return .{ .prompt_message = time_dialog.prompt(view, &self.time_text) };
+    }
+
+    /// A press in the Time dialog: Pause shows the dialog again paused; Play and OK return to the board.
+    fn timed(self: *CommandFlow, input: Input) Step {
+        const pressed = switch (input) {
+            .pressed => |i| i,
+            else => return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG)),
+        };
+        const phase = self.engine.stopwatchView().phase;
+        switch (time_dialog.answer(phase, pressed)) {
+            .pause => {
+                self.engine.pauseStopwatch();
+                return self.timeDialog();
+            },
+            .play => {
+                self.engine.playStopwatch();
+                return self.show(self.engine.unchanged());
+            },
+            .close => return self.show(self.engine.unchanged()),
+        }
+    }
+
     /// Carry the guard's verdict: show its step, or run the command once the game is saved or discarded.
     fn continueGuard(self: *CommandFlow, input: Input) Step {
         return switch (self.guard.next(input)) {
@@ -292,6 +324,16 @@ pub const CommandFlow = struct {
                 return .{ .show_help = self.engine.help_subject };
             },
             .game_info => return self.gameInfo(),
+            .time => return self.timeDialog(),
+            // Lifecycle events: the stopwatch stops or resumes, and the game is shown as it is.
+            .app_background => {
+                self.engine.backgroundStopwatch();
+                return self.show(self.engine.unchanged());
+            },
+            .app_foreground => {
+                self.engine.foregroundStopwatch();
+                return self.show(self.engine.unchanged());
+            },
             // Quit has nothing to draw or write: the guard's verdict was its whole flow, and the shell ends the loop.
             .quit => return self.finish(.done),
             // Android Back: the guard's verdict is the whole flow, and the page goes back.
@@ -504,7 +546,7 @@ test "a config change shows the new setting, then persists it, and does not auto
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .set_config = .{ .field = "auto_save", .value = .{ .on = true } } });
 
     const shown = flow.next(.start).show_game;
-    try testing.expect(shown.config.auto_save);
+    try testing.expect(shown.snapshot.config().auto_save);
     try testing.expect(flow.next(.ack).persist_config.auto_save);
     try testing.expect(flow.next(.{ .persisted = .ok }) == .done);
 }
@@ -519,7 +561,7 @@ test "a move shows the board and the edited cell, then autosaves to the default 
 
     const shown = flow.next(.start).show_game;
     try testing.expectEqual(@as(u4, 0), shown.snapshot.selected().?.row);
-    try testing.expect(shown.legend.undo);
+    try testing.expect(shown.snapshot.legend().undo);
     try testing.expect(flow.next(.ack) == .resolve_default_target);
     const default_answer: step_mod.Input = .{ .default_target = SaveHandle.other("sudoku.sud") };
     const written = flow.next(default_answer).autosave;
@@ -623,7 +665,7 @@ test "a rewind that cannot act changes nothing and does not autosave" {
     var flow = CommandFlow.init(&engine, &session, &cfg, .{ .rewind = {} });
 
     const shown = flow.next(.start).show_game;
-    try testing.expect(!shown.legend.rewind);
+    try testing.expect(!shown.snapshot.legend().rewind);
     // No bookmark, so Rewind cannot act: no write, no default target, no binding.
     try testing.expect(flow.next(.ack) == .done);
 }
@@ -695,7 +737,7 @@ test "set_config changes the Config held beside the engine, and the engine takes
         .{ .field = "log_level", .value = .{ .choice = "debug" } },
     }) |change| {
         var flow = CommandFlow.init(&engine, &session, &cfg, .{ .set_config = change });
-        const shown = flow.next(.start).show_game.config;
+        const shown = flow.next(.start).show_game.snapshot.config();
         try testing.expectEqual(cfg, shown);
     }
     try testing.expectEqual(logger.Severity.debug, logger.min_level);
@@ -782,7 +824,7 @@ test "open asks for a game file, loads the pick and makes it the current file" {
     const shown = flow.next(.{ .read = picked }).show_game;
     try testing.expect(shown.loaded);
     try testing.expectEqualStrings("game.sud", shown.file.?.locator);
-    try testing.expect(!shown.legend.undo);
+    try testing.expect(!shown.snapshot.legend().undo);
     try testing.expectEqualStrings("game.sud", session.saveHandle().?.locator);
     try testing.expect(flow.next(.ack) == .done);
 }
@@ -933,7 +975,7 @@ test "new generates at the chosen difficulty, which the game then keeps" {
     try testing.expectEqual(puzzle_gen.Difficulty.easy, flow.next(.start).generate_game);
     const shown = generateAndContinue(&flow).show_game;
     try testing.expect(shown.loaded);
-    try testing.expectEqual(puzzle_gen.Difficulty.easy, shown.config.difficulty);
+    try testing.expectEqual(puzzle_gen.Difficulty.easy, shown.snapshot.config().difficulty);
 }
 
 test "new with autosave on writes the new game immediately and reports where" {

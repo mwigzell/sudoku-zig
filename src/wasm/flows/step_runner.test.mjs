@@ -6,7 +6,7 @@ import * as stepRunnerMod from "./step_runner.js";
 import * as clientLog from "../client_log.js";
 import * as hostApi from "../host_api.js";
 import * as saveHandle from "../save_handle.js";
-import { asFake, plainRead, loadCoreFlow, loadGame, openAs, PUZZLE_LINE, startNewGame, coreText, fillText } from "../test_support.mjs";
+import { asFake, plainRead, loadCoreFlow, loadGame, openAs, PUZZLE_LINE, startNewGame, coreText, fillText, withoutClock } from "../test_support.mjs";
 
 /**
  * Record a prompt the way these tests read it: a one-button message as its type and text, a question as
@@ -439,7 +439,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   });
   assert.deepEqual(await stepRunner.runCommand(game, { action: "set_config", field: "theme", value: "light" }, handlers), { kind: "done" });
   assert.equal(shown[0].snapshot.config.theme, "light");
-  assert.equal(shown[0].legend.fill, true);
+  assert.equal(shown[0].snapshot.legend.fill, true);
   assert.equal(shown[0].snapshot.cells.length, 81);
   assert.deepEqual(persisted, ["light"]);
 
@@ -525,7 +525,7 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const denied = await stepRunner.runCommand(game, { action: "paste" }, { pastePuzzle: () => ({ ok: false, error: "denied" }), ...prompts });
   assert.deepEqual(denied, { kind: stepRunner.OUTCOME_SHOW_STATUS, text: coreText.LOAD_ENDED_STATUS });
   assert.deepEqual(prompts.texts, [coreText.PASTE_FAILED_MSG]);
-  assert.deepEqual(game.getSnapshot(), before);
+  assert.deepEqual(withoutClock(game.getSnapshot()), withoutClock(before));
 }
 
 // Paste and Import hand core the text untrimmed: every blank marker reads, surrounding whitespace is a wrong length.

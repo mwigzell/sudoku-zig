@@ -100,6 +100,8 @@ fn dispatchToParser(cmd_name: []const u8, it: anytype) ParseCommandResult {
     if (std.ascii.eqlIgnoreCase(cmd_name, "new")) return .{ .valid = Command{ .new = NewData{} } };
     if (std.ascii.eqlIgnoreCase(cmd_name, "Hint")) return parseHint(it);
     if (std.ascii.eqlIgnoreCase(cmd_name, "Solve")) return .{ .valid = Command.solve };
+    // Opens core's Time dialog; the stopwatch's lifecycle commands never come from the terminal's input.
+    if (std.ascii.eqlIgnoreCase(cmd_name, "time")) return .{ .valid = Command.time };
 
     return .{ .error_msg = UNKNOWN_COMMAND_MSG };
 }

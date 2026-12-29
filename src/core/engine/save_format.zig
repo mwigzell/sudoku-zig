@@ -40,6 +40,7 @@ pub const SectionTag = enum(u8) {
     source = 8,
     struck = 9,
     added = 10,
+    elapsed = 11,
     _,
 };
 
@@ -84,6 +85,8 @@ const NIBBLE_MASK: u8 = 0x0F;
 const MAX_CELL_VALUE: u8 = 9;
 /// Source section: one byte, the `GameSource` value.
 const SOURCE_SIZE: usize = 1;
+/// Elapsed section: the committed play time in milliseconds, one u64.
+const ELAPSED_SIZE: usize = @sizeOf(u64);
 /// Sections every file holds: board, givens, history, status, marks and selection.
 const REQUIRED_SECTION_COUNT: u16 = 6;
 
@@ -122,12 +125,18 @@ fn hasSource(self: *const state_mod.State) bool {
     return self.source != .unknown;
 }
 
+/// Whether the file holds an elapsed section: a game with no play time omits it.
+fn hasElapsed(self: *const state_mod.State) bool {
+    return self.stopwatch.committed_ms != 0;
+}
+
 /// Sections this state's file holds: the six every file has, plus the bookmark when the player pinned one
 /// and the source when it is known.
 fn sectionCount(self: *const state_mod.State) u16 {
     var count = REQUIRED_SECTION_COUNT;
     if (self.bookmark != null) count += 1;
     if (hasSource(self)) count += 1;
+    if (hasElapsed(self)) count += 1;
     for (autoSections(self)) |section| {
         if (section.isUsed()) count += 1;
     }
@@ -198,6 +207,7 @@ pub fn toSaveFormat(self: *const state_mod.State, gpa: std.mem.Allocator) ![]u8 
         SECTION_PREFIX_SIZE + SELECTION_SIZE +
         (if (self.bookmark == null) 0 else SECTION_PREFIX_SIZE + POINTER_SIZE) +
         (if (hasSource(self)) SECTION_PREFIX_SIZE + SOURCE_SIZE else 0) +
+        (if (hasElapsed(self)) SECTION_PREFIX_SIZE + ELAPSED_SIZE else 0) +
         autoSectionsSize(self);
     const buf = try gpa.alloc(u8, total);
     var w = ByteWriter{ .buf = buf };
@@ -235,6 +245,11 @@ pub fn toSaveFormat(self: *const state_mod.State, gpa: std.mem.Allocator) ![]u8 
     if (hasSource(self)) {
         w.sectionPrefix(.source, SOURCE_SIZE);
         w.int(u8, @backingInt(self.source));
+    }
+
+    if (hasElapsed(self)) {
+        w.sectionPrefix(.elapsed, ELAPSED_SIZE);
+        w.int(u64, self.stopwatch.committed_ms);
     }
 
     for (autoSections(self)) |section| {
@@ -324,6 +339,8 @@ const ReadSections = struct {
     is_pencil: bool = false,
     /// Where the puzzle came from; unknown when the section is absent (old files) or holds a value this app lacks.
     source: state_mod.GameSource = .unknown,
+    /// The committed play time; zero when the section is absent (old files, or a game never played).
+    elapsed_ms: u64 = 0,
 };
 
 /// Deserialize a SUD0 buffer into a fresh State; the caller owns its history.
@@ -357,6 +374,7 @@ pub fn fromSaveFormat(gpa: std.mem.Allocator, buf: []const u8) Error!state_mod.S
     state.selected = found.selected;
     state.is_pencil = found.is_pencil;
     state.source = found.source;
+    state.stopwatch.committed_ms = found.elapsed_ms;
     return state;
 }
 
@@ -398,6 +416,10 @@ fn readSection(r: *ByteReader, found: *ReadSections) Error!void {
             if (payload.len != SOURCE_SIZE) return error.InvalidSaveFile;
             // A value a newer app wrote reads as unknown rather than refusing the game.
             found.source = std.enums.fromInt(state_mod.GameSource, payload[0]) orelse .unknown;
+        },
+        .elapsed => {
+            if (payload.len != ELAPSED_SIZE) return error.InvalidSaveFile;
+            found.elapsed_ms = std.mem.readInt(u64, payload[0..ELAPSED_SIZE], .little);
         },
         .struck => {
             if (payload.len != MARKS_SIZE) return error.InvalidSaveFile;
@@ -1060,4 +1082,29 @@ test "a source value this app lacks reads as unknown and the game still opens" {
     var loaded = try fromSaveFormat(std.testing.allocator, file.items);
     defer loaded.history.deinit();
     try std.testing.expectEqual(state_mod.GameSource.unknown, loaded.source);
+}
+
+test "save round-trip keeps the committed play time" {
+    var hist = mutation_history.MutationHistory.init(std.testing.allocator);
+    defer hist.deinit();
+    var st = state_mod.State{ .board = try board.fromPuzzle(_puzzle_gen.PuzzleGen.easy()), .history = hist };
+    st.stopwatch.committed_ms = 23 * 60_000 + 4_000;
+    const buf = try toSaveFormat(&st, std.testing.allocator);
+    defer std.testing.allocator.free(buf);
+    try std.testing.expectEqual(REQUIRED_SECTION_COUNT + 1, std.mem.readInt(u16, buf[6..8], .little));
+    var loaded = try fromSaveFormat(std.testing.allocator, buf);
+    defer loaded.history.deinit();
+    try std.testing.expectEqual(st.stopwatch.committed_ms, loaded.stopwatch.committed_ms);
+}
+
+test "a game with no play time writes no elapsed section and a file with none reads as zero" {
+    var hist = mutation_history.MutationHistory.init(std.testing.allocator);
+    defer hist.deinit();
+    const st = state_mod.State{ .board = try board.fromPuzzle(_puzzle_gen.PuzzleGen.easy()), .history = hist };
+    const buf = try toSaveFormat(&st, std.testing.allocator);
+    defer std.testing.allocator.free(buf);
+    try std.testing.expectEqual(REQUIRED_SECTION_COUNT, std.mem.readInt(u16, buf[6..8], .little));
+    var loaded = try fromSaveFormat(std.testing.allocator, buf);
+    defer loaded.history.deinit();
+    try std.testing.expectEqual(@as(u64, 0), loaded.stopwatch.committed_ms);
 }

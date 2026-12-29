@@ -4,6 +4,7 @@ const board = @import("../core/board/board.zig");
 const cell_label = @import("../core/cell_label.zig");
 const config_store = @import("../core/config_store.zig");
 const snapshot_mod = @import("../core/snapshot.zig");
+const legend_mod = @import("../core/renderer/legend.zig");
 
 /// One cell as JSON: the snapshot's answers for (row, col) plus `label`, core's spoken text for
 /// it (`cell_label`). The label holds no character JSON escapes.
@@ -50,7 +51,51 @@ pub fn writeSnapshotJson(w: *std.Io.Writer, snap: snapshot_mod.GameSnapshot) !vo
     try writeRegionJson(w, snap);
     try std.Io.Writer.writeAll(w, ",\"config\":");
     try config_store.writeConfigJson(w, snap.config());
-    try std.Io.Writer.print(w, ",\"complete_digits\":{d}}}", .{snap.completeDigits()});
+    try std.Io.Writer.print(w, ",\"complete_digits\":{d}", .{snap.completeDigits()});
+    try std.Io.Writer.writeAll(w, ",\"stopwatch\":");
+    try writeStopwatchJson(w, snap);
+    try std.Io.Writer.writeAll(w, ",\"legend\":");
+    try writeLegendJson(w, snap.legend());
+    try std.Io.Writer.writeAll(w, "}");
+}
+
+/// The legend as JSON: one boolean per command the page can enable, keyed by its wire name.
+pub fn writeLegendJson(w: *std.Io.Writer, legend: legend_mod.Legend) !void {
+    try std.Io.Writer.print(
+        w,
+        "{{\"fill\":{any},\"clear\":{any},\"hint\":{any},\"quit\":{any},\"undo\":{any},\"redo\":{any},\"rewind\":{any},\"save\":{any},\"open\":{any},\"new\":{any},\"import\":{any},\"export\":{any},\"copy\":{any},\"paste\":{any},\"save_as\":{any},\"solve\":{any},\"game_info\":{any}}}",
+        .{
+            legend.fill,
+            legend.clear,
+            legend.hint,
+            legend.quit,
+            legend.undo,
+            legend.redo,
+            legend.rewind,
+            legend.save,
+            legend.open,
+            legend.new,
+            legend.import,
+            legend.@"export",
+            legend.copy,
+            legend.paste,
+            legend.save_as,
+            legend.solve,
+            legend.game_info,
+        },
+    );
+}
+
+/// The stopwatch as JSON: `elapsed_ms`, `phase` (`stopped`, `running` or `paused`), `time` and `label`, core's
+/// text for each. The per-second tick reads this alone, so no board is written for it. The text holds no
+/// character JSON escapes.
+pub fn writeStopwatchJson(w: *std.Io.Writer, snap: snapshot_mod.GameSnapshot) !void {
+    const view = snap.stopwatch();
+    try std.Io.Writer.print(
+        w,
+        "{{\"elapsed_ms\":{d},\"phase\":\"{s}\",\"time\":\"{s}\",\"label\":\"{s}\"}}",
+        .{ view.elapsed_ms, @tagName(view.phase), view.time.slice(), view.label.slice() },
+    );
 }
 
 /// The cells the snapshot shades as the selected cell's region, as indices (row * 9 + col),
@@ -176,14 +221,24 @@ test "snapshot JSON names the dead fill only while Solvability Warnings are on" 
     try std.testing.expect(std.mem.indexOf(u8, off, "\"dead_cell\":null") != null);
 }
 
-test "snapshot JSON ends with the mask of digits with nothing left to place" {
+test "snapshot JSON carries the legend, with Rewind and Undo off on a fresh game" {
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.medium(), config.Config.default());
+    defer engine.deinit();
+    const json = try jsonOf(&engine, config.Config.default());
+    defer std.testing.allocator.free(json);
+    try std.testing.expect(std.mem.indexOf(u8, json, "\"legend\":{\"fill\":true") != null);
+    try std.testing.expect(std.mem.indexOf(u8, json, "\"undo\":false") != null);
+}
+
+test "snapshot JSON carries the mask of digits with nothing left to place" {
     var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.medium(), config.Config.default());
     defer engine.deinit();
     const json = try jsonOf(&engine, config.Config.default());
     defer std.testing.allocator.free(json);
     var buf: [48]u8 = undefined;
-    const needle = try std.fmt.bufPrint(&buf, ",\"complete_digits\":{d}}}", .{engine.state.board.completeDigits()});
-    try std.testing.expect(std.mem.endsWith(u8, json, needle));
+    const needle = try std.fmt.bufPrint(&buf, ",\"complete_digits\":{d},", .{engine.state.board.completeDigits()});
+    try std.testing.expect(std.mem.indexOf(u8, json, needle) != null);
+    try std.testing.expect(std.mem.indexOf(u8, json, "\"stopwatch\":{\"elapsed_ms\":") != null);
 }
 
 test "snapshot JSON writes null selection and region when nothing is selected" {

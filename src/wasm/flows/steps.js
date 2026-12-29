@@ -7,6 +7,7 @@ import * as hostApi from "../host_api.js";
 import * as saveHandle from "../save_handle.js";
 import * as sessionMod from "./session.js";
 import * as statusBar from "../status_bar.js";
+import * as stopwatchLabel from "../stopwatch_label.js";
 import * as themeMod from "../menus/theme.js";
 
 /** @typedef {import("../types").GameApi} GameApi */
@@ -183,7 +184,7 @@ export function sharedSteps(ctx) {
     showGame: (step) => {
       sessionMod.applySessionOutcomeStatus(session, statusEl, {
         snapshot: step.snapshot,
-        legend: step.legend,
+        legend: step.snapshot.legend,
         msg: step.text ?? null,
         statusLife: step.status_life,
       });
@@ -195,6 +196,7 @@ export function sharedSteps(ctx) {
         themeMod.applyThemeFromConfig(step.snapshot.config, doc);
       }
       sessionMod.showCurrentFileLabel(step.file, game.getCoreText().UNSAVED_FILE_LABEL);
+      stopwatchLabel.showStopwatch(step.snapshot.stopwatch);
     },
     generateGame: (difficulty) => {
       const modal = /** @type {import("../types").GeneratingModal} */ (generatingModal);

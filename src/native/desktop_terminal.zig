@@ -4,6 +4,7 @@ const config = @import("../core/config.zig");
 const logger = @import("../core/logger.zig");
 const host_mod = @import("host.zig");
 const sudoku = @import("shell/shell.zig");
+const clock_mod = @import("clock.zig");
 const storage = @import("shell/storage.zig");
 const file_transport = @import("shell/file_transport.zig");
 
@@ -36,6 +37,9 @@ pub fn run(io: std.Io, gpa: std.mem.Allocator, cfg: config.Config, data_dir: []c
 
     var game = try sudoku.Sudoku.init(cfg, facade_f, file_transport.NativeTransport.make(host.io), host.writer(), config_persist);
     defer game.deinit();
+    // The stopwatch reads the OS clock; it is installed before the startup flow loads a game.
+    var io_clock: clock_mod.IoClock = .{ .io = io };
+    game.engine.clock = io_clock.clock();
 
     const remembered = game.storage.loadSaveHandle(gpa);
     defer if (remembered) |target| target.deinit(gpa);

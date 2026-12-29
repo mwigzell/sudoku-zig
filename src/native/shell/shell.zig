@@ -319,8 +319,13 @@ pub const Sudoku = struct {
         // The sentence takes the status slot: what the player loses at the next launch matters more
         // than the load's own words.
         if (not_remembered) |text| return self.showGameWithStatus(text);
-        try self.renderer.render(game.snapshot);
-        try self.renderer.showLegend(game.legend);
+        try self.renderer.render(game.snapshot.withFile(game.file));
+    }
+
+    /// The snapshot of the engine's game as it stands, labelled with the file the session is bound to.
+    fn currentSnapshot(self: *@This(), status: game_engine.Status) facade_mod.GameSnapshot {
+        const snapshot = snapshot_mod.build(&self.engine, self.cfg, status);
+        return snapshot.withFile(self.file_session.saveHandle());
     }
 
     /// Dispatch one engine event to the renderer; returns true when the loop should end.
@@ -329,8 +334,7 @@ pub const Sudoku = struct {
         switch (event) {
             .ok => |ev| {
                 if (ev.is_quit) return true;
-                try self.renderer.render(snapshot_mod.build(&self.engine, self.cfg, ev.status));
-                try self.renderer.showLegend(self.engine.getLegend(self.cfg.auto_save));
+                try self.renderer.render(self.currentSnapshot(ev.status));
                 return false;
             },
             .error_msg => |msg| {
@@ -386,8 +390,7 @@ pub const Sudoku = struct {
 
     /// First-screen render variant that allows a startup status line.
     pub fn showGameWithStatus(self: *@This(), status_msg: ?[]const u8) Error!void {
-        try self.renderer.render(snapshot_mod.build(&self.engine, self.cfg, game_engine.Status.set(status_msg)));
-        try self.renderer.showLegend(self.engine.getLegend(self.cfg.auto_save));
+        try self.renderer.render(self.currentSnapshot(game_engine.Status.set(status_msg)));
     }
 
     /// Run the shared startup flow: restore `current_file`, start a new game, or show the idle board.
@@ -450,12 +453,9 @@ const DeterministicFacade = struct {
     pub fn render(self: *@This(), snapshot: facade_mod.GameSnapshot) !void {
         self.render_calls += 1;
         self.last_render_msg = snapshot.status().text;
-    }
-
-    /// Records legend refreshes from successful event handling, keeping the last one shown.
-    pub fn showLegend(self: *@This(), shown: legend.Legend) !void {
+        // The legend rides in the snapshot, so every draw refreshes it.
         self.legend_calls += 1;
-        self.last_legend = shown;
+        self.last_legend = snapshot.legend();
     }
 
     /// Records prompts: a one-button prompt is an acknowledged error, more buttons a question
@@ -951,6 +951,8 @@ test "startup: an accepted new game is written and shows core's saved-to line be
     try std.testing.expectEqual(@as(usize, 2), facade_impl.replace_prompts);
     try std.testing.expectEqualStrings(std.fmt.comptimePrint(file_policy.SAVED_TO_FMT, .{MemoryTransport.DIR ++ "/startup.sud"}), facade_impl.last_render_msg.?);
     try std.testing.expect(!app.engine.state.board.isSolved());
+    // Play began when the generated game was loaded, so the stopwatch counts from the first turn.
+    try std.testing.expect(app.engine.stopwatchView().phase == .running);
 }
 
 test "startup: cancelling the offered new game keeps the restored game and writes nothing" {

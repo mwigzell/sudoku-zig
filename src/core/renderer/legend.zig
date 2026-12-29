@@ -40,7 +40,7 @@ pub const Legend = struct {
     game_info: bool = false,
 
     /// Fill `names` with main-line terminal commands (play loop + menu entry), in the order of the pad bar:
-    /// Fill, Clear, Undo, Redo, Pencil, AutoPencil, Hint, then Menu, Navigate, Bookmark, Rewind and Quit.
+    /// Fill, Clear, Undo, Redo, Pencil, AutoPencil, Hint, then Menu, Navigate, Bookmark, Rewind, Time and Quit.
     pub fn getNames(self: Legend, names: *[command.Commands.len][]const u8) usize {
         var count: usize = 0;
         // Bookmark and Navigate are always offered: pinning and moving work on any board.
@@ -57,6 +57,8 @@ pub const Legend = struct {
             .{ .on = true, .name = command.getName(.navigate) },
             .{ .on = true, .name = command.getName(.bookmark) },
             .{ .on = self.rewind, .name = command.getName(.rewind) },
+            // The stopwatch always exists while a game is played, so Time is always offered.
+            .{ .on = true, .name = command.getName(.time) },
             .{ .on = self.quit, .name = command.getName(.quit) },
         };
         for (offers) |offer| {
@@ -114,19 +116,20 @@ test "getNames: main line offers menu not session commands" {
         .new = true,
         .save_as = true,
     }).getNames(&names);
-    try std.testing.expectEqual(@as(usize, 8), count);
-    for ([_][]const u8{ "Fill", "Pencil", "Clear", "Hint", "Quit", "Bookmark", "Navigate", "Menu" }) |wanted| {
+    try std.testing.expectEqual(@as(usize, 9), count);
+    for ([_][]const u8{ "Fill", "Pencil", "Clear", "Hint", "Quit", "Bookmark", "Navigate", "Menu", "Time" }) |wanted| {
         try std.testing.expect(hasName(names[0..count], wanted));
     }
     try std.testing.expect(!hasName(names[0..count], "AutoPencil"));
 }
 
-test "getNames: the line follows the pad bar, with Menu, Navigate, Bookmark, Rewind and Quit after Hint" {
+test "getNames: the line follows the pad bar, with Menu, Navigate, Bookmark, Rewind, Time and Quit after Hint" {
     var names: [command.Commands.len][]const u8 = undefined;
     const count = mainLineLegend(true).getNames(&names);
     const expected = [_][]const u8{
         "Fill", "Clear", "Undo",     "Redo",     "Pencil", "AutoPencil",
-        "Hint", "Menu",  "Navigate", "Bookmark", "Rewind", "Quit",
+        "Hint", "Menu",  "Navigate", "Bookmark", "Rewind", "Time",
+        "Quit",
     };
     try std.testing.expectEqual(expected.len, count);
     for (expected, names[0..count]) |want, got| try std.testing.expectEqualStrings(want, got);

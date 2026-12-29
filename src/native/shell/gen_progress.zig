@@ -3,7 +3,6 @@ const std = @import("std");
 const facade_mod = @import("../../core/renderer/facade.zig");
 const command = @import("../../core/command.zig");
 const config = @import("../../core/config.zig");
-const legend_mod = @import("../../core/renderer/legend.zig");
 const logger = @import("../../core/logger.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
 const flow_step = @import("../../core/flow/step.zig");
@@ -23,7 +22,6 @@ const ProgressRecorder = struct {
     last: ?puzzle_gen.GenProgressEvent = null,
 
     fn render(_: *anyopaque, _: facade_mod.GameSnapshot) facade_mod.Error!void {}
-    fn showLegend(_: *anyopaque, _: legend_mod.Legend) facade_mod.Error!void {}
     fn promptMessage(_: *anyopaque, prompt: flow_step.PromptMessage) facade_mod.Error!usize {
         return prompt.defaultAnswer();
     }
@@ -50,7 +48,6 @@ fn makeFacade(rec: *ProgressRecorder) facade_mod.Facade {
     return .{
         .context = @ptrCast(@alignCast(rec)),
         .render_fn = ProgressRecorder.render,
-        .showLegend_fn = ProgressRecorder.showLegend,
         .promptMessage_fn = ProgressRecorder.promptMessage,
         .showHelp_fn = ProgressRecorder.showHelp,
         .askText_fn = ProgressRecorder.askText,

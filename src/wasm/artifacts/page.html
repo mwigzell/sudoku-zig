@@ -296,28 +296,46 @@
       border-bottom: 1px solid var(--menubar-rule);
     }
 
-    #current-file-desktop {
+    /* The file name and the time are one centered box: a fixed gap between two parts that take taps on their own.
+       The box sets the type; both parts inherit it, so they always match. The name shrinks first. */
+    #file-time {
       align-self: center;
-      display: block;
+      display: flex;
+      justify-content: center;
+      gap: 0.25rem;
       flex: 1 1 8ch;
       min-width: 8ch;
-      text-align: center;
-  overflow: hidden;
-  text-overflow: ellipsis;
       padding: 0 0.75rem;
       font-size: 0.8125rem;
       opacity: 0.85;
       white-space: nowrap;
-      /* The label is a button (it opens Game Info) that reads as plain text. */
+    }
+
+    /* Both parts are buttons (they open Game Info and the Time dialog) that read as plain text. */
+    #current-file-desktop,
+    #stopwatch-desktop {
+      padding: 0;
+      font: inherit;
       background: none;
       border: 0;
       color: inherit;
-      font-family: inherit;
       cursor: pointer;
+    }
+
+    #current-file-desktop {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     #current-file-desktop:disabled {
       cursor: default;
+    }
+
+    #stopwatch-desktop {
+      flex: 0 0 auto;
+      font-variant-numeric: tabular-nums;
     }
 
     /* The menubar's two icon buttons. The hamburger keeps the menu titles hidden until it is pressed; the gear sits at
@@ -379,7 +397,7 @@
       display: flex;
     }
 
-    #menu-bar[data-expanded="true"] #current-file-desktop,
+    #menu-bar[data-expanded="true"] #file-time,
     #menu-bar[data-expanded="true"] #settings-gear {
       visibility: hidden;
     }
@@ -1487,7 +1505,7 @@
         padding: 0.3em 0.5em;
       }
 
-      #current-file-desktop {
+      #file-time {
         font-size: max(0.8125rem, calc(var(--board-size) * var(--menu-label-ratio)));
       }
 
@@ -1586,7 +1604,10 @@
         </div>
       </div>
       </div>
-      <button type="button" id="current-file-desktop" aria-live="polite" disabled></button>
+      <div id="file-time">
+        <button type="button" id="current-file-desktop" aria-live="polite" disabled></button>
+        <button type="button" id="stopwatch-desktop" hidden></button>
+      </div>
       <button type="button" id="settings-gear"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.53 4.81L9.94 1.40L14.06 1.40L14.47 4.81L16.99 6.26L20.15 4.91L22.21 8.48L19.46 10.55L19.46 13.45L22.21 15.52L20.15 19.09L16.99 17.74L14.47 19.19L14.06 22.60L9.94 22.60L9.53 19.19L7.01 17.74L3.85 19.09L1.79 15.52L4.54 13.45L4.54 10.55L1.79 8.48L3.85 4.91L7.01 6.26Z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
     </nav>
     <div id="game-shell">

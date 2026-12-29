@@ -13,6 +13,9 @@ export type ExecAction =
   | { action: "quit" }
   | { action: "save_guard" }
   | { action: "solve" }
+  | { action: "time" }
+  | { action: "app_background" }
+  | { action: "app_foreground" }
   | { action: "hint"; row?: number; col?: number }
   | { action: "navigate"; row?: number; col?: number; direction?: "up" | "down" | "left" | "right"; unit?: "cell" | "box" }
   | { action: "set_config"; field: string; value: boolean | string }
@@ -44,7 +47,7 @@ export type MenuBar = ReturnType<typeof import("./menus/menu_bar.js").wireMenuBa
 export type BoardSelection = ReturnType<typeof import("./board.js").wireSelection>;
 /** File menu items `wireFileMenu` wires; a missing item is skipped. */
 export type FileMenuControls = Partial<
-  Pick<MenuBarControls, "new" | "open" | "import" | "export" | "save" | "saveAs" | "autoSave" | "gameInfo" | "currentFile">
+  Pick<MenuBarControls, "new" | "open" | "import" | "export" | "save" | "saveAs" | "autoSave" | "gameInfo" | "currentFile" | "stopwatch">
 >;
 /** What each File item's wiring needs: the game and session, the views it refreshes, and the platform's step handlers. */
 export type FileMenuWiring = {
@@ -176,6 +179,20 @@ export type GameSnapshot = {
   region: number[] | null;
   /** The Config as core holds it. */
   config: Config;
+  /** The stopwatch as of this snapshot. */
+  stopwatch: StopwatchView;
+  /** The commands this game state offers, one flag per wire name; the menus and pad enable from it. */
+  legend: Record<string, boolean>;
+};
+
+/** Core's stopwatch, as `getStopwatch` and the snapshot report it; the page draws `label` and `time` as given. */
+export type StopwatchView = {
+  elapsed_ms: number;
+  phase: "stopped" | "running" | "paused";
+  /** `mm:ss`, or `h:mm:ss` from one hour. */
+  time: string;
+  /** The time in brackets, as the menubar shows it; empty when no game is playing. */
+  label: string;
 };
 
 /** One cell of the board snapshot: one cell of core's `GameSnapshot`. */
@@ -258,7 +275,6 @@ export type FlowStep =
       text: string | null;
       file: string | null;
       snapshot: GameSnapshot;
-      legend: Record<string, boolean>;
       cell?: { row: number; col: number };
       loaded?: true;
       /** Present when `text` is the durable line core left standing: the page keeps the bar as it is. */

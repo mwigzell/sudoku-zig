@@ -5,12 +5,12 @@ import * as statusBar from "../status_bar.js";
 export const CURRENT_FILE_DESKTOP_ID = "current-file-desktop";
 
 /** The web session before startup has shown a game: the engine's idle board, its Config and core's two tables.
- * @param {{ snapshot: import("../types").GameSnapshot, legend: Record<string, boolean>, config_table: import("../types").ConfigTable, command_table: import("../types").CommandTable }} boot
+ * @param {{ snapshot: import("../types").GameSnapshot, config_table: import("../types").ConfigTable, command_table: import("../types").CommandTable }} boot
  */
 export function createWebSessionFromStartup(boot) {
   return {
     snapshot: boot.snapshot,
-    legend: boot.legend,
+    legend: boot.snapshot.legend,
     configTable: boot.config_table,
     commandTable: boot.command_table,
   };

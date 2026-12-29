@@ -136,7 +136,11 @@ const STEP_DESCRIBERS = {
     Object.assign(event, { type: step.type, title: step.title, text: step.text, buttons: step.buttons, dismiss: step.dismiss }),
   describeGeneratedReady: (event, step) => Object.assign(event, { enabled: step.enabled }),
   describeShowGame: (event, step) =>
-    Object.assign(event, { status: baseNamesIn(step.text) || null, loaded: step.loaded ? true : null }),
+    Object.assign(event, {
+      status: baseNamesIn(step.text) || null,
+      loaded: step.loaded ? true : null,
+      stopwatch: step.snapshot.stopwatch.label || null,
+    }),
   describeResolveDefaultTarget: () => {},
   describeGenerateGame: (event, step) => Object.assign(event, { difficulty: step.difficulty }),
   describeForgetLocator: (event, step) => Object.assign(event, { delete: step.delete }),
@@ -274,6 +278,8 @@ async function makeWorld(scenario) {
     failWrites: new Set(w.fail_writes ?? []),
     failReads: new Set(w.fail_reads ?? []),
     generate: w.generate ?? null,
+    /** The clock the stopwatch reads; steps move it on. */
+    nowMs: 0,
     settingsFail: w.settings_fail === true,
     /** Which settings cause this host refuses a pointer write for: a folder it cannot use, or a file it cannot write. */
     settingsRefusal: w.settings_unwritable === true ? "settings_unwritable" : w.settings_fail === true ? "settings_unreadable" : null,
@@ -522,7 +528,7 @@ function firstEmptyLegalFill(snapshot) {
  * wired to that platform's step handlers. A relaunch calls this again on the same world.
  */
 async function launch(platform, cfg, world, ui) {
-  const game = await loadGame(cfg);
+  const game = await loadGame(cfg, () => world.nowMs);
   game.generatePuzzle = ({ difficulty }) => {
     if (world.generate === "cancelled") return { ok: false, error: "cancelled" };
     if (world.generate === "failed") return { ok: false, error: FAILED_REASON };
@@ -620,6 +626,9 @@ async function runStep(run, world, ui, step) {
   if (step.hint) return edit("hint");
   if (step.hint_at) return edit("hint", step.hint_at);
   if (step.solve) return edit("solve");
+  if (step.time) return edit("time");
+  if (step.app_background) return edit("app_background");
+  if (step.app_foreground) return edit("app_foreground");
   if (step.paste !== undefined) {
     world.clipboardText = step.paste;
     return menu.handlePastePuzzle(game, session, steps).done;
@@ -754,6 +763,9 @@ function checkExpect(expect, events, world, run, final) {
   if (expect.questions !== undefined) assert.equal(prompts.filter((p) => p.buttons.length > 1).length + offers.length, expect.questions, "questions asked");
   if (expect.errors !== undefined) assert.equal(prompts.filter((p) => p.buttons.length === 1).length, expect.errors, "errors shown");
   if (expect.written) assert.deepEqual(world.written, expect.written, "files written");
+  if (expect.stopwatch_labels) {
+    assert.deepEqual(events.filter((e) => e.stopwatch).map((e) => e.stopwatch), expect.stopwatch_labels, "stopwatch labels shown");
+  }
   if (expect.forget !== undefined) {
     const answers = events.filter((e) => e.step === "forget_locator").map((e) => e.answer?.forgot ?? null);
     assert.deepEqual(answers, [expect.forget], "what the forget answered");
@@ -802,9 +814,24 @@ async function runScenario(scenario, platform) {
   const ui = {
     answers,
     offerAnswers,
+    /** A button the next prompt presses in place of the scenario's answer. */
+    pressNext: /** @type {number | null} */ (null),
+    /** Clock time that passes after that press, while the dialog it opens stays up. */
+    thenMs: 0,
+    /** The time owed to the prompt now showing. */
+    dialogMs: 0,
     statusEl: { textContent: "", className: "" },
     promptDialog: {
       show: async (step) => {
+        // Time passes while the dialog the last press opened stays up.
+        world.nowMs += ui.dialogMs;
+        ui.dialogMs = 0;
+        if (ui.pressNext !== null) {
+          const pressed = ui.pressNext;
+          ui.pressNext = null;
+          ui.dialogMs = ui.thenMs;
+          return pressed;
+        }
         if (step.buttons.length === 1) return step.default;
         return (answers.shift() ?? true) ? step.default : (step.dismiss ?? 0);
       },
@@ -843,6 +870,12 @@ async function runScenario(scenario, platform) {
         run.recorder.events = events;
         continue;
       }
+      if (step.advance_ms) {
+        world.nowMs += step.advance_ms;
+        continue;
+      }
+      ui.pressNext = step.press ?? null;
+      ui.thenMs = step.then_ms ?? 0;
       await runStep(run, world, ui, step);
     }
     const final = finalState(run, ui);

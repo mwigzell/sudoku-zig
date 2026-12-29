@@ -9,13 +9,12 @@ const sessionMod = /** @type {any} */ (sessionModule);
 
 {
   const ready = {
-    snapshot: { cells: [], config: { auto_save: true } },
-    legend: { new: true },
+    snapshot: { cells: [], config: { auto_save: true }, legend: { new: true } },
     config_table: [],
   };
   const session = sessionMod.createWebSessionFromStartup(ready);
   assert.equal(session.snapshot, ready.snapshot);
-  assert.equal(session.legend, ready.legend);
+  assert.equal(session.legend, ready.snapshot.legend);
   assert.equal(session.snapshot.config, ready.snapshot.config);
   assert.equal(session.configTable, ready.config_table);
 }

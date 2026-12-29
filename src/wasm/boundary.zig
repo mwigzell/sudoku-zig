@@ -222,6 +222,9 @@ pub fn parseAction(json_text: []const u8) !command.Command {
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "export")) return .{ .@"export" = .{ .path = null } };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "help")) return .{ .help = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "game_info")) return .{ .game_info = {} };
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "time")) return .{ .time = {} };
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "app_background")) return .{ .app_background = {} };
+    if (std.ascii.eqlIgnoreCase(parsed.value.action, "app_foreground")) return .{ .app_foreground = {} };
     if (std.ascii.eqlIgnoreCase(parsed.value.action, "hint")) {
         if ((row == null) != (col == null)) return error.MissingField;
         return .{ .hint = .{ .row = row, .col = col } };
@@ -514,8 +517,6 @@ pub fn writeStepJson(out: OutBuffer, step: flow.Step) !void {
             try writeOptionalJsonString(w, file_locator);
             try std.Io.Writer.writeAll(w, ",\"snapshot\":");
             try wire.writeSnapshotJson(w, g.snapshot);
-            try std.Io.Writer.writeAll(w, ",\"legend\":");
-            try writeLegendTo(w, g.legend);
             if (g.loaded) try std.Io.Writer.writeAll(w, ",\"loaded\":true");
             if (g.snapshot.status().life == .preserve) {
                 try std.Io.Writer.writeAll(w, ",\"status_life\":\"preserve\"");
@@ -787,39 +788,14 @@ pub fn writeCoreTextJson(out: OutBuffer) !void {
     });
 }
 
-pub fn writeLegendJson(out: OutBuffer, legend: legend_mod.Legend) !void {
+/// Test helper: the legend's wire JSON (`wire.writeLegendJson`) into `out`.
+fn writeLegendJson(out: OutBuffer, legend: legend_mod.Legend) !void {
     var mutable = out;
     out.reset();
     var jw: JsonWriter = undefined;
     JsonWriter.init(&mutable, &jw);
-    try writeLegendTo(&jw.writer, legend);
+    try wire.writeLegendJson(&jw.writer, legend);
     try std.Io.Writer.flush(&jw.writer);
-}
-
-fn writeLegendTo(w: *std.Io.Writer, legend: legend_mod.Legend) !void {
-    try std.Io.Writer.print(
-        w,
-        "{{\"fill\":{any},\"clear\":{any},\"hint\":{any},\"quit\":{any},\"undo\":{any},\"redo\":{any},\"rewind\":{any},\"save\":{any},\"open\":{any},\"new\":{any},\"import\":{any},\"export\":{any},\"copy\":{any},\"paste\":{any},\"save_as\":{any},\"solve\":{any},\"game_info\":{any}}}",
-        .{
-            legend.fill,
-            legend.clear,
-            legend.hint,
-            legend.quit,
-            legend.undo,
-            legend.redo,
-            legend.rewind,
-            legend.save,
-            legend.open,
-            legend.new,
-            legend.import,
-            legend.@"export",
-            legend.copy,
-            legend.paste,
-            legend.save_as,
-            legend.solve,
-            legend.game_info,
-        },
-    );
 }
 
 /// Core's step table as JSON (`getStepTable`): `{steps}`, one `{step, method, arg, answer}` per step the
@@ -958,6 +934,16 @@ pub fn writeSnapshotJson(out: OutBuffer, snapshot: snapshot_mod.GameSnapshot) !v
     var jw: JsonWriter = undefined;
     JsonWriter.init(&mutable, &jw);
     try wire.writeSnapshotJson(&jw.writer, snapshot);
+    try std.Io.Writer.flush(&jw.writer);
+}
+
+/// Writes the stopwatch JSON of `snapshot` (`getStopwatch`): the page's per-second tick.
+pub fn writeStopwatchJson(out: OutBuffer, snapshot: snapshot_mod.GameSnapshot) !void {
+    var mutable = out;
+    out.reset();
+    var jw: JsonWriter = undefined;
+    JsonWriter.init(&mutable, &jw);
+    try wire.writeStopwatchJson(&jw.writer, snapshot);
     try std.Io.Writer.flush(&jw.writer);
 }
 
@@ -1501,7 +1487,7 @@ test "step JSON carries the tag and its payload" {
     try writeStepJson(out, shown);
     const shown_json = out.finishJson();
     try std.testing.expect(std.mem.startsWith(u8, shown_json, "{\"step\":\"show_game\",\"text\":null,\"file\":\"g.sud\",\"snapshot\":{"));
-    try std.testing.expect(std.mem.indexOf(u8, shown_json, ",\"legend\":{\"fill\":true") != null);
+    try std.testing.expect(std.mem.indexOf(u8, shown_json, ",\"legend\":{\"fill\":true") != null); // inside the snapshot
     try std.testing.expect(std.mem.indexOf(u8, shown_json, ",\"snapshot\":{\"cells\":") != null);
     try std.testing.expect(std.mem.indexOf(u8, shown_json, "\"selected\":{\"row\":1,\"col\":2}") != null);
     shown.show_game.loaded = true;

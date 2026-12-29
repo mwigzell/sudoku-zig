@@ -2,6 +2,7 @@
 const board_mod = @import("../board/board.zig");
 const mutation_history = @import("mutation_history.zig");
 const event = @import("../event.zig");
+const stopwatch_mod = @import("../stopwatch.zig");
 
 /// Where the puzzle came from (CONTEXT.md, Game Source); saved with the game. Opening or restoring a file
 /// keeps the value the file stored, so saving and reopening never changes it.
@@ -31,6 +32,8 @@ pub const State = struct {
     is_pencil: bool = false,
     /// Where the puzzle came from; set by New, Import and Paste, read back from a saved file.
     source: GameSource = .unknown,
+    /// How long the game has been played; its committed time is saved with the game.
+    stopwatch: stopwatch_mod.Stopwatch = .{},
     /// The fill that killed the board, set when the Solvability Warning is raised and dropped when
     /// another status replaces it. Derived from the history; never saved.
     dead_cell: ?event.CellCoord = null,

@@ -64,6 +64,12 @@ pub const CommandTag = enum {
     help,
     /// Show the facts about the game being played.
     game_info,
+    /// Open the Time dialog: the stopwatch's time and its Pause or Play button.
+    time,
+    /// The app left the screen: the stopwatch stops counting until it returns.
+    app_background,
+    /// The app came back: a stopwatch the background stopped resumes.
+    app_foreground,
 };
 
 /// Command a player can issue to the game.
@@ -93,6 +99,10 @@ pub const Command = union(CommandTag) {
     navigate: NavigateData,
     help: void,
     game_info: void,
+    time: void,
+    /// A lifecycle event from the host; a meta command with no name, key or typed form.
+    app_background: void,
+    app_foreground: void,
 };
 
 pub const ParseResultTag = enum { valid, error_msg, menu, auto_pencil };
@@ -227,6 +237,12 @@ pub const Commands = &[_]CommandTableEntry{
         .face = Face.init("Navigate", .{ .typed = "Navigate", .help = "select" }),
         .facts = .{ .triggers_autosave = true },
     },
+    // The stopwatch label's click on web and Android; typed on the terminal. It changes nothing in the game.
+    .{
+        .tag = .time,
+        .face = Face.init("Time", .{ .typed = "Time", .help = "menu_view" }),
+        .facts = .{ .runs_in_flow = true, .help_term = "**Time**" },
+    },
     // A typed word for the Auto Pencil setting: no tag of its own, since the change is `set_config`.
     .{
         .tag = null,
@@ -305,10 +321,12 @@ const MetaEntry = struct {
     facts: Facts,
 };
 
-/// `set_config` and `save_guard`: both run in the core command flow.
+/// `set_config`, `save_guard` and the two lifecycle events: all run in the core command flow.
 const MetaCommands = &[_]MetaEntry{
     .{ .tag = .set_config, .facts = .{ .persists_config = true, .runs_in_flow = true } },
     .{ .tag = .save_guard, .facts = .{ .discards_game = true, .runs_in_flow = true } },
+    .{ .tag = .app_background, .facts = .{ .runs_in_flow = true } },
+    .{ .tag = .app_foreground, .facts = .{ .runs_in_flow = true } },
 };
 
 /// A menu entry that runs no core command: the front end carries it out (opening Settings or About).
@@ -392,9 +410,9 @@ pub const ExportFileResult = SaveFileResult;
 
 const std = @import("std");
 
-test "CommandTag enum has 23 variants" {
+test "CommandTag enum has 26 variants" {
     const info = @typeInfo(CommandTag).@"enum";
-    try std.testing.expectEqual(@as(usize, 23), info.field_names.len);
+    try std.testing.expectEqual(@as(usize, 26), info.field_names.len);
 }
 
 test "getName returns correct display name for each tag" {
@@ -418,9 +436,11 @@ test "getName returns correct display name for each tag" {
 
 test "comptime invariant: CommandTag covers terminal line plus session and config commands" {
     const enum_field_count = @typeInfo(CommandTag).@"enum".field_names.len;
-    // Commands (the tagless Menu and AutoPencil words count two, set_config and save_guard add two) + SessionCommands
-    // cover all CommandTag variants.
-    try std.testing.expectEqual(enum_field_count, Commands.len + SessionCommands.len);
+    // Commands and SessionCommands hold every tag with a face, plus the tagless Menu and AutoPencil words; the
+    // MetaCommands hold the tags with none.
+    const tagless_words = 2;
+    const tables = Commands.len + SessionCommands.len + MetaCommands.len;
+    try std.testing.expectEqual(enum_field_count, tables - tagless_words);
 }
 
 test "every command row has a label and a typed word" {

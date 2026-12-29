@@ -15,6 +15,7 @@ const save_defaults = @import("save_defaults.zig");
 const save_handle = @import("save_handle.zig");
 const state_mod = @import("engine/state.zig");
 const logger = @import("logger.zig");
+const stopwatch_mod = @import("stopwatch.zig");
 const log = logger.Logger(.sudoku);
 
 /// Longest text: the fixed sentences plus a file name and directory, which are parts of one locator.
@@ -63,6 +64,8 @@ pub const UNSAVED_CHANGES_TEXT = "Unsaved changes: yes.";
 pub const NO_UNSAVED_CHANGES_TEXT = "Unsaved changes: no.";
 /// Moves made (cell edits and solves), pencil-mark toggles made, and how many undone steps a Redo can replay.
 pub const MOVE_FMT = "Moves: {d}; pencil marks: {d}; {d} can be redone.";
+/// The play time the game holds, as the stopwatch's committed time; `{s}` is `mm:ss` or `h:mm:ss`.
+pub const TIME_FMT = "Time played: {s}.";
 /// The puzzle came from the generator.
 pub const SOURCE_GENERATED_TEXT = "Source: generated.";
 /// The puzzle came from a file, the clipboard or a paste.
@@ -128,6 +131,8 @@ pub const GameInfo = struct {
     marks: usize,
     /// Undone steps a Redo can replay.
     redoable: usize,
+    /// The play time as of now: what the stopwatch shows, running segment included.
+    played_ms: u64,
     /// Where the puzzle came from.
     source: state_mod.GameSource,
 
@@ -151,6 +156,7 @@ pub const GameInfo = struct {
             .move = engine.state.history.count() - engine.state.history.markCount(),
             .marks = engine.state.history.markCount(),
             .redoable = engine.state.history.redoCount(),
+            .played_ms = engine.stopwatchView().elapsed_ms,
             .source = engine.state.source,
         };
     }
@@ -180,6 +186,8 @@ pub const GameInfo = struct {
         try w.writeByte('\n');
         try w.print(MOVE_FMT, .{ self.move, self.marks, self.redoable });
         try w.writeByte('\n');
+        const played = stopwatch_mod.TimeText.of(self.played_ms);
+        try w.print(TIME_FMT ++ "\n", .{played.slice()});
         try w.writeAll(self.sourceText());
     }
 
@@ -369,8 +377,23 @@ test "the source line words each game source" {
     for (cases) |case| {
         engine.state.source = case[0];
         const text = try GameInfo.of(&engine, &session).text(&buf);
-        try expectLine(text, 9, case[1]);
+        try expectLine(text, 10, case[1]);
     }
+}
+
+test "the time line states the time the stopwatch shows now, running segment included" {
+    var fake: stopwatch_mod.FakeClock = .{};
+    var engine = try defaultEngine();
+    engine.clock = fake.clock();
+    engine.beginPlay();
+    fake.ms = 5_000;
+    engine.state.stopwatch.commit(fake.ms);
+    fake.ms = 65_000;
+    var buf: [MAX_TEXT_LEN]u8 = undefined;
+    var session: file_session.FileSession = .{};
+    const text = try GameInfo.of(&engine, &session).text(&buf);
+    var expected: [64]u8 = undefined;
+    try expectLine(text, 9, try std.fmt.bufPrint(&expected, TIME_FMT, .{"01:05"}));
 }
 
 test "a Uri folder line shows its percent escapes as the characters they stand for" {

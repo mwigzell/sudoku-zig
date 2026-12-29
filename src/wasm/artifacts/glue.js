@@ -55,8 +55,9 @@ function randomSeed32() {
 
 /**
  * @param {BufferSource} wasmBytes the compiled artifact
+ * @param {{ now?: () => number }} [options] `now`: the stopwatch's clock in ms; tests inject a fixed one
  */
-export async function loadArtifact(wasmBytes) {
+export async function loadArtifact(wasmBytes, { now = () => Date.now() } = {}) {
   /** @type {{ memory: WebAssembly.Memory } & Record<string, (...args: number[]) => number>} */
   let exports;
   /** @type {((level: import("../types").LogLevel, scope: string, text: string) => void) | null} */
@@ -68,6 +69,10 @@ export async function loadArtifact(wasmBytes) {
       /** @param {number} phase @param {number} textPtr @param {number} textLen */
       sudoku_gen_progress(phase, textPtr, textLen) {
         genProgressListener?.(phase, decodeText(textPtr, textLen));
+      },
+      // The stopwatch's clock: core reads time only through this import.
+      sudoku_now_ms() {
+        return now();
       },
       /** @param {number} level @param {number} scopePtr @param {number} scopeLen @param {number} textPtr @param {number} textLen */
       sudoku_log(level, scopePtr, scopeLen, textPtr, textLen) {
@@ -165,8 +170,9 @@ export async function loadArtifact(wasmBytes) {
       return readJson(exports.exec(SCRATCH, json.length));
     },
 
+    /** The legend is part of the snapshot; this reads it from there. */
     getLegend() {
-      return readJson(exports.getLegend());
+      return readJson(exports.getSnapshot()).legend;
     },
 
     getAbout() {
@@ -226,6 +232,11 @@ export async function loadArtifact(wasmBytes) {
 
     getSnapshot() {
       return readJson(exports.getSnapshot());
+    },
+
+    /** The stopwatch alone, for the per-second tick: no board is built. */
+    getStopwatch() {
+      return readJson(exports.getStopwatch());
     },
 
     /** @returns {import("../types").SaveHandle | null} core's current file, null when there is none */

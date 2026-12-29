@@ -135,9 +135,20 @@ pub fn AsciiRenderer(StylerType: type) type {
         /// below the grid — non-blocking, no input read. Minimum Layout (core's Config) leaves the status out.
         pub fn render(self: *@This(), snapshot: facade.GameSnapshot) anyerror!void {
             self.pencil_on = snapshot.isPencil();
+            try self.drawStopwatch(snapshot);
             try self.drawLargeBoard(snapshot);
-            if (snapshot.config().minimum_layout) return;
-            if (snapshot.status().text) |msg| try self.drawText(msg);
+            if (!snapshot.config().minimum_layout) {
+                if (snapshot.status().text) |msg| try self.drawText(msg);
+            }
+            try self.showLegend(snapshot.legend());
+        }
+
+        /// The file's name and the stopwatch's label on a line above the board, one space apart, as core
+        /// words them. Nothing is drawn before a game has begun play.
+        fn drawStopwatch(self: *@This(), snapshot: facade.GameSnapshot) anyerror!void {
+            const view = snapshot.stopwatch();
+            if (view.label.slice().len == 0) return;
+            try self.writer.print("  {s} {s}\n", .{ snapshot.fileLabel(), view.label.slice() });
         }
 
         /// The board: each cell a block of lines showing its pencil marks.
@@ -160,7 +171,7 @@ pub fn AsciiRenderer(StylerType: type) type {
             self.writer.writeAll("\n") catch return facade.Error.System;
         }
 
-        /// Implement Facade showLegend_fn. Build command legend from Legend,
+        /// The command legend line, drawn at the end of every `render` from the snapshot's legend:
         /// disambiguate prefixes, print "Command: ...". Arena allocates temp strings.
         pub fn showLegend(self: *@This(), commands: legend.Legend) anyerror!void {
             var names: [_command.Commands.len][]const u8 = undefined;
@@ -1390,9 +1401,12 @@ test "render: the board is the large one, three lines per row" {
     try renderer.render(fx.snapshot());
 
     const contents = aw.writer.buffered();
+    // The fixture's game has not begun play, so there is no stopwatch label line ahead of the board.
     try std.testing.expect(std.mem.startsWith(u8, contents, LARGE_COLUMN_HEADER ++ LARGE_TOP_BORDER));
-    try std.testing.expect(std.mem.endsWith(u8, contents, " ··9 │\n" ++ LARGE_BOTTOM_BORDER));
-    const frame_lines = 5; // column header, top border, two box rules, bottom border
+    // The legend line closes the draw, right after the board's bottom border.
+    try std.testing.expect(std.mem.indexOf(u8, contents, " ··9 │\n" ++ LARGE_BOTTOM_BORDER ++ "  Command:") != null);
+    // column header, top border, two box rules, bottom border, legend line
+    const frame_lines = 6;
     try std.testing.expectEqual(9 * @as(usize, styler.LARGE_CELL_LINES) + frame_lines, std.mem.count(u8, contents, "\n"));
 }
 
@@ -1639,4 +1653,24 @@ test "render: Color Blind changes the drawn hilight, off draws the standard one"
     try std.testing.expect(std.mem.indexOf(u8, drawn[0], styler.HILIGHT_ON) != null);
     try std.testing.expect(std.mem.indexOf(u8, drawn[1], styler.HILIGHT_ON) == null);
     try std.testing.expect(!std.mem.eql(u8, drawn[0], drawn[1]));
+}
+
+test "render: the line above the board is the file's name, one space, then the stopwatch label" {
+    var aw = std.Io.Writer.Allocating.init(std.testing.allocator);
+    defer aw.deinit();
+    var s = styler.PlainStyler{};
+    var renderer = AsciiRenderer(styler.PlainStyler).init(
+        std.testing.allocator,
+        &aw.writer,
+        &s,
+        .{ .stdin = input_source.StdinSource.initStdin(std.testing.allocator, std.testing.io) },
+    );
+    var fx = try fixture_mod.Fixture.init(config.Config.default());
+    defer fx.deinit();
+    fx.engine.beginPlay();
+
+    const file = @import("../../core/save_handle.zig").SaveHandle.other("/docs/game.sud");
+    try renderer.render(fx.snapshot().withFile(file));
+
+    try std.testing.expect(std.mem.startsWith(u8, aw.writer.buffered(), "  game.sud [00:00]\n"));
 }

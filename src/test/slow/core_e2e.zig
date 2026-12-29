@@ -12,6 +12,7 @@ const config_table = @import("../../core/config_table.zig");
 const game_engine = @import("../../core/engine/game_engine.zig");
 const hint_command = @import("../../core/engine/hint.zig");
 const game_info = @import("../../core/game_info.zig");
+const flow_time_dialog = @import("../../core/flow/time_dialog.zig");
 const help_catalog = @import("../../core/help/catalog.zig");
 const logic = @import("../../core/logic.zig");
 const solver = @import("../../core/solver.zig");
@@ -1725,4 +1726,31 @@ test "core_e2e: given_two_clashing_digits_when_another_cell_is_filled_then_both_
     try std.testing.expectEqual(@as(usize, 2), @popCount(sudoku.engine.state.board.conflict_bits));
     const kept_marks = countOf(std.Io.Writer.buffered(out)[seen..], styler_t.CONFLICT_ON);
     try std.testing.expectEqual(clash_marks, kept_marks);
+}
+
+test "core_e2e: given_the_typed_command_when_time_is_typed_then_core_shows_the_time_and_ok_returns" {
+    const cfg: config.Config = .{
+        .difficulty = .hard,
+        .renderers = .{ .preferred = .ansi, .fallback = .ansi },
+        .log_level = .info,
+        .auto_save = false,
+    };
+    // A bare Enter closes the Time dialog; the next line, quit, ends the loop.
+    const responses = [_][]const u8{ "time", "", "quit" };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku_instance = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku_instance.deinit();
+    try sudoku_instance.showGame();
+    while (true) if (try sudoku_instance.turn()) break;
+
+    const contents = std.Io.Writer.buffered(&host.session.writer.mock.writer);
+    // This game never began play, so its stopwatch is stopped: one OK button, no Pause.
+    const time_title = flow_time_dialog.title();
+    try std.testing.expect(std.mem.indexOf(u8, contents, time_title) != null);
+    try std.testing.expect(std.mem.indexOf(u8, contents, "00:00") != null);
+    try std.testing.expect(std.mem.indexOf(u8, contents, flow_time_dialog.PAUSE_LABEL) == null);
 }

@@ -12,6 +12,10 @@ const event = @import("event.zig");
 const game_engine = @import("engine/game_engine.zig");
 const state_mod = @import("engine/state.zig");
 const config_mod = @import("config.zig");
+const stopwatch_mod = @import("stopwatch.zig");
+const legend_mod = @import("renderer/legend.zig");
+const save_handle_mod = @import("save_handle.zig");
+const save_defaults = @import("save_defaults.zig");
 
 /// Everything any front end (terminal, web, Android) needs to draw the game once. It reads the
 /// engine's `State` and keeps a copy of the player's Config; a front end calls its methods and
@@ -23,6 +27,12 @@ pub const GameSnapshot = struct {
     _cfg: config_mod.Config,
     /// Status line and whether it is news; a null text shows none.
     _status: event.Status,
+    /// The stopwatch's clock reading at the build, so every read of the time agrees.
+    _now_ms: u64,
+    /// Which commands the game state offers, worked out by the engine at the build.
+    _legend: legend_mod.Legend,
+    /// The name of the file the game is bound to; null for a game with none. Set with `withFile`.
+    _file_name: ?[]const u8 = null,
 
     /// The board the snapshot draws.
     fn view(self: GameSnapshot) board.Board.BoardView {
@@ -141,6 +151,28 @@ pub const GameSnapshot = struct {
         return copy;
     }
 
+    /// This snapshot labelled with the game's file; null means the game has none.
+    pub fn withFile(self: GameSnapshot, file: ?save_handle_mod.SaveHandle) GameSnapshot {
+        var copy = self;
+        copy._file_name = if (file) |handle| handle.displayName() else null;
+        return copy;
+    }
+
+    /// The name to show for the game's file: its base name, or core's word for a game with none.
+    pub fn fileLabel(self: GameSnapshot) []const u8 {
+        return self._file_name orelse save_defaults.UNSAVED_FILE_LABEL;
+    }
+
+    /// The commands this game state offers, as of the build.
+    pub fn legend(self: GameSnapshot) legend_mod.Legend {
+        return self._legend;
+    }
+
+    /// The stopwatch as of the build: the time, its label and whether it counts.
+    pub fn stopwatch(self: GameSnapshot) stopwatch_mod.View {
+        return stopwatch_mod.View.of(self._state.stopwatch, self._now_ms);
+    }
+
     /// A copy of the player's Config as of the build.
     pub fn config(self: GameSnapshot) config_mod.Config {
         return self._cfg;
@@ -149,7 +181,13 @@ pub const GameSnapshot = struct {
 
 /// Build the snapshot for the engine's current game, with this Config and status line.
 pub fn build(engine: *const game_engine.GameEngine, cfg: config_mod.Config, status: event.Status) GameSnapshot {
-    return .{ ._state = &engine.state, ._cfg = cfg, ._status = status };
+    return .{
+        ._state = &engine.state,
+        ._cfg = cfg,
+        ._status = status,
+        ._now_ms = engine.clock.now(),
+        ._legend = engine.getLegend(cfg.auto_save),
+    };
 }
 
 const puzzle_gen = @import("puzzle_gen/mod.zig");
@@ -188,6 +226,17 @@ test "the snapshot hilights every cell holding the hilighted digit, and no empty
             try std.testing.expectEqual(snapshot.value(row, col) == digit, snapshot.isHilighted(row, col));
         }
     }
+}
+
+test "the snapshot's file label is the bound file's name, or core's word for no file" {
+    var engine = try game_engine.GameEngine.init(puzzle_gen.PuzzleGen.default(), config_mod.Config.default());
+    defer engine.deinit();
+    const bare = build(&engine, config_mod.Config.default(), game_engine.Status.none);
+    try std.testing.expectEqualStrings(save_defaults.UNSAVED_FILE_LABEL, bare.fileLabel());
+
+    const bound = bare.withFile(save_handle_mod.SaveHandle.other("/docs/game.sud"));
+    try std.testing.expectEqualStrings("game.sud", bound.fileLabel());
+    try std.testing.expectEqualStrings(save_defaults.UNSAVED_FILE_LABEL, bound.withFile(null).fileLabel());
 }
 
 test "the snapshot carries the status line and Pencil; nothing selected shades nothing" {

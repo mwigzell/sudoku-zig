@@ -117,6 +117,11 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `hint_then_help_opens_the_technique` | A hint that gives a logical reason (E6 is a naked single) makes Help list that technique's entry first: core names it, no front end does. |
 | `help_with_unsaved_changes_asks_nothing` | With Auto Save off and an unsaved move, Help opens without the unsaved-changes question and writes nothing; the move stays. |
 | `game_info_shows_the_facts_and_changes_nothing` | Game Info after a move and its undo shows core's sentences for the unsaved game, then the board again with nothing written; the undone move stays undone. |
+| `time_shows_the_stopwatch_and_changes_nothing` | Time opens core's dialog with the stopwatch's time and its Pause and OK buttons; OK returns to the board with nothing written and the move kept. |
+| `background_and_foreground_change_no_board` | Sending the app to the background and back pauses and resumes the stopwatch; the board, the move and the files stay as they were. |
+| `the_stopwatch_pauses_from_the_time_dialog_and_resumes` | The label counts the clock; Pause in the Time dialog holds the time while the clock moves on behind it, and Play counts again from there. |
+| `the_stopwatch_does_not_count_in_the_background` | Time spent in the background is not counted: the label after returning is the time before leaving plus what followed. |
+| `the_stopwatch_stops_on_a_win_and_restarts_on_its_undo` | Solving stops the clock at the time of the win; undoing the win starts it again from there. |
 | `game_info_rates_a_puzzle_logic_stalls_on` | Game Info for a puzzle the logic techniques cannot finish shows core's level and how many cells they fill before they stall, the same words on every front end. |
 | `copy_reports_and_writes_nothing` | Copy hands the puzzle over, reports it, and writes no file even with Auto Save on. |
 | `export_names_default_and_reports` | Export writes the puzzle text to the default export file and reports it; the game file is only written by autosave. |

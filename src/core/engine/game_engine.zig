@@ -18,6 +18,7 @@ pub const Event = event.Event;
 pub const Status = event.Status;
 
 // SUD0 codec and the State it reads and writes.
+const stopwatch_mod = @import("../stopwatch.zig");
 const save_format = @import("save_format.zig");
 const state_mod = @import("state.zig");
 
@@ -114,6 +115,8 @@ pub const GameEngine = struct {
     /// A status shown outside the engine (a save's sentence) covers the durable line, so the next
     /// `.ok` carries it as news again; `finishOkEvent` clears it.
     status_displaced: bool = false,
+    /// The platform's time source for the stopwatch; frozen at zero until a platform installs its own.
+    clock: stopwatch_mod.Clock = .frozen,
     /// The selected cell: set by a select, or by the last cell a move changed (fill, clear, mark,
     /// or their Undo or Redo). Deselect and starting a fresh board (New, Import, Paste) drop it;
     /// Hint, Solve and refused moves leave it. Saved with the game, restored on Restore/Open.
@@ -208,8 +211,46 @@ pub const GameEngine = struct {
 
     /// Serialize full game state to a heap-allocated byte buffer. The selection and Pencil switch
     /// live in `state`, so they travel with the save without any engine-side copy.
-    pub fn toSaveFormat(self: *const @This(), gpa: std.mem.Allocator) ![]u8 {
+    pub fn toSaveFormat(self: *@This(), gpa: std.mem.Allocator) ![]u8 {
+        // The file keeps the time counted so far, so the running segment is committed first.
+        self.state.stopwatch.commit(self.clock.now());
         return save_format.toSaveFormat(&self.state, gpa);
+    }
+
+    /// Start the stopwatch for a game that was just loaded and waits for the player's move; a game already
+    /// solved stays stopped. Every load calls this once the game is in place.
+    pub fn beginPlay(self: *@This()) void {
+        const now = self.clock.now();
+        if (self.state.board.isSolved()) {
+            self.state.stopwatch.stop(now);
+        } else {
+            self.state.stopwatch.start(now);
+        }
+    }
+
+    /// The stopwatch as it stands now: its phase and the time counted.
+    pub fn stopwatchView(self: *const @This()) stopwatch_mod.View {
+        return stopwatch_mod.View.of(self.state.stopwatch, self.clock.now());
+    }
+
+    /// The stopwatch's Pause, from the Time dialog.
+    pub fn pauseStopwatch(self: *@This()) void {
+        self.state.stopwatch.pause(self.clock.now());
+    }
+
+    /// The stopwatch's Play, from the Time dialog.
+    pub fn playStopwatch(self: *@This()) void {
+        if (self.state.stopwatch.phase() == .paused) self.state.stopwatch.start(self.clock.now());
+    }
+
+    /// The app went to the background: the stopwatch stops counting.
+    pub fn backgroundStopwatch(self: *@This()) void {
+        self.state.stopwatch.background(self.clock.now());
+    }
+
+    /// The app came back: a stopwatch the background stopped counts again.
+    pub fn foregroundStopwatch(self: *@This()) void {
+        self.state.stopwatch.foreground(self.clock.now());
     }
 
     /// Current durable status (restored from save and updated by command policy).
@@ -227,6 +268,7 @@ pub const GameEngine = struct {
         self.state.status = loaded.status;
         // Open and restore keep the file's own value; saving then reopening never changes it.
         self.state.source = loaded.source;
+        self.state.stopwatch = loaded.stopwatch;
         self.setSelected(loaded.selected);
         self.setPencil(loaded.is_pencil);
         // A bookmark from the file replaces the live one; one that lands past the loaded
@@ -236,6 +278,7 @@ pub const GameEngine = struct {
             if (bookmark > self.state.history.pointer) self.state.bookmark = null;
         }
         self.state.board.validate();
+        self.beginPlay();
     }
 
     /// Open from SUD0 bytes — the core open command calls this on every platform.
@@ -266,8 +309,10 @@ pub const GameEngine = struct {
         self.state.bookmark = null;
         self.state.board = imported;
         self.state.source = source;
+        self.state.stopwatch.reset();
         self.setSelected(null);
         self.setPencil(false);
+        self.beginPlay();
     }
 
     /// The game as a puzzle: the board's cell values as 81 characters, `0` for an empty cell.
@@ -543,6 +588,7 @@ pub const GameEngine = struct {
         // board state; every command that completes the board (fill, undo, redo, paste) lands here.
         // Solve is excluded: it is a "show me the answer" action, so the player studies the solved
         // board without the win dialog or status interrupting (both are suppressed on this path).
+        self.followWinWithStopwatch(was_solved);
         if (!was_solved and self.state.board.isSolved() and cmd != .solve) {
             switch (result) {
                 .ok => |*ok| ok.just_won = true,
@@ -550,6 +596,14 @@ pub const GameEngine = struct {
             }
         }
         return result;
+    }
+
+    /// The stopwatch stops on the move that solves the board and starts again when an undo reopens it.
+    fn followWinWithStopwatch(self: *@This(), was_solved: bool) void {
+        const is_solved = self.state.board.isSolved();
+        const now = self.clock.now();
+        if (is_solved and !was_solved) self.state.stopwatch.stop(now);
+        if (was_solved and !is_solved) self.state.stopwatch.start(now);
     }
 
     /// Attempt to fill a cell with a digit. Records mutation in history.

@@ -20,6 +20,7 @@ const SAVE_COMMAND = "save";
 const SAVE_AS_COMMAND = "save_as";
 const EXPORT_COMMAND = "export";
 const GAME_INFO_COMMAND = "game_info";
+const TIME_COMMAND = "time";
 
 /** @typedef {{ label: string, difficulty: string, el: HTMLElement }} DifficultyButton */
 /** @typedef {{ el: HTMLElement, buttons: DifficultyButton[], cancelBtn?: HTMLElement | null }} DifficultyDialog */
@@ -197,6 +198,15 @@ function wireGameInfo(button, label, wiring) {
 }
 
 /**
+ * The stopwatch time opens core's Time dialog, as the `time` command does anywhere.
+ * @param {HTMLButtonElement | null | undefined} time
+ * @param {FileMenuWiring} wiring
+ */
+function wireTime(time, wiring) {
+  time?.addEventListener("click", () => runFileCommand(wiring, { action: TIME_COMMAND }));
+}
+
+/**
  * Wire every File item present in `controls`.
  * @param {FileMenuControls} controls
  * @param {GameApi} game
@@ -226,5 +236,6 @@ export function wireFileMenu(
   wireAutoSave(controls.autoSave, wiring);
   wireExport(controls.export, wiring);
   wireGameInfo(controls.gameInfo, controls.currentFile, wiring);
+  wireTime(controls.stopwatch, wiring);
 
 }

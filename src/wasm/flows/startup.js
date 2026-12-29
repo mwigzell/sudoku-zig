@@ -60,7 +60,6 @@ export async function initializeWebSession(game, { fetchFn } = {}) {
   return {
     ok: true,
     snapshot: game.getSnapshot(),
-    legend: game.getLegend(),
     config_table: game.getConfigTable(),
     command_table: game.getCommandTable(),
     msg: boot.msg ?? null,

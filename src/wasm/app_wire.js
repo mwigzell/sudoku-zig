@@ -6,6 +6,7 @@ import * as promptDialogMod from "./dialogs/prompt_dialog.js";
 import * as webSteps from "./flows/web_steps.js";
 import * as sessionMod from "./flows/session.js";
 import * as statusBarMod from "./status_bar.js";
+import * as stopwatchLabel from "./stopwatch_label.js";
 import * as board from "./board.js";
 import * as playPad from "./play_pad.js";
 import * as faces from "./faces.js";
@@ -299,6 +300,9 @@ export function wireSudokuApp({
     };
   }
 
+  // Core owns the stopwatch; the page asks for its text every second and reports when it is hidden or shown.
+  stopwatchLabel.startTick(game, root);
+  stopwatchLabel.wireLifecycle(root, (payload) => stepRunner.runCommand(game, payload, steps, showGame));
   shortcuts.wireShortcuts(root, win.navigator);
   backdrop.wireBackdrop(root, () => void board.navigateEnd(game, { boardEl, steps }));
   modalFocus.wireModalFocus(root);

@@ -212,6 +212,8 @@ public final class FileBridgeTest {
     /** How long a write the app must not make is given to show up before its absence is believed. */
     private static final long NO_WRITE_WAIT_MS = 3_000;
     private static final long POLL_MS = 250;
+    /** How long the stopwatch test keeps the app in the background. */
+    private static final long AWAY_MS = 6000;
     /** The gap between two reads that must agree before a value counts as settled. */
     private static final long SETTLE_MS = 750;
     private static final long NODE_CACHE_WAIT_MS = 2_000;
@@ -591,6 +593,24 @@ public final class FileBridgeTest {
             device.wait(Until.gone(By.res("about-modal-dismiss")), UI_WAIT_MS));
         assertEquals("the tap stayed in the app", APP, device.getCurrentPackageName());
         need(By.res(MENU_TOGGLE), UI_WAIT_MS);
+    }
+
+    /**
+     * Sending the app to the background pauses core's stopwatch and bringing it back resumes it: the time
+     * shown grows by far less across the round trip than the time the app was away. Had the WebView not
+     * delivered the lifecycle event, the clock would have counted the whole away time.
+     */
+    @Test
+    public void theStopwatchPausesWhileTheAppIsInTheBackground() throws IOException {
+        launchApp();
+        startKnownGame();
+        int before = secondsOf(need(By.res("stopwatch-desktop"), UI_WAIT_MS).getText());
+        device.pressHome();
+        SystemClock.sleep(AWAY_MS);
+        launchApp();
+        String shown = need(By.res("stopwatch-desktop"), UI_WAIT_MS).getText();
+        int grew = secondsOf(shown) - before;
+        assertTrue("the away time was not counted: " + shown + " after " + before + " s", grew < AWAY_MS / 2000);
     }
 
     /** Game Info opens core's prompt dialog with the facts; Back answers its OK and stays in the app. */
@@ -1508,6 +1528,12 @@ public final class FileBridgeTest {
      */
     private void launchAppToDialog() throws IOException {
         sh("am start -W -n " + APP + "/.MainActivity\n");
+    }
+
+    /** The seconds in core's stopwatch label, e.g. 3 for "[00:03]". */
+    private static int secondsOf(String label) {
+        String[] parts = label.replace("[", "").replace("]", "").split(":");
+        return Integer.parseInt(parts[parts.length - 1]) + 60 * Integer.parseInt(parts[parts.length - 2]);
     }
 
     /** Press the hamburger so the menu titles show, then open the titled menu. */

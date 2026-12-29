@@ -3,7 +3,6 @@
 const std = @import("std");
 const puzzle_gen = @import("../puzzle_gen/mod.zig");
 const config = @import("../config.zig");
-const legend_mod = @import("../renderer/legend.zig");
 const game_engine = @import("../engine/game_engine.zig");
 const snapshot_mod = @import("../snapshot.zig");
 const forget_mod = @import("forget.zig");
@@ -150,8 +149,6 @@ pub const ShowGame = struct {
     snapshot: snapshot_mod.GameSnapshot,
     /// The current file to label the game with; null for an unsaved game.
     file: ?SaveHandle,
-    legend: legend_mod.Legend,
-    config: config.Config,
     /// The game was replaced (new, open, import, paste): rebind to `file`.
     loaded: bool = false,
 };
@@ -161,8 +158,6 @@ pub fn showGame(engine: *game_engine.GameEngine, cfg: config.Config, status: gam
     return .{ .show_game = .{
         .snapshot = snapshot_mod.build(engine, cfg, status),
         .file = file,
-        .legend = engine.getLegend(cfg.auto_save),
-        .config = cfg,
     } };
 }
 

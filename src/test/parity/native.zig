@@ -14,6 +14,7 @@ const command = @import("../../core/command.zig");
 const config = @import("../../core/config.zig");
 const config_table = @import("../../core/config_table.zig");
 const legend_mod = @import("../../core/renderer/legend.zig");
+const stopwatch_mod = @import("../../core/stopwatch.zig");
 const board = @import("../../core/board/board.zig");
 const cell = @import("../../core/board/cell.zig");
 const puzzle_gen = @import("../../core/puzzle_gen/mod.zig");
@@ -96,6 +97,15 @@ const Step = struct {
     copy: ?bool = null,
     help: ?bool = null,
     game_info: ?bool = null,
+    time: ?bool = null,
+    app_background: ?bool = null,
+    app_foreground: ?bool = null,
+    /// Moves the scenario's fake clock on; it is not a command.
+    advance_ms: ?u64 = null,
+    /// The button the next prompt presses, whatever its default (the Time dialog's Pause).
+    press: ?usize = null,
+    /// Time the clock moves on while the dialog that button opens stays up.
+    then_ms: u64 = 0,
     new: ?[]const u8 = null,
     @"export": ?bool = null,
     toggle_auto_save: ?bool = null,
@@ -131,6 +141,8 @@ const Legend = struct { undo: ?bool = null, redo: ?bool = null, rewind: ?bool = 
 const Expect = struct {
     questions: ?usize = null,
     errors: ?usize = null,
+    /// The stopwatch labels the game was drawn with, in order.
+    stopwatch_labels: ?[]const []const u8 = null,
     solved_after_startup: ?bool = null,
     written: ?[]const []const u8 = null,
     /// What the scenario's forget step answered: `forgotten`, `refused:<reason>`, or `failed`.
@@ -216,6 +228,8 @@ const Event = struct {
     delete: ?bool = null,
     status: ?[]const u8 = null,
     loaded: ?bool = null,
+    /// The stopwatch label core drew with the game.
+    stopwatch: ?[]const u8 = null,
     difficulty: ?[]const u8 = null,
     answer: ?Answer = null,
 };
@@ -298,6 +312,8 @@ const StepDescriber = struct {
         const recorder = self.recorder;
         event.status = if (game.snapshot.status().text) |s| (if (s.len == 0) null else try recorder.text(s)) else null;
         event.loaded = if (game.loaded) true else null;
+        const label = game.snapshot.stopwatch().label.slice();
+        event.stopwatch = if (label.len == 0) null else try recorder.text(label);
     }
 
     /// `resolve_default_target`: carries nothing the transcript compares.
@@ -399,6 +415,14 @@ const Recorder = struct {
     recording: bool = true,
     /// What the player types when the shell asks for text: null cancels, as a `*_cancel` step does.
     text_reply: ?[]const u8 = null,
+    /// A button the next question presses in place of the scenario's answer; spent by that question.
+    press_next: ?usize = null,
+    /// Clock time that passes after `press_next` is pressed, while the dialog it opens is up.
+    press_then_ms: u64 = 0,
+    /// The time owed to the prompt now showing.
+    dialog_ms: u64 = 0,
+    /// The scenario's clock, which `press_then_ms` moves on.
+    clock: ?*stopwatch_mod.FakeClock = null,
 
     fn asFacade(self: *Recorder) facade_mod.Facade {
         return facade_mod.Make(Recorder).make(self);
@@ -452,11 +476,16 @@ const Recorder = struct {
         return if (cells.items.len == 0) null else cells.items;
     }
 
-    /// The legend is read from the engine at the end, not from the screen.
-    pub fn showLegend(_: *Recorder, _: legend_mod.Legend) !void {}
-
     /// A question is answered from the scenario (yes, the default, when the answers run out); an error is acknowledged.
     pub fn promptMessage(self: *Recorder, prompt: flow_mod.PromptMessage) !usize {
+        // Time passes while the dialog the last press opened stays up.
+        if (self.clock) |clock| clock.ms += self.dialog_ms;
+        self.dialog_ms = 0;
+        if (self.press_next) |pressed| {
+            self.press_next = null;
+            self.dialog_ms = self.press_then_ms;
+            return pressed;
+        }
         if (prompt.buttons.len == 1) return 0;
         if (std.mem.eql(u8, prompt.title, puzzle_gen.GENERATING_TITLE)) return self.pressOffer(prompt);
         var yes = true;
@@ -654,6 +683,9 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.copy != null) return .{ .copy = {} };
     if (step.help != null) return .{ .help = {} };
     if (step.game_info != null) return .{ .game_info = {} };
+    if (step.time != null) return .{ .time = {} };
+    if (step.app_background != null) return .{ .app_background = {} };
+    if (step.app_foreground != null) return .{ .app_foreground = {} };
     if (step.new) |name| return .{ .new = .{ .difficulty = std.meta.stringToEnum(config.Difficulty, name) orelse return error.UnknownDifficulty } };
     if (step.@"export" != null) return .{ .@"export" = .{ .path = null } };
     if (step.toggle_pencil_mode != null) return .{ .toggle_pencil_mode = {} };
@@ -735,10 +767,12 @@ const Rig = struct {
     transport: *MemoryTransport,
     out: *std.Io.Writer,
     staged_generation: *StagedGeneration,
+    clock: *stopwatch_mod.FakeClock,
 
     fn launch(self: Rig, cfg: config.Config) !shell.Sudoku {
         const persist = storage.ConfigPersist.init(self.io, self.data_dir);
         var app = try shell.Sudoku.init(cfg, self.recorder.asFacade(), self.transport.asTransport(), self.out, persist);
+        app.engine.clock = self.clock.clock();
         app.step_observer = self.recorder.observer();
         if (self.staged_generation.mode != null) app.generator = self.staged_generation.generator();
         return app;
@@ -864,6 +898,9 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
     if (scenario.world.settings_unwritable) try stageUnwritableSettings(gpa, io, data_dir);
     const settings_dir = if (scenario.world.settings_fail) UNWRITABLE_DATA_DIR else data_dir;
     var staged_generation = StagedGeneration{ .mode = scenario.world.generate };
+    // The stopwatch reads this clock, so every arm counts the same milliseconds.
+    var fake_clock = stopwatch_mod.FakeClock{};
+    recorder.clock = &fake_clock;
     const rig = Rig{
         .io = io,
         .data_dir = settings_dir,
@@ -871,6 +908,7 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
         .transport = &transport,
         .out = &out.writer,
         .staged_generation = &staged_generation,
+        .clock = &fake_clock,
     };
 
     for (scenario.files) |file| try putFile(gpa, cfg, &transport, settings_dir, file);
@@ -900,6 +938,10 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
             try app.runStartupFlow(SaveHandle.other(path));
             continue;
         }
+        if (step.advance_ms) |ms| {
+            fake_clock.ms += ms;
+            continue;
+        }
         if (step.open) |file| try putFile(gpa, cfg, &transport, settings_dir, file);
         if (step.import) |text| try transport.put(FOLDER_PREFIX ++ IMPORT_NAME, text);
         // The shell answers core's paste step from its slot; web sets its clipboard text the same way.
@@ -910,6 +952,8 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
         if (step.copy_fails != null) app.out = &failing_out;
         defer app.out = kept_out;
         recorder.text_reply = typedName(step);
+        recorder.press_next = step.press;
+        recorder.press_then_ms = step.then_ms;
         try Rig.run(&app, &recorder, try stepCommand(step, app.engine.eventBoard(), app.cfg));
     }
 
@@ -918,6 +962,18 @@ fn runScenario(arena: std.mem.Allocator, io: std.Io, data_dir: []const u8, scena
     const final = try finalState(arena, &app, &recorder);
     try checkExpect(io, settings_dir, scenario.expect, recorder.events.items, written, &app, &recorder, final);
     return .{ .name = scenario.name, .events = recorder.events.items, .final = final };
+}
+
+/// The stopwatch labels the events carry, in order, are `want`.
+fn expectStopwatchLabels(want: []const []const u8, events: []const Event) !void {
+    var next: usize = 0;
+    for (events) |e| {
+        const label = e.stopwatch orelse continue;
+        try std.testing.expect(next < want.len);
+        try std.testing.expectEqualStrings(want[next], label);
+        next += 1;
+    }
+    try std.testing.expectEqual(want.len, next);
 }
 
 /// The scenario's own expectations, checked here as the web and Android runs check them.
@@ -932,6 +988,7 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
     }
     if (expect.questions) |want| try std.testing.expectEqual(want, questions);
     if (expect.errors) |want| try std.testing.expectEqual(want, errors);
+    if (expect.stopwatch_labels) |want| try expectStopwatchLabels(want, events);
     if (expect.written) |want| {
         try std.testing.expectEqual(want.len, written.len);
         for (want, written) |w, got| try std.testing.expectEqualStrings(w, got);
@@ -996,7 +1053,7 @@ fn checkExpect(io: std.Io, data_dir: []const u8, expect: Expect, events: []const
 fn checkEveryCommandCovered(parsed: Scenarios) !void {
     var seen = std.EnumSet(command.CommandTag).empty;
     for (parsed.scenarios) |scenario| for (scenario.steps) |step| {
-        if (step.relaunch != null) continue;
+        if (step.relaunch != null or step.advance_ms != null) continue;
         seen.insert(std.meta.activeTag(try stepCommand(step, null, config.Config.default())));
     };
     for (std.meta.tags(command.CommandTag)) |tag| {

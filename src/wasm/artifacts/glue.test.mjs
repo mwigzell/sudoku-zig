@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import * as glue from "./glue.js";
 import * as saveHandle from "../save_handle.js";
-import { boardCells, coreText, fillText, openBytes, runConfigCommand, startNewGame } from "../test_support.mjs";
+import { boardCells, coreText, fillText, openBytes, runConfigCommand, startNewGame, withoutClock } from "../test_support.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wasmBytes = readFileSync(join(here, "artifact.wasm"));
@@ -338,12 +338,12 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
 
   const result = startNewGame(game, EASY_FIXTURE, "medium");
   assert.equal(result.loaded, true);
-  assert.deepEqual(result.snapshot, game.getSnapshot());
-  assert.deepEqual(result.legend, game.getLegend());
+  assert.deepEqual(withoutClock(result.snapshot), withoutClock(game.getSnapshot()));
+  assert.deepEqual(result.snapshot.legend, game.getLegend());
   assert.deepEqual(result.snapshot.config, game.getSnapshot().config);
   assert.notEqual(result.snapshot.cells[idx].value, 7, "new clears player fill");
   assert.notDeepEqual(result.snapshot, fill.snapshot, "new replaces board");
-  assert.equal(result.legend.undo, false);
+  assert.equal(result.snapshot.legend.undo, false);
   assert.equal(result.snapshot.config.difficulty, "medium");
 }
 
@@ -356,7 +356,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.ok(saved.bytes.length > 16);
 
   openBytes(game, saved.bytes);
-  assert.deepEqual(game.getSnapshot(), before);
+  assert.deepEqual(withoutClock(game.getSnapshot()), withoutClock(before));
   assert.deepEqual(game.getSnapshot().config, configBefore, "view config survives open on same instance");
 
   const fresh = await glue.loadArtifact(wasmBytes);
@@ -366,7 +366,7 @@ assert.equal(game.exports.step, undefined, "REPL step export must be gone");
   assert.equal(started.snapshot.config.difficulty, "medium");
   openBytes(fresh, saved.bytes);
   // The snapshot carries the instance's own view config, which a save does not: compare the game.
-  assert.deepEqual({ ...fresh.getSnapshot(), config: null }, { ...before, config: null });
+  assert.deepEqual({ ...withoutClock(fresh.getSnapshot()), config: null }, { ...withoutClock(before), config: null });
   assert.equal(fresh.getSnapshot().config.theme, "system", "SUD0 does not carry view config");
 }
 

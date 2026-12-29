@@ -1,10 +1,8 @@
 const command = @import("../command.zig");
 const config = @import("../config.zig");
-const legend = @import("legend.zig");
 const flow_step = @import("../flow/step.zig");
 const snapshot_mod = @import("../snapshot.zig");
 const puzzle_gen = @import("../puzzle_gen/mod.zig");
-const Legend = legend.Legend;
 
 /// One draw's worth of state, built by core (`snapshot.build`).
 pub const GameSnapshot = snapshot_mod.GameSnapshot;
@@ -20,7 +18,7 @@ pub const Error = error{System};
 /// `error.System`.
 ///
 /// Contract:
-///   * A turn = getCommandInput → dispatch → render + showLegend after a
+///   * A turn = getCommandInput → dispatch → render (which draws the legend) after a
 ///     board change, or promptMessage when a message is produced. The renderer
 ///     itself completes each interactive call (see the method docs).
 ///   * Borrowed arguments (snapshot, commands, msg, names) are caller-owned;
@@ -32,8 +30,6 @@ pub const Facade = struct {
     context: *anyopaque,
 
     render_fn: *const fn (*anyopaque, GameSnapshot) Error!void,
-
-    showLegend_fn: *const fn (*anyopaque, Legend) Error!void,
 
     promptMessage_fn: *const fn (*anyopaque, flow_step.PromptMessage) Error!usize,
 
@@ -51,15 +47,10 @@ pub const Facade = struct {
 
     deinit_fn: *const fn (*anyopaque) void,
 
-    /// Draw the game in full from core's snapshot. A non-null status is drawn non-blocking
+    /// Draw the game in full from core's snapshot, then the command legend the snapshot carries. A non-null status is drawn non-blocking
     /// (no input read) by renderers with a status surface.
     pub fn render(self: *const Facade, snapshot: GameSnapshot) Error!void {
         return self.render_fn(self.context, snapshot);
-    }
-
-    /// Draw the command legend for the caller-supplied available commands.
-    pub fn showLegend(self: *const Facade, commands: Legend) Error!void {
-        return self.showLegend_fn(self.context, commands);
     }
 
     /// Show a message the player must acknowledge or answer (an error, a question) and return
@@ -110,11 +101,6 @@ pub fn Make(comptime CT: type) type {
             const self: *CT = @ptrCast(@alignCast(@constCast(ctx)));
             self.render(snapshot) catch return error.System;
         }
-        /// Forward `showLegend` through erased context to the concrete renderer.
-        pub fn showLegend_wrapper(ctx: *anyopaque, commands: Legend) Error!void {
-            const self: *CT = @ptrCast(@alignCast(@constCast(ctx)));
-            self.showLegend(commands) catch return error.System;
-        }
         /// Forward `promptMessage` through erased context to the concrete renderer.
         pub fn promptMessage_wrapper(ctx: *anyopaque, prompt: flow_step.PromptMessage) Error!usize {
             const self: *CT = @ptrCast(@alignCast(@constCast(ctx)));
@@ -160,7 +146,6 @@ pub fn Make(comptime CT: type) type {
             return Facade{
                 .context = @ptrCast(@alignCast(instance)),
                 .render_fn = render_wrapper,
-                .showLegend_fn = showLegend_wrapper,
                 .promptMessage_fn = promptMessage_wrapper,
                 .showHelp_fn = showHelp_wrapper,
                 .askText_fn = askText_wrapper,

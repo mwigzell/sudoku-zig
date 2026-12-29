@@ -44,8 +44,7 @@ function bootGame(config, { bootCalls = [], buildInfoCalls = [] } = {}) {
     },
     logEnabled: () => false,
     setHostBuildInfo: (info) => buildInfoCalls.push(info),
-    getSnapshot: () => ({ cells: [{ value: 0, given: false, conflict: false }], config }),
-    getLegend: () => ({ new: true }),
+    getSnapshot: () => ({ cells: [{ value: 0, given: false, conflict: false }], config, legend: { new: true } }),
     getConfigTable: () => configTable,
     getCommandTable: () => commandTable,
   };

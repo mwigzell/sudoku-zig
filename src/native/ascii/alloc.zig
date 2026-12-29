@@ -6,7 +6,6 @@ const styler = @import("styler.zig");
 const input_source = @import("../../native/input_source.zig");
 const facade = @import("../../core/renderer/facade.zig");
 const fixture_mod = @import("../../test/support/snapshot_fixture.zig");
-const legend = @import("../../core/renderer/legend.zig");
 const command = @import("../../core/command.zig");
 const config = @import("../../core/config.zig");
 const io_session = @import("../../native/io_session.zig");
@@ -88,10 +87,6 @@ fn ctx(S: type) type {
         /// Pass-through methods for Facade vtable wrappers.
         pub fn render(self: *@This(), snapshot: facade.GameSnapshot) facade.Error!void {
             self.renderer.render(snapshot) catch return facade.Error.System;
-        }
-
-        pub fn showLegend(self: *@This(), commands: legend.Legend) facade.Error!void {
-            self.renderer.showLegend(commands) catch return facade.Error.System;
         }
 
         /// Forward prompts from the facade to the concrete renderer.
@@ -224,11 +219,11 @@ test "integrated e2e - prodBranch renders real grid into in-memory writer" {
     try std.testing.expect(std.mem.indexOf(u8, contents, "┴") != null);
 }
 
-test "integrated e2e - prodBranch showLegend writes into session writer buffer" {
+test "integrated e2e - prodBranch render ends with the snapshot's legend line" {
     const alloc = std.testing.allocator;
     const io = std.testing.io;
 
-    // Non-mock reader routes to prodBranch; showLegend is the one prod
+    // Non-mock reader routes to prodBranch; render is a prod
     // method with no input side, so the .mock writer tag makes its output
     // observable without touching real stdout. (promptMessage/getCommandInput
     // read via StdinSource — untestable on the prod context by design.)
@@ -241,19 +236,9 @@ test "integrated e2e - prodBranch showLegend writes into session writer buffer" 
     var fac = try Alloc.makeFacade(&session, .ansi);
     defer fac.deinit();
 
-    const commands = legend.Legend{
-        .fill = true,
-        .clear = true,
-        .quit = true,
-        .undo = false,
-        .redo = false,
-        .menu = true,
-        .save = false,
-        .open = false,
-        .new = false,
-        .save_as = false,
-    };
-    try fac.showLegend(commands);
+    var fx = try fixture_mod.Fixture.init(config.Config.default());
+    defer fx.deinit();
+    try fac.render(fx.snapshot());
 
     const contents = std.Io.Writer.buffered(&session.writer.mock.writer);
     try std.testing.expect(std.mem.indexOf(u8, contents, "Command: (F)ill") != null);
@@ -262,5 +247,4 @@ test "integrated e2e - prodBranch showLegend writes into session writer buffer" 
     try std.testing.expect(std.mem.indexOf(u8, contents, "(M)enu") != null);
     // Disabled flags must not surface — Legend drives the seam, not the renderer.
     try std.testing.expect(std.mem.indexOf(u8, contents, "(U)ndo") == null);
-    try std.testing.expect(std.mem.indexOf(u8, contents, "(S)ave") == null);
 }

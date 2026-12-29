@@ -85,7 +85,7 @@ Portable orchestrator. Gameplay `exec` (fill, clear, undo, redo, quit) mutates `
 _Avoid_: Engine alone (ambiguous — Solver Service also contains "engine" semantics), Controller (MVC framework term)
 
 **Legend**:
-State-aware command availability flags (`fill`, `clear`, `quit`, `undo`, `redo`, `rewind`, session commands). Native renderer formats these for the terminal; wasm exposes them as JSON via `getLegend()`.
+State-aware command availability flags (`fill`, `clear`, `quit`, `undo`, `redo`, `rewind`, session commands). They travel in `GameSnapshot` (`legend()`) to every front end: the terminal draws them at the end of each render, and wasm writes them into the snapshot JSON.
 _Avoid_: AvailableCommands (retired name)
 
 ### Validation & Solving
@@ -210,6 +210,9 @@ The file the current game belongs to (`FileSession`), set by Open, Save and Save
 **Game Source**:
 Where the current game's puzzle came from: `generated` (by `PuzzleGen`), `imported` (a puzzle file, the clipboard, or a pasted line) or unknown (a file saved before Game Source existed). It is the puzzle's origin, not how the game was loaded: Open and restore keep the value the file holds, so saving and reopening never changes it. Saved in the game file as its own optional section (ADR-0018) and shown in Game Info. Not the **Puzzle Repository** (a slot for where new puzzles are fetched from).
 _Avoid_: Source alone, PuzzleSource, "opened from a file" as a value
+
+**Stopwatch** (`src/core/stopwatch.zig`):
+The game's play time, held in the engine's `State` and worded by core (`mm:ss`, `h:mm:ss` from one hour) for every front end through `GameSnapshot`. Core reads time only through one injected `Clock` (native: the OS clock; wasm: a JS import over `Date.now()`; tests and parity: a fixed one), so a command carries no time. It starts when play starts, stops on a win (undo of the win starts it again), and pauses on `app_background`, resuming on `app_foreground` only if it was running. The committed time is saved in the game file as its own optional section (ADR-0018); whether it is running is never saved. The `time` command opens core's Time dialog, whose Pause keeps it up until Play. Web and Android tick once a second through a stopwatch-only read; the terminal shows the time as of each redraw.
 
 **Default file / default folder**:
 `sudoku.sud` in the default folder (the data dir on native: `~/.local/share/Sudoku` or `~/Library/Application Support/Sudoku`; `Documents/Sudoku` on web; `Download/Sudoku` on Android). Autosave writes it when there is no current file. Core owns the file name and the **default folder name** `Sudoku` (`save_defaults.zig`); each platform chooses only the parent folder (Android reads both names through `JniHost`). Each platform decides whether a file it reports is its default file, in its own terms, and reports that as the handle's `is_default`; core only reads it.
