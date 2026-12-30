@@ -71,7 +71,7 @@ Signing comes from the environment; the step fails with a clear error when a var
 
 **bundletool** is not part of the SDK. `scripts/android-sdk-tools.sh` pins its version and SHA-256, downloads the jar from GitHub into `third_party/bundletool/` (git-ignored) on first use, and fails on a hash mismatch.
 
-**Installing from the bundle.** `adb install` cannot install an `.aab`. `scripts/android-run-bundle.sh [aab]` unpacks the bundle into one universal `zig-out/android-bundle/apk/sudoku.apk` with `bundletool`, installs it on the one connected device or emulator and launches it. That APK is signed with the debug keystore, the same key as `zig build android`, so it installs over the debug build and keeps the app data; no signing variables are needed.
+**Installing from the bundle.** `adb install` cannot install an `.aab`. `scripts/android-run-bundle.sh [aab]` unpacks the bundle into one universal `zig-out/android-bundle/apk/sudoku.apk` with `bundletool`, installs it on the one connected device or emulator and launches it. With several attached, pass `-s <serial>` (or set `ANDROID_SERIAL`): `scripts/android-run-bundle.sh -s <serial> [aab]`. It never starts an emulator. That APK is signed with the debug keystore, the same key as `zig build android`, so it installs over the debug build and keeps the app data; no signing variables are needed.
 
 ```bash
 scripts/android-run-bundle.sh

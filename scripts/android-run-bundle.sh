@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 # Unpack the App Bundle into one universal sudoku.apk, install it on the one connected device or emulator and launch it.
-# Usage: scripts/android-run-bundle.sh [aab]   (default zig-out/android-bundle/sudoku-<version>.aab; build it with zig build android-bundle)
+# Usage: scripts/android-run-bundle.sh [-s <serial>] [aab]   (or ANDROID_SERIAL=<serial>; needed when several devices are attached)   (default zig-out/android-bundle/sudoku-<version>.aab; build it with zig build android-bundle)
 # bundletool signs the APK with the debug keystore, the same key as zig build android, so it installs over the debug build.
 set -euo pipefail
+
+# -s <serial> picks the device, as in adb; it wins over ANDROID_SERIAL.
+if [[ "${1:-}" == "-s" ]]; then
+  [[ -n "${2:-}" ]] || { echo "error: -s needs a serial (adb devices)" >&2; exit 1; }
+  ANDROID_SERIAL="$2"
+  shift 2
+fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -33,12 +40,19 @@ source "$ROOT/scripts/android-sdk-tools.sh"
 JAVA="$(jdk_tool java)"
 resolve_bundletool "$ROOT"
 
-# The target is the agent's emulator (or the one ANDROID_SERIAL names), started when it is not up; never a phone.
-START="$ROOT/scripts/android-emulator-start.sh"
-DEVICES="$("$START" --serial)"
-"$START" --ensure
+# The target is the device you name with ANDROID_SERIAL (a phone or an emulator), else the one connected device.
+# This is the owner's install script: it never starts an emulator (the agent's emulator is android-emulator-start.sh).
+if [[ -n "${ANDROID_SERIAL:-}" ]]; then
+  DEVICES="$ANDROID_SERIAL"
+else
+  DEVICES="$("$ADB" devices | awk 'NR > 1 && $2 == "device" {print $1}')"
+  if [[ "$(echo "$DEVICES" | grep -c .)" -ne 1 ]]; then
+    echo "error: expected exactly one connected device or emulator (adb devices); pass -s <serial> (or set ANDROID_SERIAL) to pick one" >&2
+    exit 1
+  fi
+fi
 export ANDROID_SERIAL="$DEVICES"
-# An emulator is used only once its boot animation has stopped, however it was started.
+# A device is used only once its boot animation has stopped.
 source "$ROOT/scripts/android-emulator-ready.sh"
 wait_emulator_ready "$ADB" "$DEVICES"
 
@@ -48,6 +62,6 @@ mkdir -p "$OUT"
 unzip -qo "$OUT/sudoku.apks" universal.apk -d "$OUT"
 mv "$OUT/universal.apk" "$OUT/sudoku.apk"
 
-"$ADB" install -r "$OUT/sudoku.apk" >/dev/null
-"$ADB" shell monkey -p "$APP_PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+"$ADB" -s "$DEVICES" install -r "$OUT/sudoku.apk" >/dev/null
+"$ADB" -s "$DEVICES" shell monkey -p "$APP_PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 echo "Installed $OUT/sudoku.apk on $DEVICES and launched it"
