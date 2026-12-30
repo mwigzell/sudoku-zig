@@ -874,13 +874,14 @@
     },
     {
       "name": "time_shows_the_stopwatch_and_changes_nothing",
-      "summary": "Time opens core's live dialog with the stopwatch's time, a Pause toggle carrying core's shape and an OK button; OK returns to the board with nothing written and the move kept.",
+      "summary": "Time pauses the counting stopwatch behind core's Game Paused dialog, which offers Play only; Play returns to the board with nothing written and the move kept.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
       "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"time": true}],
       "expect": {
-        "questions": 1,
+        "questions": 0,
+        "errors": 1,
         "written": [],
         "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]
       }
@@ -915,19 +916,19 @@
     },
     {
       "name": "the_stopwatch_pauses_from_the_time_dialog_and_resumes",
-      "summary": "The label counts the clock; Pause in the Time dialog holds the time while the clock moves on behind it, and Play counts again from there.",
+      "summary": "The label counts the clock; Time pauses it behind the Game Paused dialog, which holds the time while the clock moves on, and Play counts again from there.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
       "steps": [
         {"advance_ms": 65000},
         {"fill": {"row": 0, "col": 0, "digit": 4}},
-        {"time": true, "press": 0, "then_ms": 30000},
+        {"time": true, "then_ms": 30000},
         {"advance_ms": 5000},
         {"fill": {"row": 0, "col": 1, "digit": 8}}
       ],
       "expect": {
-        "questions": 1,
+        "questions": 0,
         "errors": 1,
         "stopwatch_labels": ["[01:05]", "[01:05]", "[01:10]"],
         "written": [],

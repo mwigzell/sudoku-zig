@@ -428,13 +428,20 @@ console.log("glue.test.mjs OK");
 }
 
 {
-  // The open Time dialog's text is read from the real artifact; with no dialog open there is none.
+  // The dialog-text read is an export of the real artifact; the Time command pauses and leaves Play as the one
+  // choice, whose text stands still, so there is none to read again.
   const timed = await glue.loadArtifact(wasmBytes);
   assert.equal(timed.init().ok, true);
   assert.equal(timed.getDialogText(), null, "no dialog, no text");
-  const opened = timed.commandStart({ action: "time" });
-  assert.equal(opened.live, true, "core says the Time dialog's text changes while it is open");
-  assert.equal(timed.getDialogText()?.text, opened.text, "the read answers the text the dialog opened with");
-  assert.equal(timed.flowNext({ input: "pressed", index: opened.dismiss }).step, "show_game");
-  assert.equal(timed.getDialogText(), null, "answering the dialog ends the text");
+  let step = timed.commandStart({ action: "time" });
+  // With Auto Save on the pause is written first; answer that write until the dialog comes up.
+  while (step.step === "resolve_default_target" || step.step === "autosave") {
+    step = timed.flowNext(
+      step.step === "autosave" ? { input: "wrote", ok: true, target: step.target } : { input: "default_target", target: saveHandle.init("sudoku.sud", true) },
+    );
+  }
+  assert.equal(step.step, "prompt_message");
+  assert.equal(step.buttons.length, 1, "Play is the one choice");
+  assert.equal(step.live, undefined, "a paused dialog's text stands still");
+  assert.equal(timed.getDialogText(), null, "nothing to read again");
 }

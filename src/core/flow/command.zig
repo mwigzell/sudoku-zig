@@ -299,10 +299,19 @@ pub const CommandFlow = struct {
     }
 
     /// The text of the dialog now open, read afresh: the Time dialog's time as the clock stands; null when the
-    /// open step is no live dialog. A read only: it moves the flow nowhere.
+    /// open step is no live dialog (the stopwatch is not counting). A read only: it moves the flow nowhere.
     pub fn dialogText(self: *CommandFlow) ?[]const u8 {
         if (self.phase != .timing) return null;
-        return time_dialog.liveText(self.engine.stopwatchView(), &self.time_text);
+        const view = self.engine.stopwatchView();
+        if (view.phase != .running) return null;
+        return time_dialog.liveText(view, &self.time_text);
+    }
+
+    /// The `time` command: a counting stopwatch is paused behind the Game Paused dialog, as the pause icon does,
+    /// so the player has one choice, Play; a paused or stopped one shows its dialog as it stands.
+    fn timeCommand(self: *CommandFlow) Step {
+        if (self.engine.stopwatchView().phase == .running) return self.pauseBehindDialog();
+        return self.timeDialog();
     }
 
     /// The Time dialog for the stopwatch as it stands now.
@@ -415,7 +424,7 @@ pub const CommandFlow = struct {
                 return .{ .show_help = self.engine.help_subject };
             },
             .game_info => return self.gameInfo(),
-            .time => return self.timeDialog(),
+            .time => return self.timeCommand(),
             .stopwatch => |action| return self.setStopwatch(action),
             // Quit has nothing to draw or write: the guard's verdict was its whole flow, and the shell ends the loop.
             .quit => return self.finish(.done),
@@ -713,7 +722,7 @@ test "the stopwatch command pauses a counting stopwatch behind the Time dialog a
     try testing.expectEqual(stopwatch_mod.Phase.running, engine.stopwatchView().phase);
 }
 
-test "the open Time dialog's text is read afresh; no other step has one" {
+test "the time command pauses a counting stopwatch behind Game Paused with Play as the one choice" {
     var cfg = config.Config.default();
     cfg.auto_save = false;
     var engine = try testEngine(cfg);
@@ -723,10 +732,14 @@ test "the open Time dialog's text is read afresh; no other step has one" {
     var open = CommandFlow.init(&engine, &session, &cfg, .time);
     try testing.expect(open.dialogText() == null);
     const dialog = open.next(.start).prompt_message;
-    try testing.expect(dialog.live);
-    try testing.expect(open.dialogText() != null);
-    try testing.expect(open.next(.{ .pressed = 1 }) == .show_game);
+    try testing.expectEqualStrings(time_dialog.PAUSED_TITLE, dialog.title);
+    try testing.expectEqual(@as(usize, 1), dialog.buttons.len);
+    try testing.expectEqualStrings(time_dialog.PLAY_LABEL, dialog.buttons[0]);
+    try testing.expectEqual(stopwatch_mod.Phase.paused, engine.stopwatchView().phase);
+    // A paused stopwatch's text stands still, so there is nothing to read again.
     try testing.expect(open.dialogText() == null);
+    try testing.expect(open.next(.{ .pressed = 0 }) == .show_game);
+    try testing.expectEqual(stopwatch_mod.Phase.running, engine.stopwatchView().phase);
 }
 
 test "pausing with Auto Save on writes the game, then the Time dialog stays up" {
