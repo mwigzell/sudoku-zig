@@ -1,6 +1,6 @@
 # sudoku-zig
 
-A classic 9×9 Sudoku game for the terminal, written in **Zig** (0.17).
+A classic 9×9 Sudoku game written in **Zig** (0.17): one engine behind a terminal, a browser UI and an Android app.
 
 © 2026 Mark Wigzell — [MIT licensed](LICENSE)
 ## Purpose
@@ -9,25 +9,22 @@ A classic 9×9 Sudoku game for the terminal, written in **Zig** (0.17).
 
 The codebase was produced with a local AI agent in a tight loop: Pi (terminal agent harness), Qwen 27b (local LLM, single RTX 3090), Matt Pocock's workflow skills (grill-me, TDD, two-axis code review), with a human gate at every boundary. As the project grew, it outgrew my local LLM's limited context window, so I began to use Cursor.
 
-```
-   A B C │ D E F │ G H I
- ╭───────┼───────┼───────╮
-1│     3 │   2   │ 6     │
-2│ 9     │ 3   5 │     1 │
-3│     1 │ 8   6 │ 4     │
- ┼───────┼───────┼───────┼
-```
-
-(given cells render dimmed in the terminal; the interactive prompt follows the grid)
+<img src="docs/assets/play-store/screenshots/01-easy-legal-play.png" alt="sudoku-zig on Android: a board with the digit 3 hilighted, the status line and the play pad" width="320">
 
 ## Features
 
 - **Full game loop** — fill, clear, undo/redo, new game, quit
+- **Hints and Solve** — a hint names the technique behind it (naked single, hidden single, …); Help explains the rules and techniques
+- **Pencil marks** — manual pencil mode and Auto-pencil
+- **Stopwatch** — times the game; the pause icon holds it behind a Game Paused dialog, and a saved game restores with its time
+- **Game Info** — the puzzle's givens and facts, from core
+- **Themes** — light, dark or system, plus a Color Blind setting
+- **Three front ends, one core** — terminal, web (`-r web`) and Android share the engine, the save format and every rule; a parity suite keeps them in step
 - **Puzzle generation** with easy/medium/hard difficulty (cells removed by a backtracking solver)
 - **Conflicts** — the board tracks and displays cell conflicts as you play
 - **Command disambiguation** — type partial or prefix-matched commands (`sa` → save-as, `f` → fill)
 - **Save & restore** — binary save format with versioned header/trailer, stored under the platform data directory (see below)
-- **Persistent Config** — `config.json` beside saves; native **Menu → Settings** / **Region**, web **File → Settings** and **View**, CLI flags merged at startup
+- **Persistent Config** — `config.json` beside saves, edited in **Settings**, CLI flags merged at startup
 - **ANSI styled** terminal renderer (styler is swappable)
 - **Web UI (loopback + WASM)** — `-r web` serves embedded wasm/JS on localhost; same engine and save format as native, no separate web codebase for game logic
 
@@ -38,7 +35,9 @@ Usage: sudoku [OPTIONS]
 
   -h, --help              Show this help message
   -V, --version           Show version and exit
-  -r, --renderer <kind>   Choose renderer (ansi, ascii, tui, web)
+  -r, --renderer <kind>   Choose renderer (ansi, ascii, tui, web, android)
+  -d, --difficulty <level> Puzzle difficulty (easy, medium, hard)
+  -v, --log-level <level>  Minimum log severity (debug, info, warn, err, fatal)
 ```
 
 ## Building & running
@@ -66,7 +65,7 @@ The player's Config (difficulty, log level, theme, region shading, pencil marks,
 | **macOS** | `~/Library/Application Support/Sudoku/config.json` |
 | **Linux** | `~/.local/share/Sudoku/config.json` |
 
-On startup the app loads this file, applies CLI overrides, and saves the merged result. In session, **Settings** lists every field with core's labels — terminal **Menu → 14) Settings**, web **File → Settings** — and every change is written back to `config.json`. Some fields are repeated in other menus (terminal **7) Region**, **15) Show Pencil Marks**; web **View** and **File → Auto Save**).
+On startup the app loads this file, applies CLI overrides, and saves the merged result. In session, **Settings** lists every field with core's labels, and every change is written back to `config.json`.
 
 **Web (`-r web`):** the host serves `/host-config.json` from that file at startup; each change is posted to `/config.json` on the host, which saves it to disk.
 
@@ -79,6 +78,7 @@ Maintainer-tested native builds; **`zig build verify`** is run on the host OS li
 | **macOS** | yes | `~/Library/Application Support/Sudoku/` | yes |
 | **Linux** | yes | `~/.local/share/Sudoku/` | yes |
 | **Windows** | not yet | — | not yet |
+| **Android** | — (the app) | `Download/Sudoku/` (shared Downloads) | the app is a WebView over the same engine |
 
 **Browser:** any modern desktop browser on the **same machine** as the running `sudoku` process when using `-r web` (WASM + static assets served locally).
 
@@ -87,7 +87,9 @@ Native **Windows** is tracked in [issue #60](https://github.com/mwigzell/sudoku-
 ## Tests
 
 ```sh
-zig build verify                      # release gate: tests, fmt check, standards, coverage, wasm glue tests (requires kcov)
+zig build verify                      # the cycle gate: tests, fmt check, standards, parity, coverage, wasm glue tests (requires kcov)
+zig build verify-slow                 # the costly suites: the player's use cases end to end, live generation
+zig build push-gate                   # verify + verify-slow, and the record a push needs; `-- --release` adds the Android device suite
 zig build test                        # full suite (silent = pass)
 zig build test -Dtest-filter='name'   # single test
 zig build cov                         # kcov coverage report
@@ -113,6 +115,11 @@ src/
 │   ├── command.zig       command vocabulary + Hint/Fill payloads
 │   ├── event.zig         exec results (.ok / .error_msg)
 │   ├── solver.zig        backtracking solver (hints, generation, solve-for-me)
+│   ├── flow/             command, startup, save and dialog flows: the steps every front end carries out
+│   ├── help/             Help contents, rendered once for every front end
+│   ├── stopwatch.zig     the stopwatch and its pause rules
+│   ├── snapshot.zig      GameSnapshot: the one value core sends every front end to draw
+│   ├── config.zig, config_table.zig   the player's Config and the table Settings is drawn from
 │   ├── startup/          startup config merge + policy + engine bootstrap helpers
 │   ├── puzzle_gen/       live generation + difficulty (+ bench)
 │   ├── about.zig         Help/About metadata (native + wasm)
@@ -142,8 +149,11 @@ src/
     └── artifacts/        emitted artifact.wasm, glue.js, page.html, manifest, branding icons
 
 src/test/
+├── parity/               native arm of the cross-front-end parity suite (scenarios in fixtures/)
+├── matrix/               state-by-setting matrices
 ├── slow/                 costly suites reached only by entry_verify_slow.zig
-└── fixtures/             shared fixture assets
+├── trials/               manual, random-cost generation trials (in no gate)
+└── fixtures/             shared fixture assets and parity scenarios
 
 docs/ — ADRs, agent/verify notes. build.zig — native exe, wasm emit, test, verify, cov.
 ```
