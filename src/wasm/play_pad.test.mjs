@@ -104,11 +104,11 @@ function makePadControls() {
   playPad.syncPlayPad(pad, {}, {}, null, true);
   assert.equal(pad.pencil.attrs["aria-pressed"], "true", "Pencil shows core's Pencil");
 
-  playPad.syncPlayPad(pad, {}, { auto_pencil: true }, null);
-  assert.ok(pad.digits.every((key) => key.attrs["data-auto-pencil"] === "true"), "digits carry core's Auto Pencil on");
-  assert.equal(pad.clear.attrs["data-auto-pencil"], undefined, "Clear is not sized by Auto Pencil");
-  playPad.syncPlayPad(pad, {}, { auto_pencil: false }, null);
-  assert.ok(pad.digits.every((key) => key.attrs["data-auto-pencil"] === "false"), "digits carry core's Auto Pencil off");
+  playPad.syncPlayPad(pad, {}, {}, null, true);
+  assert.ok(pad.digits.every((key) => key.attrs["data-pencil"] === "true"), "digits carry core's Pencil on");
+  assert.equal(pad.clear.attrs["data-pencil"], undefined, "Clear is not sized by Pencil");
+  playPad.syncPlayPad(pad, {}, { auto_pencil: true }, null, false);
+  assert.ok(pad.digits.every((key) => key.attrs["data-pencil"] === "false"), "Auto Pencil alone does not shrink the digits");
 
   // Core's complete_digits mask (bit k = digit k + 1) turns off those digit keys, even on a fillable cell.
   const fillable = { clearable: false, fillable: true };
