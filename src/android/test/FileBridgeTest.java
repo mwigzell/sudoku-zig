@@ -215,8 +215,6 @@ public final class FileBridgeTest {
     /** How long a write the app must not make is given to show up before its absence is believed. */
     private static final long NO_WRITE_WAIT_MS = 3_000;
     private static final long POLL_MS = 250;
-    /** How long the stopwatch test keeps the app in the background. */
-    private static final long AWAY_MS = 6000;
     /** The gap between two reads that must agree before a value counts as settled. */
     private static final long SETTLE_MS = 750;
     private static final long NODE_CACHE_WAIT_MS = 2_000;
@@ -599,21 +597,26 @@ public final class FileBridgeTest {
     }
 
     /**
-     * Sending the app to the background pauses core's stopwatch and bringing it back resumes it: the time
-     * shown grows by far less across the round trip than the time the app was away. Had the WebView not
-     * delivered the lifecycle event, the clock would have counted the whole away time.
+     * A game paused in the Time dialog with Auto Save on is written, so the app killed while paused restores
+     * paused: the Time dialog holds the board with only Play, and the time is the time of the pause.
      */
     @Test
-    public void theStopwatchPausesWhileTheAppIsInTheBackground() throws IOException {
+    public void aGamePausedInTheTimeDialogRestoresPausedAfterTheAppIsKilled() throws IOException {
+        writeAutoSaveConfig(true);
         launchApp();
         startKnownGame();
-        int before = secondsOf(need(By.res("stopwatch-desktop"), UI_WAIT_MS).getText());
-        device.pressHome();
-        SystemClock.sleep(AWAY_MS);
-        launchApp();
-        String shown = need(By.res("stopwatch-desktop"), UI_WAIT_MS).getText();
-        int grew = secondsOf(shown) - before;
-        assertTrue("the away time was not counted: " + shown + " after " + before + " s", grew < AWAY_MS / 2000);
+        need(By.res("stopwatch-desktop"), UI_WAIT_MS).click();
+        need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
+        assertTrue("the dialog shows Play only", device.wait(Until.gone(By.res(ASK_OK)), UI_WAIT_MS));
+        String pausedText = need(By.res(ASK_TEXT), UI_WAIT_MS).getText();
+
+        sh("am force-stop " + APP + "\n");
+        launchAppToDialog();
+        String restoredText = need(By.res(ASK_TEXT), UI_WAIT_MS).getText();
+        assertEquals("the time is held at the pause", pausedText, restoredText);
+        assertFalse("Play is the only button", device.hasObject(By.res(ASK_OK)));
+        need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
+        need(By.res(MENU_TOGGLE), UI_WAIT_MS);
     }
 
     /** Game Info opens core's prompt dialog with the facts; Back answers its OK and stays in the app. */
@@ -1548,12 +1551,6 @@ public final class FileBridgeTest {
      */
     private void launchAppToDialog() throws IOException {
         sh("am start -W -n " + APP + "/.MainActivity\n");
-    }
-
-    /** The seconds in core's stopwatch label, e.g. 3 for "[00:03]". */
-    private static int secondsOf(String label) {
-        String[] parts = label.replace("[", "").replace("]", "").split(":");
-        return Integer.parseInt(parts[parts.length - 1]) + 60 * Integer.parseInt(parts[parts.length - 2]);
     }
 
     /** Press the hamburger so the menu titles show, then open the titled menu. */

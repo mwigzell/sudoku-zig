@@ -31,14 +31,3 @@ export function startTick(game, root = globalThis.document) {
   const id = setInterval(() => showStopwatch(game.getStopwatch(), root), TICK_MS);
   return () => clearInterval(id);
 }
-
-/**
- * Pause the stopwatch when the page is hidden; showing the page again does nothing, the Time dialog waits for Play.
- * @param {Document} root
- * @param {(payload: import("./types").ExecAction) => Promise<unknown> | unknown} send runs one command through the page's flow
- */
-export function wirePauseWhenHidden(root, send) {
-  root.addEventListener?.("visibilitychange", () => {
-    if (root.hidden) void send({ action: "stopwatch", state: "pause" });
-  });
-}

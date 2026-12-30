@@ -100,8 +100,8 @@ pub const Phase = enum {
     paused,
 };
 
-/// The stopwatch of one game. `committed_ms` is saved with the game; the rest describes the present run
-/// and is never saved, so a loaded game starts fresh from its committed time.
+/// The stopwatch of one game. `committed_ms` and `paused` are saved with the game; `running_since` describes
+/// the present run and is never saved, so a loaded game starts from its committed time.
 pub const Stopwatch = struct {
     /// Time counted up to the last pause, win or save; the file keeps it.
     committed_ms: u64 = 0,
