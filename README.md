@@ -58,12 +58,14 @@ Android: no-Gradle APK build with SDK/NDK configured — see [docs/android-ndk.m
 
 ## Config (`config.json`)
 
-The player's Config (difficulty, log level, theme, region shading, pencil marks, solvability warnings, auto restore, auto new, auto save) is stored as `{"config": {…}, "current_file": …}` in the **same data directory** as native save files. Pick the UI with **`-r`** (`ansi`, `web`, …) on each launch — not via `config.json`:
+The player's Config (difficulty, log level, theme, region shading, pencil marks, solvability warnings, auto restore, auto new, auto save) is stored as `{"config": {…}, "current_file": …}` in the **same data directory** as that front end's save files. Pick the UI with **`-r`** (`ansi`, `web`, …) on each launch — not via `config.json`:
 
-| OS | `config.json` |
-|----|-----------------|
-| **macOS** | `~/Library/Application Support/Sudoku/config.json` |
-| **Linux** | `~/.local/share/Sudoku/config.json` |
+| Front end | `config.json` |
+|-----------|-----------------|
+| **Terminal**, macOS | `~/Library/Application Support/Sudoku/config.json` |
+| **Terminal**, Linux | `~/.local/share/Sudoku/config.json` |
+| **Web** (`-r web`), macOS and Linux | `~/Documents/Sudoku/config.json` |
+| **Android** | the app's private storage |
 
 On startup the app loads this file, applies CLI overrides, and saves the merged result. In session, **Settings** lists every field with core's labels, and every change is written back to `config.json`.
 
@@ -73,12 +75,13 @@ On startup the app loads this file, applies CLI overrides, and saves the merged 
 
 Maintainer-tested native builds; **`zig build verify`** is run on the host OS listed below.
 
-| OS | Native terminal | Default save location | `-r web` (loopback + browser) |
-|----|-----------------|------------------------|-------------------------------|
-| **macOS** | yes | `~/Library/Application Support/Sudoku/` | yes |
-| **Linux** | yes | `~/.local/share/Sudoku/` | yes |
-| **Windows** | not yet | — | not yet |
-| **Android** | — (the app) | `Download/Sudoku/` (shared Downloads) | the app is a WebView over the same engine |
+| Front end | Runs on | Saves |
+|-----------|---------|-------|
+| **Terminal** | macOS, Linux | `~/Library/Application Support/Sudoku/` (macOS), `~/.local/share/Sudoku/` (Linux) |
+| **Web** (`-r web`) | macOS, Linux, in a browser | `~/Documents/Sudoku/` |
+| **Android app** | Android (a WebView over the same engine) | `Download/Sudoku/` (shared Downloads) |
+
+Windows: not yet.
 
 **Browser:** any modern desktop browser on the **same machine** as the running `sudoku` process when using `-r web` (WASM + static assets served locally).
 
