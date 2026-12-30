@@ -21,6 +21,17 @@ pub const PromptMessage = struct {
     buttons: []const []const u8,
     /// The button that dismissing the prompt (Escape, Back, a tap outside) answers; null when only a button press answers.
     cancel: ?usize = null,
+    /// A shape for each button, an SVG path in a 24 x 24 box drawn in place of its label; "" for a button with none.
+    /// Empty when no button has one. Native has no shapes and shows the label.
+    icons: []const []const u8 = &.{},
+    /// True when the text changes while the dialog is open: a front end that can redraw reads it again
+    /// (`Flow.dialogText`) and shows it large. A front end that cannot shows the text it was given.
+    live: bool = false,
+
+    /// The shape of button `index` (an SVG path), or "" when it has none.
+    pub fn icon(self: PromptMessage, index: usize) []const u8 {
+        return if (index < self.icons.len) self.icons[index] else "";
+    }
 
     /// The button dismissing answers: the named cancel button, or the only button; null when dismissing does nothing.
     pub fn dismissAnswer(self: PromptMessage) ?usize {

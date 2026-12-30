@@ -225,6 +225,10 @@ const Event = struct {
     enabled: ?[]const []const u8 = null,
     /// The button dismissing the prompt answers, if any.
     dismiss: ?usize = null,
+    /// The shape of each button, when the prompt has shapes.
+    icons: ?[]const []const u8 = null,
+    /// True when the prompt's text changes while it is open.
+    live: ?bool = null,
     name: ?[]const u8 = null,
     replace: ?bool = null,
     delete: ?bool = null,
@@ -301,6 +305,8 @@ const StepDescriber = struct {
         for (prompt.buttons, buttons) |label, *out| out.* = try recorder.arena.dupe(u8, label);
         event.buttons = buttons;
         event.dismiss = prompt.dismissAnswer();
+        if (prompt.icons.len > 0) event.icons = prompt.icons;
+        if (prompt.live) event.live = true;
     }
 
     /// `generated_ready`: the buttons the dialog enables, by label.

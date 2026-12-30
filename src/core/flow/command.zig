@@ -127,7 +127,7 @@ pub const CommandFlow = struct {
     /// The step that ends the flow, held while the game is shown again with its new file.
     pending_end: Step = .done,
 
-    const Phase = enum { start, guarding, rebinding, gathering, writing, showing, won_showing, won, generating_after_win, offering, viewing, timing, pause_saving, pause_reported, resolving_new, writing_new, persisting, autosaving, clearing, finished };
+    const Phase = enum { start, guarding, rebinding, gathering, writing, showing, won_showing, won, generating_after_win, offering, viewing, timing, pause_saving, pause_reported, play_saving, play_reported, resolving_new, writing_new, persisting, autosaving, clearing, finished };
     const Write = union(enum) { save: SaveFlow, @"export": ExportFlow };
 
     /// Run `cmd` on `engine` under `cfg`; `session` is the file the follow-up autosave writes.
@@ -162,6 +162,11 @@ pub const CommandFlow = struct {
             .gathering => return self.gathered(input),
             .timing => return self.timed(input),
             .pause_saving => return self.continuePauseSave(input),
+            .play_saving => return self.continuePlaySave(input),
+            .play_reported => {
+                if (input != .pressed) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
+                return self.show(self.engine.unchanged());
+            },
             .pause_reported => {
                 if (input != .pressed) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
                 return self.timeDialog();
@@ -293,6 +298,13 @@ pub const CommandFlow = struct {
         return .{ .show_game_info = text };
     }
 
+    /// The text of the dialog now open, read afresh: the Time dialog's time as the clock stands; null when the
+    /// open step is no live dialog. A read only: it moves the flow nowhere.
+    pub fn dialogText(self: *CommandFlow) ?[]const u8 {
+        if (self.phase != .timing) return null;
+        return time_dialog.liveText(self.engine.stopwatchView(), &self.time_text);
+    }
+
     /// The Time dialog for the stopwatch as it stands now.
     fn timeDialog(self: *CommandFlow) Step {
         self.phase = .timing;
@@ -308,10 +320,31 @@ pub const CommandFlow = struct {
                 if (self.engine.stopwatchView().phase != .running) return self.show(self.engine.unchanged());
                 return self.pauseBehindDialog();
             },
-            .play => {
-                self.engine.playStopwatch();
-                return self.show(self.engine.unchanged());
+            .play => return self.playAndSave(),
+        }
+    }
+
+    /// Resume the stopwatch and, with Auto Save on, write the game so the file no longer says paused: a game
+    /// killed while counting comes back counting. The board is shown once the write is done.
+    fn playAndSave(self: *CommandFlow) Step {
+        self.engine.playStopwatch();
+        const policy = SavePolicy.fromConfig(self.cfg);
+        if (!policy.auto_save) return self.show(self.engine.unchanged());
+        self.autosave = AutosaveFlow.afterCommand(self.session, policy, self.cmd, true);
+        self.phase = .play_saving;
+        return self.continuePlaySave(.start);
+    }
+
+    /// Carry the play's autosave; the board follows it. A failed write is told as an error first.
+    fn continuePlaySave(self: *CommandFlow, input: Input) Step {
+        const step = self.autosave.next(input);
+        switch (step) {
+            .done => return self.show(self.engine.unchanged()),
+            .show_status => |text| {
+                self.phase = .play_reported;
+                return step_mod.promptError(text);
             },
+            else => return step,
         }
     }
 
@@ -351,10 +384,7 @@ pub const CommandFlow = struct {
             .pause => {
                 return self.pauseBehindDialog();
             },
-            .play => {
-                self.engine.playStopwatch();
-                return self.show(self.engine.unchanged());
-            },
+            .play => return self.playAndSave(),
             .close => return self.show(self.engine.unchanged()),
         }
     }
@@ -681,6 +711,22 @@ test "the stopwatch command pauses a counting stopwatch behind the Time dialog a
     var play = CommandFlow.init(&engine, &session, &cfg, .{ .stopwatch = .play });
     try testing.expect(play.next(.start) == .show_game);
     try testing.expectEqual(stopwatch_mod.Phase.running, engine.stopwatchView().phase);
+}
+
+test "the open Time dialog's text is read afresh; no other step has one" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    engine.beginPlay();
+    var open = CommandFlow.init(&engine, &session, &cfg, .time);
+    try testing.expect(open.dialogText() == null);
+    const dialog = open.next(.start).prompt_message;
+    try testing.expect(dialog.live);
+    try testing.expect(open.dialogText() != null);
+    try testing.expect(open.next(.{ .pressed = 1 }) == .show_game);
+    try testing.expect(open.dialogText() == null);
 }
 
 test "pausing with Auto Save on writes the game, then the Time dialog stays up" {

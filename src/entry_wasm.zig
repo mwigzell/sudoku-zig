@@ -281,6 +281,14 @@ export fn getStopwatch() callconv(.c) u32 {
     return returnJson(out);
 }
 
+/// The open dialog's text as core words it now, `{"text"}`, or `null` when no dialog is open or its text stands still.
+export fn getDialogText() callconv(.c) u32 {
+    const out = outBuffer();
+    const text: ?[]const u8 = if (have_flow) active_flow.dialogText() else null;
+    boundary.writeDialogTextJson(out, text) catch |err| return exportWriteFailed(out, err);
+    return returnJson(out);
+}
+
 /// The session's current file as a `SaveHandle` on the wire, or `null` when there is none: the one
 /// value the page reads back instead of keeping its own copy.
 export fn getCurrentTarget() callconv(.c) u32 {

@@ -15,6 +15,7 @@ const save_handle = @import("../save_handle.zig");
 const SaveHandle = save_handle.SaveHandle;
 const logger = @import("../logger.zig");
 const SavePolicy = @import("../file_policy.zig").SavePolicy;
+const AutosaveFlow = @import("autosave.zig").AutosaveFlow;
 
 const log = logger.Logger(.startup);
 const stopwatch_mod = @import("../stopwatch.zig");
@@ -74,12 +75,16 @@ pub const StartupFlow = struct {
     offer: step_mod.GeneratedOffer = .{},
     /// The time the Time dialog shows, held until the player answers it.
     time_text: stopwatch_mod.TimeText = .{},
+    /// The write that follows Play, so the file no longer says paused.
+    play_write: AutosaveFlow = undefined,
 
     const Phase = enum {
         start,
         reading,
         showing_restored,
         waiting_for_play,
+        play_saving,
+        play_reported,
         asking_solved,
         generating,
         offering_generated,
@@ -152,7 +157,11 @@ pub const StartupFlow = struct {
             },
             .waiting_for_play => {
                 if (input != .pressed) return self.fail(UNEXPECTED_INPUT_MSG);
-                self.engine.playStopwatch();
+                return self.playAndSave();
+            },
+            .play_saving => return self.continuePlaySave(input),
+            .play_reported => {
+                if (input != .pressed) return self.fail(UNEXPECTED_INPUT_MSG);
                 return self.askSolved();
             },
             .asking_solved => {
@@ -268,6 +277,30 @@ pub const StartupFlow = struct {
         self.phase = .saving_new;
         const step = self.write.next(.start);
         return if (step_mod.isTerminal(step)) self.finish(step) else step;
+    }
+
+    /// Resume the stopwatch and, with Auto Save on, write the game so the file no longer says paused: a game
+    /// killed while counting comes back counting.
+    fn playAndSave(self: *StartupFlow) Step {
+        self.engine.playStopwatch();
+        const policy = SavePolicy.fromConfig(self.cfg);
+        if (!policy.auto_save) return self.askSolved();
+        self.play_write = AutosaveFlow.afterCommand(self.session, policy, .time, true);
+        self.phase = .play_saving;
+        return self.continuePlaySave(.start);
+    }
+
+    /// Carry the play's write; the restore-solved question follows it. A failed write is told as an error first.
+    fn continuePlaySave(self: *StartupFlow, input: Input) Step {
+        const step = self.play_write.next(input);
+        switch (step) {
+            .done => return self.askSolved(),
+            .show_status => |text| {
+                self.phase = .play_reported;
+                return step_mod.promptError(text);
+            },
+            else => return step,
+        }
     }
 
     /// A game saved paused comes up behind the Time dialog, which blocks the board until Play.
@@ -430,8 +463,10 @@ test "startup restore of a game saved paused shows the Time dialog and Play resu
     const dialog = f.next(.ack);
     try std.testing.expect(dialog == .prompt_message);
     try std.testing.expectEqual(@import("../stopwatch.zig").Phase.paused, h.engine.stopwatchView().phase);
-    try std.testing.expectEqual(Step.done, f.next(.{ .pressed = 0 }));
+    // Play writes the game, so the file no longer says paused.
+    try std.testing.expect(f.next(.{ .pressed = 0 }) == .autosave);
     try std.testing.expectEqual(@import("../stopwatch.zig").Phase.running, h.engine.stopwatchView().phase);
+    try std.testing.expectEqual(Step.done, f.next(.{ .wrote = .{ .ok = SaveHandle.other("/data/game.sud") } }));
 }
 
 test "startup restore keeps the default flag the platform remembered for the file" {

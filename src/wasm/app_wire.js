@@ -137,7 +137,7 @@ export function wireSudokuApp({
   // Android keeps its flat Open and Save As: they bind the file through the bridge.
   if (!win.AndroidFileBridge) webFileMenu.groupFileItems(menuControls, (tag) => root.createElement(tag));
 
-  const promptDialog = createPromptDialog(root);
+  const promptDialog = createPromptDialog(root, game);
 
   const aboutModal = {
     el: requireElement(root, "about-modal"),
@@ -314,11 +314,12 @@ export function wireSudokuApp({
 }
 
 /**
- * Wire the shared prompt dialog.
+ * Wire the shared prompt dialog; a live dialog's text is read from core.
  * @param {Document} root
+ * @param {GameApi} game
  * @returns {PromptDialog}
  */
-function createPromptDialog(root) {
+function createPromptDialog(root, game) {
   return promptDialogMod.wirePromptDialog({
     el: requireElement(root, "prompt-dialog"),
     badgeEl: requireElement(root, "prompt-dialog-badge"),
@@ -326,6 +327,7 @@ function createPromptDialog(root) {
     textEl: requireElement(root, "prompt-dialog-text"),
     buttonsEl: requireElement(root, "prompt-dialog-buttons"),
     doc: root,
+    readText: () => game.getDialogText(),
   });
 }
 

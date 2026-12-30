@@ -52,7 +52,7 @@ pub fn build(b: *std.Build) void {
         "--export=commandStart",    "--export=getGenText",          "--export=getCoreText",
         "--export=logEnabled",      "--export=getConfigTable",      "--export=getCurrentTarget",
         "--export=setFrontEnd",     "--export=helpQuery",           "--export=getStepTable",
-        "--export=getCommandTable", "--export=getStopwatch",
+        "--export=getCommandTable", "--export=getStopwatch",        "--export=getDialogText",
     });
     const mkdir_artifacts = b.addSystemCommand(&.{ "mkdir", "-p", "src/wasm/artifacts" });
     wasm_emit.step.dependOn(&mkdir_artifacts.step);

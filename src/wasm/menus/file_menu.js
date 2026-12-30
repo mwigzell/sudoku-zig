@@ -20,7 +20,8 @@ const SAVE_COMMAND = "save";
 const SAVE_AS_COMMAND = "save_as";
 const EXPORT_COMMAND = "export";
 const GAME_INFO_COMMAND = "game_info";
-const TIME_COMMAND = "time";
+const STOPWATCH_COMMAND = "stopwatch";
+const PAUSE_STATE = "pause";
 
 /** @typedef {{ label: string, difficulty: string, el: HTMLElement }} DifficultyButton */
 /** @typedef {{ el: HTMLElement, buttons: DifficultyButton[], cancelBtn?: HTMLElement | null }} DifficultyDialog */
@@ -198,12 +199,12 @@ function wireGameInfo(button, label, wiring) {
 }
 
 /**
- * The stopwatch time opens core's Time dialog, as the `time` command does anywhere.
- * @param {HTMLButtonElement | null | undefined} time
+ * The pause icon beside the stopwatch time asks core to pause; core answers with its Game Paused dialog.
+ * @param {HTMLButtonElement | null | undefined} pause
  * @param {FileMenuWiring} wiring
  */
-function wireTime(time, wiring) {
-  time?.addEventListener("click", () => runFileCommand(wiring, { action: TIME_COMMAND }));
+function wirePause(pause, wiring) {
+  pause?.addEventListener("click", () => runFileCommand(wiring, { action: STOPWATCH_COMMAND, state: PAUSE_STATE }));
 }
 
 /**
@@ -236,6 +237,5 @@ export function wireFileMenu(
   wireAutoSave(controls.autoSave, wiring);
   wireExport(controls.export, wiring);
   wireGameInfo(controls.gameInfo, controls.currentFile, wiring);
-  wireTime(controls.stopwatch, wiring);
-
+  wirePause(controls.stopwatchPause, wiring);
 }

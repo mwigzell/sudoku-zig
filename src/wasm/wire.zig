@@ -4,6 +4,7 @@ const board = @import("../core/board/board.zig");
 const cell_label = @import("../core/cell_label.zig");
 const config_store = @import("../core/config_store.zig");
 const snapshot_mod = @import("../core/snapshot.zig");
+const time_dialog = @import("../core/flow/time_dialog.zig");
 const legend_mod = @import("../core/renderer/legend.zig");
 
 /// One cell as JSON: the snapshot's answers for (row, col) plus `label`, core's spoken text for
@@ -89,14 +90,21 @@ pub fn writeLegendJson(w: *std.Io.Writer, legend: legend_mod.Legend) !void {
 }
 
 /// The stopwatch as JSON: `elapsed_ms`, `phase` (`stopped`, `running` or `paused`), `time` and `label`, core's
-/// text for each. The per-second tick reads this alone, so no board is written for it. The text holds no
-/// character JSON escapes.
+/// text for each, and `pause_icon` and `pause_label`, core's Pause shape (an SVG path) and name for the button that pauses it. The
+/// per-second tick reads this alone, so no board is written for it. None of it holds a JSON escape.
 pub fn writeStopwatchJson(w: *std.Io.Writer, snap: snapshot_mod.GameSnapshot) !void {
     const view = snap.stopwatch();
     try std.Io.Writer.print(
         w,
-        "{{\"elapsed_ms\":{d},\"phase\":\"{s}\",\"time\":\"{s}\",\"label\":\"{s}\"}}",
-        .{ view.elapsed_ms, @tagName(view.phase), view.time.slice(), view.label.slice() },
+        "{{\"elapsed_ms\":{d},\"phase\":\"{s}\",\"time\":\"{s}\",\"label\":\"{s}\",\"pause_icon\":\"{s}\",\"pause_label\":\"{s}\"}}",
+        .{
+            view.elapsed_ms,
+            @tagName(view.phase),
+            view.time.slice(),
+            view.label.slice(),
+            time_dialog.PAUSE_ICON,
+            time_dialog.PAUSE_LABEL,
+        },
     );
 }
 

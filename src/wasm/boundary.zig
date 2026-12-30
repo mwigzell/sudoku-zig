@@ -476,6 +476,20 @@ fn writePromptFields(w: *std.Io.Writer, p: flow.PromptMessage) !void {
     }
     try std.Io.Writer.print(w, "],\"default\":{d},\"dismiss\":", .{p.defaultAnswer()});
     if (p.dismissAnswer()) |d| try std.Io.Writer.print(w, "{d}", .{d}) else try std.Io.Writer.writeAll(w, "null");
+    try writePromptExtras(w, p);
+}
+
+/// The members only some prompts carry: `icons` (a shape per button) and `live` (the text is read again while open).
+fn writePromptExtras(w: *std.Io.Writer, p: flow.PromptMessage) !void {
+    if (p.icons.len > 0) {
+        try std.Io.Writer.writeAll(w, ",\"icons\":[");
+        for (p.icons, 0..) |shape, i| {
+            if (i > 0) try std.Io.Writer.writeAll(w, ",");
+            try writeJsonString(w, shape);
+        }
+        try std.Io.Writer.writeAll(w, "]");
+    }
+    if (p.live) try std.Io.Writer.writeAll(w, ",\"live\":true");
 }
 
 /// Step JSON: `{"step": <tag>, ...payload}`.
@@ -948,6 +962,22 @@ pub fn writeStopwatchJson(out: OutBuffer, snapshot: snapshot_mod.GameSnapshot) !
     var jw: JsonWriter = undefined;
     JsonWriter.init(&mutable, &jw);
     try wire.writeStopwatchJson(&jw.writer, snapshot);
+    try std.Io.Writer.flush(&jw.writer);
+}
+
+/// The open dialog's text as JSON (`getDialogText`): `{"text": ...}`, or `null` when no open dialog has text that changes.
+pub fn writeDialogTextJson(out: OutBuffer, text: ?[]const u8) !void {
+    var mutable = out;
+    out.reset();
+    var jw: JsonWriter = undefined;
+    JsonWriter.init(&mutable, &jw);
+    const shown = text orelse {
+        try std.Io.Writer.writeAll(&jw.writer, "null");
+        return std.Io.Writer.flush(&jw.writer);
+    };
+    try std.Io.Writer.writeAll(&jw.writer, "{\"text\":");
+    try writeJsonString(&jw.writer, shown);
+    try std.Io.Writer.writeAll(&jw.writer, "}");
     try std.Io.Writer.flush(&jw.writer);
 }
 
@@ -1459,6 +1489,28 @@ test "flow input parses every step result" {
     try std.testing.expectEqual(flow_forget.Refusal.settings_unreadable, refused_clear);
     try std.testing.expectError(error.UnknownInput, parseFlowInput(a, "{\"input\":\"forgot\",\"ok\":false,\"reason\":\"store_said_no\"}"));
     try std.testing.expectEqualStrings("dropped", (try parseFlowInput(a, "{\"input\":\"forgot\",\"ok\":false,\"error\":\"dropped\"}")).forgot.failed);
+}
+
+test "a prompt carries its button shapes and live flag only when it has them; the dialog text is a read" {
+    var buf: [16384]u8 = undefined;
+    var len: u32 = 0;
+    const out = OutBuffer{ .buf = &buf, .len = &len };
+    const toggle: flow.PromptMessage = .{
+        .type = .information,
+        .title = "T",
+        .text = "00:01",
+        .buttons = &.{ "Pause", "OK" },
+        .icons = &.{ "M0 0", "" },
+        .live = true,
+    };
+    try writeStepJson(out, .{ .prompt_message = toggle });
+    const expected = "{\"step\":\"prompt_message\",\"type\":\"information\",\"title\":\"T\",\"text\":\"00:01\"," ++
+        "\"buttons\":[\"Pause\",\"OK\"],\"default\":1,\"dismiss\":null,\"icons\":[\"M0 0\",\"\"],\"live\":true}";
+    try std.testing.expectEqualStrings(expected, out.finishJson());
+    try writeDialogTextJson(out, "00:02");
+    try std.testing.expectEqualStrings("{\"text\":\"00:02\"}", out.finishJson());
+    try writeDialogTextJson(out, null);
+    try std.testing.expectEqualStrings("null", out.finishJson());
 }
 
 test "step JSON carries the tag and its payload" {

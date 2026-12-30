@@ -117,9 +117,9 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `hint_then_help_opens_the_technique` | A hint that gives a logical reason (E6 is a naked single) makes Help list that technique's entry first: core names it, no front end does. |
 | `help_with_unsaved_changes_asks_nothing` | With Auto Save off and an unsaved move, Help opens without the unsaved-changes question and writes nothing; the move stays. |
 | `game_info_shows_the_facts_and_changes_nothing` | Game Info after a move and its undo shows core's sentences for the unsaved game, then the board again with nothing written; the undone move stays undone. |
-| `time_shows_the_stopwatch_and_changes_nothing` | Time opens core's dialog with the stopwatch's time and its Pause and OK buttons; OK returns to the board with nothing written and the move kept. |
+| `time_shows_the_stopwatch_and_changes_nothing` | Time opens core's live dialog with the stopwatch's time, a Pause toggle carrying core's shape and an OK button; OK returns to the board with nothing written and the move kept. |
 | `stopwatch_pause_and_play_change_no_board` | The stopwatch command pauses it, which leaves the Time dialog up until Play, and play resumes it; the board, the move and the files stay as they were. |
-| `a_paused_game_relaunches_behind_the_time_dialog` | With Auto Save on, pausing writes the game; the next launch restores it paused behind the Time dialog. |
+| `play_writes_the_game_so_a_relaunch_comes_up_running` | With Auto Save on, pausing writes the game; Play writes it again so the file no longer says paused, and the next launch restores it counting, with no Time dialog and the move kept. |
 | `the_stopwatch_pauses_from_the_time_dialog_and_resumes` | The label counts the clock; Pause in the Time dialog holds the time while the clock moves on behind it, and Play counts again from there. |
 | `the_stopwatch_holds_while_paused_by_the_stopwatch_command` | Time that passes while the stopwatch command's Time dialog is up is not counted: the label after Play is the time before the pause plus what followed. |
 | `the_stopwatch_stops_on_a_win_and_restarts_on_its_undo` | Solving stops the clock at the time of the win; undoing the win starts it again from there. |

@@ -46,7 +46,7 @@ export type MenuBar = ReturnType<typeof import("./menus/menu_bar.js").wireMenuBa
 export type BoardSelection = ReturnType<typeof import("./board.js").wireSelection>;
 /** File menu items `wireFileMenu` wires; a missing item is skipped. */
 export type FileMenuControls = Partial<
-  Pick<MenuBarControls, "new" | "open" | "import" | "export" | "save" | "saveAs" | "autoSave" | "gameInfo" | "currentFile" | "stopwatch">
+  Pick<MenuBarControls, "new" | "open" | "import" | "export" | "save" | "saveAs" | "autoSave" | "gameInfo" | "currentFile" | "stopwatchPause">
 >;
 /** What each File item's wiring needs: the game and session, the views it refreshes, and the platform's step handlers. */
 export type FileMenuWiring = {
@@ -116,6 +116,10 @@ export type PromptStep = {
   buttons: string[];
   default: number;
   dismiss: number | null;
+  /** A shape per button (SVG path, 24 x 24 box; "" for none), drawn in place of the label. */
+  icons?: string[];
+  /** True when core's text changes while the dialog is open; the page reads it again (`getDialogText`). */
+  live?: true;
 };
 
 /** What the prompt dialog shows: a prompt step without its tag, so Game Info (its own step) uses the same dialog. */
@@ -142,6 +146,8 @@ export type PromptDialogElements = {
   textEl: HTMLElement;
   buttonsEl: HTMLElement;
   doc: Document;
+  /** Core's answer for the open dialog's text (`game.getDialogText`); absent where nothing is live. */
+  readText?: () => { text: string } | null;
 };
 export type GenWorker =
   | {
@@ -194,6 +200,10 @@ export type StopwatchView = {
   time: string;
   /** The time in brackets, as the menubar shows it; empty when no game is playing. */
   label: string;
+  /** Core's Pause shape (an SVG path in a 24 x 24 box) for the button that pauses the stopwatch. */
+  pause_icon: string;
+  /** Core's name for that button: its label and tooltip. */
+  pause_label: string;
 };
 
 /** One cell of the board snapshot: one cell of core's `GameSnapshot`. */

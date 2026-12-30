@@ -426,3 +426,15 @@ console.log("glue.test.mjs OK");
   const controls = help.getHelpEntry("game_controls");
   assert.match(controls.html ?? "", /Tap a cell/, "Android registers its own Game Controls text");
 }
+
+{
+  // The open Time dialog's text is read from the real artifact; with no dialog open there is none.
+  const timed = await glue.loadArtifact(wasmBytes);
+  assert.equal(timed.init().ok, true);
+  assert.equal(timed.getDialogText(), null, "no dialog, no text");
+  const opened = timed.commandStart({ action: "time" });
+  assert.equal(opened.live, true, "core says the Time dialog's text changes while it is open");
+  assert.equal(timed.getDialogText()?.text, opened.text, "the read answers the text the dialog opened with");
+  assert.equal(timed.flowNext({ input: "pressed", index: opened.dismiss }).step, "show_game");
+  assert.equal(timed.getDialogText(), null, "answering the dialog ends the text");
+}

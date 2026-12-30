@@ -37,6 +37,14 @@ pub const Flow = union(enum) {
             .command => |*f| f.next(input),
         };
     }
+
+    /// The text of the open dialog as it stands now, or null when the open step has none that changes.
+    pub fn dialogText(self: *Flow) ?[]const u8 {
+        return switch (self.*) {
+            .command => |*f| f.dialogText(),
+            .autosave, .startup => null,
+        };
+    }
 };
 
 pub const isTerminal = step.isTerminal;

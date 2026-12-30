@@ -14,7 +14,14 @@ function fakeElement(tag = "div") {
     id: "",
     dataset: {},
     children: [],
+    attrs: {},
     focused: false,
+    setAttribute(name, value) {
+      this.attrs[name] = value;
+    },
+    append(...children) {
+      this.children.push(...children);
+    },
     addEventListener(type, fn) {
       listeners.set(type, fn);
     },
@@ -33,7 +40,7 @@ function fakeElement(tag = "div") {
   };
 }
 
-function wire() {
+function wire(readText) {
   const els = {
     el: fakeElement(),
     badgeEl: fakeElement(),
@@ -44,7 +51,8 @@ function wire() {
   const dialog = promptDialogMod.wirePromptDialog(
     /** @type {any} */ ({
       ...els,
-      doc: { createElement: (tag) => fakeElement(tag) },
+      readText,
+      doc: { createElement: (tag) => fakeElement(tag), createElementNS: (_ns, tag) => fakeElement(tag) },
     }),
   );
   return { ...els, dialog };
@@ -116,6 +124,29 @@ const THREE = prompt({ type: "information", buttons: ["Left", "Middle", "Right"]
     marks.add(ui.badgeEl.textContent);
   }
   assert.equal(marks.size, 3, "each type has its own mark");
+}
+
+{
+  // A button with core's shape draws it and keeps its label as the name; a live dialog is large and its text follows core.
+  let now = "00:01";
+  const ui = wire(() => ({ text: now }));
+  const answer = ui.dialog.show(prompt({ buttons: ["Pause", "OK"], default: 1, dismiss: 1, icons: ["M0 0", ""], live: true }));
+  const [toggle, ok] = ui.buttonsEl.children;
+  assert.equal(toggle.children[0].children[0].attrs.d, "M0 0", "core's path is the shape");
+  assert.equal(toggle.attrs["aria-label"], "Pause");
+  assert.ok(toggle.className.split(" ").includes(promptDialogMod.ICON_BUTTON_CLASS));
+  assert.equal(ok.textContent, "OK", "a button with no shape shows its label");
+  assert.equal("large" in ui.el.dataset, true);
+  now = "00:02";
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  assert.equal(ui.textEl.textContent, "00:02", "the open dialog reads core's text each second");
+  ok.click();
+  await answer;
+  now = "00:09";
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  assert.equal(ui.textEl.textContent, "00:02", "answering stops the feed");
+  void ui.dialog.show(prompt({}));
+  assert.equal("large" in ui.el.dataset, false, "an ordinary prompt is not large");
 }
 
 console.log("prompt_dialog.test.mjs OK");

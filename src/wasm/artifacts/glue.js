@@ -239,6 +239,11 @@ export async function loadArtifact(wasmBytes, { now = () => Date.now(), cancelRe
       return readJson(exports.getStopwatch());
     },
 
+    /** @returns {{ text: string } | null} the open dialog's text as core words it now; null when it has none that changes */
+    getDialogText() {
+      return readJson(exports.getDialogText());
+    },
+
     /** @returns {import("../types").SaveHandle | null} core's current file, null when there is none */
     getCurrentTarget() {
       return readJson(exports.getCurrentTarget());

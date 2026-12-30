@@ -223,7 +223,7 @@ export function collectMenuBarControls(root) {
     gameInfo: byId("view-game-info"),
     settings: byId("file-settings"),
     currentFile: byId("current-file-desktop"),
-    stopwatch: byId("stopwatch-desktop"),
+    stopwatchPause: byId("stopwatch-pause"),
     undo: byId("edit-undo"),
     redo: byId("edit-redo"),
     bookmark: byId("edit-bookmark"),

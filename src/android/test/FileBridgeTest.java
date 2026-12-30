@@ -597,16 +597,15 @@ public final class FileBridgeTest {
     }
 
     /**
-     * A game paused in the Time dialog with Auto Save on is written, so the app killed while paused restores
-     * paused: the Time dialog holds the board with only Play, and the time is the time of the pause.
+     * A game paused by the menubar's pause icon with Auto Save on is written, so the app killed while paused
+     * restores paused: the Game Paused dialog holds the board with only Play, and the time is the time of the pause.
      */
     @Test
     public void aGamePausedInTheTimeDialogRestoresPausedAfterTheAppIsKilled() throws IOException {
         writeAutoSaveConfig(true);
         launchApp();
         startKnownGame();
-        need(By.res("stopwatch-desktop"), UI_WAIT_MS).click();
-        need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
+        need(By.res("stopwatch-pause"), UI_WAIT_MS).click();
         assertTrue("the dialog shows Play only", device.wait(Until.gone(By.res(ASK_OK)), UI_WAIT_MS));
         String pausedText = need(By.res(ASK_TEXT), UI_WAIT_MS).getText();
 

@@ -874,7 +874,7 @@
     },
     {
       "name": "time_shows_the_stopwatch_and_changes_nothing",
-      "summary": "Time opens core's dialog with the stopwatch's time and its Pause and OK buttons; OK returns to the board with nothing written and the move kept.",
+      "summary": "Time opens core's live dialog with the stopwatch's time, a Pause toggle carrying core's shape and an OK button; OK returns to the board with nothing written and the move kept.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
@@ -900,16 +900,16 @@
       }
     },
     {
-      "name": "a_paused_game_relaunches_behind_the_time_dialog",
-      "summary": "With Auto Save on, pausing writes the game; the next launch restores it paused behind the Time dialog, and Play returns to the board with the move kept.",
+      "name": "play_writes_the_game_so_a_relaunch_comes_up_running",
+      "summary": "With Auto Save on, pausing writes the game; Play writes it again so the file no longer says paused, and the next launch restores it counting, with no Time dialog and the move kept.",
       "config": {"auto_restore": true, "auto_new": false, "auto_save": true},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
       "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"stopwatch": "pause"}, {"relaunch": true}],
       "expect": {
         "questions": 0,
-        "errors": 2,
-        "written": ["sudoku.sud", "sudoku.sud"],
+        "errors": 1,
+        "written": ["sudoku.sud", "sudoku.sud", "sudoku.sud"],
         "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]
       }
     },

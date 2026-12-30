@@ -302,7 +302,7 @@
       align-self: center;
       display: flex;
       justify-content: center;
-      gap: 0.25rem;
+      gap: 0;
       flex: 1 1 8ch;
       min-width: 8ch;
       padding: 0 0.75rem;
@@ -311,9 +311,9 @@
       white-space: nowrap;
     }
 
-    /* Both parts are buttons (they open Game Info and the Time dialog) that read as plain text. */
+    /* The name is a button (it opens Game Info) that reads as plain text; the pause icon is the other button. */
     #current-file-desktop,
-    #stopwatch-desktop {
+    #stopwatch-pause {
       padding: 0;
       font: inherit;
       background: none;
@@ -333,9 +333,28 @@
       cursor: default;
     }
 
+    /* Two things read: the name, then the stopwatch (the time and its pause icon, close together). */
     #stopwatch-desktop {
       flex: 0 0 auto;
+      margin-left: 0.75rem;
       font-variant-numeric: tabular-nums;
+    }
+
+    #stopwatch-pause {
+      flex: 0 0 auto;
+      margin-left: 0.125rem;
+      display: flex;
+      align-items: center;
+    }
+
+    #stopwatch-pause[hidden] {
+      display: none;
+    }
+
+    #stopwatch-pause svg {
+      width: 1.1em;
+      height: 1.1em;
+      fill: currentColor;
     }
 
     /* The menubar's two icon buttons. The hamburger keeps the menu titles hidden until it is pressed; the gear sits at
@@ -1030,6 +1049,25 @@
       /* A long Uri or path has no spaces: break it at the dialog edge rather than overflow. */
       overflow-wrap: anywhere;
     }
+    /* The Time dialog: the time large and centred, the toggle a large shape. */
+    #prompt-dialog[data-large] #prompt-dialog-text {
+      font-size: 3rem;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+    /* The Time dialog's one toggle sits centred below the time. */
+    #prompt-dialog[data-large] #prompt-dialog-buttons {
+      justify-content: center;
+    }
+    #prompt-dialog-buttons .prompt-icon {
+      padding: 0.5rem 1.25rem;
+    }
+    #prompt-dialog-buttons .prompt-icon svg {
+      display: block;
+      width: 3rem;
+      height: 3rem;
+      fill: currentColor;
+    }
     #prompt-dialog-buttons {
       display: flex;
       flex-wrap: wrap;
@@ -1606,7 +1644,8 @@
       </div>
       <div id="file-time">
         <button type="button" id="current-file-desktop" aria-live="polite" disabled></button>
-        <button type="button" id="stopwatch-desktop" hidden></button>
+        <span id="stopwatch-desktop" hidden></span>
+        <button type="button" id="stopwatch-pause" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d=""/></svg></button>
       </div>
       <button type="button" id="settings-gear"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.53 4.81L9.94 1.40L14.06 1.40L14.47 4.81L16.99 6.26L20.15 4.91L22.21 8.48L19.46 10.55L19.46 13.45L22.21 15.52L20.15 19.09L16.99 17.74L14.47 19.19L14.06 22.60L9.94 22.60L9.53 19.19L7.01 17.74L3.85 19.09L1.79 15.52L4.54 13.45L4.54 10.55L1.79 8.48L3.85 4.91L7.01 6.26Z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
     </nav>

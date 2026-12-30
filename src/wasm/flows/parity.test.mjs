@@ -132,8 +132,12 @@ const STEP_DESCRIBERS = {
   describeOpen: () => {},
   describeImportPuzzle: () => {},
   describePastePuzzle: () => {},
-  describePromptMessage: (event, step) =>
-    Object.assign(event, { type: step.type, title: step.title, text: step.text, buttons: step.buttons, dismiss: step.dismiss }),
+  describePromptMessage: (event, step) => {
+    Object.assign(event, { type: step.type, title: step.title, text: step.text });
+    Object.assign(event, { buttons: step.buttons, dismiss: step.dismiss });
+    // The shape of each button and whether the text changes while open: core's, so every arm must see the same.
+    Object.assign(event, { icons: step.icons, live: step.live });
+  },
   describeGeneratedReady: (event, step) => Object.assign(event, { enabled: step.enabled }),
   describeShowGame: (event, step) =>
     Object.assign(event, {
