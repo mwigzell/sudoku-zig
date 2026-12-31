@@ -149,6 +149,67 @@
       }
     },
     {
+      "name": "reset_restarts_from_the_clues",
+      "summary": "Reset asks first; answering Yes leaves only the clues on the board with no history and no bookmark: Undo, Redo and Rewind are all gone.",
+      "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": ["default"],
+      "steps": [
+        {"fill": {"row": 0, "col": 0, "digit": 4}},
+        {"bookmark": true},
+        {"fill": {"row": 0, "col": 1, "digit": 8}},
+        {"reset": true}
+      ],
+      "expect": {
+        "questions": 1,
+        "written": [],
+        "legend": {"undo": false, "redo": false, "rewind": false},
+        "probes": [
+          {"row": 0, "col": 2, "value": 3, "given": true},
+          {"row": 0, "col": 0, "value": 0, "given": false},
+          {"row": 0, "col": 1, "value": 0, "given": false}
+        ]
+      }
+    },
+    {
+      "name": "reset_declined_changes_nothing",
+      "summary": "Answering No to the Reset question leaves the board and its history as they were.",
+      "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": ["dismiss"],
+      "steps": [
+        {"fill": {"row": 0, "col": 0, "digit": 4}},
+        {"reset": true}
+      ],
+      "expect": {
+        "questions": 1,
+        "written": [],
+        "legend": {"undo": true, "redo": false},
+        "probes": [{"row": 0, "col": 0, "value": 4, "given": false}]
+      }
+    },
+    {
+      "name": "reset_writes_the_current_file",
+      "summary": "With Auto Save on, Reset on a restored game writes the restarted game into the file it came from, even with no move made since.",
+      "config": {"auto_restore": true, "auto_new": false, "auto_save": true},
+      "current_file": {
+        "name": "startup.sud",
+        "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+        "moves": [{"row": 0, "col": 0, "digit": 4}]
+      },
+      "answers": ["default", "default"],
+      "steps": [{"reset": true}, {"reset": true}],
+      "expect": {
+        "questions": 2,
+        "written": ["startup.sud", "startup.sud"],
+        "legend": {"undo": false, "redo": false, "rewind": false},
+        "probes": [
+          {"row": 0, "col": 2, "value": 3, "given": true},
+          {"row": 0, "col": 0, "value": 0, "given": false}
+        ]
+      }
+    },
+    {
       "name": "relaunch_restores_the_bookmark_and_rewind",
       "summary": "A bookmark autosaved with Auto Save on comes back on the next launch: Rewind is offered again and returns the board to the bookmarked move.",
       "config": {"auto_restore": true, "auto_new": false, "auto_save": true},

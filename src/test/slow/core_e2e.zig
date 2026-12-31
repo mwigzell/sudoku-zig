@@ -352,6 +352,36 @@ test "core_e2e: given_a_game_when_new_then_board_and_history_reset" {
     try std.testing.expectEqual(@as(usize, 0), sudoku_instance.engine.state.history.entries.items.len);
 }
 
+test "core_e2e: given_a_played_game_when_reset_is_confirmed_then_only_the_clues_remain" {
+    const cfg: config.Config = .{
+        .difficulty = .hard,
+        .renderers = .{ .preferred = .ansi, .fallback = .ansi },
+        .log_level = .info,
+        .auto_save = false,
+    };
+    const responses = [_][]const u8{
+        "fill A3 7",
+        "m",
+        menuPick(.reset, ""), // menu → Reset
+        "2", // Reset question → Yes
+        "quit",
+        "1", // Your game is not saved. → Don't save
+    };
+    var host = Host.createForTest(cfg, &responses);
+    defer host.deinit();
+    var facade = try host.facade();
+    defer facade.deinit();
+    const transport = file_transport.NativeTransport.make(std.testing.io);
+    var sudoku_instance = try Sudoku.init(cfg, facade, transport, host.writer(), null);
+    defer sudoku_instance.deinit();
+    try sudoku_instance.showGame();
+    while (true) if (try sudoku_instance.turn()) break;
+
+    const state = sudoku_instance.engine.state;
+    try std.testing.expectEqual(@as(usize, 0), state.history.entries.items.len);
+    try std.testing.expectEqualSlices(u8, &board.toGivens(state.board), &board.toPuzzle(state.board));
+}
+
 test "core_e2e: given_import_when_valid_then_board_loads_and_history_clears" {
     const cfg: config.Config = .{
         .difficulty = .hard,

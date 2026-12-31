@@ -88,6 +88,7 @@ const Step = struct {
     hint_at: ?CellAt = null,
     bookmark: ?bool = null,
     rewind: ?bool = null,
+    reset: ?bool = null,
     solve: ?bool = null,
     paste: ?[]const u8 = null,
     open: ?SavedFile = null,
@@ -711,6 +712,7 @@ fn stepCommand(step: Step, view: ?board.Board.BoardView, cfg: config.Config) !co
     if (step.rewind != null) return .{ .rewind = {} };
     if (step.hint != null) return .{ .hint = .{} };
     if (step.hint_at) |at| return .{ .hint = .{ .row = @intCast(at.row), .col = @intCast(at.col) } };
+    if (step.reset != null) return .{ .reset = {} };
     if (step.solve != null) return .{ .solve = {} };
     if (step.paste != null) return .{ .paste = .{ .line = null } };
     if (step.open) |file| return .{ .open = .{ .path = file.name } };

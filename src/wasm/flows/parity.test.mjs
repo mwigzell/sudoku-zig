@@ -646,6 +646,7 @@ async function runStep(run, world, ui, step) {
   if (step.rewind) return edit("rewind");
   if (step.hint) return edit("hint");
   if (step.hint_at) return edit("hint", step.hint_at);
+  if (step.reset) return edit("reset");
   if (step.solve) return edit("solve");
   if (step.time) return edit("time");
   if (step.stopwatch) {
