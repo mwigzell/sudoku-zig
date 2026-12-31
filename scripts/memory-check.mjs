@@ -42,8 +42,8 @@ const POLL_MS = 200;
 const LAUNCH_WAIT_MS = 20000;
 const GENERATE_WAIT_MS = 90000;
 const HINT_WAIT_MS = 5000;
-/** The cell and digit in core's placement hint ("G1 takes 4."): column letter, row number, digit. */
-const PLACEMENT_HINT = /([A-I])([1-9]) takes (\d)\./;
+/** The cell and digit in core's placement hint ("G1 takes 4: by solve.", with whatever reason follows): column letter, row number, digit. */
+const PLACEMENT_HINT = /([A-I])([1-9]) takes (\d)\b/;
 const FIRST_COLUMN_LETTER = "A";
 /** The win dialog's text; its button 0 is "Keep" (stay on the solved board), button 1 "New game". */
 const WIN_PROMPT_TEXT = "You solved the puzzle.";
