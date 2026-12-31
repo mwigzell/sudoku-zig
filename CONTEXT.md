@@ -104,7 +104,7 @@ Where puzzle data comes from. **`PuzzleGen` is the only implementation shipped**
 _Avoid_: Puzzle store, PuzzleSource (name reserved for a future interface)
 
 **Solver Service**:
-Backtracking solver (`solver.zig`): completes boards, **`countSolutions`** (cap 2) for **generation uniqueness** and solvability probes, plus solve-for-me / hint paths. Pure — no I/O.
+Backtracking solver (`solver.zig`, fewest-candidates cell first, candidates read from per-row/column/box digit masks): completes boards, **`countSolutions`** (cap 2) for **generation uniqueness** and solvability probes, plus solve-for-me / hint paths. Pure — no I/O.
 _Avoid_: Engine (collides with GameEngine)
 
 ### Hints (issue #48)

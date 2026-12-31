@@ -1,5 +1,5 @@
-// Backtracking solver over empty cells on a Board copy. Placed digits stay.
-// Candidate pruning uses setCell + refreshPlacedCell: the placed cell's own conflict flag is all it reads.
+// Backtracking solver over the empty cells of a board. Placed digits stay.
+// The search runs on a `Grid` of digit masks per row, column and box; the Board is read once, to start.
 const std = @import("std");
 const board = @import("board/board.zig");
 const cell = @import("board/cell.zig");
@@ -16,7 +16,8 @@ pub fn solve(b: board.Board) SolveError!SolveResult {
     var work = b;
     work.validate();
     if (work.conflict_bits != 0) return error.Conflict;
-    if (search(&work)) return .{ .solution = board.toFlat(work) };
+    var grid = Grid.init(work);
+    if (search(&grid)) return .{ .solution = grid.values };
     return .none;
 }
 
@@ -47,8 +48,9 @@ pub fn countSolutionsWatched(b: board.Board, limit: usize, watch: ?Watch) CountE
     var work = b;
     work.validate();
     if (work.conflict_bits != 0) return error.Conflict;
+    var grid = Grid.init(work);
     var run = CountRun{ .limit = limit, .watch = watch };
-    try countSearch(&work, &run);
+    try countSearch(&grid, &run);
     return run.count;
 }
 
@@ -68,85 +70,127 @@ const CountRun = struct {
     }
 };
 
-/// Put `val` (or `.zero` to lift it) in (row, col) and refresh the cell's conflict flag.
-fn putDigit(work: *board.Board, row: u4, col: u4, val: cell.CellValue) void {
-    work.setCell(row, col, val) catch unreachable;
-    work.refreshPlacedCell(row, col);
+const DIM: usize = board.DIMENSION_SIZE;
+const BOX: usize = board.BOX_DIMENSION;
+
+/// Nine digit bits, bit `d - 1` for digit `d`: a cell's open candidates, or the digits a unit holds.
+const ALL_DIGITS: u16 = (1 << DIM) - 1;
+
+/// The search's own copy of a board: each cell's digit (0 empty) and, per row, column and box, the
+/// digits already placed in it as a bit mask. A cell's candidates are what its three units lack, read
+/// from three integers, so a trial placement edits two array slots and rescans nothing.
+const Grid = struct {
+    values: [board.CELL_COUNT]u8,
+    rows: [DIM]u16 = @splat(0),
+    cols: [DIM]u16 = @splat(0),
+    boxes: [DIM]u16 = @splat(0),
+
+    /// The grid of `b`, holding the digits it has placed.
+    fn init(b: board.Board) Grid {
+        var grid = Grid{ .values = board.toFlat(b) };
+        for (grid.values, 0..) |digit, idx| {
+            if (digit != 0) grid.mark(idx, digitBit(digit));
+        }
+        return grid;
+    }
+
+    /// The box (0 to 8, row-major) that cell `idx` sits in.
+    fn boxOf(idx: usize) usize {
+        return (idx / DIM / BOX) * BOX + (idx % DIM) / BOX;
+    }
+
+    /// Set or clear `bit` in the three units of cell `idx`; one body for place and lift.
+    fn mark(self: *Grid, idx: usize, bit: u16) void {
+        self.rows[idx / DIM] ^= bit;
+        self.cols[idx % DIM] ^= bit;
+        self.boxes[boxOf(idx)] ^= bit;
+    }
+
+    /// The digits that fit empty cell `idx`: those none of its row, column and box holds.
+    fn candidates(self: *const Grid, idx: usize) u16 {
+        const placed = self.rows[idx / DIM] | self.cols[idx % DIM] | self.boxes[boxOf(idx)];
+        return ALL_DIGITS & ~placed;
+    }
+
+    /// Put `digit` in empty cell `idx`.
+    fn place(self: *Grid, idx: usize, digit: u8) void {
+        self.values[idx] = digit;
+        self.mark(idx, digitBit(digit));
+    }
+
+    /// Empty cell `idx` again, after `place` put `digit` there.
+    fn lift(self: *Grid, idx: usize, digit: u8) void {
+        self.values[idx] = 0;
+        self.mark(idx, digitBit(digit));
+    }
+
+    /// The empty cell with the fewest candidates, the first such in board order; null when none is empty.
+    /// A cell with one candidate or none ends the scan, as nothing can beat it.
+    fn mostConstrained(self: *const Grid) ?Slot {
+        var best: ?Slot = null;
+        var best_count: u8 = DIM + 1;
+        for (self.values, 0..) |digit, idx| {
+            if (digit != 0) continue;
+            const open = self.candidates(idx);
+            const count: u8 = @popCount(open);
+            if (count >= best_count) continue;
+            best_count = count;
+            best = .{ .idx = idx, .candidates = open };
+            if (count <= 1) break;
+        }
+        return best;
+    }
+};
+
+/// The cell a search branches on, with the digits it may try there.
+const Slot = struct { idx: usize, candidates: u16 };
+
+/// Bit for digit `digit` (1 to 9).
+fn digitBit(digit: u8) u16 {
+    return @as(u16, 1) << @intCast(digit - 1);
 }
 
-/// Try `val` in the empty cell (row, col): true and left in place when it clashes with no peer,
-/// false and lifted again when it does.
-fn tryPlace(work: *board.Board, row: u4, col: u4, val: cell.CellValue) bool {
-    putDigit(work, row, col, val);
-    const idx: usize = @as(usize, @intCast(row)) * board.DIMENSION_SIZE + @as(usize, @intCast(col));
-    if (!work.isConflicting(idx)) return true;
-    putDigit(work, row, col, .zero);
-    return false;
+/// Take the lowest digit out of `open` and return it (1 to 9); `open` must not be empty.
+fn takeDigit(open: *u16) u8 {
+    const digit: u8 = @intCast(@ctz(open.*) + 1);
+    open.* &= open.* - 1;
+    return digit;
 }
 
-fn countSearch(work: *board.Board, run: *CountRun) error{Stopped}!void {
+fn countSearch(grid: *Grid, run: *CountRun) error{Stopped}!void {
     if (run.count >= run.limit) return;
     try run.visit();
-    const slot = nextEmptyMRV(work) orelse {
+    const slot = grid.mostConstrained() orelse {
         run.count += 1;
         return;
     };
-    var digit: u8 = 1;
-    while (digit <= 9) : (digit += 1) {
-        if (!tryPlace(work, slot.row, slot.col, cell.rawToCellValue(digit))) continue;
-        try countSearch(work, run);
-        putDigit(work, slot.row, slot.col, .zero);
+    var open = slot.candidates;
+    while (open != 0) {
+        const digit = takeDigit(&open);
+        grid.place(slot.idx, digit);
+        try countSearch(grid, run);
+        grid.lift(slot.idx, digit);
         if (run.count >= run.limit) return;
     }
 }
 
-fn search(work: *board.Board) bool {
-    const slot = nextEmptyMRV(work) orelse return true;
-    var digit: u8 = 1;
-    while (digit <= 9) : (digit += 1) {
-        if (!tryPlace(work, slot.row, slot.col, cell.rawToCellValue(digit))) continue;
-        if (search(work)) return true;
-        putDigit(work, slot.row, slot.col, .zero);
+/// Search for one completion; on success the grid holds it.
+fn search(grid: *Grid) bool {
+    const slot = grid.mostConstrained() orelse return true;
+    var open = slot.candidates;
+    while (open != 0) {
+        const digit = takeDigit(&open);
+        grid.place(slot.idx, digit);
+        if (search(grid)) return true;
+        grid.lift(slot.idx, digit);
     }
     return false;
 }
 
-/// Count digits 1–9 that can occupy `(row, col)` without row/col/box clash on a board copy.
+/// Count digits 1–9 that can occupy `(row, col)` without row/col/box clash.
 /// Used by hint engine-pick to prefer empties with fewer local options (selection only; digit still from `solve`).
-pub fn candidateCountForEmptyCell(work: *board.Board, row: u4, col: u4) u8 {
-    return candidateCount(work, row, col);
-}
-
-fn candidateCount(work: *board.Board, row: u4, col: u4) u8 {
-    var n: u8 = 0;
-    var digit: u8 = 1;
-    while (digit <= 9) : (digit += 1) {
-        if (!tryPlace(work, row, col, cell.rawToCellValue(digit))) continue;
-        n += 1;
-        putDigit(work, row, col, .zero);
-    }
-    return n;
-}
-
-const SearchSlot = struct { row: u4, col: u4, idx: usize };
-
-fn nextEmptyMRV(work: *board.Board) ?SearchSlot {
-    var best: ?SearchSlot = null;
-    var best_n: u8 = 10;
-    var i: usize = 0;
-    while (i < board.CELL_COUNT) : (i += 1) {
-        const row: u4 = @intCast(@divTrunc(i, board.DIMENSION_SIZE));
-        const col: u4 = @intCast(@mod(i, board.DIMENSION_SIZE));
-        if (work.isGiven(row, col)) continue;
-        if (work.getCellValue(row, col) != .zero) continue;
-        const n = candidateCount(work, row, col);
-        if (n < best_n) {
-            best_n = n;
-            best = .{ .row = row, .col = col, .idx = i };
-            if (n <= 1) break;
-        }
-    }
-    return best;
+pub fn candidateCountForEmptyCell(work: *const board.Board, row: u4, col: u4) u8 {
+    return @popCount(work.candidates(row, col));
 }
 
 const easy = "003020600900305001001806400008102900700000008006708200002609500800203009005010300";
@@ -240,4 +284,102 @@ test "solve completes the single empty cell of a known grid" {
             try std.testing.expectEqual(expected, grid);
         },
     }
+}
+
+/// The benchmark board: about 24 givens, rated hard, slow for a plain search.
+const BENCH_LINE = "800340000000000000040000270350100000000003500079200100007002900000030060000460005";
+
+/// One empty cell's verdicts: for each digit 1 to 9 put into that cell, `c` when it clashes with a
+/// peer, `s` when a completion exists, `n` when none does.
+fn sweepCell(base: board.Board, idx: usize) [9]u8 {
+    var verdicts: [9]u8 = undefined;
+    const row: u4 = @intCast(idx / board.DIMENSION_SIZE);
+    const col: u4 = @intCast(idx % board.DIMENSION_SIZE);
+    for (&verdicts, 1..) |*verdict, digit| {
+        var b = base;
+        b.setCell(row, col, cell.rawToCellValue(@intCast(digit))) catch unreachable;
+        const result = solve(b) catch {
+            verdict.* = 'c';
+            continue;
+        };
+        verdict.* = if (result == .none) 'n' else 's';
+    }
+    return verdicts;
+}
+
+/// What the solver said of every digit put into every empty cell of the benchmark board, one row per
+/// empty cell in board order. The puzzle is well posed, so each row holds exactly one `s`: the
+/// digit of its solution.
+const BENCH_VERDICTS =
+    \\nscccnccn
+    \\nnccsnccc
+    \\ncccnnscn
+    \\cccccsccc
+    \\scccncccn
+    \\nccccnccs
+    \\nnccnnscn
+    \\snnccnccn
+    \\nnncnsccc
+    \\ccccnnnns
+    \\nsccncnnn
+    \\ncccnnnsn
+    \\ccsncncnc
+    \\ncnnsccnn
+    \\ncnscncnn
+    \\ncccnnccs
+    \\ncscnnccc
+    \\ccccsncnn
+    \\scccnccnn
+    \\ncccnscnn
+    \\ncnccncsn
+    \\cscncncnc
+    \\ccccccsnn
+    \\cccscnnnn
+    \\cccncnnsc
+    \\cncncccns
+    \\cncncsnnn
+    \\sncncnccc
+    \\nncccncsc
+    \\nncscncnc
+    \\cccccsnnn
+    \\ccccccnns
+    \\cscncccnn
+    \\cncncnsnn
+    \\cccncsccc
+    \\ccccnccsc
+    \\cccnsncnc
+    \\ccnscccnc
+    \\ccsncncnc
+    \\nccsnnccc
+    \\ncnccscnc
+    \\ccccnccsc
+    \\ncccsccnc
+    \\ncsncccnc
+    \\scnncccnc
+    \\nncnscccn
+    \\nncccccns
+    \\nncnnccsc
+    \\ccccncsnn
+    \\scccncnnn
+    \\cccsccnnc
+    \\nscnccnnc
+    \\nsccccccn
+    \\nnsccccnn
+    \\snnccccnc
+    \\ncccccnns
+    \\ccncccsnc
+    \\nnnccccsc
+;
+
+test "every digit in every empty cell of the benchmark board gets the verdict it always had" {
+    const base = try board.fromPuzzle(BENCH_LINE);
+    const before = board.toFlat(base);
+    var rows = std.mem.splitScalar(u8, BENCH_VERDICTS, '\n');
+    for (BENCH_LINE, 0..) |ch, idx| {
+        if (ch != '0') continue;
+        const expected = rows.next() orelse return error.TestFailed;
+        try std.testing.expectEqualStrings(expected, &sweepCell(base, idx));
+    }
+    try std.testing.expectEqual(@as(?[]const u8, null), rows.next());
+    try std.testing.expectEqual(before, board.toFlat(base)); // the sweep leaves the board as it found it
 }
