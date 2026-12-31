@@ -128,6 +128,10 @@ public final class FileBridgeTest {
     private static final Pattern MEDIA_PATH = Pattern.compile("_data=(.*)$");
     /** The current file's name in `config.json`: the last path segment of its `locator` member. */
     private static final Pattern CURRENT_FILE_NAME = Pattern.compile("\"locator\"\\s*:\\s*\"(?:[^\"]*/)?([^\"/]+)\"");
+    /** The log line written when the whole app leaves the screen. */
+    private static final String APP_BACKGROUND_LOG = "app moved to the background";
+    /** The log line written when the app comes back on screen. */
+    private static final String APP_FOREGROUND_LOG = "app moved to the foreground";
     /** The host's log line for a write of the current file's pointer. */
     private static final Pattern CURRENT_FILE_WRITE = Pattern.compile("current-file write: ");
     /** The bridge's log line for a restore that read the current file itself. */
@@ -616,6 +620,42 @@ public final class FileBridgeTest {
         assertFalse("Play is the only button", device.hasObject(By.res(ASK_OK)));
         need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
         need(By.res(MENU_TOGGLE), UI_WAIT_MS);
+    }
+
+    /** Home takes the whole app off screen and relaunching brings it back: one line each, no more. */
+    @Test
+    public void goingHomeAndReturningLogsOneBackgroundLineAndOneForegroundLine() throws IOException {
+        launchApp();
+        startKnownGame();
+        sh("logcat -c\n");
+
+        device.pressHome();
+        awaitLog(Pattern.compile(APP_BACKGROUND_LOG));
+        assertEquals("one background line", "1", logLineCount(APP_BACKGROUND_LOG));
+        assertEquals("no foreground line while away", "0", logLineCount(APP_FOREGROUND_LOG));
+
+        launchApp();
+        awaitLog(Pattern.compile(APP_FOREGROUND_LOG));
+        assertEquals("one foreground line", "1", logLineCount(APP_FOREGROUND_LOG));
+        assertEquals("still one background line", "1", logLineCount(APP_BACKGROUND_LOG));
+    }
+
+    /** A picker is another app on top, so the app is off screen while it is open: one line each way. */
+    @Test
+    public void openingAPickerAndComingBackLogsOneBackgroundLineAndOneForegroundLine() throws IOException {
+        writeAutoSaveConfig(false);
+        launchApp();
+        startKnownGame();
+        sh("logcat -c\n");
+
+        openMenu("File");
+        need(By.res("file-save-as"), UI_WAIT_MS).click();
+        needPickerItem(DEFAULT_NAME);
+        backOutOfPicker();
+        need(By.res(MENU_TOGGLE), UI_WAIT_MS);
+
+        assertEquals("one background line", "1", logLineCount(APP_BACKGROUND_LOG));
+        assertEquals("one foreground line", "1", logLineCount(APP_FOREGROUND_LOG));
     }
 
     /** Game Info opens core's prompt dialog with the facts; Back answers its OK and stays in the app. */
@@ -1969,6 +2009,11 @@ public final class FileBridgeTest {
             if (SystemClock.uptimeMillis() > deadline) fail("the app bound no file");
             SystemClock.sleep(POLL_MS);
         }
+    }
+
+    /** How many lines in the device log match `pattern` (a grep expression), as the text grep prints. */
+    private String logLineCount(String pattern) throws IOException {
+        return sh("logcat -d | grep -c '" + pattern + "'\n").trim();
     }
 
     /** Wait until the device log has a line matching `line`. */
