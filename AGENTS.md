@@ -281,6 +281,10 @@ Each `zig build <step>` is self-contained — it builds its own dependencies. Th
 - `zig build web` — serve + open the web UI (long-running server; not a test or build-only step).
 - `zig build wasm` does **not** exist — the wasm artifact (`src/wasm/artifacts/artifact.wasm`) is a dependency of `test`/`glue`/`verify`, not a standalone step.
 
+### Timing history
+
+Keep a log of every timing or benchmark run (before and after a performance change, `zig build trials`, a device sweep), so changes can be tracked over time. Append each run to `.timing-history/<lane>.log` with `record_timing_history` from `scripts/timing-history.sh`; the directory is untracked, local to the clone. Quote the figures from there, and say which commit or edit each run used.
+
 ### Fast inner loop (per layer)
 
 The gate is `zig build verify`, but the fast signal for a single step is per layer — run the layer you touched, not a guess:
