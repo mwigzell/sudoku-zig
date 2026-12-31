@@ -132,6 +132,18 @@ public final class FileBridgeTest {
     private static final String APP_BACKGROUND_LOG = "app moved to the background";
     /** The log line written when the app comes back on screen. */
     private static final String APP_FOREGROUND_LOG = "app moved to the foreground";
+    /** The menubar's stopwatch time, the one element that shows the clock's text. */
+    private static final String STOPWATCH_LABEL = "stopwatch-desktop";
+    /** The stopwatch text's minutes and seconds, with an optional leading hours part. */
+    private static final Pattern STOPWATCH_TIME = Pattern.compile("(?:(\\d+):)?(\\d+):(\\d+)");
+    /** How long the background and foreground lines must stay unchanged to count as settled. */
+    private static final long LOG_QUIET_MS = 2_000;
+    /** How long the game counts before the app leaves, so the clock has moved off zero. */
+    private static final long COUNT_BEFORE_AWAY_MS = 2_000;
+    /** How long the clock is watched after the app returns, to see it count. */
+    private static final long COUNT_AFTER_RETURN_MS = 2_500;
+    /** How long the app stays away; the time counted on return must be well short of it. */
+    private static final long AWAY_MS = 6_000;
     /** The host's log line for a write of the current file's pointer. */
     private static final Pattern CURRENT_FILE_WRITE = Pattern.compile("current-file write: ");
     /** The bridge's log line for a restore that read the current file itself. */
@@ -627,17 +639,19 @@ public final class FileBridgeTest {
     public void goingHomeAndReturningLogsOneBackgroundLineAndOneForegroundLine() throws IOException {
         launchApp();
         startKnownGame();
-        sh("logcat -c\n");
+        awaitAppLinesQuiet();
+        final int background = appLineCount(APP_BACKGROUND_LOG);
+        final int foreground = appLineCount(APP_FOREGROUND_LOG);
 
         device.pressHome();
-        awaitLog(Pattern.compile(APP_BACKGROUND_LOG));
-        assertEquals("one background line", "1", logLineCount(APP_BACKGROUND_LOG));
-        assertEquals("no foreground line while away", "0", logLineCount(APP_FOREGROUND_LOG));
+        awaitLineCountAbove(APP_BACKGROUND_LOG, background);
+        assertEquals("one background line", background + 1, appLineCount(APP_BACKGROUND_LOG));
+        assertEquals("no foreground line while away", foreground, appLineCount(APP_FOREGROUND_LOG));
 
         launchApp();
-        awaitLog(Pattern.compile(APP_FOREGROUND_LOG));
-        assertEquals("one foreground line", "1", logLineCount(APP_FOREGROUND_LOG));
-        assertEquals("still one background line", "1", logLineCount(APP_BACKGROUND_LOG));
+        awaitLineCountAbove(APP_FOREGROUND_LOG, foreground);
+        assertEquals("one foreground line", foreground + 1, appLineCount(APP_FOREGROUND_LOG));
+        assertEquals("still one background line", background + 1, appLineCount(APP_BACKGROUND_LOG));
     }
 
     /** A picker is another app on top, so the app is off screen while it is open: one line each way. */
@@ -646,16 +660,120 @@ public final class FileBridgeTest {
         writeAutoSaveConfig(false);
         launchApp();
         startKnownGame();
-        sh("logcat -c\n");
+        awaitAppLinesQuiet();
+        final int background = appLineCount(APP_BACKGROUND_LOG);
+        final int foreground = appLineCount(APP_FOREGROUND_LOG);
 
         openMenu("File");
         need(By.res("file-save-as"), UI_WAIT_MS).click();
         needPickerItem(DEFAULT_NAME);
         backOutOfPicker();
         need(By.res(MENU_TOGGLE), UI_WAIT_MS);
+        awaitLineCountAbove(APP_FOREGROUND_LOG, foreground);
 
-        assertEquals("one background line", "1", logLineCount(APP_BACKGROUND_LOG));
-        assertEquals("one foreground line", "1", logLineCount(APP_FOREGROUND_LOG));
+        assertEquals("one background line", background + 1, appLineCount(APP_BACKGROUND_LOG));
+        assertEquals("one foreground line", foreground + 1, appLineCount(APP_FOREGROUND_LOG));
+    }
+
+    /** The stopwatch stops counting while the app is off screen: the time away is not on the clock when it returns. */
+    @Test
+    public void theStopwatchPausesWhileTheAppIsInTheBackground() throws IOException {
+        launchApp();
+        startKnownGame();
+        SystemClock.sleep(COUNT_BEFORE_AWAY_MS);
+        awaitAppLinesQuiet();
+        final long before = stopwatchSeconds();
+        final int background = appLineCount(APP_BACKGROUND_LOG);
+        final int foreground = appLineCount(APP_FOREGROUND_LOG);
+
+        device.pressHome();
+        awaitLineCountAbove(APP_BACKGROUND_LOG, background);
+        SystemClock.sleep(AWAY_MS);
+        launchApp();
+        awaitLineCountAbove(APP_FOREGROUND_LOG, foreground);
+
+        final long returned = stopwatchSeconds();
+        final long counted = returned - before;
+        assertTrue("the clock counted " + counted + " s of a " + AWAY_MS / 1000 + " s absence",
+            counted < AWAY_MS / 1000);
+        SystemClock.sleep(COUNT_AFTER_RETURN_MS);
+        assertTrue("the clock does not count again after the return", stopwatchSeconds() > returned);
+    }
+
+    /**
+     * With Auto Save on, leaving the app writes the game. Killed while away, it restores counting from the time it
+     * left with: no Game Paused dialog, and the time away is not on the clock.
+     */
+    @Test
+    public void aBackgroundWritesTheGameAndItRestoresCountingFromTheSavedTime() throws IOException {
+        writeAutoSaveConfig(true);
+        launchApp();
+        startKnownGame();
+        SystemClock.sleep(COUNT_BEFORE_AWAY_MS);
+        awaitAppLinesQuiet();
+        final long before = stopwatchSeconds();
+        final int background = appLineCount(APP_BACKGROUND_LOG);
+
+        device.pressHome();
+        awaitLineCountAbove(APP_BACKGROUND_LOG, background);
+        awaitDefaultFileWritten();
+        SystemClock.sleep(AWAY_MS);
+        sh("am force-stop " + APP + "\n");
+
+        launchApp();
+        final long restored = stopwatchSeconds();
+        assertTrue("the restored clock " + restored + " s is behind the " + before + " s it left with", restored >= before);
+        assertTrue("the restored clock counted the time away: " + (restored - before) + " s",
+            restored - before < AWAY_MS / 1000);
+        SystemClock.sleep(COUNT_AFTER_RETURN_MS);
+        assertTrue("the restored clock does not count", stopwatchSeconds() > restored);
+    }
+
+    /** A pause the Time dialog holds is not played by the return: Game Paused is still up and its time has not moved. */
+    @Test
+    public void aGamePausedInTheTimeDialogStaysPausedWhenTheAppReturnsFromTheBackground() throws IOException {
+        launchApp();
+        startKnownGame();
+        need(By.res("stopwatch-pause"), UI_WAIT_MS).click();
+        assertTrue("the dialog shows Play only", device.wait(Until.gone(By.res(ASK_OK)), UI_WAIT_MS));
+        final String pausedText = need(By.res(ASK_TEXT), UI_WAIT_MS).getText();
+        awaitAppLinesQuiet();
+        final int foreground = appLineCount(APP_FOREGROUND_LOG);
+
+        device.pressHome();
+        SystemClock.sleep(AWAY_MS);
+        launchAppToDialog();
+        awaitLineCountAbove(APP_FOREGROUND_LOG, foreground);
+        SystemClock.sleep(COUNT_AFTER_RETURN_MS);
+
+        assertFalse("Play is the only button", device.hasObject(By.res(ASK_OK)));
+        need(By.res(ASK_CANCEL), UI_WAIT_MS).click();
+        need(By.res(MENU_TOGGLE), UI_WAIT_MS);
+        final long counted = stopwatchSeconds() - secondsIn(pausedText);
+        assertTrue("the clock counted " + counted + " s behind the dialog while the app was away",
+            counted < AWAY_MS / 1000);
+    }
+
+    /** Wait until the default save file exists: the autosave of a background is written by the host after the pause. */
+    private void awaitDefaultFileWritten() throws IOException {
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        while (sh("ls " + DEFAULT_PATH + " 2>&1\n").contains("No such file")) {
+            if (SystemClock.uptimeMillis() > deadline) fail("the background wrote no game file");
+            SystemClock.sleep(POLL_MS);
+        }
+    }
+
+    /** The seconds the menubar's stopwatch shows now, whatever its hours and minutes. */
+    private long stopwatchSeconds() {
+        return secondsIn(need(By.res(STOPWATCH_LABEL), UI_WAIT_MS).getText());
+    }
+
+    /** The seconds a stopwatch text reads, whatever its hours and minutes. */
+    private static long secondsIn(String text) {
+        final Matcher time = STOPWATCH_TIME.matcher(text);
+        assertTrue("the stopwatch label reads a time: " + text, time.find());
+        final long hours = time.group(1) == null ? 0 : Long.parseLong(time.group(1));
+        return hours * 3600 + Long.parseLong(time.group(2)) * 60 + Long.parseLong(time.group(3));
     }
 
     /** Game Info opens core's prompt dialog with the facts; Back answers its OK and stays in the app. */
@@ -2014,6 +2132,36 @@ public final class FileBridgeTest {
     /** How many lines in the device log match `pattern` (a grep expression), as the text grep prints. */
     private String logLineCount(String pattern) throws IOException {
         return sh("logcat -d | grep -c '" + pattern + "'\n").trim();
+    }
+
+    /** How many lines of the device log say `line`. */
+    private int appLineCount(String line) throws IOException {
+        return Integer.parseInt(logLineCount(line));
+    }
+
+    /** Wait until the device log holds more lines saying `line` than `already`. */
+    private void awaitLineCountAbove(String line, int already) throws IOException {
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        while (appLineCount(line) <= already) {
+            if (SystemClock.uptimeMillis() > deadline) fail("no new log line like " + line);
+            SystemClock.sleep(POLL_MS);
+        }
+    }
+
+    /**
+     * Wait until the background and foreground lines stop changing, so a round trip the test's setup started (an Import
+     * picker) has finished before the test counts the lines its own action adds.
+     */
+    private void awaitAppLinesQuiet() throws IOException {
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        String last = appLineCount(APP_BACKGROUND_LOG) + "/" + appLineCount(APP_FOREGROUND_LOG);
+        while (true) {
+            SystemClock.sleep(LOG_QUIET_MS);
+            final String now = appLineCount(APP_BACKGROUND_LOG) + "/" + appLineCount(APP_FOREGROUND_LOG);
+            if (now.equals(last)) return;
+            if (SystemClock.uptimeMillis() > deadline) fail("the background and foreground lines never settled: " + now);
+            last = now;
+        }
     }
 
     /** Wait until the device log has a line matching `line`. */
