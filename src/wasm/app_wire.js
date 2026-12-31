@@ -6,6 +6,7 @@ import * as promptDialogMod from "./dialogs/prompt_dialog.js";
 import * as webSteps from "./flows/web_steps.js";
 import * as sessionMod from "./flows/session.js";
 import * as statusBarMod from "./status_bar.js";
+import * as secondTick from "./second_tick.js";
 import * as stopwatchLabel from "./stopwatch_label.js";
 import * as board from "./board.js";
 import * as playPad from "./play_pad.js";
@@ -293,6 +294,9 @@ export function wireSudokuApp({
     win.__sudokuSaveGuard = () => stepRunner.runCommand(game, { action: SAVE_GUARD_COMMAND }, steps);
     // A file another app handed over opens through the same `open` command as File → Open; the bridge holds
     // it from a launch that came before this page booted, and the activity calls the hook when one arrives later.
+    // The activity idles the page's one-second beat while the whole app is off screen, and wakes it on return.
+    win.__sudokuIdle = () => secondTick.onSecond.idle();
+    win.__sudokuWake = () => secondTick.onSecond.wake();
     win.__sudokuIncoming = async () => {
       await startupDone;
       const incoming = win.AndroidFileBridge?.takeIncomingFile();

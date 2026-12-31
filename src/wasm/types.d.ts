@@ -437,6 +437,10 @@ declare global {
   var __sudokuBack: (() => boolean) | undefined;
   /** Runs core's `save_guard` flow; resolves when it ends. Set by the app on Android once it holds the game. */
   var __sudokuSaveGuard: (() => Promise<unknown>) | undefined;
+  /** Android's: stop the page's one-second beat while the app is off screen. */
+  var __sudokuIdle: (() => void) | undefined;
+  /** Android's: start the beat again on return, redrawing at once. */
+  var __sudokuWake: (() => void) | undefined;
   /** Android's: open the file another app handed over, if one is waiting. */
   var __sudokuIncoming: (() => Promise<unknown>) | undefined;
   /** Extra Help rows the platform lists before the shell builds its menu; absent on web. */

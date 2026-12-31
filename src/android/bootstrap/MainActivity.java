@@ -81,6 +81,14 @@ public final class MainActivity extends Activity {
     private static final String OPENED_FALLBACK_NAME = "opened.sud";
     /** The page's Back: true when it pressed an open dialog's dismiss button or closed the open menu. */
     private static final String PAGE_BACK_JS = "window.__sudokuBack ? window.__sudokuBack() : false";
+    /** The log line written when the whole app leaves the screen. */
+    private static final String APP_BACKGROUND_LINE = "app moved to the background";
+    /** The log line written when the app comes back on screen. */
+    private static final String APP_FOREGROUND_LINE = "app moved to the foreground";
+    /** Stops the page's one-second beat while the whole app is off screen; absent until the page has booted. */
+    private static final String PAGE_IDLE_JS = "window.__sudokuIdle && window.__sudokuIdle()";
+    /** Starts the page's beat again on return, redrawing at once. */
+    private static final String PAGE_WAKE_JS = "window.__sudokuWake && window.__sudokuWake()";
     /** Tells the page a file another app handed over is waiting; the page then takes it from the bridge. */
     private static final String PAGE_INCOMING_JS = "window.__sudokuIncoming && window.__sudokuIncoming()";
     private static final String DEFAULT_VISIBLE_SAVE_DIR = Environment.DIRECTORY_DOWNLOADS + "/" + JniHost.defaultFolderName();
@@ -143,6 +151,7 @@ public final class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         webView.clearCache(true);
         webView.addJavascriptInterface(new AndroidFileBridge(), "__SudokuAndroidBridge");
+        SudokuApplication.visibility().addListener(pageIdle);
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
@@ -346,8 +355,27 @@ public final class MainActivity extends Activity {
         sendBackToPage();
     }
 
+    /**
+     * What the app does when it leaves or returns to the screen: logs the change, and idles the page's one-second beat
+     * while it is away so the app does no work in the background.
+     */
+    private final AppVisibility.Listener pageIdle = new AppVisibility.Listener() {
+        @Override
+        public void onBackground() {
+            Log.i(LOG_IDENTITY, APP_BACKGROUND_LINE);
+            webView.evaluateJavascript(PAGE_IDLE_JS, null);
+        }
+
+        @Override
+        public void onForeground() {
+            Log.i(LOG_IDENTITY, APP_FOREGROUND_LINE);
+            webView.evaluateJavascript(PAGE_WAKE_JS, null);
+        }
+    };
+
     @Override
     protected void onDestroy() {
+        SudokuApplication.visibility().removeListener(pageIdle);
         if (duplicateLaunch) {
             super.onDestroy();
             return;

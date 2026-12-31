@@ -3,6 +3,7 @@ package com.wigzell.sudoku_zig;
 import android.app.Activity;
 import android.app.Application.ActivityLifecycleCallbacks;
 import android.os.Bundle;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Detects the whole app leaving and returning to the screen, and tells a listener. An Android app keeps running
@@ -20,26 +21,32 @@ public final class AppVisibility implements ActivityLifecycleCallbacks {
         void onForeground();
     }
 
-    private final Listener listener;
+    /** Who is told of each change, in the order they were added. */
+    private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
 
     /** Activities that are started and not yet stopped; zero while the whole app is off screen. */
     private int startedActivities = 0;
 
-    /** A detector that reports to `listener`; register it with `Application.registerActivityLifecycleCallbacks`. */
-    public AppVisibility(Listener listener) {
-        this.listener = listener;
+    /** Add a listener, told of every later change; register the detector with `Application.registerActivityLifecycleCallbacks`. */
+    public void addListener(Listener listener) {
+        listeners.add(listener);
+    }
+
+    /** Stop telling `listener`; a listener tied to an activity leaves when the activity does. */
+    public void removeListener(Listener listener) {
+        listeners.remove(listener);
     }
 
     @Override
     public void onActivityStarted(Activity activity) {
         startedActivities++;
-        if (startedActivities == 1) listener.onForeground();
+        if (startedActivities == 1) for (Listener each : listeners) each.onForeground();
     }
 
     @Override
     public void onActivityStopped(Activity activity) {
         startedActivities--;
-        if (startedActivities == 0) listener.onBackground();
+        if (startedActivities == 0) for (Listener each : listeners) each.onBackground();
     }
 
     @Override

@@ -6,18 +6,26 @@
 export const TICK_MS = 1000;
 
 /**
- * A beat that fires every `tickMs` while anything is subscribed, in subscription order.
+ * The beat: subscribe with a function (the returned function unsubscribes); `idle` stops the interval while
+ * subscribers stay subscribed, and `wake` starts it again and fires the subscribers once so they redraw at once.
+ * @typedef {((fn: () => void) => () => void) & { idle: () => void, wake: () => void }} Ticker
+ */
+
+/**
+ * A beat that fires every `tickMs` while anything is subscribed and it is not idle, in subscription order.
  * @param {number} tickMs
- * @returns {(fn: () => void) => () => void} subscribe; the returned function unsubscribes
+ * @returns {Ticker}
  */
 export function createTicker(tickMs) {
   /** @type {Set<() => void>} */
   const subscribers = new Set();
   /** @type {ReturnType<typeof setInterval> | null} */
   let id = null;
-  return (fn) => {
+  let idle = false;
+  const fire = () => subscribers.forEach((each) => each());
+  const subscribe = (/** @type {() => void} */ fn) => {
     subscribers.add(fn);
-    if (id === null) id = setInterval(() => subscribers.forEach((each) => each()), tickMs);
+    if (id === null && !idle) id = setInterval(fire, tickMs);
     return () => {
       subscribers.delete(fn);
       if (subscribers.size === 0 && id !== null) {
@@ -26,6 +34,19 @@ export function createTicker(tickMs) {
       }
     };
   };
+  // Idle holds the interval off, whoever subscribes, until wake; the app does no work while it is off screen.
+  const stopInterval = () => {
+    idle = true;
+    if (id !== null) clearInterval(id);
+    id = null;
+  };
+  const wake = () => {
+    idle = false;
+    if (subscribers.size === 0) return;
+    if (id === null) id = setInterval(fire, tickMs);
+    fire();
+  };
+  return Object.assign(subscribe, { idle: stopInterval, wake });
 }
 
 /** Subscribe to the page's one-second beat. */
