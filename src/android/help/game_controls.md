@@ -7,7 +7,7 @@ You play by touch.
 - Tap **Clear** to empty the selected cell.
 - Tap a cell to select it and hilight its digit. Tap another cell while a hilight shows to move the hilight to its digit; tap the selected cell to end it. Tapping elsewhere, a button or a move leaves the hilight lit.
 - **Undo**, **Redo**, **Pencil**, **Auto Pencil** and **Hint** are buttons on the pad.
-- The menu has four groups. **File:** New, Open, Import, Export, Save, Save As, Auto Save and Settings. **Edit:** Undo, Redo, Set Bookmark, Rewind to Bookmark, Copy, Paste, Solve and Hint. **View:** System, Light and Dark themes and Game Info. **Help:** About and the Help sections.
+- The menu has four groups. **File:** New, Open, Import, Export, Save, Save As, Auto Save and Settings. **Edit:** Undo, Redo, Set Bookmark, Rewind to Bookmark, Copy, Paste, Solve, Reset and Hint. **View:** System, Light and Dark themes and Game Info. **Help:** About and the Help sections.
 
 ## Back
 

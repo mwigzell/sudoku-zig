@@ -10,7 +10,7 @@ import * as stepRunner from "../flows/step_runner.js";
 /** @typedef {import("../types").FlowHandlers} FlowHandlers */
 /** @typedef {import("../types").FlowStep} FlowStep */
 /** @typedef {import("../types").ShowGameStep} ShowGameStep */
-/** @typedef {"undo" | "redo" | "bookmark" | "rewind" | "solve" | "copy" | "paste" | "hint"} EditAction */
+/** @typedef {"undo" | "redo" | "bookmark" | "rewind" | "solve" | "reset" | "copy" | "paste" | "hint"} EditAction */
 
 const PASTE_COMMAND = "paste";
 const COPY_COMMAND = "copy";
@@ -152,6 +152,12 @@ export function wireEditMenu(
     if (solveBtn) solveBtn.addEventListener("click", () => {
       closeMenus?.();
       run("solve");
+    });
+    // Core asks the confirmation and restarts the game; the page only carries the click to it.
+    const resetBtn = root.querySelector("#edit-reset");
+    if (resetBtn) resetBtn.addEventListener("click", () => {
+      closeMenus?.();
+      run("reset");
     });
     const hintBtn = root.querySelector("#edit-hint");
     if (hintBtn) hintBtn.addEventListener("click", () => {

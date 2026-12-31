@@ -47,6 +47,14 @@ pub const PASTE_FAILED_MSG = "There is no puzzle on the clipboard to paste.";
 /// Status a load that shows no game ends with: the last status no longer describes the board.
 pub const LOAD_ENDED_STATUS = "";
 
+/// The Reset question's title.
+pub const RESET_TITLE = "Reset game";
+/// The Reset question's text: what the player gives up.
+pub const RESET_TEXT = "Restart the game from the beginning? Your moves and the time are lost.";
+/// The Reset question's buttons: the right one restarts the game.
+pub const RESET_OK_LABEL = "Yes";
+pub const RESET_CANCEL_LABEL = "No";
+
 /// The You-win dialog's title: the reward moment, distinct from the durable status line.
 pub const WIN_TITLE = "You win!";
 /// The You-win dialog's text: what the player just did.
@@ -127,7 +135,7 @@ pub const CommandFlow = struct {
     /// The step that ends the flow, held while the game is shown again with its new file.
     pending_end: Step = .done,
 
-    const Phase = enum { start, guarding, rebinding, gathering, writing, showing, won_showing, won, generating_after_win, offering, viewing, timing, pause_saving, pause_reported, play_saving, play_reported, resolving_new, writing_new, persisting, autosaving, clearing, finished };
+    const Phase = enum { start, guarding, confirming_reset, rebinding, gathering, writing, showing, won_showing, won, generating_after_win, offering, viewing, timing, pause_saving, pause_reported, play_saving, play_reported, resolving_new, writing_new, persisting, autosaving, clearing, finished };
     const Write = union(enum) { save: SaveFlow, @"export": ExportFlow };
 
     /// Run `cmd` on `engine` under `cfg`; `session` is the file the follow-up autosave writes.
@@ -147,10 +155,12 @@ pub const CommandFlow = struct {
             .start => {
                 if (input != .start) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
                 self.engine.noteHelpSubject(self.cmd);
+                if (self.cmd == .reset) return self.askReset();
                 if (!command.facts(self.cmd).discards_game) return self.gather();
                 return self.startGuard();
             },
             .guarding => return self.continueGuard(input),
+            .confirming_reset => return self.answeredReset(input),
             .rebinding => {
                 if (input != .ack) return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG));
                 return self.end(self.pending_end);
@@ -280,6 +290,23 @@ pub const CommandFlow = struct {
             else => self.cfg.difficulty,
         };
         return .{ .generate_game = difficulty };
+    }
+
+    /// Ask whether to restart the game; Reset always asks, whatever the game holds, because it throws the
+    /// played game away.
+    fn askReset(self: *CommandFlow) Step {
+        self.phase = .confirming_reset;
+        return step_mod.makeQuestion(.warning, RESET_TITLE, RESET_TEXT, RESET_OK_LABEL, RESET_CANCEL_LABEL);
+    }
+
+    /// Yes restarts the game; No shows it as it was, so nothing changes and nothing is written.
+    fn answeredReset(self: *CommandFlow, input: Input) Step {
+        const pressed = switch (input) {
+            .pressed => |i| i,
+            else => return self.finish(step_mod.promptError(step_mod.UNEXPECTED_INPUT_MSG)),
+        };
+        if (pressed == step_mod.QUESTION_OK) return self.show(self.engine.restartFromGivens());
+        return self.show(self.engine.unchanged());
     }
 
     /// Ask before a discarding command runs, when the game holds unsaved changes.
@@ -955,6 +982,88 @@ test "a rewind that acts autosaves the rewound game" {
     const written = flow.next(default_answer).autosave;
     try testing.expectEqualStrings("sudoku.sud", written.target.locator);
     try testing.expect(try endsAfterReshow(&flow, .{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
+}
+
+test "reset asks first; Yes restarts from the clues, says so, and writes the fresh start to the bound file" {
+    var cfg = config.Config.default();
+    cfg.auto_save = true;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    _ = engine.exec(.{ .fill = .{ .row = 0, .col = 0, .digit = .four } });
+    _ = engine.exec(.{ .bookmark = {} });
+    var session = FileSession{};
+    session.setSaveHandle(SaveHandle.other("game.sud"));
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .reset = {} });
+
+    const asked = flow.next(.start).prompt_message;
+    try testing.expectEqualStrings(RESET_TEXT, asked.text);
+    try testing.expectEqualStrings(RESET_OK_LABEL, asked.buttons[step_mod.QUESTION_OK]);
+    try testing.expectEqualStrings(RESET_CANCEL_LABEL, asked.buttons[step_mod.QUESTION_CANCEL]);
+    try testing.expectEqual(@as(?usize, step_mod.QUESTION_CANCEL), asked.cancel);
+    // Nothing has changed while the question is open.
+    try testing.expect(engine.eventBoard().get(0, 0) == .four);
+
+    const shown = flow.next(.{ .pressed = step_mod.QUESTION_OK }).show_game;
+    try testing.expectEqualStrings(game_engine.RESTARTED_MSG, shown.snapshot.status().text.?);
+    try testing.expectEqual(StatusLife.set, shown.snapshot.status().life);
+    try testing.expect(engine.eventBoard().get(0, 0) == .zero);
+    try testing.expect(!shown.snapshot.legend().undo and !shown.snapshot.legend().redo);
+    try testing.expect(!shown.snapshot.legend().rewind);
+    const written = flow.next(.ack).autosave;
+    try testing.expectEqualStrings("game.sud", written.target.locator);
+    try testing.expectEqualStrings("game.sud", session.saveHandle().?.locator);
+}
+
+test "reset on a game with no moves still restarts and writes" {
+    var cfg = config.Config.default();
+    cfg.auto_save = true;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    session.setSaveHandle(SaveHandle.other("game.sud"));
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .reset = {} });
+
+    _ = flow.next(.start);
+    const shown = flow.next(.{ .pressed = step_mod.QUESTION_OK }).show_game;
+    try testing.expectEqualStrings(game_engine.RESTARTED_MSG, shown.snapshot.status().text.?);
+    try testing.expect(flow.next(.ack) == .autosave);
+}
+
+test "reset answered No changes nothing and writes nothing" {
+    var cfg = config.Config.default();
+    cfg.auto_save = true;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    _ = engine.exec(.{ .fill = .{ .row = 0, .col = 0, .digit = .four } });
+    var session = FileSession{};
+    session.setSaveHandle(SaveHandle.other("game.sud"));
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .reset = {} });
+
+    _ = flow.next(.start);
+    const shown = flow.next(.{ .pressed = step_mod.QUESTION_CANCEL }).show_game;
+    try testing.expect(shown.snapshot.status().life == .preserve);
+    try testing.expect(engine.eventBoard().get(0, 0) == .four);
+    try testing.expect(flow.next(.ack) == .done);
+}
+
+test "reset with Auto Save off restarts the game and writes nothing" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    _ = engine.exec(.{ .fill = .{ .row = 0, .col = 0, .digit = .four } });
+    var session = FileSession{};
+    var flow = CommandFlow.init(&engine, &session, &cfg, .{ .reset = {} });
+
+    _ = flow.next(.start);
+    _ = flow.next(.{ .pressed = step_mod.QUESTION_OK }).show_game;
+    try testing.expect(engine.eventBoard().get(0, 0) == .zero);
+    try testing.expect(flow.next(.ack) == .done);
+}
+
+test "the reset question reads as a sentence" {
+    const sentence = @import("../../test/sentence.zig");
+    try sentence.expectSentence(RESET_TEXT);
 }
 
 test "a rejected command shows the engine's error and nothing else" {

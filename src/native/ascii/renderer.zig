@@ -374,6 +374,7 @@ pub fn AsciiRenderer(StylerType: type) type {
                     if (!self.can_solve) return try self.showMenu(cfg);
                     return .{ .valid = _command.Command{ .solve = {} } };
                 },
+                .reset => return .{ .valid = _command.Command{ .reset = {} } },
                 .copy_puzzle => return .{ .valid = _command.Command{ .copy = {} } },
                 .paste_puzzle => return .{ .valid = _command.Command{ .paste = .{ .line = null } } },
                 .settings => return try self.showSettingsMenu(cfg),

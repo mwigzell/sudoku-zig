@@ -7,7 +7,7 @@ You play with the mouse and the keyboard.
 - **Clear** empties the selected cell.
 - Click a cell to select it and hilight its digit. Click another cell while a hilight shows to move the hilight to its digit; click the selected cell to end it. Clicking elsewhere, a button or a move leaves the hilight lit.
 - **Undo**, **Redo**, **Pencil**, **Auto Pencil** and **Hint** are buttons on the pad.
-- The menu bar has four menus. **File:** New, Open, Import, Export, Save, Save As, Auto Save and Settings. **Edit:** Undo, Redo, Set Bookmark, Rewind to Bookmark, Copy, Paste, Solve and Hint. **View:** System, Light and Dark themes and Game Info. **Help:** About and the Help sections.
+- The menu bar has four menus. **File:** New, Open, Import, Export, Save, Save As, Auto Save and Settings. **Edit:** Undo, Redo, Set Bookmark, Rewind to Bookmark, Copy, Paste, Solve, Reset and Hint. **View:** System, Light and Dark themes and Game Info. **Help:** About and the Help sections.
 
 ## Keyboard
 

@@ -55,6 +55,8 @@ pub const CommandTag = enum {
     new,
     save_as,
     solve,
+    /// Restart the game from its givens, after the player confirms.
+    reset,
     hint,
     set_config,
     /// Android Back at the main screen: asks to save when the game is unsaved, then ends.
@@ -90,6 +92,7 @@ pub const Command = union(CommandTag) {
     new: NewData,
     save_as: SaveData,
     solve: void,
+    reset: void,
     hint: HintData,
     /// Change one Config field; core checks the field and value against the config table.
     set_config: config_table.Change,
@@ -302,6 +305,12 @@ pub const SessionCommands = &[_]CommandTableEntry{
         .face = Face.init("Solve", .{ .typed = "Solve", .help = HELP_EDIT }),
         .facts = .{ .triggers_autosave = true, .help_term = "**Solve**" },
     },
+    // The flow asks for confirmation first; the restart is a change even when no move was made.
+    .{
+        .tag = .reset,
+        .face = Face.init("Reset", .{ .typed = "Reset", .help = HELP_EDIT }),
+        .facts = .{ .runs_in_flow = true, .triggers_autosave = true, .help_term = "**Reset**" },
+    },
     .{
         .tag = .help,
         .face = Face.init("Help", .{ .typed = "Help" }),
@@ -408,9 +417,9 @@ pub const ExportFileResult = SaveFileResult;
 
 const std = @import("std");
 
-test "CommandTag enum has 25 variants" {
+test "CommandTag enum has 26 variants" {
     const info = @typeInfo(CommandTag).@"enum";
-    try std.testing.expectEqual(@as(usize, 25), info.field_names.len);
+    try std.testing.expectEqual(@as(usize, 26), info.field_names.len);
 }
 
 test "getName returns correct display name for each tag" {

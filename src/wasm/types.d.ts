@@ -13,6 +13,7 @@ export type ExecAction =
   | { action: "quit" }
   | { action: "save_guard" }
   | { action: "solve" }
+  | { action: "reset" }
   | { action: "time" }
   | { action: "stopwatch"; state: "pause" | "play" }
   | { action: "hint"; row?: number; col?: number }

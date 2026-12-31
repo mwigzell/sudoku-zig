@@ -508,6 +508,7 @@ pub const FlatOpts = serial.FlatOpts;
 pub const fromFlat = serial.fromFlat;
 pub const fromPuzzle = serial.fromPuzzle;
 pub const toPuzzle = serial.toPuzzle;
+pub const toGivens = serial.toGivens;
 pub const toFlat = serial.toFlat;
 pub const equal = serial.equal;
 

@@ -39,6 +39,8 @@ pub const MutationEntry = mutation_history.MutationEntry;
 pub const MutationHistory = mutation_history.MutationHistory;
 pub const Error = error{System};
 pub const NEW_GAME_STARTED_MSG = "A new game has started.";
+/// Status line after Reset restarted the game from its givens.
+pub const RESTARTED_MSG = "The game has restarted from the beginning.";
 pub const OPENED_FMT = "The game was loaded from {s}.";
 pub const IMPORTED_MSG = "The puzzle was imported.";
 pub const PASTED_MSG = "The puzzle was pasted.";
@@ -348,6 +350,19 @@ pub const GameEngine = struct {
         };
         self.beginPendingStatus();
         self.appendPendingStatus(NEW_GAME_STARTED_MSG);
+        return self.finishOkEvent(self.state.board.asView(), false, null);
+    }
+
+    /// Restart the game from its givens: the board holds only the clues, and the stopwatch, history,
+    /// bookmark, selection and Pencil start as in any fresh game. The game keeps its source. It always counts
+    /// as a change, so autosave writes the fresh start even when no move had been made.
+    pub fn restartFromGivens(self: *@This()) Event {
+        const givens = board.toGivens(self.state.board);
+        // `toGivens` always yields 81 digits or zeros, which the load cannot refuse.
+        self.applyOneLinePuzzle(&givens, self.state.source) catch unreachable;
+        self.beginPendingStatus();
+        self.appendPendingStatus(RESTARTED_MSG);
+        self.last_exec_changed = true;
         return self.finishOkEvent(self.state.board.asView(), false, null);
     }
 
@@ -1993,6 +2008,28 @@ test "every engine error message reads as a sentence" {
     }) |msg| try sentence.expectSentence(msg);
 }
 
+test "restartFromGivens leaves the clues, a zero clock, no history, no bookmark and keeps the source" {
+    var fake: stopwatch_mod.FakeClock = .{};
+    var engine = try GameEngine.init(puzzle_gen.PuzzleGen.easy(), config.Config.default());
+    defer engine.deinit();
+    engine.clock = fake.clock();
+    try engine.applyOneLinePuzzle(puzzle_gen.PuzzleGen.easy(), .imported);
+    const fresh = board.toFlat(engine.state.board);
+    _ = try expectOk(execTest(&engine, .{ .bookmark = {} }));
+    _ = try expectOk(execTest(&engine, .{ .solve = {} }));
+    fake.ms = 5 * 60_000;
+
+    const restarted = engine.restartFromGivens();
+
+    try std.testing.expectEqualStrings(RESTARTED_MSG, restarted.ok.status.text.?);
+    try std.testing.expect(engine.lastExecChanged());
+    try std.testing.expectEqual(fresh, board.toFlat(engine.state.board));
+    try std.testing.expectEqual(@as(usize, 0), engine.state.history.pointer);
+    try std.testing.expectEqual(@as(?u16, null), engine.state.bookmark);
+    try std.testing.expectEqual(state_mod.GameSource.imported, engine.state.source);
+    try std.testing.expectEqual(@as(u64, 0), engine.stopwatchView().elapsed_ms);
+}
+
 test "every status message reads as a sentence, including formatted ones" {
     const sentence = @import("../../test/sentence.zig");
     const startup_policy = @import("../startup/policy.zig");
@@ -2002,7 +2039,7 @@ test "every status message reads as a sentence, including formatted ones" {
         PASTED_MSG,                         CONFLICT_MSG,                     hint_command.no_solution_msg,
         hint_command.load_no_solution_msg,  hint_command.puzzle_complete_msg, export_flow.COPIED_MSG,
         startup_policy.IDLE_STARTUP_STATUS, file_policy.WRITE_CANCELLED_MSG,  UNDID_SOLVE_MSG,
-        REDID_SOLVE_MSG,
+        REDID_SOLVE_MSG,                    RESTARTED_MSG,
     }) |msg| try sentence.expectSentence(msg);
     var buf: [128]u8 = undefined;
     try sentence.expectSentence(try std.fmt.bufPrint(&buf, OPENED_FMT, .{"game.sud"}));

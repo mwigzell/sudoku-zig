@@ -39,6 +39,7 @@ pub const MenuEntry = enum {
     // Edit
     hint,
     solve,
+    reset,
     copy_puzzle,
     paste_puzzle,
     // View
@@ -51,7 +52,7 @@ pub const MenuEntry = enum {
     pub fn menu(self: MenuEntry) Menu {
         return switch (self) {
             .save, .open, .import, .@"export", .new, .save_as, .settings, .quit => .file,
-            .hint, .solve, .copy_puzzle, .paste_puzzle => .edit,
+            .hint, .solve, .reset, .copy_puzzle, .paste_puzzle => .edit,
             .game_info => .view,
             .about, .help => .help,
         };
@@ -77,6 +78,7 @@ pub const MenuEntry = enum {
             .help => comptime command.face(.help).label,
             .quit => comptime command.face(.quit).label,
             .solve => comptime command.face(.solve).label,
+            .reset => comptime command.face(.reset).label,
             .copy_puzzle => comptime command.face(.copy).label,
             .paste_puzzle => comptime command.face(.paste).label,
             .settings => comptime command.menuOnlyFace("settings").label,

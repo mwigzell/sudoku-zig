@@ -75,6 +75,16 @@ pub fn toPuzzle(b: board.Board) [board.CELL_COUNT]u8 {
     return line;
 }
 
+/// The puzzle the board was made from: `toPuzzle` with only the clues kept, so the digits the player
+/// placed read as empty. Same shape as `toPuzzle`, so `fromPuzzle` loads it.
+pub fn toGivens(b: board.Board) [board.CELL_COUNT]u8 {
+    var line = toPuzzle(b);
+    for (&line, 0..) |*ch, i| {
+        if ((b.given_bits >> @intCast(i)) & 1 == 0) ch.* = '0';
+    }
+    return line;
+}
+
 // ---------------------------------------------------------------------------
 // Tests (co-located)
 // ---------------------------------------------------------------------------
@@ -320,6 +330,20 @@ test "Board: equal returns false when given_bits differ" {
     b2.given_bits &= ~board.indexBit(0);
 
     try std.testing.expect(!equal(b1, b2));
+}
+
+test "Board: toGivens keeps the clues and drops the digits the player placed" {
+    var flat: [board.CELL_COUNT]u8 = undefined;
+    @memset(&flat, 0);
+    flat[0] = 5;
+    var b = try fromFlat(flat, .{});
+    try b.setCell(0, 1, .three);
+
+    const out = toGivens(b);
+    try std.testing.expectEqual(@as(u8, '5'), out[0]);
+    try std.testing.expectEqual(@as(u8, '0'), out[1]);
+    // The fill is still on the board; only the extract leaves it out.
+    try std.testing.expectEqual(@as(u8, '3'), toPuzzle(b)[1]);
 }
 
 test "Board: toPuzzle emits digits and zeros for empty cells" {
