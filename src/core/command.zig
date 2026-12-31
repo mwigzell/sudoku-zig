@@ -21,7 +21,7 @@ pub const MoveUnit = enum { cell, box };
 pub const MoveData = struct { direction: Direction, unit: MoveUnit = .cell };
 /// Where Navigate goes: to a named cell, one move from the selection, or nowhere (`none`).
 pub const NavigateData = union(enum) { cell: SelectData, move: MoveData, none: void };
-/// What a `stopwatch` command asks of the stopwatch from outside the Time dialog.
+/// What a `stopwatch` command asks of the stopwatch itself; the Time dialog is the `time` command.
 pub const StopwatchAction = enum { pause, play };
 pub const HintData = struct {
     row: ?u4 = null,

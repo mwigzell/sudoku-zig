@@ -86,8 +86,8 @@ const SOURCE_SIZE: usize = 1;
 const PLAY_FLAGS_SIZE: usize = 1;
 /// Play section, third field: the committed play time in milliseconds, one u64.
 const ELAPSED_SIZE: usize = @sizeOf(u64);
-/// Play flag: the stopwatch is paused.
-const PLAY_FLAG_PAUSED: u8 = 0b01;
+/// Play flag: the Time dialog holds the stopwatch paused.
+const PLAY_FLAG_TIMER_DIALOG: u8 = 0b01;
 /// Play flag: the Auto Pencil struck and added planes follow the fixed fields.
 const PLAY_FLAG_AUTO_EDITS: u8 = 0b10;
 /// Bytes every play section holds before its optional Auto Pencil planes.
@@ -114,7 +114,7 @@ fn hasAutoEdits(self: *const state_mod.State) bool {
 fn hasPlay(self: *const state_mod.State) bool {
     if (self.source != .unknown) return true;
     if (self.stopwatch.committed_ms != 0) return true;
-    return self.stopwatch.paused or hasAutoEdits(self);
+    return self.is_timer_dialog or hasAutoEdits(self);
 }
 
 /// Bytes of the play section's payload.
@@ -127,7 +127,7 @@ fn playPayloadSize(self: *const state_mod.State) usize {
 fn writePlay(w: *ByteWriter, self: *const state_mod.State) void {
     const has_auto = hasAutoEdits(self);
     var flags: u8 = 0;
-    if (self.stopwatch.paused) flags |= PLAY_FLAG_PAUSED;
+    if (self.is_timer_dialog) flags |= PLAY_FLAG_TIMER_DIALOG;
     if (has_auto) flags |= PLAY_FLAG_AUTO_EDITS;
     w.sectionPrefix(.play, playPayloadSize(self));
     w.int(u8, @backingInt(self.source));
@@ -329,8 +329,8 @@ const ReadSections = struct {
     source: state_mod.GameSource = .unknown,
     /// The committed play time; zero when the play section is absent (old files, or a game never played).
     elapsed_ms: u64 = 0,
-    /// The stopwatch was paused when the game was saved; false when the play section is absent.
-    paused: bool = false,
+    /// The Time dialog held the stopwatch paused when the game was saved; false when the play section is absent.
+    is_timer_dialog: bool = false,
 };
 
 /// Deserialize a SUD0 buffer into a fresh State; the caller owns its history.
@@ -365,7 +365,9 @@ pub fn fromSaveFormat(gpa: std.mem.Allocator, buf: []const u8) Error!state_mod.S
     state.is_pencil = found.is_pencil;
     state.source = found.source;
     state.stopwatch.committed_ms = found.elapsed_ms;
-    state.stopwatch.paused = found.paused;
+    // A game saved behind the Time dialog loads paused; any other loads to play from its time.
+    state.is_timer_dialog = found.is_timer_dialog;
+    state.stopwatch.paused = found.is_timer_dialog;
     return state;
 }
 
@@ -418,7 +420,7 @@ fn readPlay(payload: []const u8, found: *ReadSections) Error!void {
     if (payload.len != PLAY_FIXED_SIZE + auto_size) return error.InvalidSaveFile;
     // A source value a newer app wrote reads as unknown rather than refusing the game.
     found.source = std.enums.fromInt(state_mod.GameSource, payload[0]) orelse .unknown;
-    found.paused = flags & PLAY_FLAG_PAUSED != 0;
+    found.is_timer_dialog = flags & PLAY_FLAG_TIMER_DIALOG != 0;
     const elapsed = payload[SOURCE_SIZE + PLAY_FLAGS_SIZE ..][0..ELAPSED_SIZE];
     found.elapsed_ms = std.mem.readInt(u64, elapsed, .little);
     if (!has_auto) return;
@@ -1092,7 +1094,22 @@ test "save round-trip keeps the committed play time" {
     try std.testing.expectEqual(st.stopwatch.committed_ms, loaded.stopwatch.committed_ms);
 }
 
-test "a paused stopwatch is saved with its time and loads paused" {
+test "a stopwatch the Time dialog holds is saved with its time and loads paused" {
+    var hist = mutation_history.MutationHistory.init(std.testing.allocator);
+    defer hist.deinit();
+    var st = state_mod.State{ .board = try board.fromPuzzle(_puzzle_gen.PuzzleGen.easy()), .history = hist };
+    st.stopwatch.committed_ms = 7_000;
+    st.is_timer_dialog = true;
+    const buf = try toSaveFormat(&st, std.testing.allocator);
+    defer std.testing.allocator.free(buf);
+    var loaded = try fromSaveFormat(std.testing.allocator, buf);
+    defer loaded.history.deinit();
+    try std.testing.expect(loaded.is_timer_dialog);
+    try std.testing.expect(loaded.stopwatch.paused);
+    try std.testing.expectEqual(@as(u64, 7_000), loaded.stopwatch.committed_ms);
+}
+
+test "a stopwatch paused with no dialog saves its time and loads to play" {
     var hist = mutation_history.MutationHistory.init(std.testing.allocator);
     defer hist.deinit();
     var st = state_mod.State{ .board = try board.fromPuzzle(_puzzle_gen.PuzzleGen.easy()), .history = hist };
@@ -1102,15 +1119,16 @@ test "a paused stopwatch is saved with its time and loads paused" {
     defer std.testing.allocator.free(buf);
     var loaded = try fromSaveFormat(std.testing.allocator, buf);
     defer loaded.history.deinit();
-    try std.testing.expect(loaded.stopwatch.paused);
+    try std.testing.expect(!loaded.is_timer_dialog);
+    try std.testing.expect(!loaded.stopwatch.paused);
     try std.testing.expectEqual(@as(u64, 7_000), loaded.stopwatch.committed_ms);
 }
 
-test "a paused stopwatch with no time still writes the play section" {
+test "a stopwatch the Time dialog holds, with no time, still writes the play section" {
     var hist = mutation_history.MutationHistory.init(std.testing.allocator);
     defer hist.deinit();
     var st = state_mod.State{ .board = try board.fromPuzzle(_puzzle_gen.PuzzleGen.easy()), .history = hist };
-    st.stopwatch.paused = true;
+    st.is_timer_dialog = true;
     const buf = try toSaveFormat(&st, std.testing.allocator);
     defer std.testing.allocator.free(buf);
     try std.testing.expectEqual(REQUIRED_SECTION_COUNT + 1, std.mem.readInt(u16, buf[6..8], .little));

@@ -224,7 +224,7 @@ pub const GameEngine = struct {
         const now = self.clock.now();
         if (self.state.board.isSolved()) {
             self.state.stopwatch.stop(now);
-        } else if (self.state.stopwatch.paused) {
+        } else if (self.state.is_timer_dialog) {
             return;
         } else {
             self.state.stopwatch.start(now);
@@ -236,14 +236,19 @@ pub const GameEngine = struct {
         return stopwatch_mod.View.of(self.state.stopwatch, self.clock.now());
     }
 
-    /// The stopwatch's Pause, from the Time dialog.
+    /// Pause the stopwatch if it is counting.
     pub fn pauseStopwatch(self: *@This()) void {
         self.state.stopwatch.pause(self.clock.now());
     }
 
-    /// The stopwatch's Play, from the Time dialog.
+    /// Play the stopwatch if it is paused.
     pub fn playStopwatch(self: *@This()) void {
         if (self.state.stopwatch.phase() == .paused) self.state.stopwatch.start(self.clock.now());
+    }
+
+    /// Record that the Time dialog is, or is no longer, what holds the stopwatch paused; the save file keeps it.
+    pub fn setTimerDialog(self: *@This(), on: bool) void {
+        self.state.is_timer_dialog = on;
     }
 
     /// Current durable status (restored from save and updated by command policy).
@@ -262,6 +267,7 @@ pub const GameEngine = struct {
         // Open and restore keep the file's own value; saving then reopening never changes it.
         self.state.source = loaded.source;
         self.state.stopwatch = loaded.stopwatch;
+        self.state.is_timer_dialog = loaded.is_timer_dialog;
         self.setSelected(loaded.selected);
         self.setPencil(loaded.is_pencil);
         // A bookmark from the file replaces the live one; one that lands past the loaded
@@ -303,6 +309,7 @@ pub const GameEngine = struct {
         self.state.board = imported;
         self.state.source = source;
         self.state.stopwatch.reset();
+        self.state.is_timer_dialog = false;
         self.setSelected(null);
         self.setPencil(false);
         self.beginPlay();

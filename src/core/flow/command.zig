@@ -321,15 +321,19 @@ pub const CommandFlow = struct {
         return .{ .prompt_message = time_dialog.prompt(view, &self.time_text) };
     }
 
-    /// Pause or play the stopwatch from outside the Time dialog. Pausing a counting stopwatch leaves the
-    /// Time dialog up, as Pause in the dialog does; any other request shows the game as it is.
+    /// Pause or play the stopwatch itself, with no dialog. A request that changes nothing shows the game as it is,
+    /// and a pause the Time dialog holds is not played from outside it.
     fn setStopwatch(self: *CommandFlow, action: command.StopwatchAction) Step {
         switch (action) {
             .pause => {
                 if (self.engine.stopwatchView().phase != .running) return self.show(self.engine.unchanged());
-                return self.pauseBehindDialog();
+                self.engine.pauseStopwatch();
+                return self.saveThenShow();
             },
-            .play => return self.playAndSave(),
+            .play => {
+                if (self.engine.state.is_timer_dialog) return self.show(self.engine.unchanged());
+                return self.playAndSave();
+            },
         }
     }
 
@@ -337,6 +341,11 @@ pub const CommandFlow = struct {
     /// killed while counting comes back counting. The board is shown once the write is done.
     fn playAndSave(self: *CommandFlow) Step {
         self.engine.playStopwatch();
+        return self.saveThenShow();
+    }
+
+    /// With Auto Save on, write the game and then show the board; otherwise show the board.
+    fn saveThenShow(self: *CommandFlow) Step {
         const policy = SavePolicy.fromConfig(self.cfg);
         if (!policy.auto_save) return self.show(self.engine.unchanged());
         self.autosave = AutosaveFlow.afterCommand(self.session, policy, self.cmd, true);
@@ -361,6 +370,7 @@ pub const CommandFlow = struct {
     /// game that is killed while paused comes back paused.
     fn pauseBehindDialog(self: *CommandFlow) Step {
         self.engine.pauseStopwatch();
+        self.engine.setTimerDialog(true);
         const policy = SavePolicy.fromConfig(self.cfg);
         if (!policy.auto_save) return self.timeDialog();
         self.autosave = AutosaveFlow.afterCommand(self.session, policy, self.cmd, true);
@@ -382,7 +392,8 @@ pub const CommandFlow = struct {
         }
     }
 
-    /// A press in the Time dialog: Pause shows the dialog again paused; Play and OK return to the board.
+    /// A press in the Time dialog. Pause pauses the stopwatch, marks the dialog as what holds it, and shows the dialog
+    /// again paused. Play drops that mark, plays, and returns to the board. OK just returns to the board.
     fn timed(self: *CommandFlow, input: Input) Step {
         const pressed = switch (input) {
             .pressed => |i| i,
@@ -393,7 +404,10 @@ pub const CommandFlow = struct {
             .pause => {
                 return self.pauseBehindDialog();
             },
-            .play => return self.playAndSave(),
+            .play => {
+                self.engine.setTimerDialog(false);
+                return self.playAndSave();
+            },
             .close => return self.show(self.engine.unchanged()),
         }
     }
@@ -696,7 +710,7 @@ test "the first autosave binds the game to a file, so the game is shown again un
     try testing.expect(second.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } }) == .done);
 }
 
-test "the stopwatch command pauses a counting stopwatch behind the Time dialog and Play resumes it" {
+test "the stopwatch command pauses and plays the stopwatch with no dialog and no flag" {
     var cfg = config.Config.default();
     cfg.auto_save = false;
     var engine = try testEngine(cfg);
@@ -709,17 +723,49 @@ test "the stopwatch command pauses a counting stopwatch behind the Time dialog a
 
     engine.beginPlay();
     var pause = CommandFlow.init(&engine, &session, &cfg, .{ .stopwatch = .pause });
-    const dialog = pause.next(.start).prompt_message;
+    try testing.expect(pause.next(.start) == .show_game);
     try testing.expectEqual(stopwatch_mod.Phase.paused, engine.stopwatchView().phase);
-    try testing.expectEqual(@as(usize, 1), dialog.buttons.len);
-    try testing.expect(pause.next(.{ .pressed = 0 }) == .show_game);
-    try testing.expectEqual(stopwatch_mod.Phase.running, engine.stopwatchView().phase);
+    try testing.expect(!engine.state.is_timer_dialog);
 
-    // Play from outside the dialog resumes a paused stopwatch.
-    engine.pauseStopwatch();
     var play = CommandFlow.init(&engine, &session, &cfg, .{ .stopwatch = .play });
     try testing.expect(play.next(.start) == .show_game);
     try testing.expectEqual(stopwatch_mod.Phase.running, engine.stopwatchView().phase);
+}
+
+test "a pause the Time dialog holds is not played by the stopwatch command; the dialog's Play plays it" {
+    var cfg = config.Config.default();
+    cfg.auto_save = false;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    engine.beginPlay();
+    var open = CommandFlow.init(&engine, &session, &cfg, .time);
+    try testing.expect(open.next(.start) == .prompt_message);
+    try testing.expect(engine.state.is_timer_dialog);
+
+    var play = CommandFlow.init(&engine, &session, &cfg, .{ .stopwatch = .play });
+    try testing.expect(play.next(.start) == .show_game);
+    try testing.expectEqual(stopwatch_mod.Phase.paused, engine.stopwatchView().phase);
+
+    try testing.expect(open.next(.{ .pressed = 0 }) == .show_game);
+    try testing.expectEqual(stopwatch_mod.Phase.running, engine.stopwatchView().phase);
+    try testing.expect(!engine.state.is_timer_dialog);
+}
+
+test "the stopwatch pause with Auto Save on writes the game with no dialog flag" {
+    var cfg = config.Config.default();
+    cfg.auto_save = true;
+    var engine = try testEngine(cfg);
+    defer engine.deinit();
+    var session = FileSession{};
+    engine.beginPlay();
+    var pause = CommandFlow.init(&engine, &session, &cfg, .{ .stopwatch = .pause });
+    try testing.expect(pause.next(.start) == .resolve_default_target);
+    const default_answer: step_mod.Input = .{ .default_target = SaveHandle.other("sudoku.sud") };
+    try testing.expect(pause.next(default_answer) == .autosave);
+    try testing.expect(!engine.state.is_timer_dialog);
+    const done = pause.next(.{ .wrote = .{ .ok = SaveHandle.other("sudoku.sud") } });
+    try testing.expect(done == .show_game);
 }
 
 test "the time command pauses a counting stopwatch behind Game Paused with Play as the one choice" {
@@ -742,14 +788,14 @@ test "the time command pauses a counting stopwatch behind Game Paused with Play 
     try testing.expectEqual(stopwatch_mod.Phase.running, engine.stopwatchView().phase);
 }
 
-test "pausing with Auto Save on writes the game, then the Time dialog stays up" {
+test "the time command with Auto Save on writes the game, then the Time dialog stays up" {
     var cfg = config.Config.default();
     cfg.auto_save = true;
     var engine = try testEngine(cfg);
     defer engine.deinit();
     var session = FileSession{};
     engine.beginPlay();
-    var pause = CommandFlow.init(&engine, &session, &cfg, .{ .stopwatch = .pause });
+    var pause = CommandFlow.init(&engine, &session, &cfg, .time);
 
     try testing.expect(pause.next(.start) == .resolve_default_target);
     const default_answer: step_mod.Input = .{ .default_target = SaveHandle.other("sudoku.sud") };

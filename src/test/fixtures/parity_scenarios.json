@@ -887,12 +887,12 @@
       }
     },
     {
-      "name": "stopwatch_pause_and_play_change_no_board",
-      "summary": "The stopwatch command pauses it, which leaves the Time dialog up until Play, and play resumes it; the board, the move and the files stay as they were.",
+      "name": "time_dialog_pause_and_stopwatch_play_change_no_board",
+      "summary": "The Time command pauses it behind the Time dialog, and a stopwatch play from outside the dialog leaves that pause to the dialog; the board, the move and the files stay as they were.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
-      "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"stopwatch": "pause"}, {"stopwatch": "play"}],
+      "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"time": true}, {"stopwatch": "play"}],
       "expect": {
         "questions": 0,
         "errors": 1,
@@ -906,7 +906,7 @@
       "config": {"auto_restore": true, "auto_new": false, "auto_save": true},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
-      "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"stopwatch": "pause"}, {"relaunch": true}],
+      "steps": [{"fill": {"row": 0, "col": 0, "digit": 4}}, {"time": true}, {"relaunch": true}],
       "expect": {
         "questions": 0,
         "errors": 1,
@@ -936,14 +936,14 @@
       }
     },
     {
-      "name": "the_stopwatch_holds_while_paused_by_the_stopwatch_command",
-      "summary": "Time that passes while the stopwatch command's Time dialog is up is not counted: the label after Play is the time before the pause plus what followed.",
+      "name": "the_stopwatch_holds_while_paused_by_the_time_dialog",
+      "summary": "Time that passes while the Time dialog is up is not counted: the label after Play is the time before the pause plus what followed.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
       "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
       "answers": [],
       "steps": [
         {"advance_ms": 10000},
-        {"stopwatch": "pause", "then_ms": 60000},
+        {"time": true, "then_ms": 60000},
         {"advance_ms": 5000},
         {"fill": {"row": 0, "col": 0, "digit": 4}}
       ],

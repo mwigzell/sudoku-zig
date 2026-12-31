@@ -118,10 +118,10 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `help_with_unsaved_changes_asks_nothing` | With Auto Save off and an unsaved move, Help opens without the unsaved-changes question and writes nothing; the move stays. |
 | `game_info_shows_the_facts_and_changes_nothing` | Game Info after a move and its undo shows core's sentences for the unsaved game, then the board again with nothing written; the undone move stays undone. |
 | `time_shows_the_stopwatch_and_changes_nothing` | Time pauses the counting stopwatch behind core's Game Paused dialog, which offers Play only; Play returns to the board with nothing written and the move kept. |
-| `stopwatch_pause_and_play_change_no_board` | The stopwatch command pauses it, which leaves the Time dialog up until Play, and play resumes it; the board, the move and the files stay as they were. |
+| `time_dialog_pause_and_stopwatch_play_change_no_board` | The Time command pauses it behind the Time dialog, and a stopwatch play from outside the dialog leaves that pause to the dialog; the board, the move and the files stay as they were. |
 | `play_writes_the_game_so_a_relaunch_comes_up_running` | With Auto Save on, pausing writes the game; Play writes it again so the file no longer says paused, and the next launch restores it counting, with no Time dialog and the move kept. |
 | `the_stopwatch_pauses_from_the_time_dialog_and_resumes` | The label counts the clock; Time pauses it behind the Game Paused dialog, which holds the time while the clock moves on, and Play counts again from there. |
-| `the_stopwatch_holds_while_paused_by_the_stopwatch_command` | Time that passes while the stopwatch command's Time dialog is up is not counted: the label after Play is the time before the pause plus what followed. |
+| `the_stopwatch_holds_while_paused_by_the_time_dialog` | Time that passes while the Time dialog is up is not counted: the label after Play is the time before the pause plus what followed. |
 | `the_stopwatch_stops_on_a_win_and_restarts_on_its_undo` | Solving stops the clock at the time of the win; undoing the win starts it again from there. |
 | `game_info_rates_a_puzzle_logic_stalls_on` | Game Info for a puzzle the logic techniques cannot finish shows core's level and how many cells they fill before they stall, the same words on every front end. |
 | `copy_reports_and_writes_nothing` | Copy hands the puzzle over, reports it, and writes no file even with Auto Save on. |

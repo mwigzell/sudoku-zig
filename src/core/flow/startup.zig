@@ -282,6 +282,7 @@ pub const StartupFlow = struct {
     /// Resume the stopwatch and, with Auto Save on, write the game so the file no longer says paused: a game
     /// killed while counting comes back counting.
     fn playAndSave(self: *StartupFlow) Step {
+        self.engine.setTimerDialog(false);
         self.engine.playStopwatch();
         const policy = SavePolicy.fromConfig(self.cfg);
         if (!policy.auto_save) return self.askSolved();
@@ -455,6 +456,7 @@ test "startup restore of a game saved paused shows the Time dialog and Play resu
     defer source.deinit();
     source.beginPlay();
     source.pauseStopwatch();
+    source.setTimerDialog(true);
     const bytes = try source.toSaveFormat(std.testing.allocator);
     defer std.testing.allocator.free(bytes);
     var f = h.flow(restore_opts, test_file);

@@ -34,6 +34,9 @@ pub const State = struct {
     source: GameSource = .unknown,
     /// How long the game has been played; its committed time is saved with the game.
     stopwatch: stopwatch_mod.Stopwatch = .{},
+    /// The Time dialog is what holds the stopwatch paused. Saved with the game, so a restore comes up behind the dialog;
+    /// any other pause (the app off screen) is not saved, so a restore plays from the saved time.
+    is_timer_dialog: bool = false,
     /// The fill that killed the board, set when the Solvability Warning is raised and dropped when
     /// another status replaces it. Derived from the history; never saved.
     dead_cell: ?event.CellCoord = null,

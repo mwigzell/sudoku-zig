@@ -295,8 +295,15 @@ export function wireSudokuApp({
     // A file another app handed over opens through the same `open` command as File → Open; the bridge holds
     // it from a launch that came before this page booted, and the activity calls the hook when one arrives later.
     // The activity idles the page's one-second beat while the whole app is off screen, and wakes it on return.
-    win.__sudokuIdle = () => secondTick.onSecond.idle();
-    win.__sudokuWake = () => secondTick.onSecond.wake();
+    // The stopwatch pauses with the tick and plays on return; core leaves a pause the Time dialog holds.
+    win.__sudokuIdle = () => {
+      secondTick.onSecond.idle();
+      void stepRunner.runCommand(game, { action: "stopwatch", state: "pause" }, steps, showGame);
+    };
+    win.__sudokuWake = () => {
+      secondTick.onSecond.wake();
+      void stepRunner.runCommand(game, { action: "stopwatch", state: "play" }, steps, showGame);
+    };
     win.__sudokuIncoming = async () => {
       await startupDone;
       const incoming = win.AndroidFileBridge?.takeIncomingFile();

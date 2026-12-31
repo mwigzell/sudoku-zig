@@ -20,8 +20,7 @@ const SAVE_COMMAND = "save";
 const SAVE_AS_COMMAND = "save_as";
 const EXPORT_COMMAND = "export";
 const GAME_INFO_COMMAND = "game_info";
-const STOPWATCH_COMMAND = "stopwatch";
-const PAUSE_STATE = "pause";
+const TIME_COMMAND = "time";
 
 /** @typedef {{ label: string, difficulty: string, el: HTMLElement }} DifficultyButton */
 /** @typedef {{ el: HTMLElement, buttons: DifficultyButton[], cancelBtn?: HTMLElement | null }} DifficultyDialog */
@@ -199,12 +198,12 @@ function wireGameInfo(button, label, wiring) {
 }
 
 /**
- * The pause icon beside the stopwatch time asks core to pause; core answers with its Game Paused dialog.
+ * The pause icon beside the stopwatch time asks core for the Time dialog; core pauses the stopwatch and answers with its Game Paused dialog.
  * @param {HTMLButtonElement | null | undefined} pause
  * @param {FileMenuWiring} wiring
  */
 function wirePause(pause, wiring) {
-  pause?.addEventListener("click", () => runFileCommand(wiring, { action: STOPWATCH_COMMAND, state: PAUSE_STATE }));
+  pause?.addEventListener("click", () => runFileCommand(wiring, { action: TIME_COMMAND }));
 }
 
 /**
