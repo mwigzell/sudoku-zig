@@ -654,9 +654,9 @@ public final class FileBridgeTest {
         assertEquals("still one background line", background + 1, appLineCount(APP_BACKGROUND_LOG));
     }
 
-    /** A picker is another app on top, so the app is off screen while it is open: one line each way. */
+    /** A picker is part of the app's own flow, so opening one and coming back logs no background or foreground line. */
     @Test
-    public void openingAPickerAndComingBackLogsOneBackgroundLineAndOneForegroundLine() throws IOException {
+    public void openingAPickerAndComingBackLogsNoBackgroundOrForegroundLine() throws IOException {
         writeAutoSaveConfig(false);
         launchApp();
         startKnownGame();
@@ -669,10 +669,10 @@ public final class FileBridgeTest {
         needPickerItem(DEFAULT_NAME);
         backOutOfPicker();
         need(By.res(MENU_TOGGLE), UI_WAIT_MS);
-        awaitLineCountAbove(APP_FOREGROUND_LOG, foreground);
+        awaitAppLinesQuiet();
 
-        assertEquals("one background line", background + 1, appLineCount(APP_BACKGROUND_LOG));
-        assertEquals("one foreground line", foreground + 1, appLineCount(APP_FOREGROUND_LOG));
+        assertEquals("no background line", background, appLineCount(APP_BACKGROUND_LOG));
+        assertEquals("no foreground line", foreground, appLineCount(APP_FOREGROUND_LOG));
     }
 
     /** The stopwatch stops counting while the app is off screen: the time away is not on the clock when it returns. */

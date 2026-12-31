@@ -390,6 +390,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        SudokuApplication.visibility().setPickerOpen(false);
         synchronized (pickerLock) {
             if (requestCode == REQUEST_OPEN_DOCUMENT && openWaiter != null) {
                 openWaiter.complete(resultCode, data);
@@ -615,6 +616,8 @@ public final class MainActivity extends Activity {
 
     private Intent awaitResultIntent(int requestCode, Intent intent) throws InterruptedException {
         final ActivityResultWaiter waiter = beginWaiterFor(requestCode);
+        // The picker is part of the app's own flow, so the app is not off screen while it is open.
+        SudokuApplication.visibility().setPickerOpen(true);
         runOnUiThread(() -> startActivityForResult(intent, requestCode));
         waiter.await();
         if (waiter.resultCode != RESULT_OK || waiter.data == null) return null;

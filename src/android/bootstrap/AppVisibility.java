@@ -8,7 +8,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * Detects the whole app leaving and returning to the screen, and tells a listener. An Android app keeps running
  * while it is off screen, and one activity's pause or stop is not that. The number of started activities is: zero
- * started means the whole app is off screen. This class only detects; what to do about it is the listener's.
+ * started means the whole app is off screen, except while the app's own file picker is open: the player is still in
+ * the app's flow then, so nothing is reported. This class only detects; what to do about it is the listener's.
  */
 public final class AppVisibility implements ActivityLifecycleCallbacks {
 
@@ -27,6 +28,12 @@ public final class AppVisibility implements ActivityLifecycleCallbacks {
     /** Activities that are started and not yet stopped; zero while the whole app is off screen. */
     private int startedActivities = 0;
 
+    /** An app-launched picker is open: its screen takes the app's own activities off screen, but the app is in use. */
+    private volatile boolean pickerOpen = false;
+
+    /** The listeners were told the app left, so they are told it came back. */
+    private boolean awayReported = false;
+
     /** Add a listener, told of every later change; register the detector with `Application.registerActivityLifecycleCallbacks`. */
     public void addListener(Listener listener) {
         listeners.add(listener);
@@ -37,16 +44,25 @@ public final class AppVisibility implements ActivityLifecycleCallbacks {
         listeners.remove(listener);
     }
 
+    /** The app starts (`true`) or finishes (`false`) a file picker; while one is open the detector reports no change. */
+    public void setPickerOpen(boolean open) {
+        pickerOpen = open;
+    }
+
     @Override
     public void onActivityStarted(Activity activity) {
         startedActivities++;
-        if (startedActivities == 1) for (Listener each : listeners) each.onForeground();
+        if (startedActivities != 1 || !awayReported) return;
+        awayReported = false;
+        for (Listener each : listeners) each.onForeground();
     }
 
     @Override
     public void onActivityStopped(Activity activity) {
         startedActivities--;
-        if (startedActivities == 0) for (Listener each : listeners) each.onBackground();
+        if (startedActivities != 0 || pickerOpen) return;
+        awayReported = true;
+        for (Listener each : listeners) each.onBackground();
     }
 
     @Override
