@@ -3,6 +3,9 @@ package com.wigzell.sudoku_zig;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -1004,6 +1007,21 @@ public final class MainActivity extends Activity {
             final Uri uri = incomingFile.getAndSet(null);
             if (uri != null) Log.i(LOG_IDENTITY, "page took the incoming file " + uri);
             return uri == null ? "" : uri.toString();
+        }
+
+        /**
+         * The text on the system clipboard, or "" when it holds none. The page's own clipboard read is refused
+         * by the WebView, so Paste asks here; only the text is logged by length.
+         */
+        @JavascriptInterface
+        public String readClipboard() {
+            final ClipboardManager manager = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            final ClipData clip = manager == null ? null : manager.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return "";
+            final CharSequence text = clip.getItemAt(0).coerceToText(MainActivity.this);
+            final String read = text == null ? "" : text.toString();
+            Log.i(LOG_IDENTITY, "page read the clipboard: " + read.length() + " characters");
+            return read;
         }
 
         /** The text another app shared, once: the text itself, or "" when none is waiting. */

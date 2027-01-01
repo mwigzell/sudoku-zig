@@ -457,6 +457,8 @@ function androidBridge(world) {
     exportPuzzle: (b64, name) => createPicked(b64, name, { bind: false }),
     open: () => readPicked({ bind: true }),
     importPuzzle: () => readPicked({ bind: false }),
+    // The bridge answers "" when the clipboard cannot be read, as the scenario's failing clipboard does.
+    readClipboard: () => (world.pasteFails ? "" : world.clipboardText),
   };
 }
 

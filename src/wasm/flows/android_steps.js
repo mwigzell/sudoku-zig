@@ -84,6 +84,8 @@ function bridgeWrote(out) {
  * @returns {FlowHandlers}
  */
 export function androidSteps(game, session, bridge, options = {}) {
+  /** The technical reason logged when the system clipboard holds no text. */
+  const NO_CLIPBOARD_TEXT_REASON = "the clipboard holds no text";
   /**
    * The shared Export's write primitive: the bridge writes the file, not the browser picker.
    * @param {Uint8Array} bytes
@@ -160,8 +162,24 @@ export function androidSteps(game, session, bridge, options = {}) {
       return writeThroughBridge((b64) => bridge.saveAs(b64, name, game.getCurrentTarget()), name);
     },
   };
+  const browserClipboard = options.clipboard ?? globalThis.navigator?.clipboard;
+  /**
+   * Reads go through the bridge because the WebView refuses the page's own clipboard read; writes stay the
+   * browser's.
+   * @type {import("../types").ClipboardLike}
+   */
+  const clipboard = {
+    readText: async () => {
+      // The bridge answers "" when the clipboard holds no text: that is a failed read, and core words it.
+      const text = bridge.readClipboard();
+      if (text === "") throw new Error(NO_CLIPBOARD_TEXT_REASON);
+      return text;
+    },
+    writeText: (text) => browserClipboard.writeText(text),
+  };
   const ctx = steps.stepContext(game, session, {
     ...options,
+    clipboard,
     store,
     readFile: async (kind, path) => {
       const read = await readThroughBridge(() => pickOrReadIncoming(kind, path));

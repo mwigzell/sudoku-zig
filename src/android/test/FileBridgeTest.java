@@ -1425,6 +1425,28 @@ public final class FileBridgeTest {
         need(By.desc("A1, empty, candidates 2 9"), UI_WAIT_MS);
     }
 
+    @Test
+    public void pasteReadsACoachStateFromTheSystemClipboardWhichTheWebViewRefusesToRead() throws IOException {
+        launchApp();
+        assertEquals("nothing is on the board before Paste", 0, filledCellCount());
+        putOnClipboard(COACH_STATE);
+        openMenu("Edit");
+        need(By.res("edit-paste"), UI_WAIT_MS).click();
+        // D1 is a digit the player entered in the coach state; A1 is empty with the player's marks 2 and 9.
+        need(By.desc("D1, 7"), UI_WAIT_MS);
+        need(By.desc("A1, empty, candidates 2 9"), UI_WAIT_MS);
+    }
+
+    /** Put `text` on the system clipboard the way another app's Copy would. */
+    private static void putOnClipboard(String text) {
+        final android.content.Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            final android.content.ClipboardManager manager =
+                (android.content.ClipboardManager) context.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            manager.setPrimaryClip(android.content.ClipData.newPlainText("coach", text));
+        });
+    }
+
     /** The board starts empty in these scenarios, so a filled cell is the received game showing. */
     private void awaitReceivedGameOnBoard() throws IOException {
         final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;

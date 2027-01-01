@@ -302,3 +302,14 @@ console.log("android_steps.test.mjs OK");
   const expected = saveHandle.adopted({ locator: "received.sud", is_default: false, scheme: "path" });
   assert.deepEqual(read.source, expected);
 }
+
+{
+  // Paste reads the clipboard through the bridge: the WebView refuses the page's own read, so the page's
+  // clipboard is never asked.
+  const refusing = { readText: () => Promise.reject(new Error("Read permission denied")), writeText: async () => {} };
+  const bridge = { readClipboard: () => "copied text" };
+  const steps = androidSteps.androidSteps({ getCurrentTarget: () => null }, {}, bridge, { clipboard: refusing });
+  const read = await steps.pastePuzzle();
+  assert.equal(read.ok, true);
+  assert.equal(new TextDecoder().decode(read.bytes), "copied text");
+}

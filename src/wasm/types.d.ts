@@ -404,6 +404,8 @@ export type AndroidFileBridge = {
   open: (target: SaveHandle | null) => AndroidBridgeResult;
   /** The file another app handed over, once: its Uri as text, or "" when none is waiting. */
   takeIncomingFile: () => string;
+  /** The system clipboard's text, or "" when it holds none; the WebView refuses the page's own read. */
+  readClipboard: () => string;
   /** The text another app shared, once, or "" when none is waiting. */
   takeIncomingText: () => string;
   /** Read the file `uri` names, reporting its name and bytes and binding nothing. */
