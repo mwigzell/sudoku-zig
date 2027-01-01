@@ -72,6 +72,8 @@ Each scenario's `expect` is checked on every front end that runs it, on top of t
 | `reset_writes_the_current_file` | With Auto Save on, Reset on a restored game writes the restarted game into the file it came from, even with no move made since. |
 | `paste_valid_resets_history` | Pasting a valid puzzle replaces the board with new givens and clears undo history. |
 | `paste_invalid_keeps_board` | Pasting an invalid line shows an error and leaves the board and undo history as they were. |
+| `paste_coach_state_loads_as_played` | Pasting a sudoku.coach Current State loads its givens as fixed, the player's digits and the player's pencil marks. |
+| `paste_broken_coach_keeps_board` | Pasting a damaged sudoku.coach string shows core's error and leaves the board and undo history as they were. |
 | `settings_change_does_not_autosave` | With Auto Save on, View and Settings changes persist the settings but never write the game file. |
 | `auto_pencil_setting_turns_on` | Auto Pencil turns on through Settings and the stored value follows. |
 | `auto_pencil_setting_turns_off` | Auto Pencil turns off again through Settings and the stored value follows. |

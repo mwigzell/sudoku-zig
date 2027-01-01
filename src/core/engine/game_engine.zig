@@ -4,6 +4,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const board = @import("../board/board.zig");
 const cell = @import("../board/cell.zig");
+const coach = @import("../board/coach.zig"); // sudoku.coach "Current State" strings
 const _legend = @import("../renderer/legend.zig");
 const Legend = _legend.Legend;
 const command = @import("../command.zig");
@@ -83,6 +84,8 @@ pub const SOLVE_CONFLICT_MSG = "The board has a conflict, so it can't be solved.
 pub const NOT_A_SAVED_GAME_MSG = "The file is not a saved Sudoku game, or it is damaged.";
 pub const PUZZLE_LENGTH_MSG = "A puzzle in Simple Line Format must have exactly 81 characters.";
 pub const PUZZLE_CHARACTER_MSG = "A puzzle in Simple Line Format can only contain the digits 1 to 9, with 0, ., X, *, _ or a space for an empty cell.";
+pub const COACH_UNREADABLE_MSG = "That sudoku.coach string could not be read as a board.";
+pub const COACH_CLASH_MSG = "That sudoku.coach board repeats a digit in a row, column or box among its given digits.";
 pub const NEW_GAME_FAILED_MSG = "A new game could not be started.";
 pub const NOTHING_TO_UNDO_MSG = "There is nothing to undo.";
 pub const NOTHING_TO_REDO_MSG = "There is nothing to redo.";
@@ -303,7 +306,11 @@ pub const GameEngine = struct {
     /// Replace board and clear history from a puzzle in Simple Line Format, untrimmed.
     /// Failure leaves board and history untouched.
     pub fn applyOneLinePuzzle(self: *@This(), line: []const u8, source: state_mod.GameSource) board.Error!void {
-        const imported = try board.fromPuzzle(line);
+        self.applyBoard(try board.fromPuzzle(line), source);
+    }
+
+    /// Replace board and clear history with `imported`, a fresh game from `source`.
+    fn applyBoard(self: *@This(), imported: board.Board, source: state_mod.GameSource) void {
         self.state.history.deinit();
         self.state.history = MutationHistory.init(std.heap.page_allocator);
         // A new history has nothing for a bookmark to point into.
@@ -332,11 +339,35 @@ pub const GameEngine = struct {
         return self.loadOneLine(line, PASTED_MSG, .imported);
     }
 
-    fn loadOneLine(self: *@This(), line: []const u8, loaded_msg: []const u8, source: state_mod.GameSource) Event {
-        self.applyOneLinePuzzle(line, source) catch |err| switch (err) {
-            board.Error.WrongLength => return self.errorEvent(PUZZLE_LENGTH_MSG),
-            else => return self.errorEvent(PUZZLE_CHARACTER_MSG),
+    /// The board pasted or imported text describes: a sudoku.coach string when it holds one,
+    /// else a one-line puzzle.
+    fn importedBoard(text: []const u8) (board.Error || coach.Error)!board.Board {
+        if (coach.find(text) != null) return coach.decodeBoard(text);
+        return board.fromPuzzle(text);
+    }
+
+    /// The sentence that tells the player why `err` refused their text.
+    fn importRefusal(err: (board.Error || coach.Error)) []const u8 {
+        return switch (err) {
+            board.Error.WrongLength => PUZZLE_LENGTH_MSG,
+            coach.Error.Clash => COACH_CLASH_MSG,
+            coach.Error.NotCoach,
+            coach.Error.BadBase32,
+            coach.Error.BadZlib,
+            coach.Error.BadJson,
+            coach.Error.WrongSize,
+            coach.Error.BadCandidates,
+            => COACH_UNREADABLE_MSG,
+            else => PUZZLE_CHARACTER_MSG,
         };
+    }
+
+    fn loadOneLine(self: *@This(), line: []const u8, loaded_msg: []const u8, source: state_mod.GameSource) Event {
+        const imported = importedBoard(line) catch |err| {
+            log.warn("import refused: {s}", .{@errorName(err)});
+            return self.errorEvent(importRefusal(err));
+        };
+        self.applyBoard(imported, source);
         self.beginPendingStatus();
         self.appendPendingStatus(loaded_msg);
         return self.finishOkEvent(self.state.board.asView(), false, null);
@@ -973,6 +1004,38 @@ test "a puzzle with surrounding whitespace is not trimmed and is rejected for it
         try std.testing.expect(ev == .error_msg);
         try std.testing.expectEqualStrings(PUZZLE_LENGTH_MSG, ev.error_msg);
     }
+    try std.testing.expectEqual(before, board.toFlat(engine.state.board));
+}
+
+test "paste loads a coach string as it was played, marks included" {
+    var engine = try GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
+    defer engine.deinit();
+    const link = "https://sudoku.coach/en/play/" ++ coach.FIXTURE ++ "\n";
+    _ = try expectOk(engine.pasteFromLine(link));
+    const loaded = engine.state.board;
+    const expected = try coach.decodeBoard(coach.FIXTURE);
+    try std.testing.expect(board.equal(expected, loaded));
+    try std.testing.expectEqual(expected.candidates(0, 0), loaded.candidates(0, 0));
+    try std.testing.expectEqual(state_mod.GameSource.imported, engine.state.source);
+}
+
+test "import reads a coach file the same way" {
+    var engine = try GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
+    defer engine.deinit();
+    _ = try expectOk(engine.fromPuzzle(coach.FIXTURE));
+    const expected = try coach.decodeBoard(coach.FIXTURE);
+    try std.testing.expect(board.equal(expected, engine.state.board));
+}
+
+test "a broken coach string shows core's sentence and leaves the game as it was" {
+    var engine = try GameEngine.init(puzzle_gen.PuzzleGen.default(), config.Config.default());
+    defer engine.deinit();
+    const before = board.toFlat(engine.state.board);
+    const damaged = coach.FIXTURE[0 .. coach.FIXTURE.len / 2];
+    const unreadable = engine.pasteFromLine(damaged);
+    try std.testing.expectEqualStrings(COACH_UNREADABLE_MSG, unreadable.error_msg);
+    const clash = engine.pasteFromLine(coach.GIVENS_CLASH);
+    try std.testing.expectEqualStrings(COACH_CLASH_MSG, clash.error_msg);
     try std.testing.expectEqual(before, board.toFlat(engine.state.board));
 }
 
@@ -2004,7 +2067,8 @@ test "every engine error message reads as a sentence" {
     inline for (.{
         PUZZLE_CELL_MSG,      CELL_CHANGE_FAILED_MSG, MOVE_NOT_RECORDED_MSG, SOLVE_CONFLICT_MSG,
         NOT_A_SAVED_GAME_MSG, PUZZLE_LENGTH_MSG,      PUZZLE_CHARACTER_MSG,  NEW_GAME_FAILED_MSG,
-        NOTHING_TO_UNDO_MSG,  NOTHING_TO_REDO_MSG,    UNDO_FAILED_MSG,       REDO_FAILED_MSG,
+        COACH_UNREADABLE_MSG, COACH_CLASH_MSG,        NOTHING_TO_UNDO_MSG,   NOTHING_TO_REDO_MSG,
+        UNDO_FAILED_MSG,      REDO_FAILED_MSG,
     }) |msg| try sentence.expectSentence(msg);
 }
 
@@ -2155,7 +2219,7 @@ test "a saved selection and Pencil do not leak onto a New, Import or Paste board
     try expectSelected(&engine, 0, 0);
     try std.testing.expect(engine.isPencil());
 
-    // New, Import and Paste all route through applyOneLinePuzzle, which clears both.
+    // New, Import and Paste all route through applyBoard, which clears both.
     _ = try expectOk(engine.newFromOneLinePuzzle(puzzle_gen.PuzzleGen.hard()));
     try std.testing.expectEqual(@as(?event.CellCoord, null), engine.selected());
     try std.testing.expect(!engine.isPencil());

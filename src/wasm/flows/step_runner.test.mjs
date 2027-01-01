@@ -6,7 +6,12 @@ import * as stepRunnerMod from "./step_runner.js";
 import * as clientLog from "../client_log.js";
 import * as hostApi from "../host_api.js";
 import * as saveHandle from "../save_handle.js";
+import { textRead } from "./steps.js";
 import { asFake, plainRead, loadCoreFlow, loadGame, openAs, PUZZLE_LINE, startNewGame, coreText, fillText, withoutClock } from "../test_support.mjs";
+
+/** A sudoku.coach Current State: 25 givens, 28 digits the player entered, marks on A1 of 2 and 9. */
+const COACH_STATE =
+  "SCv7_32_f2ebakiddf1j037t5uv3c1npbfkjapfcnrhtg89k4o2440j9afccdvnr4j3uiegqfbd9tc95bcfuuaf4aeq57ltsegfl3r6b88ecevksku9thfuife6c6stc5vnq442jdgbffb8gdlrojgt1detj7p89c1s07o104jft5llkgf3p5329hs33019iri9c5mf4e8egcl30n50691jaikh8kfo6676aee6tho84g1g9u2mb9l302h1cjki8ta6uo32ih4j4r9kme74sroqg0fmko9nous4qlm7nakuj8najjshv6e75kk3eid2an1dtloflfiu3p9t8q95ev99ib834g1l4m4ef1r5qg395n6r22oiucej5qoj2tu452oopvan489nnvhs1b6sdn1kipksnuflb64traoqlp5cbsab9v6j75pejf2eauvv96ra8k1ppus85vnrctiqqc";
 
 /**
  * Record a prompt the way these tests read it: a one-button message as its type and text, a question as
@@ -553,6 +558,17 @@ const WELCOME = coreText.IDLE_STARTUP_STATUS;
   const rejected = await stepRunner.runCommand(game, { action: "paste" }, { pastePuzzle: () => plainRead(padded), ...prompts });
   assert.deepEqual(rejected, { kind: stepRunner.OUTCOME_SHOW_STATUS, text: coreText.LOAD_ENDED_STATUS });
   assert.deepEqual(prompts.texts, [coreText.PUZZLE_LENGTH_MSG]);
+}
+
+// Text another app shares reaches Paste as a read answer: core decodes a sudoku.coach state, the page only carries it.
+{
+  const game = await loadGame();
+  const sharedText = `https://sudoku.coach/en/play/${COACH_STATE}`;
+  const outcome = await stepRunner.runCommand(game, { action: "paste" }, { pastePuzzle: () => textRead(sharedText), showGame: () => {} });
+  assert.deepEqual(outcome, { kind: "done" });
+  const cells = game.getSnapshot().cells;
+  assert.equal(cells.filter((c) => c.value !== 0).length, 53, "25 givens and 28 digits the player entered");
+  assert.equal(cells[0].marks, 258, "A1 keeps the player's marks 2 and 9");
 }
 
 // A failure the host could not repair arrives with its system message in a header, and that message

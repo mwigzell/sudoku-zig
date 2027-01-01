@@ -129,6 +129,15 @@ export async function writeGame(ctx, writeUserFile, name, { folder }) {
 }
 
 /**
+ * Text that came from somewhere other than a file (the clipboard, an app's share) as what a read step answers.
+ * @param {string} text
+ * @returns {import("../types").PickResult}
+ */
+export function textRead(text) {
+  return { ok: true, bytes: new TextEncoder().encode(text), source: saveHandle.unlabelled() };
+}
+
+/**
  * Handlers that do the same on web and Android.
  * @param {StepContext} ctx
  * @returns {import("../types").FlowHandlers}
@@ -176,7 +185,7 @@ export function sharedSteps(ctx) {
     pastePuzzle: async () => {
       const read = await clipboardMod.readClipboardText({ clipboard });
       if (read.ok !== true) return read;
-      return { ok: true, bytes: new TextEncoder().encode(read.text), source: saveHandle.unlabelled() };
+      return textRead(read.text);
     },
     // A platform that holds the current file itself (`readCurrent`) is read first; else the host's copy.
     restore: async (path) => (await readCurrent?.()) ?? hostApi.restore(path, fetchFn),

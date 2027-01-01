@@ -268,6 +268,44 @@
       }
     },
     {
+      "name": "paste_coach_state_loads_as_played",
+      "summary": "Pasting a sudoku.coach Current State loads its givens as fixed, the player's digits and the player's pencil marks.",
+      "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": [],
+      "steps": [
+        {"paste": "SCv7_32_f2ebakiddf1j037t5uv3c1npbfkjapfcnrhtg89k4o2440j9afccdvnr4j3uiegqfbd9tc95bcfuuaf4aeq57ltsegfl3r6b88ecevksku9thfuife6c6stc5vnq442jdgbffb8gdlrojgt1detj7p89c1s07o104jft5llkgf3p5329hs33019iri9c5mf4e8egcl30n50691jaikh8kfo6676aee6tho84g1g9u2mb9l302h1cjki8ta6uo32ih4j4r9kme74sroqg0fmko9nous4qlm7nakuj8najjshv6e75kk3eid2an1dtloflfiu3p9t8q95ev99ib834g1l4m4ef1r5qg395n6r22oiucej5qoj2tu452oopvan489nnvhs1b6sdn1kipksnuflb64traoqlp5cbsab9v6j75pejf2eauvv96ra8k1ppus85vnrctiqqc"}
+      ],
+      "expect": {
+        "questions": 0,
+        "written": [],
+        "legend": {"undo": false, "redo": false},
+        "probes": [
+          {"row": 0, "col": 0, "value": 0, "given": false, "marks": 258},
+          {"row": 0, "col": 3, "value": 7, "given": false, "marks": 0},
+          {"row": 0, "col": 5, "value": 6, "given": true, "marks": 0}
+        ]
+      }
+    },
+    {
+      "name": "paste_broken_coach_keeps_board",
+      "summary": "Pasting a damaged sudoku.coach string shows core's error and leaves the board and undo history as they were.",
+      "config": {"auto_restore": false, "auto_new": false, "auto_save": false},
+      "puzzle_line": "003020600900305001001806400008102900700000008006708200002609500800203009005010300",
+      "answers": ["dismiss"],
+      "steps": [
+        {"fill": {"row": 8, "col": 8, "digit": 2}},
+        {"paste": "SCv7_32_f2ebakiddf1j037t5uv3c1npbfkjapfcnrhtg89k4o2440j9afccdvnr4j3uiegqfbd9tc95bcfuuaf4aeq57ltsegfl3r6b88ecevksku9thfuife6c6stc5vnq442jdgbffb8gdlrojgt1detj7p89c1s07o104jft5llkgf3p5329hs33019iri9c5mf4e8egcl30n50691jaikh8kfo6676aee6tho84g1g9u2mb9l302h1cjki8ta6uo32ih4j4r9kme"}
+      ],
+      "expect": {
+        "questions": 1,
+        "written": [],
+        "errors": 1,
+        "legend": {"undo": true, "redo": false},
+        "probes": [{"row": 0, "col": 0, "value": 0, "given": false}, {"row": 8, "col": 8, "value": 2, "given": false}]
+      }
+    },
+    {
       "name": "settings_change_does_not_autosave",
       "summary": "With Auto Save on, View and Settings changes persist the settings but never write the game file.",
       "config": {"auto_restore": false, "auto_new": false, "auto_save": true},

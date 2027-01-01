@@ -67,6 +67,8 @@ public final class FileBridgeTest {
     private static final String DEFAULT_PATH = SAVE_DIR + "/" + DEFAULT_NAME;
     /** A game file kept in the app's own files, offered the way another app offers one. */
     private static final String RECEIVED_NAME = "received.sud";
+    /** A sudoku.coach Current State with 25 givens and 28 digits the player entered. */
+    private static final String COACH_STATE = "SCv7_32_f2ebakiddf1j037t5uv3c1npbfkjapfcnrhtg89k4o2440j9afccdvnr4j3uiegqfbd9tc95bcfuuaf4aeq57ltsegfl3r6b88ecevksku9thfuife6c6stc5vnq442jdgbffb8gdlrojgt1detj7p89c1s07o104jft5llkgf3p5329hs33019iri9c5mf4e8egcl30n50691jaikh8kfo6676aee6tho84g1g9u2mb9l302h1cjki8ta6uo32ih4j4r9kme74sroqg0fmko9nous4qlm7nakuj8najjshv6e75kk3eid2an1dtloflfiu3p9t8q95ev99ib834g1l4m4ef1r5qg395n6r22oiucej5qoj2tu452oopvan489nnvhs1b6sdn1kipksnuflb64traoqlp5cbsab9v6j75pejf2eauvv96ra8k1ppus85vnrctiqqc";
     private static final String RECEIVED_URI = "file:///data/user/0/" + APP + "/files/" + RECEIVED_NAME;
     private static final Pattern DEFAULT_OR_RENAMED = Pattern.compile("sudoku( \\(\\d+\\))?\\.sud");
     /** Name typed into the create picker; the picker may add " (1)" if its folder already has one. */
@@ -1408,6 +1410,19 @@ public final class FileBridgeTest {
         device.pressHome();
         viewReceivedFile();
         need(By.text("Your game is not saved."), UI_WAIT_MS);
+    }
+
+    @Test
+    public void aCoachStateAnotherAppSharesLoadsTheBoardAsPlayed() throws IOException {
+        launchApp();
+        assertEquals("nothing is on the board before the text arrives", 0, filledCellCount());
+        device.pressHome();
+        final String started = sh("am start -W -a android.intent.action.SEND -t text/plain -p " + APP
+            + " --es android.intent.extra.TEXT '" + COACH_STATE + "'\n");
+        assertFalse("the manifest offers the app for shared text: " + started, started.contains("Error"));
+        // D1 is a digit the player entered in the coach state; A1 is empty with the player's marks 2 and 9.
+        need(By.desc("D1, 7"), UI_WAIT_MS);
+        need(By.desc("A1, empty, candidates 2 9"), UI_WAIT_MS);
     }
 
     /** The board starts empty in these scenarios, so a filled cell is the received game showing. */

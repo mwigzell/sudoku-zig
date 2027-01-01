@@ -24,11 +24,14 @@ import * as backdrop from "./dialogs/backdrop.js";
 import * as modalFocus from "./dialogs/modal_focus.js";
 import * as stepRunner from "./flows/step_runner.js";
 import * as stepTable from "./flows/step_table.js";
+import * as stepsMod from "./flows/steps.js";
 
 /** The meta command Android's Back sends; core asks to save when the game is unsaved. */
 const SAVE_GUARD_COMMAND = "save_guard";
 /** The command a file another app handed over runs, with the file's Uri as its path. */
 const OPEN_COMMAND = "open";
+/** The command text another app shared runs, answered with that text in place of the clipboard. */
+const PASTE_COMMAND = "paste";
 
 /**
  * @typedef {import("./types").GameApi} GameApi
@@ -306,6 +309,13 @@ export function wireSudokuApp({
     };
     win.__sudokuIncoming = async () => {
       await startupDone;
+      // Text another app shared goes through Paste, answered with the shared text instead of the clipboard.
+      const sharedText = win.AndroidFileBridge?.takeIncomingText();
+      if (sharedText) {
+        const sharedSteps = { ...steps, pastePuzzle: () => stepsMod.textRead(sharedText) };
+        await stepRunner.runCommand(game, { action: PASTE_COMMAND }, sharedSteps, showGame);
+        return;
+      }
       const incoming = win.AndroidFileBridge?.takeIncomingFile();
       if (incoming) await stepRunner.runCommand(game, { action: OPEN_COMMAND, path: incoming }, steps, showGame);
     };

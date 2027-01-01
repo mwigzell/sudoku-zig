@@ -124,6 +124,8 @@ public final class MainActivity extends Activity {
     private boolean duplicateLaunch;
     /** The file another app handed over (a `VIEW` intent), until the page takes it; the adapter only holds it. */
     private final AtomicReference<Uri> incomingFile = new AtomicReference<>();
+    /** The text another app shared (a `SEND` intent), until the page takes it; the adapter only holds it. */
+    private final AtomicReference<String> incomingText = new AtomicReference<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -137,7 +139,7 @@ public final class MainActivity extends Activity {
             return;
         }
         logStartupIdentity();
-        noteIncomingFile(getIntent());
+        noteIncoming(getIntent());
 
         webView = new WebView(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -237,9 +239,24 @@ public final class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (!noteIncomingFile(intent)) return;
+        if (!noteIncoming(intent)) return;
         // Before boot the page finds the file itself when it wires up; there is nothing to call yet.
         if (webBootReady) webView.evaluateJavascript(PAGE_INCOMING_JS, null);
+    }
+
+    /** Hold what another app handed over, a shared text or a file; false when the intent carries neither. */
+    private boolean noteIncoming(Intent intent) {
+        return noteIncomingText(intent) || noteIncomingFile(intent);
+    }
+
+    /** Hold the text a `SEND` intent shares, logging its length only; false when the intent carries none. */
+    private boolean noteIncomingText(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return false;
+        final CharSequence shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        if (shared == null || shared.length() == 0) return false;
+        Log.i(LOG_IDENTITY, "incoming text offered: " + shared.length() + " characters");
+        incomingText.set(shared.toString());
+        return true;
     }
 
     /** Hold the file a `VIEW` intent names, logging it; false when the intent carries none. */
@@ -987,6 +1004,14 @@ public final class MainActivity extends Activity {
             final Uri uri = incomingFile.getAndSet(null);
             if (uri != null) Log.i(LOG_IDENTITY, "page took the incoming file " + uri);
             return uri == null ? "" : uri.toString();
+        }
+
+        /** The text another app shared, once: the text itself, or "" when none is waiting. */
+        @JavascriptInterface
+        public String takeIncomingText() {
+            final String text = incomingText.getAndSet(null);
+            if (text != null) Log.i(LOG_IDENTITY, "page took the incoming text: " + text.length() + " characters");
+            return text == null ? "" : text;
         }
 
         /** Read the file `uriText` names, reporting its name and bytes and binding nothing. */

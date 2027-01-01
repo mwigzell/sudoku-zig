@@ -75,6 +75,7 @@
     reclaimFile: (base64) => JSON.parse(native.reclaimFile(text(base64))),
     open: (target) => JSON.parse(native.open(targetText(target))),
     takeIncomingFile: () => text(native.takeIncomingFile()),
+    takeIncomingText: () => text(native.takeIncomingText()),
     openIncoming: (uri) => JSON.parse(native.openIncoming(text(uri))),
     importPuzzle: () => JSON.parse(native.importPuzzle()),
     exportPuzzle: (base64, suggestedName) => JSON.parse(native.exportPuzzle(text(base64), text(suggestedName))),
