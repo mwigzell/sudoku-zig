@@ -1,5 +1,7 @@
 // web_file_menu.js — the browser's File menu: Import and Export each hold a Puzzle and a Saved game item.
 
+import { OWN_LABEL } from "./menu_bar.js";
+
 /** @typedef {import("../types").MenuBarControls} MenuBarControls */
 
 /** Submenus the browser shows; `items` name the existing File controls, moved in order under the label. */
@@ -58,6 +60,8 @@ export function groupFileItems(controls, createElement) {
       const control = controls[/** @type {keyof MenuBarControls} */ (item.control)];
       if (!control) continue;
       control.textContent = item.label;
+      // The menubar labels command items from core's table; these words belong to the page.
+      control.dataset[OWN_LABEL] = "true";
       panel.append(control);
     }
     return { label: spec.label, el };

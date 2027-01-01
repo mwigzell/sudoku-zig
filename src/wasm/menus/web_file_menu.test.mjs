@@ -2,7 +2,8 @@
 
 import assert from "node:assert/strict";
 import * as webFileMenu from "./web_file_menu.js";
-import { asFake, fakeElement } from "../test_support.mjs";
+import * as menuBar from "./menu_bar.js";
+import { asFake, commandTable, fakeElement } from "../test_support.mjs";
 
 /** A menu button that records where it was placed: `before` inserts a node ahead of it. */
 function button(label) {
@@ -32,4 +33,15 @@ const panelOf = (sub) => sub.children.find((child) => child.className === "menu-
   // Each submenu sits where the first of its items was.
   assert.deepEqual(controls.import.inserted, [subs[0].el]);
   assert.deepEqual(controls.export.inserted, [subs[1].el]);
+}
+// The menubar labels every command item from core's table; the grouped items keep the submenu's own wording.
+{
+  const controls = asFake({ open: button("Open"), import: button("Import"), export: button("Export"), saveAs: button("Save As") });
+  webFileMenu.groupFileItems(controls, (tag) => asFake(fakeElement(tag)));
+  menuBar.labelCommandItems(controls, commandTable);
+
+  assert.equal(controls.import.textContent, "Puzzle…");
+  assert.equal(controls.open.textContent, "Saved game…");
+  assert.equal(controls.export.textContent, "Puzzle…");
+  assert.equal(controls.saveAs.textContent, "Saved game…");
 }

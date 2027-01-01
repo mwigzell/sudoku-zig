@@ -135,8 +135,12 @@ export function syncAutoSave(controls, config, table) {
   controls.autoSave.textContent = `${settings.configRow(table, settings.AUTO_SAVE_FIELD).label} (${settings.onOffLabel(table, on)})`;
 }
 
+/** `dataset` key an item carries when the page words its label itself: `labelCommandItems` leaves it alone. */
+export const OWN_LABEL = "ownLabel";
+
 /**
- * Every menu item that runs a command (or opens Settings or About) shows core's label for it.
+ * Every menu item that runs a command (or opens Settings or About) shows core's label for it,
+ * except an item the page words itself (`OWN_LABEL`).
  * @param {Record<string, HTMLButtonElement | null | undefined>} controls
  * @param {import("../types").CommandTable} table core's command table
  */
@@ -146,6 +150,7 @@ export function labelCommandItems(controls, table) {
       if (!item.tag) continue;
       const control = controls[item.id];
       const face = faces.commandFace(table, item.tag);
+      if (control?.dataset?.[OWN_LABEL]) continue;
       if (control && face) control.textContent = face.label;
     }
   }
