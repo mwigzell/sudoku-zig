@@ -18,8 +18,19 @@ export const OUTCOME_DONE = "done";
 
 export const FLOW_STARTUP = "startup";
 
-/** The command Edit → Paste sends; the Edit menu and text another app shares both run it. */
+/** The commands the shell sends core (`boundary.zig` `parseAction`), one name each for every module that sends it. */
+export const NEW_COMMAND = "new";
+export const OPEN_COMMAND = "open";
+export const IMPORT_COMMAND = "import";
+export const SAVE_COMMAND = "save";
+export const SAVE_AS_COMMAND = "save_as";
+export const EXPORT_COMMAND = "export";
+export const COPY_COMMAND = "copy";
 export const PASTE_COMMAND = "paste";
+export const GAME_INFO_COMMAND = "game_info";
+export const TIME_COMMAND = "time";
+/** The meta command Android's Back sends; core asks to save when the game is unsaved. */
+export const SAVE_GUARD_COMMAND = "save_guard";
 
 /** Input names core's `flowNext` reads (`boundary.zig` `parseFlowInput`). */
 const INPUT_DEFAULT_TARGET = "default_target";

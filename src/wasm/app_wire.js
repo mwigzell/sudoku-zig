@@ -26,10 +26,6 @@ import * as stepRunner from "./flows/step_runner.js";
 import * as stepTable from "./flows/step_table.js";
 import * as stepsMod from "./flows/steps.js";
 
-/** The meta command Android's Back sends; core asks to save when the game is unsaved. */
-const SAVE_GUARD_COMMAND = "save_guard";
-/** The command a file another app handed over runs, with the file's Uri as its path. */
-const OPEN_COMMAND = "open";
 
 /**
  * @typedef {import("./types").GameApi} GameApi
@@ -292,7 +288,7 @@ export function wireSudokuApp({
 
   // Android's Back at the main screen runs core's save_guard through the same step handlers as any command.
   if (win.AndroidFileBridge) {
-    win.__sudokuSaveGuard = () => stepRunner.runCommand(game, { action: SAVE_GUARD_COMMAND }, steps);
+    win.__sudokuSaveGuard = () => stepRunner.runCommand(game, { action: stepRunner.SAVE_GUARD_COMMAND }, steps);
     // A file another app handed over opens through the same `open` command as File → Open; the bridge holds
     // it from a launch that came before this page booted, and the activity calls the hook when one arrives later.
     // The activity idles the page's one-second beat while the whole app is off screen, and wakes it on return.
@@ -315,7 +311,7 @@ export function wireSudokuApp({
         return;
       }
       const incoming = win.AndroidFileBridge?.takeIncomingFile();
-      if (incoming) await stepRunner.runCommand(game, { action: OPEN_COMMAND, path: incoming }, steps, showGame);
+      if (incoming) await stepRunner.runCommand(game, { action: stepRunner.OPEN_COMMAND, path: incoming }, steps, showGame);
     };
   }
 

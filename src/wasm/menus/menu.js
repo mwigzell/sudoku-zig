@@ -12,7 +12,6 @@ import * as stepRunner from "../flows/step_runner.js";
 /** @typedef {import("../types").ShowGameStep} ShowGameStep */
 /** @typedef {"undo" | "redo" | "bookmark" | "rewind" | "solve" | "reset" | "copy" | "paste" | "hint"} EditAction */
 
-const COPY_COMMAND = "copy";
 
 /**
  * Mirror the legend flags onto the Edit controls.
@@ -31,7 +30,7 @@ export function syncEditMenu(legend, controls) {
  */
 export async function handleCopyPuzzle(game, session, steps) {
   if (!session.snapshot.legend[menuBar.LEGEND_WIRE_COPY]) return { handled: false };
-  const outcome = await stepRunner.runCommand(game, { action: COPY_COMMAND }, steps);
+  const outcome = await stepRunner.runCommand(game, { action: stepRunner.COPY_COMMAND }, steps);
   return { handled: true, ok: outcome.kind === stepRunner.OUTCOME_SHOW_STATUS };
 }
 

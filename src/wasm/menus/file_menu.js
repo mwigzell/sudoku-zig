@@ -13,15 +13,6 @@ import * as stepRunner from "../flows/step_runner.js";
 /** @typedef {import("../types").WebSession} WebSession */
 /** @typedef {import("../types").FlowHandlers} FlowHandlers */
 
-const NEW_COMMAND = "new";
-const OPEN_COMMAND = "open";
-const IMPORT_COMMAND = "import";
-const SAVE_COMMAND = "save";
-const SAVE_AS_COMMAND = "save_as";
-const EXPORT_COMMAND = "export";
-const GAME_INFO_COMMAND = "game_info";
-const TIME_COMMAND = "time";
-
 /** @typedef {{ label: string, difficulty: string, el: HTMLElement }} DifficultyButton */
 /** @typedef {{ el: HTMLElement, buttons: DifficultyButton[], cancelBtn?: HTMLElement | null }} DifficultyDialog */
 /** @typedef {import("../types").ExecAction} ExecAction */
@@ -119,7 +110,7 @@ function wireNew(button, wiring, difficultyDialog) {
   const { session, menuBar } = wiring;
   /** @param {string} difficulty */
   const startNewGame = (difficulty) =>
-    runFileCommand(wiring, { action: NEW_COMMAND, difficulty });
+    runFileCommand(wiring, { action: stepRunner.NEW_COMMAND, difficulty });
   const newDialog = wireDifficultyDialog(difficultyDialog, startNewGame);
   button?.addEventListener("click", () => {
     if (!session.snapshot.legend.new) return;
@@ -178,7 +169,7 @@ function wireAutoSave(button, wiring) {
 function wireExport(button, wiring) {
   button?.addEventListener("click", async () => {
     if (!wiring.session.snapshot.legend[menuBarMod.LEGEND_WIRE_EXPORT]) return;
-    await stepRunner.runCommand(wiring.game, { action: EXPORT_COMMAND }, wiring.steps);
+    await stepRunner.runCommand(wiring.game, { action: stepRunner.EXPORT_COMMAND }, wiring.steps);
   });
 }
 
@@ -192,7 +183,7 @@ function wireGameInfo(button, label, wiring) {
   button?.addEventListener("click", async () => {
     if (!wiring.session.snapshot.legend[menuBarMod.LEGEND_WIRE_GAME_INFO]) return;
     wiring.menuBar.closeAll?.();
-    await runFileCommand(wiring, { action: GAME_INFO_COMMAND });
+    await runFileCommand(wiring, { action: stepRunner.GAME_INFO_COMMAND });
   });
   label?.addEventListener("click", () => button?.click());
 }
@@ -203,7 +194,7 @@ function wireGameInfo(button, label, wiring) {
  * @param {FileMenuWiring} wiring
  */
 function wirePause(pause, wiring) {
-  pause?.addEventListener("click", () => runFileCommand(wiring, { action: TIME_COMMAND }));
+  pause?.addEventListener("click", () => runFileCommand(wiring, { action: stepRunner.TIME_COMMAND }));
 }
 
 /**
@@ -229,10 +220,10 @@ export function wireFileMenu(
   const wiring = { game, boardEl, statusEl, session, menuBar, createElement, onViewRefresh, steps };
 
   wireNew(controls.new, wiring, difficultyDialog);
-  wireLoad(controls.open, wiring, menuBarMod.LEGEND_WIRE_OPEN, OPEN_COMMAND);
-  wireLoad(controls.import, wiring, menuBarMod.LEGEND_WIRE_IMPORT, IMPORT_COMMAND);
-  wireSave(controls.save, wiring, menuBarMod.LEGEND_WIRE_SAVE, SAVE_COMMAND);
-  wireSave(controls.saveAs, wiring, menuBarMod.LEGEND_WIRE_SAVE_AS, SAVE_AS_COMMAND);
+  wireLoad(controls.open, wiring, menuBarMod.LEGEND_WIRE_OPEN, stepRunner.OPEN_COMMAND);
+  wireLoad(controls.import, wiring, menuBarMod.LEGEND_WIRE_IMPORT, stepRunner.IMPORT_COMMAND);
+  wireSave(controls.save, wiring, menuBarMod.LEGEND_WIRE_SAVE, stepRunner.SAVE_COMMAND);
+  wireSave(controls.saveAs, wiring, menuBarMod.LEGEND_WIRE_SAVE_AS, stepRunner.SAVE_AS_COMMAND);
   wireAutoSave(controls.autoSave, wiring);
   wireExport(controls.export, wiring);
   wireGameInfo(controls.gameInfo, controls.currentFile, wiring);
