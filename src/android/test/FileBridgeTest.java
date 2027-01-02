@@ -208,9 +208,13 @@ public final class FileBridgeTest {
     private static final String[] BROWSER_APPS = { "com.android.chrome", "org.chromium.webview_shell" };
     /** The one place this suite pins the unsaved-game question's wording (core's NOT_SAVED_TEXT). */
     private static final String NOT_SAVED_QUESTION = "Your game is not saved.";
+    private static final String PUZZLE_LENGTH_SENTENCE = "A puzzle in Simple Line Format must have exactly 81 characters.";
+    private static final String NO_PUZZLE_ON_CLIPBOARD_SENTENCE = "There is no puzzle on the clipboard to paste.";
     private static final String ASK_TEXT = "prompt-dialog-text";
     private static final String ASK_OK = "prompt-dialog-button-1";
     private static final String ASK_CANCEL = "prompt-dialog-button-0";
+    /** The one button of a message dialog: the same button 0 as Cancel on a question. */
+    private static final String ASK_SINGLE_BUTTON = "prompt-dialog-button-0";
     private static final String FILE_LABEL = "current-file-desktop";
     private static final String WEB_VIEW = "android.webkit.WebView";
     // DocumentsUI views: a listed file's name, the create picker's name field, and its Save button.
@@ -1417,12 +1421,37 @@ public final class FileBridgeTest {
         launchApp();
         assertEquals("nothing is on the board before the text arrives", 0, filledCellCount());
         device.pressHome();
-        final String started = sh("am start -W -a android.intent.action.SEND -t text/plain -p " + APP
-            + " --es android.intent.extra.TEXT '" + COACH_STATE + "'\n");
-        assertFalse("the manifest offers the app for shared text: " + started, started.contains("Error"));
-        // D1 is a digit the player entered in the coach state; A1 is empty with the player's marks 2 and 9.
-        need(By.desc("D1, 7"), UI_WAIT_MS);
-        need(By.desc("A1, empty, candidates 2 9"), UI_WAIT_MS);
+        shareText(COACH_STATE);
+        awaitCoachStateOnBoard();
+    }
+
+    @Test
+    public void aCoachStateSharedWhileTheAppIsStoppedStartsTheAppOnTheBoardAsPlayed() throws IOException {
+        sh("am force-stop " + APP + "\n");
+        shareText(COACH_STATE);
+        awaitCoachStateOnBoard();
+    }
+
+    @Test
+    public void aCoachStateSharedOverUnsavedPlayAsksFirst() throws IOException {
+        writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
+        launchApp();
+        startKnownGame();
+        fillAnEmptyCell();
+        device.pressHome();
+        shareText(COACH_STATE);
+        need(By.text(NOT_SAVED_QUESTION), UI_WAIT_MS);
+    }
+
+    @Test
+    public void sharedTextThatIsNotABoardShowsCoresSentenceAndKeepsTheGame() throws IOException {
+        launchApp();
+        startKnownGame();
+        device.pressHome();
+        shareText("not a puzzle");
+        need(By.text(PUZZLE_LENGTH_SENTENCE), UI_WAIT_MS);
+        need(By.res(ASK_SINGLE_BUTTON), UI_WAIT_MS).click();
+        awaitFilledCells(KNOWN_GIVENS);
     }
 
     @Test
@@ -1432,18 +1461,97 @@ public final class FileBridgeTest {
         putOnClipboard(COACH_STATE);
         openMenu("Edit");
         need(By.res("edit-paste"), UI_WAIT_MS).click();
-        // D1 is a digit the player entered in the coach state; A1 is empty with the player's marks 2 and 9.
+        awaitCoachStateOnBoard();
+    }
+
+    @Test
+    public void pasteWithNothingOnTheClipboardShowsCoresSentenceAndKeepsTheGame() throws IOException {
+        launchApp();
+        startKnownGame();
+        clearClipboard();
+        openMenu("Edit");
+        need(By.res("edit-paste"), UI_WAIT_MS).click();
+        need(By.text(NO_PUZZLE_ON_CLIPBOARD_SENTENCE), UI_WAIT_MS);
+        need(By.res(ASK_SINGLE_BUTTON), UI_WAIT_MS).click();
+        awaitFilledCells(KNOWN_GIVENS);
+    }
+
+    @Test
+    public void copyPutsThePuzzleOnTheSystemClipboardAndPasteReadsItBack() throws IOException {
+        launchApp();
+        startKnownGame();
+        clearClipboard();
+        openMenu("Edit");
+        need(By.res("edit-copy"), UI_WAIT_MS).click();
+        fillAnEmptyCell();
+        awaitFilledCells(KNOWN_GIVENS + 1);
+        openMenu("Edit");
+        need(By.res("edit-paste"), UI_WAIT_MS).click();
+        // Paste loads what Copy stored: the puzzle as it was before the move.
+        awaitFilledCells(KNOWN_GIVENS);
+    }
+
+    @Test
+    public void aGameFileAnotherAppHandsOverAsAnOpaqueProviderUriOpens() throws IOException {
+        launchApp();
+        startKnownGame();
+        fillAnEmptyCell();
+        awaitDefaultEntry();
+        awaitStoredMediaStoreUri();
+        final String providerUri = storedContentUri();
+        // A fresh config keeps the restart from restoring the file itself, so the board shows what the intent brought.
+        sh("am force-stop " + APP + "\n");
+        writeConfig(String.format(AUTO_SAVE_OFF_CONFIG, false));
+        final String started = sh("am start -W -a android.intent.action.VIEW -d " + providerUri
+            + " -t application/octet-stream -p " + APP + "\n");
+        assertFalse("the manifest offers the app for an opaque provider Uri: " + started, started.contains("Error"));
+        awaitFilledCells(KNOWN_GIVENS + 1);
+    }
+
+    /** Share `text` to the app the way another app's share sheet does, without naming the activity. */
+    private void shareText(String text) throws IOException {
+        final String started = sh("am start -W -a android.intent.action.SEND -t text/plain -p " + APP
+            + " --es android.intent.extra.TEXT '" + text + "'\n");
+        assertFalse("the manifest offers the app for shared text: " + started, started.contains("Error"));
+    }
+
+    /** The coach state's board is showing: D1 holds a digit the player entered, A1 the player's marks 2 and 9. */
+    private void awaitCoachStateOnBoard() {
         need(By.desc("D1, 7"), UI_WAIT_MS);
         need(By.desc("A1, empty, candidates 2 9"), UI_WAIT_MS);
     }
 
+    /** Wait until `count` cells show a digit. */
+    private void awaitFilledCells(int count) throws IOException {
+        final long deadline = SystemClock.uptimeMillis() + UI_WAIT_MS;
+        while (filledCellCount() != count && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(POLL_MS);
+        assertEquals("cells showing a digit", count, filledCellCount());
+    }
+
+    /** The content Uri `config.json` stores for the bound file. */
+    private String storedContentUri() throws IOException {
+        final Matcher stored = Pattern.compile("\"uri\"\\s*:\\s*\"(content://[^\"]+)\"")
+            .matcher(sh("run-as " + APP + " cat files/config.json 2>/dev/null\n"));
+        assertTrue("config.json stores a content Uri", stored.find());
+        return stored.group(1);
+    }
+
     /** Put `text` on the system clipboard the way another app's Copy would. */
     private static void putOnClipboard(String text) {
+        onClipboard(manager -> manager.setPrimaryClip(android.content.ClipData.newPlainText("coach", text)));
+    }
+
+    /** Leave nothing on the system clipboard. */
+    private static void clearClipboard() {
+        onClipboard(android.content.ClipboardManager::clearPrimaryClip);
+    }
+
+    /** Run `action` on the system clipboard from the main thread, as the manager requires. */
+    private static void onClipboard(java.util.function.Consumer<android.content.ClipboardManager> action) {
         final android.content.Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
-            final android.content.ClipboardManager manager =
-                (android.content.ClipboardManager) context.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-            manager.setPrimaryClip(android.content.ClipData.newPlainText("coach", text));
+            final Object service = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            action.accept((android.content.ClipboardManager) service);
         });
     }
 
