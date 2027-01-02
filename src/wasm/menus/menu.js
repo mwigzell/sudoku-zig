@@ -12,7 +12,6 @@ import * as stepRunner from "../flows/step_runner.js";
 /** @typedef {import("../types").ShowGameStep} ShowGameStep */
 /** @typedef {"undo" | "redo" | "bookmark" | "rewind" | "solve" | "reset" | "copy" | "paste" | "hint"} EditAction */
 
-const PASTE_COMMAND = "paste";
 const COPY_COMMAND = "copy";
 
 /**
@@ -45,7 +44,7 @@ export async function handleCopyPuzzle(game, session, steps) {
  */
 export function handlePastePuzzle(game, session, steps, onShown) {
   if (!session.snapshot.legend[menuBar.LEGEND_WIRE_PASTE]) return { handled: false };
-  return { handled: true, done: stepRunner.runCommand(game, { action: PASTE_COMMAND }, steps, onShown) };
+  return { handled: true, done: stepRunner.runCommand(game, { action: stepRunner.PASTE_COMMAND }, steps, onShown) };
 }
 
 /** Hint carries core's selected cell as its target (board-wide when none); other edit actions carry nothing. */

@@ -30,8 +30,6 @@ import * as stepsMod from "./flows/steps.js";
 const SAVE_GUARD_COMMAND = "save_guard";
 /** The command a file another app handed over runs, with the file's Uri as its path. */
 const OPEN_COMMAND = "open";
-/** The command text another app shared runs, answered with that text in place of the clipboard. */
-const PASTE_COMMAND = "paste";
 
 /**
  * @typedef {import("./types").GameApi} GameApi
@@ -313,7 +311,7 @@ export function wireSudokuApp({
       const sharedText = win.AndroidFileBridge?.takeIncomingText();
       if (sharedText) {
         const sharedSteps = { ...steps, pastePuzzle: () => stepsMod.textRead(sharedText) };
-        await stepRunner.runCommand(game, { action: PASTE_COMMAND }, sharedSteps, showGame);
+        await stepRunner.runCommand(game, { action: stepRunner.PASTE_COMMAND }, sharedSteps, showGame);
         return;
       }
       const incoming = win.AndroidFileBridge?.takeIncomingFile();

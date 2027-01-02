@@ -18,6 +18,9 @@ export const OUTCOME_DONE = "done";
 
 export const FLOW_STARTUP = "startup";
 
+/** The command Edit → Paste sends; the Edit menu and text another app shares both run it. */
+export const PASTE_COMMAND = "paste";
+
 /** Input names core's `flowNext` reads (`boundary.zig` `parseFlowInput`). */
 const INPUT_DEFAULT_TARGET = "default_target";
 const INPUT_PRESSED = "pressed";
